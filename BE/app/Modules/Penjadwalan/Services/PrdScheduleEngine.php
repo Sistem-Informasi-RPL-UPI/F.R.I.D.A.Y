@@ -225,7 +225,7 @@ class PrdScheduleEngine
      *
      * @return array<string, mixed>
      */
-    public function generate(): array
+    public function generate(bool $dedicatedLabRouting = true): array
     {
         Ruangan::ensureSeeded();
         $settings = PengaturanWaktu::current();
@@ -407,8 +407,21 @@ class PrdScheduleEngine
                         continue;
                     }
 
-                    // FR-G2: Rooms 1..22 only (Rooms 23..37 are left empty)
-                    for ($room = 1; $room <= 22; $room++) {
+                    // FR-G2 + Dedicated Lab Routing:
+                    // - RPL + Laboratorium Praktikum -> Room 24 (E2.005 LABKOM RPL)
+                    // - Teknik Komputer + Laboratorium Praktikum -> Room 27 (E1.004 LAB ROBOTIKA)
+                    // - Others -> Rooms 1..22
+                    $normProdi = mb_strtoupper(trim((string) $mk->prodi));
+                    $isLab = $mk->kebutuhan_ruang === 'Laboratorium Praktikum';
+                    if ($dedicatedLabRouting && $isLab && $normProdi === 'RPL') {
+                        $targetRooms = [24];
+                    } elseif ($dedicatedLabRouting && $isLab && in_array($normProdi, ['TEKNIK KOMPUTER', 'TEKKOM', 'TEKOM'], true)) {
+                        $targetRooms = [27];
+                    } else {
+                        $targetRooms = range(1, 22);
+                    }
+
+                    foreach ($targetRooms as $room) {
                         $roomOccupied = false;
                         for ($p = $pos; $p <= $endPos; $p++) {
                             if (! empty($roomBusy[$day][$room][$p])) {
@@ -454,7 +467,15 @@ class PrdScheduleEngine
             }
 
             if ($bestCandidate === null) {
-                $parkedReasons[$mk->id] = 'Tidak ada slot Ruang 1–22 yang bebas bentrok pada jam ketersediaan dosen.';
+                $normProdi = mb_strtoupper(trim((string) $mk->prodi));
+                $isLab = $mk->kebutuhan_ruang === 'Laboratorium Praktikum';
+                if ($dedicatedLabRouting && $isLab && $normProdi === 'RPL') {
+                    $parkedReasons[$mk->id] = 'Slot ruang khusus E2.005 (LABKOM RPL) penuh atau bentrok pada jam dosen.';
+                } elseif ($dedicatedLabRouting && $isLab && in_array($normProdi, ['TEKNIK KOMPUTER', 'TEKKOM', 'TEKOM'], true)) {
+                    $parkedReasons[$mk->id] = 'Slot ruang khusus E1.004 (LAB ROBOTIKA) penuh atau bentrok pada jam dosen.';
+                } else {
+                    $parkedReasons[$mk->id] = 'Tidak ada slot Ruang 1–22 yang bebas bentrok pada jam ketersediaan dosen.';
+                }
                 $overflowCount++;
 
                 continue;

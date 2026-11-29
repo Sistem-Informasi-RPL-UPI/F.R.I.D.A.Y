@@ -98,9 +98,11 @@ export interface JadwalStoreContextValue {
   lastAudit: AuditReport | null;
   uploadedFiles: UploadedFileChip[];
   strictConflictValidation: boolean;
+  dedicatedLabRouting: boolean;
   canUndo: boolean;
   lastUndoMessage: string | null;
   setStrictConflictValidation: (enabled: boolean) => void;
+  setDedicatedLabRouting: (enabled: boolean) => void;
   addDosen: (input: { kode: string; nama: string; status: DosenStatus }) => {
     ok: boolean;
     error?: string;
@@ -610,6 +612,22 @@ function evaluatePlacementAgainstList(
   return { valid: true, reason: null };
 }
 
+function buildCourseUniqueKey(
+  prodi: string,
+  kode: string,
+  nama: string,
+  semester: string,
+  kelas: string,
+): string {
+  const normKode = kode.trim().toUpperCase();
+  const isPlaceholder =
+    normKode === '' || normKode === '-' || normKode.includes('BELUM TERSEDIA');
+  // When course code is not available yet ([Data Belum Tersedia]), include course name so distinct courses are not treated as duplicates
+  return isPlaceholder
+    ? `${prodi}|${normKode}|${nama.trim()}|${semester}|${kelas}`.toUpperCase()
+    : `${prodi}|${normKode}|${semester}|${kelas}`.toUpperCase();
+}
+
 const JadwalStoreContext = createContext<JadwalStoreContextValue | null>(null);
 
 function loadInitialState(): {
@@ -636,8 +654,8 @@ function loadInitialState(): {
             ketersediaan: {
               ...d.ketersediaan,
               endTime:
-                !d.ketersediaan.isCustom && d.ketersediaan.endTime === '18:00'
-                  ? '17:00'
+                !d.ketersediaan.isCustom && d.ketersediaan.endTime === '17:00'
+                  ? '18:00'
                   : d.ketersediaan.endTime,
             },
           }));
@@ -706,7 +724,7 @@ function loadInitialState(): {
           kodeDosen: kode,
           hari: [...WORK_DAYS],
           startTime: '07:00',
-          endTime: '17:00',
+          endTime: '18:00',
           isCustom: false,
         },
       });
@@ -755,6 +773,7 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
   const [uploadedFiles, setUploadedFiles] = useState<UploadedFileChip[]>([]);
   const [strictConflictValidation, setStrictConflictValidation] =
     useState<boolean>(true);
+  const [dedicatedLabRouting, setDedicatedLabRouting] = useState<boolean>(true);
   const [undoStack, setUndoStack] = useState<UndoEntry[]>([]);
   const [lastUndoMessage, setLastUndoMessage] = useState<string | null>(null);
 
@@ -894,7 +913,7 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
           kodeDosen: kode,
           hari: [...WORK_DAYS],
           startTime: '07:00',
-          endTime: '17:00',
+          endTime: '18:00',
           isCustom: false,
         },
       };
@@ -1119,7 +1138,7 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
         };
       }
       const startTime = input.startTime ?? '07:00';
-      const endTime = input.endTime ?? '17:00';
+      const endTime = input.endTime ?? '18:00';
       if (timeToMinutes(startTime) >= timeToMinutes(endTime)) {
         return {
           ok: false,
@@ -1131,7 +1150,7 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
         hari.length === WORK_DAYS.length &&
         WORK_DAYS.every((wd) => hari.includes(wd)) &&
         startTime === '07:00' &&
-        endTime === '17:00';
+        endTime === '18:00';
 
       setRawDosen((prev) =>
         prev.map((d) =>
@@ -1170,7 +1189,7 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
       let nextId = rawCourses.reduce((max, c) => Math.max(max, c.id), 0) + 1;
       const existingKeys = new Set(
         rawCourses.map((c) =>
-          `${c.prodi}|${c.kode}|${c.semester}|${c.kelas}`.toUpperCase(),
+          buildCourseUniqueKey(c.prodi, c.kode, c.nama, c.semester, c.kelas),
         ),
       );
 
@@ -1301,8 +1320,13 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
 
         const splitClasses = splitCombinedClasses(row.kelas);
         for (const kelas of splitClasses) {
-          const uniqueKey =
-            `${prodi}|${kode}|${semester}|${kelas}`.toUpperCase();
+          const uniqueKey = buildCourseUniqueKey(
+            prodi,
+            kode,
+            nama,
+            semester,
+            kelas,
+          );
           if (existingKeys.has(uniqueKey)) {
             rejectedReasons.push(
               `Duplikat MK: ${prodi} • ${kode} • Sem ${semester} • Kelas ${kelas}`,
@@ -1550,7 +1574,7 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
           kodeDosen: kode,
           hari: [...WORK_DAYS],
           startTime: '07:00',
-          endTime: '17:00',
+          endTime: '18:00',
           isCustom: false,
         },
       });
@@ -1997,7 +2021,7 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
 
       let allowedDays: DayName[] = [...WORK_DAYS];
       let winStart = timeToMinutes('07:00');
-      let winEnd = timeToMinutes('17:00') + 10;
+      let winEnd = timeToMinutes('18:00');
 
       codes.forEach((code, idx) => {
         const k = dosenMap.get(code)?.ketersediaan;
@@ -2008,8 +2032,8 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
           allowedDays = allowedDays.filter((d) => dDays.includes(d));
         }
         winStart = Math.max(winStart, timeToMinutes(k?.startTime ?? '07:00'));
-        const endStr = k?.endTime ?? '17:00';
-        const rawEnd = timeToMinutes(endStr) + (endStr === '17:00' ? 10 : 0);
+        const endStr = k?.endTime ?? '18:00';
+        const rawEnd = timeToMinutes(endStr);
         winEnd = Math.min(winEnd, rawEnd);
       });
 
@@ -2052,8 +2076,29 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
           }
           if (conflict) continue;
 
-          // FR-G2: Rooms 1..22 only
-          for (let room = 1; room <= 22; room++) {
+          // FR-G2 + Dedicated Lab Routing:
+          // - RPL + Laboratorium Praktikum -> Room 24 (E2.005 LABKOM RPL) only
+          // - Teknik Komputer + Laboratorium Praktikum -> Room 27 (E1.004 LAB ROBOTIKA) only
+          // - Others -> Rooms 1..22
+          const normCourseProdi = normalizeProdi(mk.prodi).toUpperCase();
+          let targetRooms: number[];
+          if (
+            dedicatedLabRouting &&
+            mk.kebutuhanRuang === 'Laboratorium Praktikum' &&
+            normCourseProdi === 'RPL'
+          ) {
+            targetRooms = [24];
+          } else if (
+            dedicatedLabRouting &&
+            mk.kebutuhanRuang === 'Laboratorium Praktikum' &&
+            normCourseProdi === 'TEKNIK KOMPUTER'
+          ) {
+            targetRooms = [27];
+          } else {
+            targetRooms = Array.from({ length: 22 }, (_, i) => i + 1);
+          }
+
+          for (const room of targetRooms) {
             let roomTaken = false;
             for (let p = pos; p <= endPos; p++) {
               if (roomBusy.has(`${day}|${room}|${p}`)) {
@@ -2098,10 +2143,31 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
       }
 
       if (!bestCandidate) {
-        parkedReasons.set(
-          mk.id,
-          'Tidak mendapat slot Ruang 1–22 bebas bentrok pada jam dosen.',
-        );
+        const normCourseProdi = normalizeProdi(mk.prodi).toUpperCase();
+        if (
+          dedicatedLabRouting &&
+          mk.kebutuhanRuang === 'Laboratorium Praktikum' &&
+          normCourseProdi === 'RPL'
+        ) {
+          parkedReasons.set(
+            mk.id,
+            'Slot ruang khusus E2.005 (LABKOM RPL) penuh atau bentrok pada jam dosen.',
+          );
+        } else if (
+          dedicatedLabRouting &&
+          mk.kebutuhanRuang === 'Laboratorium Praktikum' &&
+          normCourseProdi === 'TEKNIK KOMPUTER'
+        ) {
+          parkedReasons.set(
+            mk.id,
+            'Slot ruang khusus E1.004 (LAB ROBOTIKA) penuh atau bentrok pada jam dosen.',
+          );
+        } else {
+          parkedReasons.set(
+            mk.id,
+            'Tidak mendapat slot Ruang 1–22 bebas bentrok pada jam dosen.',
+          );
+        }
         overflowCount++;
         continue;
       }
@@ -2228,13 +2294,14 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
     setLastAudit(audit);
 
     if (shouldSyncWithBackend()) {
-      void apiRequest('/api/v1/jadwal/generate', { method: 'POST' }).catch(
-        () => {},
-      );
+      void apiRequest('/api/v1/jadwal/generate', {
+        method: 'POST',
+        body: JSON.stringify({ dedicatedLabRouting }),
+      }).catch(() => {});
     }
 
     return audit;
-  }, [dosenMap, pengaturanWaktu, pushUndo, rawCourses]);
+  }, [dedicatedLabRouting, dosenMap, pengaturanWaktu, pushUndo, rawCourses]);
 
   const updatePengaturanWaktu = useCallback(
     (next: Partial<PengaturanWaktu>) => {
@@ -2280,9 +2347,11 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
     lastAudit,
     uploadedFiles,
     strictConflictValidation,
+    dedicatedLabRouting,
     canUndo: undoStack.length > 0,
     lastUndoMessage,
     setStrictConflictValidation,
+    setDedicatedLabRouting,
     addDosen,
     updateDosen,
     deleteDosen,

@@ -27,9 +27,10 @@ class PenjadwalanController extends Controller
         ]);
     }
 
-    public function generate(): JsonResponse
+    public function generate(Request $request): JsonResponse
     {
-        $audit = $this->engine->generate();
+        $dedicatedLabRouting = $request->boolean('dedicatedLabRouting', true);
+        $audit = $this->engine->generate($dedicatedLabRouting);
 
         return response()->json([
             'data' => [

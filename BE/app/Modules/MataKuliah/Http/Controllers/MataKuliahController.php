@@ -390,9 +390,11 @@ class MataKuliahController extends Controller
 
             $classes = CourseNormalizer::splitCombinedClasses($rawKelas);
             foreach ($classes as $kelas) {
+                $isPlaceholderCode = $kode === '' || $kode === '-' || str_contains($kode, 'BELUM TERSEDIA');
                 $duplicate = MataKuliah::query()
                     ->where('prodi', $prodi)
                     ->where('kode', $kode)
+                    ->when($isPlaceholderCode, fn ($q) => $q->where('nama', $nama))
                     ->where('semester', $semester)
                     ->where('kelas', $kelas)
                     ->exists();

@@ -6,6 +6,7 @@ import {
   buildFullMatrixCsv,
   buildOfflineHtmlDocument,
   exportMatrixImage,
+  formatSemesterKelas,
   getProdiCardClass,
   TOTAL_POS,
   triggerBlobDownload,
@@ -41,14 +42,17 @@ export function JadwalMatriksPage() {
     parkedCourses,
     pengaturanWaktu,
     strictConflictValidation,
+    dedicatedLabRouting,
     canUndo,
     lastUndoMessage,
     setStrictConflictValidation,
+    setDedicatedLabRouting,
     validatePlacement,
     placeCourse,
     parkCourse,
     swapCourses,
     undoLastScheduleAction,
+    generateSchedule,
   } = useJadwalStore();
 
   const paramDay = useMemo<'ALL' | DayName>(() => {
@@ -91,6 +95,7 @@ export function JadwalMatriksPage() {
   const [pendingSplit, setPendingSplit] =
     useState<PendingSplitConfirmation | null>(null);
   const [detailCourse, setDetailCourse] = useState<MataKuliah | null>(null);
+  const [matrixMessage, setMatrixMessage] = useState<string | null>(null);
 
   // Quick placement inside detail modal (also enables keyboard/button placement)
   const [quickDay, setQuickDay] = useState<DayName>('SENIN');
@@ -252,17 +257,42 @@ export function JadwalMatriksPage() {
     return { mode: 'invalid' as const, reason: check.reason };
   }
 
+  function getTargetPosFromDragEvent(
+    e: DragEvent<HTMLTableCellElement>,
+    basePos: number,
+    occ:
+      | { course: MataKuliah; segment: JadwalSegmen; isStart: boolean }
+      | undefined,
+  ): number {
+    if (!occ || occ.segment.len <= 1) {
+      return basePos;
+    }
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (!rect.height || rect.height <= 0) {
+      return basePos;
+    }
+    const relY = Math.max(0, e.clientY - rect.top);
+    const subRowHeight = rect.height / occ.segment.len;
+    const offset = Math.min(
+      occ.segment.len - 1,
+      Math.max(0, Math.floor(relY / subRowHeight)),
+    );
+    return basePos + offset;
+  }
+
   function handleSlotDragOver(
-    e: DragEvent,
+    e: DragEvent<HTMLTableCellElement>,
     day: DayName,
     roomId: number,
-    pos: number,
+    basePos: number,
+    occ?: { course: MataKuliah; segment: JadwalSegmen; isStart: boolean },
   ) {
     e.preventDefault();
     const activeId =
       draggedCourseId ?? Number(e.dataTransfer.getData('text/plain'));
     if (!activeId) return;
 
+    const pos = getTargetPosFromDragEvent(e, basePos, occ);
     const slotKey = `${day}|${roomId}|${pos}`;
     setHoveredSlotKey(slotKey);
 
@@ -277,14 +307,16 @@ export function JadwalMatriksPage() {
   }
 
   function handleSlotDrop(
-    e: DragEvent,
+    e: DragEvent<HTMLTableCellElement>,
     day: DayName,
     roomId: number,
-    pos: number,
+    basePos: number,
+    occ?: { course: MataKuliah; segment: JadwalSegmen; isStart: boolean },
   ) {
     e.preventDefault();
     const activeId =
       draggedCourseId ?? Number(e.dataTransfer.getData('text/plain'));
+    const pos = getTargetPosFromDragEvent(e, basePos, occ);
     setHoveredSlotKey(null);
     setHoveredState(null);
     setDraggedCourseId(null);
@@ -423,8 +455,21 @@ export function JadwalMatriksPage() {
           </p>
         </div>
 
-        {/* FR-E1..FR-E3: Tombol Ekspor */}
+        {/* FR-E1..FR-E3: Tombol Generate & Ekspor */}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+          <Button
+            size="sm"
+            variant="primary"
+            onClick={() => {
+              const audit = generateSchedule();
+              setMatrixMessage(
+                `Generate jadwal selesai: ${audit.scheduled_count} MK terjadwal otomatis di Ruang 1–22, ${audit.parked_count} MK diparkir, ${audit.conflicts_count} bentrok.`,
+              );
+            }}
+            disabled={readyCourses.length === 0}
+          >
+            <i className="bi bi-magic" /> Generate Jadwal Otomatis
+          </Button>
           <Button
             size="sm"
             variant="outline"
@@ -472,6 +517,7 @@ export function JadwalMatriksPage() {
         </div>
       </header>
 
+      {matrixMessage && <Alert tone="success">{matrixMessage}</Alert>}
       {lastUndoMessage && <Alert tone="info">{lastUndoMessage}</Alert>}
 
       {/* FR-X4: Panel Parkir di Atas Matriks */}
@@ -558,28 +604,17 @@ export function JadwalMatriksPage() {
                     : ''
                 }`}
               >
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    gap: '4px',
-                  }}
-                >
-                  <strong>
-                    {mk.prodi} {mk.semester}
-                    {mk.kelas} • {mk.kode}
-                  </strong>
-                  <span>{mk.sks} SKS</span>
+                <div className="ds-course-card__header">
+                  {mk.kode} • {formatSemesterKelas(mk.semester, mk.kelas)} (
+                  {mk.sks} SKS)
                 </div>
-                <div style={{ fontWeight: 600 }}>{mk.nama}</div>
-                <div
-                  style={{
-                    fontSize: '0.7rem',
-                    color: 'var(--color-ink-secondary)',
-                  }}
-                >
-                  {mk.dosen1?.display ?? mk.kodeDosen1 ?? '-'}
+                <div className="ds-course-card__title">{mk.nama}</div>
+                <div className="ds-course-card__lecturer">
+                  {mk.dosen1?.nama ??
+                    mk.dosen1?.display ??
+                    mk.kodeDosen1 ??
+                    '-'}
+                  {mk.dosen2 ? ` / ${mk.dosen2.nama || mk.dosen2.display}` : ''}
                 </div>
                 {mk.parkedReason && (
                   <div
@@ -649,23 +684,50 @@ export function JadwalMatriksPage() {
             ))}
           </div>
 
-          <label
+          <div
             style={{
-              display: 'inline-flex',
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: '1rem',
               alignItems: 'center',
-              gap: '0.45rem',
-              fontSize: 'var(--text-body-sm-size)',
-              fontWeight: 600,
-              cursor: 'pointer',
             }}
           >
-            <input
-              type="checkbox"
-              checked={strictConflictValidation}
-              onChange={(e) => setStrictConflictValidation(e.target.checked)}
-            />
-            Validasi Konflik Ketat (Dosen &amp; Semester+Kelas)
-          </label>
+            <label
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.45rem',
+                fontSize: 'var(--text-body-sm-size)',
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={strictConflictValidation}
+                onChange={(e) => setStrictConflictValidation(e.target.checked)}
+              />
+              Validasi Konflik Ketat (Dosen &amp; Semester+Kelas)
+            </label>
+
+            <label
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.45rem',
+                fontSize: 'var(--text-body-sm-size)',
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={dedicatedLabRouting}
+                onChange={(e) => setDedicatedLabRouting(e.target.checked)}
+              />
+              Generate Lab Khusus (RPL → LABKOM RPL, TEKKOM → LAB ROBOTIKA)
+            </label>
+          </div>
         </div>
       </Card>
 
@@ -714,57 +776,103 @@ export function JadwalMatriksPage() {
             </tr>
           </thead>
           <tbody>
-            {visibleDays.flatMap((day) => {
+            {visibleDays.flatMap((day, dIdx) => {
               const slots = buildDayTimeSlots(day, pengaturanWaktu);
-              return slots.map((slot, sIdx) => {
-                if (slot.isBreak) {
+              const isAltDay = dIdx % 2 === 1;
+              return [
+                <tr key={`${day}-banner`} className="ds-matrix-day-banner">
+                  <td
+                    colSpan={3}
+                    className="ds-matrix-sticky-col-1 ds-matrix-day-banner__sticky"
+                  >
+                    <i
+                      className="bi bi-calendar3"
+                      style={{ marginRight: '6px' }}
+                    />
+                    HARI {day}
+                  </td>
+                  <td colSpan={visibleRooms.length}>
+                    <strong>HARI {day}</strong> • Pos 1–12 (07:00 – 18:00)
+                  </td>
+                </tr>,
+                ...slots.map((slot, sIdx) => {
+                  if (slot.isBreak) {
+                    return (
+                      <tr key={`${day}-break`} className="ds-matrix-break-row">
+                        <td className="ds-matrix-sticky-col-1">
+                          <span className="ds-matrix-day-pill">{day}</span>
+                        </td>
+                        <td className="ds-matrix-sticky-col-2">{slot.label}</td>
+                        <td className="ds-matrix-sticky-col-3">-</td>
+                        <td colSpan={visibleRooms.length}>
+                          JAM ISTIRAHAT ({slot.label})
+                        </td>
+                      </tr>
+                    );
+                  }
+
+                  const pos = slot.pos ?? 1;
                   return (
-                    <tr key={`${day}-break`} className="ds-matrix-break-row">
-                      <td className="ds-matrix-sticky-col-1">
-                        {sIdx === 0 ? day : ''}
+                    <tr
+                      key={`${day}-pos-${pos}`}
+                      className={
+                        isAltDay
+                          ? 'ds-matrix-day-row--alt'
+                          : 'ds-matrix-day-row'
+                      }
+                    >
+                      <td
+                        className={`ds-matrix-sticky-col-1 ${
+                          sIdx === 0 ? 'ds-matrix-sticky-col-1--start' : ''
+                        }`.trim()}
+                      >
+                        <span
+                          className={`ds-matrix-day-pill ${
+                            sIdx === 0
+                              ? 'ds-matrix-day-pill--primary'
+                              : 'ds-matrix-day-pill--sub'
+                          }`}
+                        >
+                          {day}
+                        </span>
                       </td>
                       <td className="ds-matrix-sticky-col-2">{slot.label}</td>
-                      <td className="ds-matrix-sticky-col-3">-</td>
-                      <td colSpan={visibleRooms.length}>
-                        JAM ISTIRAHAT ({slot.label})
-                      </td>
-                    </tr>
-                  );
-                }
+                      <td className="ds-matrix-sticky-col-3">{pos}</td>
+                      {visibleRooms.map((room) => {
+                        const slotKey = `${day}|${room.id}|${pos}`;
+                        const occ = slotOccupancy.get(slotKey);
+                        if (occ && !occ.isStart) {
+                          return null;
+                        }
+                        const isHovered = occ
+                          ? Array.from(
+                              { length: occ.segment.len },
+                              (_, i) => `${day}|${room.id}|${pos + i}`,
+                            ).includes(hoveredSlotKey ?? '')
+                          : hoveredSlotKey === slotKey;
+                        const hoverClass =
+                          isHovered && hoveredState === 'valid'
+                            ? 'ds-matrix-slot--valid'
+                            : isHovered && hoveredState === 'invalid'
+                              ? 'ds-matrix-slot--invalid'
+                              : isHovered && hoveredState === 'split'
+                                ? 'ds-matrix-slot--split'
+                                : '';
 
-                const pos = slot.pos ?? 1;
-                return (
-                  <tr key={`${day}-pos-${pos}`}>
-                    <td className="ds-matrix-sticky-col-1">
-                      {sIdx === 0 ? day : ''}
-                    </td>
-                    <td className="ds-matrix-sticky-col-2">{slot.label}</td>
-                    <td className="ds-matrix-sticky-col-3">{pos}</td>
-                    {visibleRooms.map((room) => {
-                      const slotKey = `${day}|${room.id}|${pos}`;
-                      const occ = slotOccupancy.get(slotKey);
-                      const isHovered = hoveredSlotKey === slotKey;
-                      const hoverClass =
-                        isHovered && hoveredState === 'valid'
-                          ? 'ds-matrix-slot--valid'
-                          : isHovered && hoveredState === 'invalid'
-                            ? 'ds-matrix-slot--invalid'
-                            : isHovered && hoveredState === 'split'
-                              ? 'ds-matrix-slot--split'
-                              : '';
-
-                      return (
-                        <td
-                          key={slotKey}
-                          data-testid={`slot-${day}-${room.id}-${pos}`}
-                          className={`ds-matrix-slot ${hoverClass}`.trim()}
-                          onDragOver={(e) =>
-                            handleSlotDragOver(e, day, room.id, pos)
-                          }
-                          onDrop={(e) => handleSlotDrop(e, day, room.id, pos)}
-                        >
-                          {occ ? (
-                            occ.isStart ? (
+                        return (
+                          <td
+                            key={slotKey}
+                            rowSpan={occ ? occ.segment.len : undefined}
+                            data-testid={`slot-${day}-${room.id}-${pos}`}
+                            className={`ds-matrix-slot ${hoverClass}`.trim()}
+                            onDragOver={(e) =>
+                              handleSlotDragOver(e, day, room.id, pos, occ)
+                            }
+                            onDrop={(e) =>
+                              handleSlotDrop(e, day, room.id, pos, occ)
+                            }
+                          >
+                            {occ ? (
                               <div
                                 draggable
                                 onDragStart={(e) =>
@@ -781,75 +889,55 @@ export function JadwalMatriksPage() {
                                     ? 'ds-course-card--highlight'
                                     : ''
                                 }`}
+                                style={{
+                                  height: '100%',
+                                  minHeight: `${occ.segment.len * 58 - 5}px`,
+                                }}
                               >
+                                <div className="ds-course-card__header">
+                                  {occ.course.kode} •{' '}
+                                  {formatSemesterKelas(
+                                    occ.course.semester,
+                                    occ.course.kelas,
+                                  )}{' '}
+                                  ({occ.segment.len} SKS)
+                                  {occ.segment.badgeLabel
+                                    ? ` ${occ.segment.badgeLabel} Terpisah`
+                                    : ''}
+                                </div>
                                 <div
+                                  className="ds-course-card__title"
                                   style={{
-                                    display: 'flex',
-                                    justifyContent: 'space-between',
-                                    alignItems: 'center',
-                                    gap: '4px',
+                                    WebkitLineClamp:
+                                      occ.segment.len >= 3 ? 3 : 2,
                                   }}
                                 >
-                                  <strong>
-                                    {occ.course.prodi} {occ.course.semester}
-                                    {occ.course.kelas}
-                                  </strong>
-                                  {occ.segment.badgeLabel ? (
-                                    <Badge tone="accent">
-                                      {occ.segment.badgeLabel} Terpisah
-                                    </Badge>
-                                  ) : (
-                                    <span>{occ.segment.len} SKS</span>
-                                  )}
-                                </div>
-                                <div>
-                                  <strong>{occ.course.kode}</strong> —{' '}
                                   {occ.course.nama}
                                 </div>
                                 <div
+                                  className="ds-course-card__lecturer"
                                   style={{
-                                    fontSize: '0.68rem',
-                                    color: 'var(--color-ink-secondary)',
+                                    WebkitLineClamp:
+                                      occ.segment.len >= 3 ? 3 : 2,
                                   }}
                                 >
-                                  {occ.course.dosen1?.display ??
+                                  {occ.course.dosen1?.nama ??
+                                    occ.course.dosen1?.display ??
                                     occ.course.kodeDosen1 ??
                                     '-'}
                                   {occ.course.dosen2
-                                    ? ` / ${occ.course.dosen2.display}`
+                                    ? ` / ${occ.course.dosen2.nama || occ.course.dosen2.display}`
                                     : ''}
                                 </div>
                               </div>
-                            ) : (
-                              <div
-                                draggable
-                                onDragStart={(e) =>
-                                  handleDragStart(e, occ.course.id)
-                                }
-                                onDragEnd={handleDragEnd}
-                                onClick={() =>
-                                  openCourseDetailModal(occ.course)
-                                }
-                                className={`ds-course-card ${getProdiCardClass(
-                                  occ.course.prodi,
-                                )}`}
-                                style={{ opacity: 0.78, fontSize: '0.68rem' }}
-                              >
-                                <strong>
-                                  ↳ {occ.course.kode} ({occ.course.prodi}{' '}
-                                  {occ.course.semester}
-                                  {occ.course.kelas})
-                                </strong>
-                                <span>Lanjutan Pos {pos}</span>
-                              </div>
-                            )
-                          ) : null}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                );
-              });
+                            ) : null}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  );
+                }),
+              ];
             })}
           </tbody>
         </table>

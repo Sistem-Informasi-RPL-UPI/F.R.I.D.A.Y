@@ -188,7 +188,7 @@ export interface UploadedFileChip {
 }
 
 export const MORNING_MAX_POS = 6;
-export const TOTAL_POS = 11;
+export const TOTAL_POS = 12;
 
 /**
  * Exact 37 rooms from PRD Lampiran A and MAP JADWAL GANJIL 2023-2024_kosong.xlsx.
@@ -637,17 +637,9 @@ export function buildDayTimeSlots(
   });
 
   cursor = afternoonStart;
-  const maxDayEndMinutes = 17 * 60; // 17:00 sharp
   for (let pos = MORNING_MAX_POS + 1; pos <= TOTAL_POS; pos++) {
     const startTime = minutesToTime(cursor);
-    const rawNext = cursor + durasi;
-    const cappedNext =
-      pos === TOTAL_POS &&
-      cursor < maxDayEndMinutes &&
-      rawNext > maxDayEndMinutes
-        ? maxDayEndMinutes
-        : rawNext;
-    const endTime = minutesToTime(cappedNext);
+    const endTime = minutesToTime(cursor + durasi);
     slots.push({
       pos,
       isBreak: false,
@@ -656,7 +648,7 @@ export function buildDayTimeSlots(
       label: `${startTime} - ${endTime}`,
       session: 'siang',
     });
-    cursor = cappedNext;
+    cursor += durasi;
   }
 
   return slots;
@@ -679,6 +671,17 @@ export function getSegmentTimeRange(
     endTime,
     label: `${startTime} - ${endTime}`,
   };
+}
+
+export function formatSemesterKelas(semester: string, kelas: string): string {
+  const s = normalizeDecimalText(semester).trim();
+  const k = normalizeDecimalText(kelas).trim().toUpperCase();
+  if (!s) return k;
+  if (!k) return s;
+  if (k.startsWith(s) && k.length > s.length) {
+    return k;
+  }
+  return `${s}${k}`;
 }
 
 export function getProdiCardClass(prodi: string): string {

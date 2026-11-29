@@ -28,6 +28,8 @@ export function IntegratorPage() {
     pendingDosenCourses,
     uploadedFiles,
     lastAudit,
+    dedicatedLabRouting,
+    setDedicatedLabRouting,
     importCourseRows,
     addManualCourse,
     mapPendingCourseLecturers,
@@ -305,6 +307,30 @@ export function IntegratorPage() {
           agar pencocokan dosen berjalan otomatis.
         </Alert>
       )}
+
+      {/* Filter Alokasi Lab Khusus (RPL -> LABKOM RPL, Teknik Komputer -> LAB ROBOTIKA) */}
+      <Card style={{ padding: '0.85rem 1.25rem' }}>
+        <label
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '0.5rem',
+            fontSize: 'var(--text-body-sm-size)',
+            fontWeight: 600,
+            cursor: 'pointer',
+          }}
+        >
+          <input
+            type="checkbox"
+            checked={dedicatedLabRouting}
+            onChange={(e) => setDedicatedLabRouting(e.target.checked)}
+          />
+          Alokasikan otomatis Laboratorium Praktikum: Prodi{' '}
+          <strong>RPL → E2.005 (LABKOM RPL)</strong> &amp;{' '}
+          <strong>Teknik Komputer → E1.004 (LAB ROBOTIKA)</strong> (parkir bila
+          penuh)
+        </label>
+      </Card>
 
       {feedback && <Alert tone={feedback.tone}>{feedback.text}</Alert>}
 
