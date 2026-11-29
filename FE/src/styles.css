@@ -284,6 +284,12 @@ main {
   box-shadow: 0 0 0 3px var(--color-primary-soft);
 }
 
+.ds-input[readonly] {
+  background-color: var(--color-surface-muted);
+  color: var(--color-ink-secondary);
+  cursor: default;
+}
+
 .ds-input--error {
   border-color: var(--color-danger);
 }

@@ -100,10 +100,9 @@ export function LoanRecordsTable({
                       <td>
                         {record.purposeCategory === 'kuliah' ? (
                           <div>
-                            <strong>{record.mataKuliah}</strong> ({record.prodi}{' '}
-                            {record.kelas})
+                            <strong>{record.ruangan}</strong>
                             <div className="mhs-loan-meta-text">
-                              {record.dosenPengampu} • {record.ruangan}
+                              {record.prodi} • Kelas {record.kelas}
                             </div>
                           </div>
                         ) : (

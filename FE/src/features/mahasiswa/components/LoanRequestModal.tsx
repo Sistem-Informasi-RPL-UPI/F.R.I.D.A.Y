@@ -43,6 +43,7 @@ export function LoanRequestModal({
   onUpdateField,
 }: LoanRequestModalProps) {
   const activePurpose = getPurposeCategory(formValues.borrowerType);
+  const isPjMahasiswa = formValues.borrowerType === 'pj_mahasiswa';
 
   return (
     <div className="ds-modal-backdrop" onClick={onClose}>
@@ -62,13 +63,7 @@ export function LoanRequestModal({
               <h4 id="loan-modal-title" className="mhs-loan-modal__title">
                 Formulir Peminjaman — {selectedItem.name}
               </h4>
-              <Badge
-                tone={
-                  formValues.borrowerType === 'pj_mahasiswa'
-                    ? 'primary'
-                    : 'secondary'
-                }
-              >
+              <Badge tone={isPjMahasiswa ? 'primary' : 'secondary'}>
                 {getBorrowerLabel(formValues.borrowerType)} •{' '}
                 {getPurposeLabel(activePurpose)}
               </Badge>
@@ -110,22 +105,31 @@ export function LoanRequestModal({
               label="Barang yang Dipinjam *"
               error={errors.itemId}
             >
-              <select
-                id="loan-item-select"
-                className={`ds-select ${errors.itemId ? 'ds-input--error' : ''}`}
-                value={formValues.itemId}
-                onChange={(e) => onItemChange(e.target.value as LoanItemId)}
-              >
-                {items.map((item) => (
-                  <option
-                    key={item.id}
-                    value={item.id}
-                    disabled={item.availableStock === 0}
-                  >
-                    {item.name} ({item.code}) — Sisa {item.availableStock} unit
-                  </option>
-                ))}
-              </select>
+              {isPjMahasiswa ? (
+                <Input
+                  id="loan-item-select"
+                  value={`${selectedItem.name} (${selectedItem.code})`}
+                  readOnly
+                />
+              ) : (
+                <select
+                  id="loan-item-select"
+                  className={`ds-select ${errors.itemId ? 'ds-input--error' : ''}`}
+                  value={formValues.itemId}
+                  onChange={(e) => onItemChange(e.target.value as LoanItemId)}
+                >
+                  {items.map((item) => (
+                    <option
+                      key={item.id}
+                      value={item.id}
+                      disabled={item.availableStock === 0}
+                    >
+                      {item.name} ({item.code}) — Sisa {item.availableStock}{' '}
+                      unit
+                    </option>
+                  ))}
+                </select>
+              )}
             </FormField>
 
             <FormField
@@ -147,7 +151,7 @@ export function LoanRequestModal({
             <FormField
               id="loan-borrower-name"
               label={
-                formValues.borrowerType === 'pj_mahasiswa'
+                isPjMahasiswa
                   ? 'Nama Lengkap PJ Mahasiswa *'
                   : 'Nama Penanggung Jawab Organisasi *'
               }
@@ -158,6 +162,7 @@ export function LoanRequestModal({
                 placeholder="Contoh: Alya Rahmadani"
                 value={formValues.borrowerName}
                 hasError={Boolean(errors.borrowerName)}
+                readOnly={isPjMahasiswa}
                 onChange={(e) => onUpdateField('borrowerName', e.target.value)}
               />
             </FormField>
@@ -172,26 +177,31 @@ export function LoanRequestModal({
                 placeholder="Contoh: 2201024"
                 value={formValues.borrowerNim}
                 hasError={Boolean(errors.borrowerNim)}
+                readOnly={isPjMahasiswa}
                 onChange={(e) => onUpdateField('borrowerNim', e.target.value)}
               />
             </FormField>
 
-            <FormField
-              id="loan-contact-phone"
-              label="No. HP / WhatsApp *"
-              error={errors.contactPhone}
-            >
-              <Input
+            {!isPjMahasiswa ? (
+              <FormField
                 id="loan-contact-phone"
-                type="tel"
-                placeholder="Contoh: 081234567890"
-                value={formValues.contactPhone}
-                hasError={Boolean(errors.contactPhone)}
-                onChange={(e) => onUpdateField('contactPhone', e.target.value)}
-              />
-            </FormField>
+                label="No. HP / WhatsApp *"
+                error={errors.contactPhone}
+              >
+                <Input
+                  id="loan-contact-phone"
+                  type="tel"
+                  placeholder="Contoh: 081234567890"
+                  value={formValues.contactPhone}
+                  hasError={Boolean(errors.contactPhone)}
+                  onChange={(e) =>
+                    onUpdateField('contactPhone', e.target.value)
+                  }
+                />
+              </FormField>
+            ) : null}
 
-            {formValues.borrowerType === 'pj_mahasiswa' ? (
+            {isPjMahasiswa ? (
               <LoanFormFieldsKuliah
                 values={formValues}
                 errors={errors}

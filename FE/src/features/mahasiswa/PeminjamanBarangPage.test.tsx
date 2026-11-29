@@ -40,8 +40,8 @@ describe('PeminjamanBarangPage', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('opens PJ Mahasiswa Kuliah modal with only HDMI & Proyektor options and closes via button or Escape', () => {
-    renderPage();
+  it('auto-fills item and user profile (readOnly) and hides phone/dosen/mata kuliah for PJ Mahasiswa', () => {
+    renderPage('pj_mahasiswa');
 
     fireEvent.click(screen.getByRole('button', { name: /Pinjam Kabel HDMI/i }));
 
@@ -50,15 +50,36 @@ describe('PeminjamanBarangPage', () => {
     expect(
       within(dialog).getByText(/PJ Mahasiswa • Kebutuhan Kuliah/i),
     ).toBeTruthy();
-    expect(within(dialog).getByLabelText(/Mata Kuliah/i)).toBeTruthy();
-    expect(within(dialog).getByLabelText(/Dosen Pengampu/i)).toBeTruthy();
-    expect(within(dialog).getByLabelText(/Ruangan Kuliah/i)).toBeTruthy();
-    expect(within(dialog).queryByLabelText(/Nama Organisasi/i)).toBeNull();
 
-    const itemSelect = within(dialog).getByLabelText(
+    const itemInput = within(dialog).getByLabelText(
       /Barang yang Dipinjam/i,
-    ) as HTMLSelectElement;
-    expect(itemSelect.options.length).toBe(2);
+    ) as HTMLInputElement;
+    expect(itemInput.value).toBe('Kabel HDMI (INV-HDMI-01)');
+    expect(itemInput.readOnly).toBe(true);
+
+    const nameInput = within(dialog).getByLabelText(
+      /Nama Lengkap PJ Mahasiswa/i,
+    ) as HTMLInputElement;
+    expect(nameInput.value).toBe('Alya Rahmadani');
+    expect(nameInput.readOnly).toBe(true);
+
+    const nimInput = within(dialog).getByLabelText(
+      /NIM Peminjam/i,
+    ) as HTMLInputElement;
+    expect(nimInput.value).toBe('2201024');
+    expect(nimInput.readOnly).toBe(true);
+
+    const prodiInput = within(dialog).getByLabelText(
+      /Program Studi/i,
+    ) as HTMLInputElement;
+    expect(prodiInput.value).toBe('RPL');
+    expect(prodiInput.readOnly).toBe(true);
+
+    expect(within(dialog).getByLabelText(/Kelas \/ Angkatan/i)).toBeTruthy();
+    expect(within(dialog).getByLabelText(/Ruangan Kuliah/i)).toBeTruthy();
+    expect(within(dialog).queryByLabelText(/No\. HP \/ WhatsApp/i)).toBeNull();
+    expect(within(dialog).queryByLabelText(/Mata Kuliah/i)).toBeNull();
+    expect(within(dialog).queryByLabelText(/Dosen Pengampu/i)).toBeNull();
 
     fireEvent.click(
       within(dialog).getByRole('button', { name: 'Tutup formulir' }),
@@ -66,7 +87,14 @@ describe('PeminjamanBarangPage', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: /Pinjam Proyektor/i }));
-    expect(screen.getByRole('dialog')).toBeTruthy();
+    const proyektorDialog = screen.getByRole('dialog');
+    expect(
+      (
+        within(proyektorDialog).getByLabelText(
+          /Barang yang Dipinjam/i,
+        ) as HTMLInputElement
+      ).value,
+    ).toBe('Proyektor (INV-PRJ-01)');
 
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -119,8 +147,8 @@ describe('PeminjamanBarangPage', () => {
     expect(itemSelect.options.length).toBe(3);
   });
 
-  it('keeps the modal open and shows validation alerts on incomplete submit', () => {
-    renderPage();
+  it('keeps the modal open and shows validation alerts on incomplete PJ Mahasiswa submit', () => {
+    renderPage('pj_mahasiswa');
 
     fireEvent.click(screen.getByRole('button', { name: /Pinjam Kabel HDMI/i }));
     const dialog = screen.getByRole('dialog');
@@ -131,31 +159,20 @@ describe('PeminjamanBarangPage', () => {
 
     expect(screen.getByRole('dialog')).toBeTruthy();
     expect(within(dialog).getAllByRole('alert').length).toBeGreaterThan(0);
+    expect(within(dialog).getByText(/Kelas wajib diisi/i)).toBeTruthy();
     expect(
-      within(dialog).getByText(/Nomor HP \/ WhatsApp wajib diisi/i),
-    ).toBeTruthy();
-    expect(
-      within(dialog).getByText(/Nama mata kuliah wajib diisi/i),
+      within(dialog).getByText(/Ruangan kuliah wajib diisi/i),
     ).toBeTruthy();
   });
 
-  it('submits a PJ Mahasiswa loan for Kabel HDMI, closes modal, and decrements stock', () => {
+  it('submits a PJ Mahasiswa loan for Kabel HDMI using auto-filled profile, closes modal, and decrements stock', () => {
     renderPage('pj_mahasiswa');
 
     fireEvent.click(screen.getByRole('button', { name: /Pinjam Kabel HDMI/i }));
     const dialog = screen.getByRole('dialog');
 
-    fireEvent.change(within(dialog).getByLabelText(/No\. HP \/ WhatsApp/i), {
-      target: { value: '081234567899' },
-    });
     fireEvent.change(within(dialog).getByLabelText(/Kelas \/ Angkatan/i), {
       target: { value: '4B' },
-    });
-    fireEvent.change(within(dialog).getByLabelText(/Mata Kuliah/i), {
-      target: { value: 'Pemrograman Web Lanjut' },
-    });
-    fireEvent.change(within(dialog).getByLabelText(/Dosen Pengampu/i), {
-      target: { value: 'Ibu Sari Dewi' },
     });
     fireEvent.change(within(dialog).getByLabelText(/Ruangan Kuliah/i), {
       target: { value: 'R.205' },
@@ -173,7 +190,8 @@ describe('PeminjamanBarangPage', () => {
     ).toBeTruthy();
 
     const table = screen.getByRole('table');
-    expect(within(table).getByText(/Pemrograman Web Lanjut/i)).toBeTruthy();
+    expect(within(table).getByText('R.205')).toBeTruthy();
+    expect(within(table).getByText(/RPL • Kelas 4B/i)).toBeTruthy();
     expect(within(table).getByText('RPL/PJM/2025/0103')).toBeTruthy();
     expect(screen.getByText('5 / 8 unit')).toBeTruthy();
   });

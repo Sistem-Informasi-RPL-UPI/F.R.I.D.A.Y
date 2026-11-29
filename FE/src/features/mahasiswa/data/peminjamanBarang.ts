@@ -181,11 +181,9 @@ export const INITIAL_LOAN_RECORDS: readonly ItemLoanRecord[] = [
     quantity: 1,
     borrowerName: 'Alya Rahmadani',
     borrowerNim: '2201024',
-    contactPhone: '081234567890',
+    contactPhone: '',
     prodi: 'RPL',
     kelas: '4A',
-    mataKuliah: 'Rekayasa Kebutuhan Perangkat Lunak',
-    dosenPengampu: 'Dr. Raden Budiarto',
     ruangan: 'Lab Multimedia (R.12)',
     tanggalPinjam: '2025-06-19',
     jamMulai: '08:00',
@@ -341,10 +339,6 @@ export function validateLoanForm(
     errors.borrowerNim = 'NIM wajib diisi.';
   }
 
-  if (!values.contactPhone.trim()) {
-    errors.contactPhone = 'Nomor HP / WhatsApp wajib diisi.';
-  }
-
   if (!values.tanggalPinjam) {
     errors.tanggalPinjam = 'Tanggal pinjam wajib diisi.';
   }
@@ -364,12 +358,6 @@ export function validateLoanForm(
     if (!values.kelas.trim()) {
       errors.kelas = 'Kelas wajib diisi.';
     }
-    if (!values.mataKuliah.trim()) {
-      errors.mataKuliah = 'Nama mata kuliah wajib diisi.';
-    }
-    if (!values.dosenPengampu.trim()) {
-      errors.dosenPengampu = 'Nama dosen pengampu wajib diisi.';
-    }
     if (!values.ruangan.trim()) {
       errors.ruangan = 'Ruangan kuliah wajib diisi.';
     }
@@ -382,6 +370,9 @@ export function validateLoanForm(
       errors.jamSelesai = 'Jam selesai harus lebih akhir dari jam mulai.';
     }
   } else {
+    if (!values.contactPhone.trim()) {
+      errors.contactPhone = 'Nomor HP / WhatsApp wajib diisi.';
+    }
     if (!values.namaOrganisasi.trim()) {
       errors.namaOrganisasi = 'Nama organisasi wajib diisi.';
     }

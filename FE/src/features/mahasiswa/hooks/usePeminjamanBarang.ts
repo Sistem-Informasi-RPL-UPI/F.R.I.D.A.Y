@@ -180,9 +180,18 @@ export function usePeminjamanBarang(
       itemCode: selectedItem.code,
       itemName: selectedItem.name,
       quantity,
-      borrowerName: currentValues.borrowerName.trim(),
-      borrowerNim: currentValues.borrowerNim.trim(),
-      contactPhone: currentValues.contactPhone.trim(),
+      borrowerName:
+        verifiedRole === 'pj_mahasiswa'
+          ? activeUser.name
+          : currentValues.borrowerName.trim(),
+      borrowerNim:
+        verifiedRole === 'pj_mahasiswa'
+          ? activeUser.nim
+          : currentValues.borrowerNim.trim(),
+      contactPhone:
+        verifiedRole === 'pj_mahasiswa'
+          ? ''
+          : currentValues.contactPhone.trim(),
       tanggalPinjam: currentValues.tanggalPinjam,
       jamMulai: currentValues.jamMulai,
       tanggalKembali:
@@ -195,10 +204,8 @@ export function usePeminjamanBarang(
       createdAt: new Date().toISOString(),
       ...(verifiedRole === 'pj_mahasiswa'
         ? {
-            prodi: currentValues.prodi.trim(),
+            prodi: activeUser.prodi ?? 'RPL',
             kelas: currentValues.kelas.trim(),
-            mataKuliah: currentValues.mataKuliah.trim(),
-            dosenPengampu: currentValues.dosenPengampu.trim(),
             ruangan: currentValues.ruangan.trim(),
           }
         : {

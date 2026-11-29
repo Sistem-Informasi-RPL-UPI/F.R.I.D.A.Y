@@ -1,9 +1,5 @@
 import { FormField, Input } from '../../../shared/ui';
-import {
-  PRODI_OPTIONS,
-  type LoanFormErrors,
-  type LoanFormValues,
-} from '../data/peminjamanBarang';
+import type { LoanFormErrors, LoanFormValues } from '../data/peminjamanBarang';
 
 export interface LoanFormFieldsProps {
   values: LoanFormValues;
@@ -22,18 +18,7 @@ export function LoanFormFieldsKuliah({
   return (
     <>
       <FormField id="loan-prodi" label="Program Studi *" error={errors.prodi}>
-        <select
-          id="loan-prodi"
-          className={`ds-select ${errors.prodi ? 'ds-input--error' : ''}`}
-          value={values.prodi}
-          onChange={(e) => onUpdateField('prodi', e.target.value)}
-        >
-          {PRODI_OPTIONS.map((prodi) => (
-            <option key={prodi} value={prodi}>
-              {prodi}
-            </option>
-          ))}
-        </select>
+        <Input id="loan-prodi" value={values.prodi} readOnly />
       </FormField>
 
       <FormField
@@ -47,34 +32,6 @@ export function LoanFormFieldsKuliah({
           value={values.kelas}
           hasError={Boolean(errors.kelas)}
           onChange={(e) => onUpdateField('kelas', e.target.value)}
-        />
-      </FormField>
-
-      <FormField
-        id="loan-mata-kuliah"
-        label="Mata Kuliah *"
-        error={errors.mataKuliah}
-      >
-        <Input
-          id="loan-mata-kuliah"
-          placeholder="Contoh: Pemrograman Web"
-          value={values.mataKuliah}
-          hasError={Boolean(errors.mataKuliah)}
-          onChange={(e) => onUpdateField('mataKuliah', e.target.value)}
-        />
-      </FormField>
-
-      <FormField
-        id="loan-dosen"
-        label="Dosen Pengampu *"
-        error={errors.dosenPengampu}
-      >
-        <Input
-          id="loan-dosen"
-          placeholder="Contoh: Dr. Raden Budiarto"
-          value={values.dosenPengampu}
-          hasError={Boolean(errors.dosenPengampu)}
-          onChange={(e) => onUpdateField('dosenPengampu', e.target.value)}
         />
       </FormField>
 
