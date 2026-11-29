@@ -1888,20 +1888,6 @@ main {
   margin: 0;
 }
 
-.mhs-loan-item-card__subtitle {
-  font-size: var(--text-body-sm-size);
-  font-weight: 600;
-  color: var(--color-primary);
-  margin: 0;
-}
-
-.mhs-loan-item-card__desc {
-  font-size: var(--text-body-sm-size);
-  line-height: var(--text-body-sm-lh);
-  color: var(--color-ink-secondary);
-  margin: var(--space-1) 0 0;
-}
-
 .mhs-loan-item-card__meta {
   display: flex;
   flex-direction: column;

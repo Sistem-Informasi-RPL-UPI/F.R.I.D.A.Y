@@ -77,12 +77,6 @@ export function LoanItemCatalog({
                       {item.code}
                     </span>
                     <h6 className="mhs-loan-item-card__title">{item.name}</h6>
-                    <p className="mhs-loan-item-card__subtitle">
-                      {item.subtitle}
-                    </p>
-                    <p className="mhs-loan-item-card__desc">
-                      {item.description}
-                    </p>
                   </div>
 
                   <div className="mhs-loan-item-card__meta">
