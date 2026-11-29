@@ -23,13 +23,14 @@ export function LoanRecordsTable({
 
   return (
     <section aria-label="Daftar Pengajuan Peminjaman Barang">
-      <Card>
-        <div className="mhs-loan-list-header">
+      <Card className="mhs-loan-surface-card">
+        <div className="mhs-loan-section-header">
           <div>
-            <h4 className="mhs-loan-section-head__title">
+            <span className="mhs-loan-eyebrow">RIWAYAT PENGAJUAN</span>
+            <h4 className="mhs-loan-section-title">
               Daftar Pengajuan Peminjaman Barang
             </h4>
-            <p className="mhs-loan-section-head__desc">
+            <p className="mhs-loan-section-subtitle">
               Menampilkan riwayat pengajuan akun terverifikasi Anda.
             </p>
           </div>

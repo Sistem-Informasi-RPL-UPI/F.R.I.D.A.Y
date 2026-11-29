@@ -54,20 +54,25 @@ export function LoanRequestModal({
         onClick={(event) => event.stopPropagation()}
       >
         <div className="mhs-loan-modal__header">
-          <div className="mhs-loan-modal__header-meta">
-            <h4 id="loan-modal-title" className="mhs-loan-section-head__title">
-              Formulir Peminjaman — {selectedItem.name}
-            </h4>
-            <Badge
-              tone={
-                formValues.borrowerType === 'pj_mahasiswa'
-                  ? 'primary'
-                  : 'secondary'
-              }
-            >
-              {getBorrowerLabel(formValues.borrowerType)} •{' '}
-              {getPurposeLabel(activePurpose)}
-            </Badge>
+          <div className="mhs-loan-modal__title-wrap">
+            <div className="mhs-loan-modal__icon" aria-hidden="true">
+              <i className={selectedItem.iconClass} />
+            </div>
+            <div className="mhs-loan-modal__header-meta">
+              <h4 id="loan-modal-title" className="mhs-loan-modal__title">
+                Formulir Peminjaman — {selectedItem.name}
+              </h4>
+              <Badge
+                tone={
+                  formValues.borrowerType === 'pj_mahasiswa'
+                    ? 'primary'
+                    : 'secondary'
+                }
+              >
+                {getBorrowerLabel(formValues.borrowerType)} •{' '}
+                {getPurposeLabel(activePurpose)}
+              </Badge>
+            </div>
           </div>
           <button
             type="button"
@@ -77,6 +82,19 @@ export function LoanRequestModal({
           >
             <i className="bi bi-x-lg" aria-hidden="true" />
           </button>
+        </div>
+
+        <div className="mhs-loan-modal__info-strip">
+          <span>
+            Stok tersedia: <strong>{selectedItem.availableStock}</strong> /{' '}
+            {selectedItem.totalStock} unit
+          </span>
+          <span>•</span>
+          <span>
+            Maks. per pengajuan: <strong>{maxAllowedQuantity} unit</strong>
+          </span>
+          <span>•</span>
+          <span>{selectedItem.location}</span>
         </div>
 
         {modalError ? (
