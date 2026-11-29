@@ -77,19 +77,9 @@ export function usePeminjamanBarang(
       )
     : 1;
 
-  const totalAvailableUnits = visibleItems.reduce(
-    (sum, item) => sum + item.availableStock,
-    0,
-  );
   const userRecords = records.filter(
     (record) => record.borrowerType === verifiedRole,
   );
-  const activeLoansCount = userRecords.filter(
-    (r) => r.status === 'menunggu' || r.status === 'disetujui',
-  ).length;
-  const pendingLoansCount = userRecords.filter(
-    (r) => r.status === 'menunggu',
-  ).length;
 
   function handleSwitchVerifiedUser(nextRole: BorrowerType) {
     setVerifiedRole(nextRole);
@@ -309,9 +299,6 @@ export function usePeminjamanBarang(
     selectedItem,
     activePurpose,
     maxAllowedForSelected,
-    totalAvailableUnits,
-    activeLoansCount,
-    pendingLoansCount,
     setCatalogFilter,
     handleSwitchVerifiedUser,
     updateField,

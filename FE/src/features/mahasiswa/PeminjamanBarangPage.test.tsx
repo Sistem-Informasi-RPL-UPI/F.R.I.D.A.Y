@@ -21,7 +21,9 @@ describe('PeminjamanBarangPage', () => {
     renderPage();
 
     expect(screen.getByText(/Terverifikasi: PJ Mahasiswa/i)).toBeTruthy();
-    expect(screen.getByText('HDMI, Proyektor')).toBeTruthy();
+    expect(
+      screen.queryByRole('region', { name: /Ringkasan Inventaris/i }),
+    ).toBeNull();
     expect(screen.getByRole('heading', { name: 'Kabel HDMI' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Proyektor' })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Speaker' })).toBeNull();
@@ -73,7 +75,6 @@ describe('PeminjamanBarangPage', () => {
     expect(
       screen.getByText(/Terverifikasi: Organisasi Mahasiswa/i),
     ).toBeTruthy();
-    expect(screen.getByText('HDMI, Proyektor, Speaker')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Kabel HDMI' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Proyektor' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Speaker' })).toBeTruthy();
