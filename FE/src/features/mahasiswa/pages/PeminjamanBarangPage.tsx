@@ -1,31 +1,36 @@
-import { Alert, Badge } from '../../../shared/ui';
+import { Alert, Badge, Button, Card } from '../../../shared/ui';
 import { LoanItemCatalog } from '../components/LoanItemCatalog';
 import { LoanRecordsTable } from '../components/LoanRecordsTable';
 import { LoanRequestModal } from '../components/LoanRequestModal';
 import { LoanSummaryStats } from '../components/LoanSummaryStats';
+import type { BorrowerType } from '../data/peminjamanBarang';
 import { usePeminjamanBarang } from '../hooks/usePeminjamanBarang';
 
-export function PeminjamanBarangPage() {
+export interface PeminjamanBarangPageProps {
+  initialVerifiedRole?: BorrowerType;
+}
+
+export function PeminjamanBarangPage({
+  initialVerifiedRole = 'pj_mahasiswa',
+}: PeminjamanBarangPageProps) {
   const {
-    items,
-    records,
+    activeUser,
+    verifiedRole,
+    visibleItems,
+    userRecords,
     formValues,
     isFormModalOpen,
     errors,
     modalError,
     pageFeedback,
     catalogFilter,
-    filter,
     selectedItem,
     maxAllowedForSelected,
     totalAvailableUnits,
     activeLoansCount,
     pendingLoansCount,
-    filteredRecords,
-    kuliahCount,
-    kegiatanCount,
     setCatalogFilter,
-    setFilter,
+    handleSwitchVerifiedUser,
     updateField,
     handleItemSelectInForm,
     handleOpenLoanModal,
@@ -33,7 +38,12 @@ export function PeminjamanBarangPage() {
     handleResetForm,
     handleSubmit,
     handleCancelLoan,
-  } = usePeminjamanBarang();
+  } = usePeminjamanBarang(initialVerifiedRole);
+
+  const itemNamesHint =
+    verifiedRole === 'pj_mahasiswa'
+      ? 'HDMI, Proyektor'
+      : 'HDMI, Proyektor, Speaker';
 
   return (
     <div className="mhs-loan-page">
@@ -43,19 +53,68 @@ export function PeminjamanBarangPage() {
             Peminjaman Barang &amp; Sarana Kampus
           </h3>
           <p className="mhs-loan-header__desc">
-            Ajukan peminjaman Kabel HDMI dan Proyektor untuk kebutuhan kuliah
-            (PJ Mahasiswa) atau Speaker untuk kebutuhan kegiatan (Organisasi
-            Mahasiswa).
+            Daftar barang dan formulir menyesuaikan status verifikasi akun Anda
+            (PJ Mahasiswa untuk kebutuhan kuliah atau Organisasi Mahasiswa untuk
+            kebutuhan kegiatan).
           </p>
         </div>
         <div className="mhs-loan-header__badges">
-          <Badge tone="primary">3 Inventaris Aktif</Badge>
+          <Badge tone="primary">
+            {visibleItems.length} Inventaris Tersedia
+          </Badge>
           <Badge tone="secondary">Lab &amp; Logistik RPL</Badge>
         </div>
       </header>
 
+      <section aria-label="Status Verifikasi Peminjam">
+        <Card className="mhs-loan-user-bar">
+          <div className="mhs-loan-user-bar__info">
+            <div className="mhs-loan-user-bar__identity">
+              <strong>
+                {activeUser.name} ({activeUser.nim})
+              </strong>
+              {activeUser.organizationName ? (
+                <span className="mhs-loan-meta-text">
+                  • {activeUser.organizationName}
+                </span>
+              ) : null}
+              <Badge tone="success">{activeUser.verificationLabel}</Badge>
+            </div>
+            <p className="mhs-loan-user-bar__desc">
+              {verifiedRole === 'pj_mahasiswa'
+                ? 'Akun terverifikasi sebagai PJ Mahasiswa: hanya perangkat kebutuhan kuliah (Kabel HDMI dan Proyektor) yang ditampilkan.'
+                : 'Akun terverifikasi sebagai Organisasi Mahasiswa: seluruh perangkat (Kabel HDMI, Proyektor, dan Speaker) tersedia untuk kebutuhan kegiatan.'}
+            </p>
+          </div>
+
+          <div
+            className="mhs-loan-user-bar__actions"
+            role="group"
+            aria-label="Simulasi Akun Terverifikasi"
+          >
+            <Button
+              size="sm"
+              variant={verifiedRole === 'pj_mahasiswa' ? 'primary' : 'outline'}
+              onClick={() => handleSwitchVerifiedUser('pj_mahasiswa')}
+            >
+              Akun PJ Mahasiswa
+            </Button>
+            <Button
+              size="sm"
+              variant={
+                verifiedRole === 'organisasi_mahasiswa' ? 'primary' : 'outline'
+              }
+              onClick={() => handleSwitchVerifiedUser('organisasi_mahasiswa')}
+            >
+              Akun Organisasi Mahasiswa
+            </Button>
+          </div>
+        </Card>
+      </section>
+
       <LoanSummaryStats
-        itemCount={items.length}
+        itemCount={visibleItems.length}
+        itemNamesHint={itemNamesHint}
         totalAvailableUnits={totalAvailableUnits}
         activeLoansCount={activeLoansCount}
         pendingLoansCount={pendingLoansCount}
@@ -66,7 +125,8 @@ export function PeminjamanBarangPage() {
       ) : null}
 
       <LoanItemCatalog
-        items={items}
+        items={visibleItems}
+        verifiedRole={verifiedRole}
         catalogFilter={catalogFilter}
         activeModalItemId={isFormModalOpen ? formValues.itemId : null}
         onCatalogFilterChange={setCatalogFilter}
@@ -74,18 +134,14 @@ export function PeminjamanBarangPage() {
       />
 
       <LoanRecordsTable
-        records={filteredRecords}
-        totalCount={records.length}
-        kuliahCount={kuliahCount}
-        kegiatanCount={kegiatanCount}
-        filter={filter}
-        onFilterChange={setFilter}
+        records={userRecords}
+        verifiedRole={verifiedRole}
         onCancelLoan={handleCancelLoan}
       />
 
       {isFormModalOpen && selectedItem ? (
         <LoanRequestModal
-          items={items}
+          items={visibleItems}
           selectedItem={selectedItem}
           formValues={formValues}
           errors={errors}

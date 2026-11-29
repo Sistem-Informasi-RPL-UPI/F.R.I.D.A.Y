@@ -43,9 +43,6 @@ export function LoanRequestModal({
   onUpdateField,
 }: LoanRequestModalProps) {
   const activePurpose = getPurposeCategory(formValues.borrowerType);
-  const categoryItems = items.filter(
-    (item) => item.purposeCategory === selectedItem.purposeCategory,
-  );
 
   return (
     <div className="ds-modal-backdrop" onClick={onClose}>
@@ -101,7 +98,7 @@ export function LoanRequestModal({
                 value={formValues.itemId}
                 onChange={(e) => onItemChange(e.target.value as LoanItemId)}
               >
-                {categoryItems.map((item) => (
+                {items.map((item) => (
                   <option
                     key={item.id}
                     value={item.id}

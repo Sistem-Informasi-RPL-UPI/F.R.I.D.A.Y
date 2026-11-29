@@ -1,14 +1,16 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
   createDefaultFormValues,
+  DEMO_VERIFIED_USERS,
   generateReferenceNo,
   getBorrowerLabel,
-  getBorrowerTypeForPurpose,
   getPurposeCategory,
   getPurposeLabel,
+  getVisibleItemsForRole,
   loadLoanState,
   saveLoanState,
   validateLoanForm,
+  type BorrowerType,
   type ItemLoanRecord,
   type LoanFormErrors,
   type LoanFormValues,
@@ -24,21 +26,24 @@ export interface PageFeedback {
   message: string;
 }
 
-export function usePeminjamanBarang() {
+export function usePeminjamanBarang(
+  initialVerifiedRole: BorrowerType = 'pj_mahasiswa',
+) {
   const [initialState] = useState(() => loadLoanState());
   const [items, setItems] = useState<LoanItem[]>(initialState.items);
   const [records, setRecords] = useState<ItemLoanRecord[]>(
     initialState.records,
   );
+  const [verifiedRole, setVerifiedRole] =
+    useState<BorrowerType>(initialVerifiedRole);
   const [formValues, setFormValues] = useState<LoanFormValues>(() =>
-    createDefaultFormValues('pj_mahasiswa', 'hdmi'),
+    createDefaultFormValues(initialVerifiedRole, 'hdmi'),
   );
   const [isFormModalOpen, setIsFormModalOpen] = useState(false);
   const [errors, setErrors] = useState<LoanFormErrors>({});
   const [modalError, setModalError] = useState<string | null>(null);
   const [pageFeedback, setPageFeedback] = useState<PageFeedback | null>(null);
   const [catalogFilter, setCatalogFilter] = useState<RecordFilter>('all');
-  const [filter, setFilter] = useState<RecordFilter>('all');
 
   useEffect(() => {
     if (!isFormModalOpen) {
@@ -59,37 +64,42 @@ export function usePeminjamanBarang() {
     };
   }, [isFormModalOpen]);
 
-  const selectedItem = items.find((item) => item.id === formValues.itemId);
-  const activePurpose = getPurposeCategory(formValues.borrowerType);
+  const activeUser = DEMO_VERIFIED_USERS[verifiedRole];
+  const visibleItems = getVisibleItemsForRole(items, verifiedRole);
+  const selectedItem = visibleItems.find(
+    (item) => item.id === formValues.itemId,
+  );
+  const activePurpose = getPurposeCategory(verifiedRole);
   const maxAllowedForSelected = selectedItem
     ? Math.min(
         selectedItem.availableStock,
-        selectedItem.maxPerLoan[formValues.borrowerType],
+        selectedItem.maxPerLoan[verifiedRole],
       )
     : 1;
 
-  const totalAvailableUnits = items.reduce(
+  const totalAvailableUnits = visibleItems.reduce(
     (sum, item) => sum + item.availableStock,
     0,
   );
-  const activeLoansCount = records.filter(
+  const userRecords = records.filter(
+    (record) => record.borrowerType === verifiedRole,
+  );
+  const activeLoansCount = userRecords.filter(
     (r) => r.status === 'menunggu' || r.status === 'disetujui',
   ).length;
-  const pendingLoansCount = records.filter(
+  const pendingLoansCount = userRecords.filter(
     (r) => r.status === 'menunggu',
   ).length;
 
-  const filteredRecords =
-    filter === 'all'
-      ? records
-      : records.filter((record) => record.purposeCategory === filter);
-
-  const kuliahCount = records.filter(
-    (r) => r.purposeCategory === 'kuliah',
-  ).length;
-  const kegiatanCount = records.filter(
-    (r) => r.purposeCategory === 'kegiatan',
-  ).length;
+  function handleSwitchVerifiedUser(nextRole: BorrowerType) {
+    setVerifiedRole(nextRole);
+    setCatalogFilter('all');
+    setIsFormModalOpen(false);
+    setErrors({});
+    setModalError(null);
+    setPageFeedback(null);
+    setFormValues(createDefaultFormValues(nextRole, 'hdmi'));
+  }
 
   function updateField<K extends keyof LoanFormValues>(
     field: K,
@@ -106,17 +116,15 @@ export function usePeminjamanBarang() {
   }
 
   function handleItemSelectInForm(itemId: LoanItemId) {
-    const targetItem = items.find((entry) => entry.id === itemId);
+    const targetItem = visibleItems.find((entry) => entry.id === itemId);
     if (!targetItem || targetItem.availableStock === 0) {
       return;
     }
 
-    const nextRole = getBorrowerTypeForPurpose(targetItem.purposeCategory);
-
     setFormValues((prev) => {
       const maxForRole = Math.min(
         targetItem.availableStock,
-        targetItem.maxPerLoan[nextRole],
+        targetItem.maxPerLoan[verifiedRole],
       );
       const currentQty = Number(prev.quantity);
       const nextQty =
@@ -125,7 +133,7 @@ export function usePeminjamanBarang() {
           : '1';
       return {
         ...prev,
-        borrowerType: nextRole,
+        borrowerType: verifiedRole,
         itemId,
         quantity: nextQty,
       };
@@ -142,7 +150,7 @@ export function usePeminjamanBarang() {
   }
 
   function handleOpenLoanModal(itemId: LoanItemId) {
-    const targetItem = items.find((entry) => entry.id === itemId);
+    const targetItem = visibleItems.find((entry) => entry.id === itemId);
     if (!targetItem || targetItem.availableStock === 0) {
       return;
     }
@@ -160,16 +168,18 @@ export function usePeminjamanBarang() {
   }
 
   function handleResetForm() {
-    setFormValues((prev) =>
-      createDefaultFormValues(prev.borrowerType, prev.itemId),
-    );
+    setFormValues((prev) => createDefaultFormValues(verifiedRole, prev.itemId));
     setErrors({});
     setModalError(null);
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const validationErrors = validateLoanForm(formValues, selectedItem);
+    const currentValues: LoanFormValues = {
+      ...formValues,
+      borrowerType: verifiedRole,
+    };
+    const validationErrors = validateLoanForm(currentValues, selectedItem);
 
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors);
@@ -183,45 +193,45 @@ export function usePeminjamanBarang() {
       return;
     }
 
-    const quantity = Number(formValues.quantity);
-    const purposeCategory = getPurposeCategory(formValues.borrowerType);
+    const quantity = Number(currentValues.quantity);
+    const purposeCategory = getPurposeCategory(verifiedRole);
     const referenceNo = generateReferenceNo(records.length);
 
     const newRecord: ItemLoanRecord = {
       id: `loan-${Date.now()}-${records.length + 1}`,
       referenceNo,
-      borrowerType: formValues.borrowerType,
+      borrowerType: verifiedRole,
       purposeCategory,
       itemId: selectedItem.id,
       itemCode: selectedItem.code,
       itemName: selectedItem.name,
       quantity,
-      borrowerName: formValues.borrowerName.trim(),
-      borrowerNim: formValues.borrowerNim.trim(),
-      contactPhone: formValues.contactPhone.trim(),
-      tanggalPinjam: formValues.tanggalPinjam,
-      jamMulai: formValues.jamMulai,
+      borrowerName: currentValues.borrowerName.trim(),
+      borrowerNim: currentValues.borrowerNim.trim(),
+      contactPhone: currentValues.contactPhone.trim(),
+      tanggalPinjam: currentValues.tanggalPinjam,
+      jamMulai: currentValues.jamMulai,
       tanggalKembali:
-        formValues.borrowerType === 'pj_mahasiswa'
-          ? formValues.tanggalPinjam
-          : formValues.tanggalKembali,
-      jamSelesai: formValues.jamSelesai,
-      notes: formValues.notes.trim(),
+        verifiedRole === 'pj_mahasiswa'
+          ? currentValues.tanggalPinjam
+          : currentValues.tanggalKembali,
+      jamSelesai: currentValues.jamSelesai,
+      notes: currentValues.notes.trim(),
       status: 'menunggu',
       createdAt: new Date().toISOString(),
-      ...(formValues.borrowerType === 'pj_mahasiswa'
+      ...(verifiedRole === 'pj_mahasiswa'
         ? {
-            prodi: formValues.prodi.trim(),
-            kelas: formValues.kelas.trim(),
-            mataKuliah: formValues.mataKuliah.trim(),
-            dosenPengampu: formValues.dosenPengampu.trim(),
-            ruangan: formValues.ruangan.trim(),
+            prodi: currentValues.prodi.trim(),
+            kelas: currentValues.kelas.trim(),
+            mataKuliah: currentValues.mataKuliah.trim(),
+            dosenPengampu: currentValues.dosenPengampu.trim(),
+            ruangan: currentValues.ruangan.trim(),
           }
         : {
-            namaOrganisasi: formValues.namaOrganisasi.trim(),
-            namaKegiatan: formValues.namaKegiatan.trim(),
-            lokasiKegiatan: formValues.lokasiKegiatan.trim(),
-            nomorSurat: formValues.nomorSurat.trim(),
+            namaOrganisasi: currentValues.namaOrganisasi.trim(),
+            namaKegiatan: currentValues.namaKegiatan.trim(),
+            lokasiKegiatan: currentValues.lokasiKegiatan.trim(),
+            nomorSurat: currentValues.nomorSurat.trim(),
           }),
     };
 
@@ -239,22 +249,19 @@ export function usePeminjamanBarang() {
     setRecords(nextRecords);
     saveLoanState(nextItems, nextRecords);
 
-    const nextDefault = createDefaultFormValues(
-      formValues.borrowerType,
-      selectedItem.id,
-    );
+    const nextDefault = createDefaultFormValues(verifiedRole, selectedItem.id);
     setFormValues({
       ...nextDefault,
-      borrowerName: formValues.borrowerName,
-      borrowerNim: formValues.borrowerNim,
-      contactPhone: formValues.contactPhone,
+      borrowerName: currentValues.borrowerName,
+      borrowerNim: currentValues.borrowerNim,
+      contactPhone: currentValues.contactPhone,
     });
     setErrors({});
     setModalError(null);
     setIsFormModalOpen(false);
     setPageFeedback({
       tone: 'success',
-      message: `Pengajuan ${referenceNo} untuk ${quantity} unit ${selectedItem.name} (${getBorrowerLabel(formValues.borrowerType)} — ${getPurposeLabel(purposeCategory)}) berhasil dikirim dan menunggu persetujuan.`,
+      message: `Pengajuan ${referenceNo} untuk ${quantity} unit ${selectedItem.name} (${getBorrowerLabel(verifiedRole)} — ${getPurposeLabel(purposeCategory)}) berhasil dikirim dan menunggu persetujuan.`,
     });
   }
 
@@ -289,26 +296,24 @@ export function usePeminjamanBarang() {
   }
 
   return {
-    items,
-    records,
+    activeUser,
+    verifiedRole,
+    visibleItems,
+    userRecords,
     formValues,
     isFormModalOpen,
     errors,
     modalError,
     pageFeedback,
     catalogFilter,
-    filter,
     selectedItem,
     activePurpose,
     maxAllowedForSelected,
     totalAvailableUnits,
     activeLoansCount,
     pendingLoansCount,
-    filteredRecords,
-    kuliahCount,
-    kegiatanCount,
     setCatalogFilter,
-    setFilter,
+    handleSwitchVerifiedUser,
     updateField,
     handleItemSelectInForm,
     handleOpenLoanModal,

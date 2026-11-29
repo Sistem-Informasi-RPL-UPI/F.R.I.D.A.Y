@@ -1,31 +1,26 @@
 import { Badge, Button, Card } from '../../../shared/ui';
 import {
   getBorrowerLabel,
+  getPurposeCategory,
   getPurposeLabel,
   getStatusMeta,
+  type BorrowerType,
   type ItemLoanRecord,
 } from '../data/peminjamanBarang';
-import type { RecordFilter } from '../hooks/usePeminjamanBarang';
 
 export interface LoanRecordsTableProps {
   records: readonly ItemLoanRecord[];
-  totalCount: number;
-  kuliahCount: number;
-  kegiatanCount: number;
-  filter: RecordFilter;
-  onFilterChange: (filter: RecordFilter) => void;
+  verifiedRole: BorrowerType;
   onCancelLoan: (recordId: string) => void;
 }
 
 export function LoanRecordsTable({
   records,
-  totalCount,
-  kuliahCount,
-  kegiatanCount,
-  filter,
-  onFilterChange,
+  verifiedRole,
   onCancelLoan,
 }: LoanRecordsTableProps) {
+  const purposeCategory = getPurposeCategory(verifiedRole);
+
   return (
     <section aria-label="Daftar Pengajuan Peminjaman Barang">
       <Card>
@@ -35,42 +30,21 @@ export function LoanRecordsTable({
               Daftar Pengajuan Peminjaman Barang
             </h4>
             <p className="mhs-loan-section-head__desc">
-              Pantau pengajuan kebutuhan kuliah maupun kegiatan organisasi.
+              Menampilkan riwayat pengajuan akun terverifikasi Anda.
             </p>
           </div>
 
-          <div
-            className="mhs-loan-filters"
-            role="group"
-            aria-label="Filter Keperluan Peminjaman"
+          <Badge
+            tone={verifiedRole === 'pj_mahasiswa' ? 'primary' : 'secondary'}
           >
-            <Button
-              variant={filter === 'all' ? 'primary' : 'outline'}
-              size="sm"
-              onClick={() => onFilterChange('all')}
-            >
-              Semua ({totalCount})
-            </Button>
-            <Button
-              variant={filter === 'kuliah' ? 'primary' : 'outline'}
-              size="sm"
-              onClick={() => onFilterChange('kuliah')}
-            >
-              Kebutuhan Kuliah ({kuliahCount})
-            </Button>
-            <Button
-              variant={filter === 'kegiatan' ? 'primary' : 'outline'}
-              size="sm"
-              onClick={() => onFilterChange('kegiatan')}
-            >
-              Kebutuhan Kegiatan ({kegiatanCount})
-            </Button>
-          </div>
+            Riwayat Pengajuan — {getBorrowerLabel(verifiedRole)} (
+            {getPurposeLabel(purposeCategory)})
+          </Badge>
         </div>
 
         {records.length === 0 ? (
           <p className="mhs-loan-empty-state">
-            Belum ada pengajuan peminjaman pada kategori ini.
+            Belum ada pengajuan peminjaman untuk akun ini.
           </p>
         ) : (
           <div className="ds-table-wrap">

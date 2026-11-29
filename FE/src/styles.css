@@ -2261,3 +2261,37 @@ main {
   color: var(--color-ink-secondary);
   margin: 0;
 }
+
+.mhs-loan-user-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  padding: var(--space-4);
+}
+
+.mhs-loan-user-bar__info {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.mhs-loan-user-bar__identity {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.mhs-loan-user-bar__desc {
+  font-size: var(--text-body-sm-size);
+  color: var(--color-ink-secondary);
+  margin: 0;
+}
+
+.mhs-loan-user-bar__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

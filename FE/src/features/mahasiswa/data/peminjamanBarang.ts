@@ -74,6 +74,32 @@ export interface LoanFormValues {
   notes: string;
 }
 
+export interface VerifiedBorrowerUser {
+  name: string;
+  nim: string;
+  verifiedRole: BorrowerType;
+  verificationLabel: string;
+  prodi?: string;
+  organizationName?: string;
+}
+
+export const DEMO_VERIFIED_USERS: Record<BorrowerType, VerifiedBorrowerUser> = {
+  pj_mahasiswa: {
+    name: 'Alya Rahmadani',
+    nim: '2201024',
+    verifiedRole: 'pj_mahasiswa',
+    verificationLabel: 'Terverifikasi: PJ Mahasiswa',
+    prodi: 'RPL',
+  },
+  organisasi_mahasiswa: {
+    name: 'Naufal Pratama',
+    nim: '2201089',
+    verifiedRole: 'organisasi_mahasiswa',
+    verificationLabel: 'Terverifikasi: Organisasi Mahasiswa',
+    organizationName: 'HIMARPL',
+  },
+};
+
 export type LoanFormErrors = Partial<Record<keyof LoanFormValues, string>>;
 
 export const PRODI_OPTIONS = [
@@ -207,6 +233,16 @@ export function getBorrowerTypeForPurpose(
   return category === 'kuliah' ? 'pj_mahasiswa' : 'organisasi_mahasiswa';
 }
 
+export function getVisibleItemsForRole(
+  items: readonly LoanItem[],
+  role: BorrowerType,
+): LoanItem[] {
+  if (role === 'pj_mahasiswa') {
+    return items.filter((item) => item.purposeCategory === 'kuliah');
+  }
+  return [...items];
+}
+
 export function getBorrowerLabel(borrowerType: BorrowerType): string {
   return borrowerType === 'pj_mahasiswa'
     ? 'PJ Mahasiswa'
@@ -237,19 +273,21 @@ export function createDefaultFormValues(
   borrowerType: BorrowerType,
   itemId: LoanItemId = 'hdmi',
 ): LoanFormValues {
+  const user = DEMO_VERIFIED_USERS[borrowerType];
+
   return {
     borrowerType,
     itemId,
     quantity: '1',
-    borrowerName: 'Alya Rahmadani',
-    borrowerNim: '2201024',
+    borrowerName: user.name,
+    borrowerNim: user.nim,
     contactPhone: '',
-    prodi: 'RPL',
+    prodi: user.prodi ?? 'RPL',
     kelas: '',
     mataKuliah: '',
     dosenPengampu: '',
     ruangan: '',
-    namaOrganisasi: '',
+    namaOrganisasi: user.organizationName ?? '',
     namaKegiatan: '',
     lokasiKegiatan: '',
     nomorSurat: '',
@@ -269,6 +307,12 @@ export function validateLoanForm(
 
   if (!item) {
     errors.itemId = 'Pilih barang yang tersedia terlebih dahulu.';
+  } else if (
+    values.borrowerType === 'pj_mahasiswa' &&
+    item.purposeCategory !== 'kuliah'
+  ) {
+    errors.itemId =
+      'Barang ini hanya dapat dipinjam oleh Organisasi Mahasiswa untuk kebutuhan kegiatan.';
   } else if (item.availableStock <= 0) {
     errors.itemId = `Stok ${item.name} sedang habis.`;
   }

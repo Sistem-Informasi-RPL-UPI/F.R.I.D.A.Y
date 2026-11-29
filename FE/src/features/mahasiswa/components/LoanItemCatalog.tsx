@@ -1,15 +1,15 @@
 import { Badge, Button, Card } from '../../../shared/ui';
 import {
   getBorrowerLabel,
-  getBorrowerTypeForPurpose,
+  type BorrowerType,
   type LoanItem,
   type LoanItemId,
-  type LoanPurposeCategory,
 } from '../data/peminjamanBarang';
 import type { RecordFilter } from '../hooks/usePeminjamanBarang';
 
 export interface LoanItemCatalogProps {
   items: readonly LoanItem[];
+  verifiedRole: BorrowerType;
   catalogFilter: RecordFilter;
   activeModalItemId: LoanItemId | null;
   onCatalogFilterChange: (filter: RecordFilter) => void;
@@ -17,7 +17,7 @@ export interface LoanItemCatalogProps {
 }
 
 interface CatalogSectionConfig {
-  category: LoanPurposeCategory;
+  key: string;
   title: string;
   description: string;
   badgeTone: 'primary' | 'secondary';
@@ -27,6 +27,7 @@ interface CatalogSectionConfig {
 
 export function LoanItemCatalog({
   items,
+  verifiedRole,
   catalogFilter,
   activeModalItemId,
   onCatalogFilterChange,
@@ -38,27 +39,40 @@ export function LoanItemCatalog({
   );
 
   const sections: CatalogSectionConfig[] = [];
-  if (catalogFilter === 'all' || catalogFilter === 'kuliah') {
+
+  if (verifiedRole === 'pj_mahasiswa') {
     sections.push({
-      category: 'kuliah',
+      key: 'kuliah',
       title: 'Barang Kebutuhan Kuliah',
       description:
-        'Kabel HDMI dan Proyektor untuk kebutuhan perkuliahan/praktikum; dikembalikan di hari yang sama.',
+        'Kabel HDMI dan Proyektor tersedia untuk PJ Mahasiswa pada jam perkuliahan/praktikum dan wajib dikembalikan di hari yang sama.',
       badgeTone: 'primary',
-      badgeLabel: 'PJ Mahasiswa',
+      badgeLabel: 'Khusus Kebutuhan Kuliah',
       items: kuliahItems,
     });
-  }
-  if (catalogFilter === 'all' || catalogFilter === 'kegiatan') {
-    sections.push({
-      category: 'kegiatan',
-      title: 'Barang Kebutuhan Kegiatan',
-      description:
-        'Speaker untuk kebutuhan kegiatan HIMA, BEM, atau UKM dengan surat izin kegiatan.',
-      badgeTone: 'secondary',
-      badgeLabel: 'Organisasi Mahasiswa',
-      items: kegiatanItems,
-    });
+  } else {
+    if (catalogFilter === 'all' || catalogFilter === 'kuliah') {
+      sections.push({
+        key: 'kuliah',
+        title: 'Perangkat Presentasi (HDMI & Proyektor)',
+        description:
+          'Perangkat presentasi yang juga dapat dipinjam Organisasi Mahasiswa untuk menunjang kebutuhan kegiatan.',
+        badgeTone: 'secondary',
+        badgeLabel: 'Dapat Dipinjam untuk Kegiatan',
+        items: kuliahItems,
+      });
+    }
+    if (catalogFilter === 'all' || catalogFilter === 'kegiatan') {
+      sections.push({
+        key: 'kegiatan',
+        title: 'Perangkat Audio & Kegiatan (Speaker)',
+        description:
+          'Perangkat audio khusus kegiatan HIMA, BEM, atau UKM dengan surat izin/proposal kegiatan.',
+        badgeTone: 'secondary',
+        badgeLabel: 'Kebutuhan Kegiatan',
+        items: kegiatanItems,
+      });
+    }
   }
 
   return (
@@ -69,148 +83,145 @@ export function LoanItemCatalog({
             Pilih Barang yang Akan Dipinjam
           </h4>
           <p className="mhs-loan-section-head__desc">
-            Filter barang berdasarkan kebutuhan kuliah atau kegiatan, lalu klik
-            tombol pinjam untuk membuka formulir pengajuan.
+            {verifiedRole === 'pj_mahasiswa'
+              ? 'Sebagai PJ Mahasiswa terverifikasi, Anda dapat meminjam perangkat kebutuhan kuliah. Klik tombol pinjam untuk mengisi formulir.'
+              : 'Sebagai Organisasi Mahasiswa terverifikasi, seluruh barang (termasuk Kabel HDMI dan Proyektor) dapat dipinjam untuk kebutuhan kegiatan.'}
           </p>
         </div>
 
-        <div
-          className="mhs-loan-filters"
-          role="group"
-          aria-label="Filter Kategori Barang"
-        >
-          <Button
-            variant={catalogFilter === 'all' ? 'primary' : 'outline'}
-            size="sm"
-            onClick={() => onCatalogFilterChange('all')}
+        {verifiedRole === 'organisasi_mahasiswa' ? (
+          <div
+            className="mhs-loan-filters"
+            role="group"
+            aria-label="Filter Kategori Barang"
           >
-            Semua ({items.length})
-          </Button>
-          <Button
-            variant={catalogFilter === 'kuliah' ? 'primary' : 'outline'}
-            size="sm"
-            onClick={() => onCatalogFilterChange('kuliah')}
-          >
-            Kebutuhan Kuliah ({kuliahItems.length})
-          </Button>
-          <Button
-            variant={catalogFilter === 'kegiatan' ? 'primary' : 'outline'}
-            size="sm"
-            onClick={() => onCatalogFilterChange('kegiatan')}
-          >
-            Kebutuhan Kegiatan ({kegiatanItems.length})
-          </Button>
-        </div>
+            <Button
+              variant={catalogFilter === 'all' ? 'primary' : 'outline'}
+              size="sm"
+              onClick={() => onCatalogFilterChange('all')}
+            >
+              Semua ({items.length})
+            </Button>
+            <Button
+              variant={catalogFilter === 'kuliah' ? 'primary' : 'outline'}
+              size="sm"
+              onClick={() => onCatalogFilterChange('kuliah')}
+            >
+              Perangkat Kuliah / Presentasi ({kuliahItems.length})
+            </Button>
+            <Button
+              variant={catalogFilter === 'kegiatan' ? 'primary' : 'outline'}
+              size="sm"
+              onClick={() => onCatalogFilterChange('kegiatan')}
+            >
+              Perangkat Kegiatan ({kegiatanItems.length})
+            </Button>
+          </div>
+        ) : null}
       </div>
 
       <div className="mhs-loan-catalog-groups">
-        {sections.map((section) => {
-          const borrowerType = getBorrowerTypeForPurpose(section.category);
-
-          return (
-            <div
-              key={section.category}
-              className="mhs-loan-catalog-group"
-              aria-label={section.title}
-            >
-              <div className="mhs-loan-catalog-group__head">
-                <div className="mhs-loan-catalog-group__title-row">
-                  <h5 className="mhs-loan-catalog-group__title">
-                    {section.title}
-                  </h5>
-                  <Badge tone={section.badgeTone}>{section.badgeLabel}</Badge>
-                </div>
-                <p className="mhs-loan-catalog-group__desc">
-                  {section.description}
-                </p>
+        {sections.map((section) => (
+          <div
+            key={section.key}
+            className="mhs-loan-catalog-group"
+            aria-label={section.title}
+          >
+            <div className="mhs-loan-catalog-group__head">
+              <div className="mhs-loan-catalog-group__title-row">
+                <h5 className="mhs-loan-catalog-group__title">
+                  {section.title}
+                </h5>
+                <Badge tone={section.badgeTone}>{section.badgeLabel}</Badge>
               </div>
-
-              <div className="ds-grid">
-                {section.items.map((item) => {
-                  const isSelectedInModal = activeModalItemId === item.id;
-                  const isOutOfStock = item.availableStock === 0;
-                  const stockTone = isOutOfStock
-                    ? 'danger'
-                    : item.availableStock <= 2
-                      ? 'accent'
-                      : 'success';
-                  const stockLabel = isOutOfStock
-                    ? 'Stok Habis'
-                    : item.availableStock <= 2
-                      ? 'Stok Terbatas'
-                      : 'Tersedia';
-
-                  return (
-                    <div key={item.id} className="ds-col-4">
-                      <Card
-                        className={`mhs-loan-item-card ${
-                          isSelectedInModal
-                            ? 'mhs-loan-item-card--selected'
-                            : ''
-                        }`}
-                      >
-                        <div className="mhs-loan-item-card__head">
-                          <div
-                            className="mhs-loan-item-card__icon"
-                            aria-hidden="true"
-                          >
-                            <i className={item.iconClass} />
-                          </div>
-                          <Badge tone={stockTone}>{stockLabel}</Badge>
-                        </div>
-
-                        <div className="mhs-loan-item-card__body">
-                          <span className="mhs-loan-item-card__code">
-                            {item.code}
-                          </span>
-                          <h6 className="mhs-loan-item-card__title">
-                            {item.name}
-                          </h6>
-                          <p className="mhs-loan-item-card__subtitle">
-                            {item.subtitle}
-                          </p>
-                          <p className="mhs-loan-item-card__desc">
-                            {item.description}
-                          </p>
-                        </div>
-
-                        <div className="mhs-loan-item-card__meta">
-                          <div className="mhs-loan-item-card__meta-row">
-                            <span>Stok tersedia</span>
-                            <strong>
-                              {item.availableStock} / {item.totalStock} unit
-                            </strong>
-                          </div>
-                          <div className="mhs-loan-item-card__meta-row">
-                            <span>Lokasi ambil</span>
-                            <span>{item.location}</span>
-                          </div>
-                          <div className="mhs-loan-item-card__meta-row">
-                            <span>Batas {getBorrowerLabel(borrowerType)}</span>
-                            <strong>
-                              Maks. {item.maxPerLoan[borrowerType]} unit
-                            </strong>
-                          </div>
-                        </div>
-
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          disabled={isOutOfStock}
-                          onClick={() => onOpenLoanModal(item.id)}
-                        >
-                          {isOutOfStock
-                            ? 'Tidak Tersedia'
-                            : `Pinjam ${item.name}`}
-                        </Button>
-                      </Card>
-                    </div>
-                  );
-                })}
-              </div>
+              <p className="mhs-loan-catalog-group__desc">
+                {section.description}
+              </p>
             </div>
-          );
-        })}
+
+            <div className="ds-grid">
+              {section.items.map((item) => {
+                const isSelectedInModal = activeModalItemId === item.id;
+                const isOutOfStock = item.availableStock === 0;
+                const stockTone = isOutOfStock
+                  ? 'danger'
+                  : item.availableStock <= 2
+                    ? 'accent'
+                    : 'success';
+                const stockLabel = isOutOfStock
+                  ? 'Stok Habis'
+                  : item.availableStock <= 2
+                    ? 'Stok Terbatas'
+                    : 'Tersedia';
+
+                return (
+                  <div key={item.id} className="ds-col-4">
+                    <Card
+                      className={`mhs-loan-item-card ${
+                        isSelectedInModal ? 'mhs-loan-item-card--selected' : ''
+                      }`}
+                    >
+                      <div className="mhs-loan-item-card__head">
+                        <div
+                          className="mhs-loan-item-card__icon"
+                          aria-hidden="true"
+                        >
+                          <i className={item.iconClass} />
+                        </div>
+                        <Badge tone={stockTone}>{stockLabel}</Badge>
+                      </div>
+
+                      <div className="mhs-loan-item-card__body">
+                        <span className="mhs-loan-item-card__code">
+                          {item.code}
+                        </span>
+                        <h6 className="mhs-loan-item-card__title">
+                          {item.name}
+                        </h6>
+                        <p className="mhs-loan-item-card__subtitle">
+                          {item.subtitle}
+                        </p>
+                        <p className="mhs-loan-item-card__desc">
+                          {item.description}
+                        </p>
+                      </div>
+
+                      <div className="mhs-loan-item-card__meta">
+                        <div className="mhs-loan-item-card__meta-row">
+                          <span>Stok tersedia</span>
+                          <strong>
+                            {item.availableStock} / {item.totalStock} unit
+                          </strong>
+                        </div>
+                        <div className="mhs-loan-item-card__meta-row">
+                          <span>Lokasi ambil</span>
+                          <span>{item.location}</span>
+                        </div>
+                        <div className="mhs-loan-item-card__meta-row">
+                          <span>Batas {getBorrowerLabel(verifiedRole)}</span>
+                          <strong>
+                            Maks. {item.maxPerLoan[verifiedRole]} unit
+                          </strong>
+                        </div>
+                      </div>
+
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        disabled={isOutOfStock}
+                        onClick={() => onOpenLoanModal(item.id)}
+                      >
+                        {isOutOfStock
+                          ? 'Tidak Tersedia'
+                          : `Pinjam ${item.name}`}
+                      </Button>
+                    </Card>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ))}
       </div>
     </section>
   );

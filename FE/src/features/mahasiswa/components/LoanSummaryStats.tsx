@@ -2,6 +2,7 @@ import { Card } from '../../../shared/ui';
 
 export interface LoanSummaryStatsProps {
   itemCount: number;
+  itemNamesHint: string;
   totalAvailableUnits: number;
   activeLoansCount: number;
   pendingLoansCount: number;
@@ -9,6 +10,7 @@ export interface LoanSummaryStatsProps {
 
 export function LoanSummaryStats({
   itemCount,
+  itemNamesHint,
   totalAvailableUnits,
   activeLoansCount,
   pendingLoansCount,
@@ -18,9 +20,7 @@ export function LoanSummaryStats({
       <Card className="mhs-loan-stat-card">
         <span className="mhs-loan-stat-card__label">Jenis Barang</span>
         <strong className="mhs-loan-stat-card__value">{itemCount}</strong>
-        <span className="mhs-loan-stat-card__hint">
-          HDMI, Proyektor, Speaker
-        </span>
+        <span className="mhs-loan-stat-card__hint">{itemNamesHint}</span>
       </Card>
       <Card className="mhs-loan-stat-card">
         <span className="mhs-loan-stat-card__label">Unit Tersedia</span>
