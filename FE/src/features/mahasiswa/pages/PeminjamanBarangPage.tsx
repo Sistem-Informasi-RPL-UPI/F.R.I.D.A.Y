@@ -22,10 +22,8 @@ export function PeminjamanBarangPage({
     errors,
     modalError,
     pageFeedback,
-    catalogFilter,
     selectedItem,
     maxAllowedForSelected,
-    setCatalogFilter,
     handleSwitchVerifiedUser,
     updateField,
     handleItemSelectInForm,
@@ -110,9 +108,7 @@ export function PeminjamanBarangPage({
       <LoanItemCatalog
         items={visibleItems}
         verifiedRole={verifiedRole}
-        catalogFilter={catalogFilter}
         activeModalItemId={isFormModalOpen ? formValues.itemId : null}
-        onCatalogFilterChange={setCatalogFilter}
         onOpenLoanModal={handleOpenLoanModal}
       />
 

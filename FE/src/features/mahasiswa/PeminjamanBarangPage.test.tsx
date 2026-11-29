@@ -65,7 +65,7 @@ describe('PeminjamanBarangPage', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('shows all 3 items (HDMI, Proyektor, Speaker) with category filters for verified Organisasi Mahasiswa', () => {
+  it('shows all 3 items (HDMI, Proyektor, Speaker) without category filter buttons for verified Organisasi Mahasiswa', () => {
     renderPage();
 
     fireEvent.click(
@@ -78,32 +78,9 @@ describe('PeminjamanBarangPage', () => {
     expect(screen.getByRole('heading', { name: 'Kabel HDMI' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Proyektor' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Speaker' })).toBeTruthy();
-
-    const filterGroup = screen.getByRole('group', {
-      name: /Filter Kategori Barang/i,
-    });
-
-    fireEvent.click(
-      within(filterGroup).getByRole('button', {
-        name: /Perangkat Kuliah \/ Presentasi \(2\)/i,
-      }),
-    );
-    expect(screen.getByRole('heading', { name: 'Kabel HDMI' })).toBeTruthy();
-    expect(screen.queryByRole('heading', { name: 'Speaker' })).toBeNull();
-
-    fireEvent.click(
-      within(filterGroup).getByRole('button', {
-        name: /Perangkat Kegiatan \(1\)/i,
-      }),
-    );
-    expect(screen.queryByRole('heading', { name: 'Kabel HDMI' })).toBeNull();
-    expect(screen.getByRole('heading', { name: 'Speaker' })).toBeTruthy();
-
-    fireEvent.click(
-      within(filterGroup).getByRole('button', { name: /Semua \(3\)/i }),
-    );
-    expect(screen.getByRole('heading', { name: 'Kabel HDMI' })).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Speaker' })).toBeTruthy();
+    expect(
+      screen.queryByRole('group', { name: /Filter Kategori Barang/i }),
+    ).toBeNull();
   });
 
   it('allows Organisasi Mahasiswa to borrow Kabel HDMI or Proyektor in Kebutuhan Kegiatan mode', () => {

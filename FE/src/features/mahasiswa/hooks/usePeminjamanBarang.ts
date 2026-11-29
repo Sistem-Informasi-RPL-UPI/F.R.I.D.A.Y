@@ -16,10 +16,7 @@ import {
   type LoanFormValues,
   type LoanItem,
   type LoanItemId,
-  type LoanPurposeCategory,
 } from '../data/peminjamanBarang';
-
-export type RecordFilter = 'all' | LoanPurposeCategory;
 
 export interface PageFeedback {
   tone: 'success' | 'info';
@@ -43,7 +40,6 @@ export function usePeminjamanBarang(
   const [errors, setErrors] = useState<LoanFormErrors>({});
   const [modalError, setModalError] = useState<string | null>(null);
   const [pageFeedback, setPageFeedback] = useState<PageFeedback | null>(null);
-  const [catalogFilter, setCatalogFilter] = useState<RecordFilter>('all');
 
   useEffect(() => {
     if (!isFormModalOpen) {
@@ -83,7 +79,6 @@ export function usePeminjamanBarang(
 
   function handleSwitchVerifiedUser(nextRole: BorrowerType) {
     setVerifiedRole(nextRole);
-    setCatalogFilter('all');
     setIsFormModalOpen(false);
     setErrors({});
     setModalError(null);
@@ -295,11 +290,9 @@ export function usePeminjamanBarang(
     errors,
     modalError,
     pageFeedback,
-    catalogFilter,
     selectedItem,
     activePurpose,
     maxAllowedForSelected,
-    setCatalogFilter,
     handleSwitchVerifiedUser,
     updateField,
     handleItemSelectInForm,
