@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Alert,
   Badge,
@@ -38,14 +38,33 @@ export function PeminjamanBarangPage() {
   const [formValues, setFormValues] = useState<LoanFormValues>(() =>
     createDefaultFormValues('pj_mahasiswa', 'hdmi'),
   );
+  const [isFormModalOpen, setIsFormModalOpen] = useState(false);
   const [errors, setErrors] = useState<LoanFormErrors>({});
-  const [feedback, setFeedback] = useState<{
-    tone: 'success' | 'danger' | 'info';
+  const [modalError, setModalError] = useState<string | null>(null);
+  const [pageFeedback, setPageFeedback] = useState<{
+    tone: 'success' | 'info';
     message: string;
   } | null>(null);
   const [filter, setFilter] = useState<RecordFilter>('all');
 
-  const formSectionRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!isFormModalOpen) {
+      return;
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setIsFormModalOpen(false);
+        setErrors({});
+        setModalError(null);
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isFormModalOpen]);
 
   const selectedItem = items.find((item) => item.id === formValues.itemId);
   const activePurpose = getPurposeCategory(formValues.borrowerType);
@@ -90,6 +109,7 @@ export function PeminjamanBarangPage() {
       delete next[field];
       return next;
     });
+    setModalError(null);
   }
 
   function handleRoleChange(nextRole: BorrowerType) {
@@ -109,10 +129,10 @@ export function PeminjamanBarangPage() {
       };
     });
     setErrors({});
-    setFeedback(null);
+    setModalError(null);
   }
 
-  function handleSelectItem(itemId: LoanItemId) {
+  function handleItemSelectInForm(itemId: LoanItemId) {
     const targetItem = items.find((entry) => entry.id === itemId);
     if (!targetItem || targetItem.availableStock === 0) {
       return;
@@ -142,11 +162,25 @@ export function PeminjamanBarangPage() {
       delete next.quantity;
       return next;
     });
+    setModalError(null);
+  }
 
-    formSectionRef.current?.scrollIntoView?.({
-      behavior: 'smooth',
-      block: 'nearest',
-    });
+  function handleOpenLoanModal(itemId: LoanItemId) {
+    const targetItem = items.find((entry) => entry.id === itemId);
+    if (!targetItem || targetItem.availableStock === 0) {
+      return;
+    }
+
+    handleItemSelectInForm(itemId);
+    setErrors({});
+    setModalError(null);
+    setIsFormModalOpen(true);
+  }
+
+  function handleCloseModal() {
+    setIsFormModalOpen(false);
+    setErrors({});
+    setModalError(null);
   }
 
   function handleResetForm() {
@@ -154,7 +188,7 @@ export function PeminjamanBarangPage() {
       createDefaultFormValues(prev.borrowerType, prev.itemId),
     );
     setErrors({});
-    setFeedback(null);
+    setModalError(null);
   }
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -163,11 +197,9 @@ export function PeminjamanBarangPage() {
 
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors);
-      setFeedback({
-        tone: 'danger',
-        message:
-          'Lengkapi seluruh kolom wajib dan periksa kesesuaian jumlah serta jadwal peminjaman.',
-      });
+      setModalError(
+        'Lengkapi seluruh kolom wajib dan periksa kesesuaian jumlah serta jadwal peminjaman.',
+      );
       return;
     }
 
@@ -242,7 +274,9 @@ export function PeminjamanBarangPage() {
       contactPhone: formValues.contactPhone,
     });
     setErrors({});
-    setFeedback({
+    setModalError(null);
+    setIsFormModalOpen(false);
+    setPageFeedback({
       tone: 'success',
       message: `Pengajuan ${referenceNo} untuk ${quantity} unit ${selectedItem.name} (${getBorrowerLabel(formValues.borrowerType)} — ${getPurposeLabel(purposeCategory)}) berhasil dikirim dan menunggu persetujuan.`,
     });
@@ -272,7 +306,7 @@ export function PeminjamanBarangPage() {
     setRecords(nextRecords);
     setItems(nextItems);
     saveLoanState(nextItems, nextRecords);
-    setFeedback({
+    setPageFeedback({
       tone: 'info',
       message: `Pengajuan ${target.referenceNo} (${target.itemName}) dibatalkan dan stok unit dikembalikan.`,
     });
@@ -337,6 +371,10 @@ export function PeminjamanBarangPage() {
           </span>
         </Card>
       </section>
+
+      {pageFeedback ? (
+        <Alert tone={pageFeedback.tone}>{pageFeedback.message}</Alert>
+      ) : null}
 
       {/* Pemilih Kategori Peminjam */}
       <section aria-label="Kategori Peminjam dan Kebutuhan">
@@ -437,14 +475,16 @@ export function PeminjamanBarangPage() {
               2. Pilih Barang yang Akan Dipinjam
             </h4>
             <p className="mhs-loan-section-head__desc">
-              Tersedia 3 perangkat utama: Kabel HDMI, Proyektor, dan Speaker.
+              Klik tombol pinjam pada Kabel HDMI, Proyektor, atau Speaker untuk
+              membuka popup formulir pengajuan.
             </p>
           </div>
         </div>
 
         <div className="ds-grid">
           {items.map((item) => {
-            const isSelected = formValues.itemId === item.id;
+            const isSelectedInModal =
+              isFormModalOpen && formValues.itemId === item.id;
             const isOutOfStock = item.availableStock === 0;
             const stockTone = isOutOfStock
               ? 'danger'
@@ -461,7 +501,7 @@ export function PeminjamanBarangPage() {
               <div key={item.id} className="ds-col-4">
                 <Card
                   className={`mhs-loan-item-card ${
-                    isSelected ? 'mhs-loan-item-card--selected' : ''
+                    isSelectedInModal ? 'mhs-loan-item-card--selected' : ''
                   }`}
                 >
                   <div className="mhs-loan-item-card__head">
@@ -509,431 +549,18 @@ export function PeminjamanBarangPage() {
                   </div>
 
                   <Button
-                    variant={isSelected ? 'primary' : 'outline'}
+                    variant="primary"
                     size="sm"
                     disabled={isOutOfStock}
-                    onClick={() => handleSelectItem(item.id)}
+                    onClick={() => handleOpenLoanModal(item.id)}
                   >
-                    {isOutOfStock
-                      ? 'Tidak Tersedia'
-                      : isSelected
-                        ? 'Barang Dipilih'
-                        : `Pilih ${item.name}`}
+                    {isOutOfStock ? 'Tidak Tersedia' : `Pinjam ${item.name}`}
                   </Button>
                 </Card>
               </div>
             );
           })}
         </div>
-      </section>
-
-      {/* Formulir Pengajuan */}
-      <section ref={formSectionRef} aria-label="Formulir Pengajuan Peminjaman">
-        <Card>
-          <div className="mhs-loan-form-header">
-            <div>
-              <h4 className="mhs-loan-section-head__title">
-                3. Formulir Pengajuan Peminjaman
-              </h4>
-              <p className="mhs-loan-section-head__desc">
-                Isi data peminjam dan keperluan sesuai kategori yang dipilih.
-              </p>
-            </div>
-            <Badge
-              tone={
-                formValues.borrowerType === 'pj_mahasiswa'
-                  ? 'primary'
-                  : 'secondary'
-              }
-            >
-              {getBorrowerLabel(formValues.borrowerType)} •{' '}
-              {getPurposeLabel(activePurpose)}
-            </Badge>
-          </div>
-
-          {feedback ? (
-            <Alert tone={feedback.tone} className="mhs-loan-feedback">
-              {feedback.message}
-            </Alert>
-          ) : null}
-
-          <form onSubmit={handleSubmit} noValidate>
-            <div className="mhs-loan-form-grid">
-              <FormField
-                id="loan-item-select"
-                label="Barang yang Dipinjam *"
-                error={errors.itemId}
-              >
-                <select
-                  id="loan-item-select"
-                  className={`ds-select ${errors.itemId ? 'ds-input--error' : ''}`}
-                  value={formValues.itemId}
-                  onChange={(e) =>
-                    handleSelectItem(e.target.value as LoanItemId)
-                  }
-                >
-                  {items.map((item) => (
-                    <option
-                      key={item.id}
-                      value={item.id}
-                      disabled={item.availableStock === 0}
-                    >
-                      {item.name} ({item.code}) — Sisa {item.availableStock}{' '}
-                      unit
-                    </option>
-                  ))}
-                </select>
-              </FormField>
-
-              <FormField
-                id="loan-quantity"
-                label={`Jumlah Unit (Maks. ${Math.max(1, maxAllowedForSelected)}) *`}
-                error={errors.quantity}
-              >
-                <Input
-                  id="loan-quantity"
-                  type="number"
-                  min={1}
-                  max={Math.max(1, maxAllowedForSelected)}
-                  value={formValues.quantity}
-                  hasError={Boolean(errors.quantity)}
-                  onChange={(e) => updateField('quantity', e.target.value)}
-                />
-              </FormField>
-
-              <FormField
-                id="loan-borrower-name"
-                label={
-                  formValues.borrowerType === 'pj_mahasiswa'
-                    ? 'Nama Lengkap PJ Mahasiswa *'
-                    : 'Nama Penanggung Jawab Organisasi *'
-                }
-                error={errors.borrowerName}
-              >
-                <Input
-                  id="loan-borrower-name"
-                  placeholder="Contoh: Alya Rahmadani"
-                  value={formValues.borrowerName}
-                  hasError={Boolean(errors.borrowerName)}
-                  onChange={(e) => updateField('borrowerName', e.target.value)}
-                />
-              </FormField>
-
-              <FormField
-                id="loan-borrower-nim"
-                label="NIM Peminjam *"
-                error={errors.borrowerNim}
-              >
-                <Input
-                  id="loan-borrower-nim"
-                  placeholder="Contoh: 2201024"
-                  value={formValues.borrowerNim}
-                  hasError={Boolean(errors.borrowerNim)}
-                  onChange={(e) => updateField('borrowerNim', e.target.value)}
-                />
-              </FormField>
-
-              <FormField
-                id="loan-contact-phone"
-                label="No. HP / WhatsApp *"
-                error={errors.contactPhone}
-              >
-                <Input
-                  id="loan-contact-phone"
-                  type="tel"
-                  placeholder="Contoh: 081234567890"
-                  value={formValues.contactPhone}
-                  hasError={Boolean(errors.contactPhone)}
-                  onChange={(e) => updateField('contactPhone', e.target.value)}
-                />
-              </FormField>
-
-              {formValues.borrowerType === 'pj_mahasiswa' ? (
-                <>
-                  <FormField
-                    id="loan-prodi"
-                    label="Program Studi *"
-                    error={errors.prodi}
-                  >
-                    <select
-                      id="loan-prodi"
-                      className={`ds-select ${errors.prodi ? 'ds-input--error' : ''}`}
-                      value={formValues.prodi}
-                      onChange={(e) => updateField('prodi', e.target.value)}
-                    >
-                      {PRODI_OPTIONS.map((prodi) => (
-                        <option key={prodi} value={prodi}>
-                          {prodi}
-                        </option>
-                      ))}
-                    </select>
-                  </FormField>
-
-                  <FormField
-                    id="loan-kelas"
-                    label="Kelas / Angkatan *"
-                    error={errors.kelas}
-                  >
-                    <Input
-                      id="loan-kelas"
-                      placeholder="Contoh: 4A"
-                      value={formValues.kelas}
-                      hasError={Boolean(errors.kelas)}
-                      onChange={(e) => updateField('kelas', e.target.value)}
-                    />
-                  </FormField>
-
-                  <FormField
-                    id="loan-mata-kuliah"
-                    label="Mata Kuliah *"
-                    error={errors.mataKuliah}
-                  >
-                    <Input
-                      id="loan-mata-kuliah"
-                      placeholder="Contoh: Pemrograman Web"
-                      value={formValues.mataKuliah}
-                      hasError={Boolean(errors.mataKuliah)}
-                      onChange={(e) =>
-                        updateField('mataKuliah', e.target.value)
-                      }
-                    />
-                  </FormField>
-
-                  <FormField
-                    id="loan-dosen"
-                    label="Dosen Pengampu *"
-                    error={errors.dosenPengampu}
-                  >
-                    <Input
-                      id="loan-dosen"
-                      placeholder="Contoh: Dr. Raden Budiarto"
-                      value={formValues.dosenPengampu}
-                      hasError={Boolean(errors.dosenPengampu)}
-                      onChange={(e) =>
-                        updateField('dosenPengampu', e.target.value)
-                      }
-                    />
-                  </FormField>
-
-                  <FormField
-                    id="loan-ruangan"
-                    label="Ruangan Kuliah *"
-                    error={errors.ruangan}
-                  >
-                    <Input
-                      id="loan-ruangan"
-                      placeholder="Contoh: R.204 / Lab RPL 1"
-                      value={formValues.ruangan}
-                      hasError={Boolean(errors.ruangan)}
-                      onChange={(e) => updateField('ruangan', e.target.value)}
-                    />
-                  </FormField>
-
-                  <FormField
-                    id="loan-tanggal-pinjam"
-                    label="Tanggal Kuliah *"
-                    error={errors.tanggalPinjam}
-                  >
-                    <Input
-                      id="loan-tanggal-pinjam"
-                      type="date"
-                      value={formValues.tanggalPinjam}
-                      hasError={Boolean(errors.tanggalPinjam)}
-                      onChange={(e) => {
-                        updateField('tanggalPinjam', e.target.value);
-                        updateField('tanggalKembali', e.target.value);
-                      }}
-                    />
-                  </FormField>
-
-                  <FormField
-                    id="loan-jam-mulai"
-                    label="Jam Mulai *"
-                    error={errors.jamMulai}
-                  >
-                    <Input
-                      id="loan-jam-mulai"
-                      type="time"
-                      value={formValues.jamMulai}
-                      hasError={Boolean(errors.jamMulai)}
-                      onChange={(e) => updateField('jamMulai', e.target.value)}
-                    />
-                  </FormField>
-
-                  <FormField
-                    id="loan-jam-selesai"
-                    label="Jam Selesai (Pengembalian Hari Sama) *"
-                    error={errors.jamSelesai}
-                  >
-                    <Input
-                      id="loan-jam-selesai"
-                      type="time"
-                      value={formValues.jamSelesai}
-                      hasError={Boolean(errors.jamSelesai)}
-                      onChange={(e) =>
-                        updateField('jamSelesai', e.target.value)
-                      }
-                    />
-                  </FormField>
-                </>
-              ) : (
-                <>
-                  <FormField
-                    id="loan-nama-organisasi"
-                    label="Nama Organisasi (HIMA / BEM / UKM) *"
-                    error={errors.namaOrganisasi}
-                  >
-                    <Input
-                      id="loan-nama-organisasi"
-                      placeholder="Contoh: HIMARPL"
-                      value={formValues.namaOrganisasi}
-                      hasError={Boolean(errors.namaOrganisasi)}
-                      onChange={(e) =>
-                        updateField('namaOrganisasi', e.target.value)
-                      }
-                    />
-                  </FormField>
-
-                  <FormField
-                    id="loan-nama-kegiatan"
-                    label="Nama Kegiatan *"
-                    error={errors.namaKegiatan}
-                  >
-                    <Input
-                      id="loan-nama-kegiatan"
-                      placeholder="Contoh: Seminar Nasional Teknologi"
-                      value={formValues.namaKegiatan}
-                      hasError={Boolean(errors.namaKegiatan)}
-                      onChange={(e) =>
-                        updateField('namaKegiatan', e.target.value)
-                      }
-                    />
-                  </FormField>
-
-                  <FormField
-                    id="loan-lokasi-kegiatan"
-                    label="Lokasi Kegiatan *"
-                    error={errors.lokasiKegiatan}
-                  >
-                    <Input
-                      id="loan-lokasi-kegiatan"
-                      placeholder="Contoh: Aula Barat UPI Cibiru"
-                      value={formValues.lokasiKegiatan}
-                      hasError={Boolean(errors.lokasiKegiatan)}
-                      onChange={(e) =>
-                        updateField('lokasiKegiatan', e.target.value)
-                      }
-                    />
-                  </FormField>
-
-                  <FormField
-                    id="loan-nomor-surat"
-                    label="Nomor Surat / Proposal Kegiatan *"
-                    error={errors.nomorSurat}
-                  >
-                    <Input
-                      id="loan-nomor-surat"
-                      placeholder="Contoh: 031/SU/HIMARPL/VI/2025"
-                      value={formValues.nomorSurat}
-                      hasError={Boolean(errors.nomorSurat)}
-                      onChange={(e) =>
-                        updateField('nomorSurat', e.target.value)
-                      }
-                    />
-                  </FormField>
-
-                  <FormField
-                    id="loan-tanggal-pinjam"
-                    label="Tanggal Mulai Kegiatan *"
-                    error={errors.tanggalPinjam}
-                  >
-                    <Input
-                      id="loan-tanggal-pinjam"
-                      type="date"
-                      value={formValues.tanggalPinjam}
-                      hasError={Boolean(errors.tanggalPinjam)}
-                      onChange={(e) =>
-                        updateField('tanggalPinjam', e.target.value)
-                      }
-                    />
-                  </FormField>
-
-                  <FormField
-                    id="loan-jam-mulai"
-                    label="Jam Mulai *"
-                    error={errors.jamMulai}
-                  >
-                    <Input
-                      id="loan-jam-mulai"
-                      type="time"
-                      value={formValues.jamMulai}
-                      hasError={Boolean(errors.jamMulai)}
-                      onChange={(e) => updateField('jamMulai', e.target.value)}
-                    />
-                  </FormField>
-
-                  <FormField
-                    id="loan-tanggal-kembali"
-                    label="Tanggal Pengembalian *"
-                    error={errors.tanggalKembali}
-                  >
-                    <Input
-                      id="loan-tanggal-kembali"
-                      type="date"
-                      value={formValues.tanggalKembali}
-                      hasError={Boolean(errors.tanggalKembali)}
-                      onChange={(e) =>
-                        updateField('tanggalKembali', e.target.value)
-                      }
-                    />
-                  </FormField>
-
-                  <FormField
-                    id="loan-jam-selesai"
-                    label="Jam Pengembalian *"
-                    error={errors.jamSelesai}
-                  >
-                    <Input
-                      id="loan-jam-selesai"
-                      type="time"
-                      value={formValues.jamSelesai}
-                      hasError={Boolean(errors.jamSelesai)}
-                      onChange={(e) =>
-                        updateField('jamSelesai', e.target.value)
-                      }
-                    />
-                  </FormField>
-                </>
-              )}
-
-              <div className="mhs-loan-form-span-2">
-                <FormField
-                  id="loan-notes"
-                  label="Catatan Tambahan (Opsional)"
-                  error={errors.notes}
-                >
-                  <textarea
-                    id="loan-notes"
-                    rows={3}
-                    className="ds-input mhs-loan-textarea"
-                    placeholder="Contoh: Mohon sertakan kabel ekstensi atau konverter bila tersedia."
-                    value={formValues.notes}
-                    onChange={(e) => updateField('notes', e.target.value)}
-                  />
-                </FormField>
-              </div>
-            </div>
-
-            <div className="mhs-loan-form-actions">
-              <Button variant="outline" onClick={handleResetForm}>
-                Reset Form
-              </Button>
-              <Button type="submit" variant="primary">
-                Ajukan Peminjaman
-              </Button>
-            </div>
-          </form>
-        </Card>
       </section>
 
       {/* Daftar Pengajuan Peminjaman */}
@@ -1087,6 +714,474 @@ export function PeminjamanBarangPage() {
           )}
         </Card>
       </section>
+
+      {/* Modal Popup Formulir Pengajuan Peminjaman */}
+      {isFormModalOpen && selectedItem ? (
+        <div className="ds-modal-backdrop" onClick={handleCloseModal}>
+          <div
+            className="ds-modal mhs-loan-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="loan-modal-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="mhs-loan-modal__header">
+              <div className="mhs-loan-modal__header-meta">
+                <h4
+                  id="loan-modal-title"
+                  className="mhs-loan-section-head__title"
+                >
+                  Formulir Peminjaman — {selectedItem.name}
+                </h4>
+                <Badge
+                  tone={
+                    formValues.borrowerType === 'pj_mahasiswa'
+                      ? 'primary'
+                      : 'secondary'
+                  }
+                >
+                  {getBorrowerLabel(formValues.borrowerType)} •{' '}
+                  {getPurposeLabel(activePurpose)}
+                </Badge>
+              </div>
+              <button
+                type="button"
+                className="mhs-loan-modal__close"
+                aria-label="Tutup formulir"
+                onClick={handleCloseModal}
+              >
+                <i className="bi bi-x-lg" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div
+              className="mhs-loan-modal__role-bar"
+              role="group"
+              aria-label="Ubah Peran Peminjam"
+            >
+              <span className="mhs-loan-meta-text">Kategori peminjam:</span>
+              <div className="mhs-loan-modal__role-actions">
+                <Button
+                  size="sm"
+                  variant={
+                    formValues.borrowerType === 'pj_mahasiswa'
+                      ? 'primary'
+                      : 'outline'
+                  }
+                  onClick={() => handleRoleChange('pj_mahasiswa')}
+                >
+                  PJ Mahasiswa (Kuliah)
+                </Button>
+                <Button
+                  size="sm"
+                  variant={
+                    formValues.borrowerType === 'organisasi_mahasiswa'
+                      ? 'primary'
+                      : 'outline'
+                  }
+                  onClick={() => handleRoleChange('organisasi_mahasiswa')}
+                >
+                  Organisasi Mahasiswa (Kegiatan)
+                </Button>
+              </div>
+            </div>
+
+            {modalError ? (
+              <Alert tone="danger" className="mhs-loan-feedback">
+                {modalError}
+              </Alert>
+            ) : null}
+
+            <form onSubmit={handleSubmit} noValidate>
+              <div className="mhs-loan-form-grid">
+                <FormField
+                  id="loan-item-select"
+                  label="Barang yang Dipinjam *"
+                  error={errors.itemId}
+                >
+                  <select
+                    id="loan-item-select"
+                    className={`ds-select ${errors.itemId ? 'ds-input--error' : ''}`}
+                    value={formValues.itemId}
+                    onChange={(e) =>
+                      handleItemSelectInForm(e.target.value as LoanItemId)
+                    }
+                  >
+                    {items.map((item) => (
+                      <option
+                        key={item.id}
+                        value={item.id}
+                        disabled={item.availableStock === 0}
+                      >
+                        {item.name} ({item.code}) — Sisa {item.availableStock}{' '}
+                        unit
+                      </option>
+                    ))}
+                  </select>
+                </FormField>
+
+                <FormField
+                  id="loan-quantity"
+                  label={`Jumlah Unit (Maks. ${Math.max(1, maxAllowedForSelected)}) *`}
+                  error={errors.quantity}
+                >
+                  <Input
+                    id="loan-quantity"
+                    type="number"
+                    min={1}
+                    max={Math.max(1, maxAllowedForSelected)}
+                    value={formValues.quantity}
+                    hasError={Boolean(errors.quantity)}
+                    onChange={(e) => updateField('quantity', e.target.value)}
+                  />
+                </FormField>
+
+                <FormField
+                  id="loan-borrower-name"
+                  label={
+                    formValues.borrowerType === 'pj_mahasiswa'
+                      ? 'Nama Lengkap PJ Mahasiswa *'
+                      : 'Nama Penanggung Jawab Organisasi *'
+                  }
+                  error={errors.borrowerName}
+                >
+                  <Input
+                    id="loan-borrower-name"
+                    placeholder="Contoh: Alya Rahmadani"
+                    value={formValues.borrowerName}
+                    hasError={Boolean(errors.borrowerName)}
+                    onChange={(e) =>
+                      updateField('borrowerName', e.target.value)
+                    }
+                  />
+                </FormField>
+
+                <FormField
+                  id="loan-borrower-nim"
+                  label="NIM Peminjam *"
+                  error={errors.borrowerNim}
+                >
+                  <Input
+                    id="loan-borrower-nim"
+                    placeholder="Contoh: 2201024"
+                    value={formValues.borrowerNim}
+                    hasError={Boolean(errors.borrowerNim)}
+                    onChange={(e) => updateField('borrowerNim', e.target.value)}
+                  />
+                </FormField>
+
+                <FormField
+                  id="loan-contact-phone"
+                  label="No. HP / WhatsApp *"
+                  error={errors.contactPhone}
+                >
+                  <Input
+                    id="loan-contact-phone"
+                    type="tel"
+                    placeholder="Contoh: 081234567890"
+                    value={formValues.contactPhone}
+                    hasError={Boolean(errors.contactPhone)}
+                    onChange={(e) =>
+                      updateField('contactPhone', e.target.value)
+                    }
+                  />
+                </FormField>
+
+                {formValues.borrowerType === 'pj_mahasiswa' ? (
+                  <>
+                    <FormField
+                      id="loan-prodi"
+                      label="Program Studi *"
+                      error={errors.prodi}
+                    >
+                      <select
+                        id="loan-prodi"
+                        className={`ds-select ${errors.prodi ? 'ds-input--error' : ''}`}
+                        value={formValues.prodi}
+                        onChange={(e) => updateField('prodi', e.target.value)}
+                      >
+                        {PRODI_OPTIONS.map((prodi) => (
+                          <option key={prodi} value={prodi}>
+                            {prodi}
+                          </option>
+                        ))}
+                      </select>
+                    </FormField>
+
+                    <FormField
+                      id="loan-kelas"
+                      label="Kelas / Angkatan *"
+                      error={errors.kelas}
+                    >
+                      <Input
+                        id="loan-kelas"
+                        placeholder="Contoh: 4A"
+                        value={formValues.kelas}
+                        hasError={Boolean(errors.kelas)}
+                        onChange={(e) => updateField('kelas', e.target.value)}
+                      />
+                    </FormField>
+
+                    <FormField
+                      id="loan-mata-kuliah"
+                      label="Mata Kuliah *"
+                      error={errors.mataKuliah}
+                    >
+                      <Input
+                        id="loan-mata-kuliah"
+                        placeholder="Contoh: Pemrograman Web"
+                        value={formValues.mataKuliah}
+                        hasError={Boolean(errors.mataKuliah)}
+                        onChange={(e) =>
+                          updateField('mataKuliah', e.target.value)
+                        }
+                      />
+                    </FormField>
+
+                    <FormField
+                      id="loan-dosen"
+                      label="Dosen Pengampu *"
+                      error={errors.dosenPengampu}
+                    >
+                      <Input
+                        id="loan-dosen"
+                        placeholder="Contoh: Dr. Raden Budiarto"
+                        value={formValues.dosenPengampu}
+                        hasError={Boolean(errors.dosenPengampu)}
+                        onChange={(e) =>
+                          updateField('dosenPengampu', e.target.value)
+                        }
+                      />
+                    </FormField>
+
+                    <FormField
+                      id="loan-ruangan"
+                      label="Ruangan Kuliah *"
+                      error={errors.ruangan}
+                    >
+                      <Input
+                        id="loan-ruangan"
+                        placeholder="Contoh: R.204 / Lab RPL 1"
+                        value={formValues.ruangan}
+                        hasError={Boolean(errors.ruangan)}
+                        onChange={(e) => updateField('ruangan', e.target.value)}
+                      />
+                    </FormField>
+
+                    <FormField
+                      id="loan-tanggal-pinjam"
+                      label="Tanggal Kuliah *"
+                      error={errors.tanggalPinjam}
+                    >
+                      <Input
+                        id="loan-tanggal-pinjam"
+                        type="date"
+                        value={formValues.tanggalPinjam}
+                        hasError={Boolean(errors.tanggalPinjam)}
+                        onChange={(e) => {
+                          updateField('tanggalPinjam', e.target.value);
+                          updateField('tanggalKembali', e.target.value);
+                        }}
+                      />
+                    </FormField>
+
+                    <FormField
+                      id="loan-jam-mulai"
+                      label="Jam Mulai *"
+                      error={errors.jamMulai}
+                    >
+                      <Input
+                        id="loan-jam-mulai"
+                        type="time"
+                        value={formValues.jamMulai}
+                        hasError={Boolean(errors.jamMulai)}
+                        onChange={(e) =>
+                          updateField('jamMulai', e.target.value)
+                        }
+                      />
+                    </FormField>
+
+                    <FormField
+                      id="loan-jam-selesai"
+                      label="Jam Selesai (Pengembalian Hari Sama) *"
+                      error={errors.jamSelesai}
+                    >
+                      <Input
+                        id="loan-jam-selesai"
+                        type="time"
+                        value={formValues.jamSelesai}
+                        hasError={Boolean(errors.jamSelesai)}
+                        onChange={(e) =>
+                          updateField('jamSelesai', e.target.value)
+                        }
+                      />
+                    </FormField>
+                  </>
+                ) : (
+                  <>
+                    <FormField
+                      id="loan-nama-organisasi"
+                      label="Nama Organisasi (HIMA / BEM / UKM) *"
+                      error={errors.namaOrganisasi}
+                    >
+                      <Input
+                        id="loan-nama-organisasi"
+                        placeholder="Contoh: HIMARPL"
+                        value={formValues.namaOrganisasi}
+                        hasError={Boolean(errors.namaOrganisasi)}
+                        onChange={(e) =>
+                          updateField('namaOrganisasi', e.target.value)
+                        }
+                      />
+                    </FormField>
+
+                    <FormField
+                      id="loan-nama-kegiatan"
+                      label="Nama Kegiatan *"
+                      error={errors.namaKegiatan}
+                    >
+                      <Input
+                        id="loan-nama-kegiatan"
+                        placeholder="Contoh: Seminar Nasional Teknologi"
+                        value={formValues.namaKegiatan}
+                        hasError={Boolean(errors.namaKegiatan)}
+                        onChange={(e) =>
+                          updateField('namaKegiatan', e.target.value)
+                        }
+                      />
+                    </FormField>
+
+                    <FormField
+                      id="loan-lokasi-kegiatan"
+                      label="Lokasi Kegiatan *"
+                      error={errors.lokasiKegiatan}
+                    >
+                      <Input
+                        id="loan-lokasi-kegiatan"
+                        placeholder="Contoh: Aula Barat UPI Cibiru"
+                        value={formValues.lokasiKegiatan}
+                        hasError={Boolean(errors.lokasiKegiatan)}
+                        onChange={(e) =>
+                          updateField('lokasiKegiatan', e.target.value)
+                        }
+                      />
+                    </FormField>
+
+                    <FormField
+                      id="loan-nomor-surat"
+                      label="Nomor Surat / Proposal Kegiatan *"
+                      error={errors.nomorSurat}
+                    >
+                      <Input
+                        id="loan-nomor-surat"
+                        placeholder="Contoh: 031/SU/HIMARPL/VI/2025"
+                        value={formValues.nomorSurat}
+                        hasError={Boolean(errors.nomorSurat)}
+                        onChange={(e) =>
+                          updateField('nomorSurat', e.target.value)
+                        }
+                      />
+                    </FormField>
+
+                    <FormField
+                      id="loan-tanggal-pinjam"
+                      label="Tanggal Mulai Kegiatan *"
+                      error={errors.tanggalPinjam}
+                    >
+                      <Input
+                        id="loan-tanggal-pinjam"
+                        type="date"
+                        value={formValues.tanggalPinjam}
+                        hasError={Boolean(errors.tanggalPinjam)}
+                        onChange={(e) =>
+                          updateField('tanggalPinjam', e.target.value)
+                        }
+                      />
+                    </FormField>
+
+                    <FormField
+                      id="loan-jam-mulai"
+                      label="Jam Mulai *"
+                      error={errors.jamMulai}
+                    >
+                      <Input
+                        id="loan-jam-mulai"
+                        type="time"
+                        value={formValues.jamMulai}
+                        hasError={Boolean(errors.jamMulai)}
+                        onChange={(e) =>
+                          updateField('jamMulai', e.target.value)
+                        }
+                      />
+                    </FormField>
+
+                    <FormField
+                      id="loan-tanggal-kembali"
+                      label="Tanggal Pengembalian *"
+                      error={errors.tanggalKembali}
+                    >
+                      <Input
+                        id="loan-tanggal-kembali"
+                        type="date"
+                        value={formValues.tanggalKembali}
+                        hasError={Boolean(errors.tanggalKembali)}
+                        onChange={(e) =>
+                          updateField('tanggalKembali', e.target.value)
+                        }
+                      />
+                    </FormField>
+
+                    <FormField
+                      id="loan-jam-selesai"
+                      label="Jam Pengembalian *"
+                      error={errors.jamSelesai}
+                    >
+                      <Input
+                        id="loan-jam-selesai"
+                        type="time"
+                        value={formValues.jamSelesai}
+                        hasError={Boolean(errors.jamSelesai)}
+                        onChange={(e) =>
+                          updateField('jamSelesai', e.target.value)
+                        }
+                      />
+                    </FormField>
+                  </>
+                )}
+
+                <div className="mhs-loan-form-span-2">
+                  <FormField
+                    id="loan-notes"
+                    label="Catatan Tambahan (Opsional)"
+                    error={errors.notes}
+                  >
+                    <textarea
+                      id="loan-notes"
+                      rows={3}
+                      className="ds-input mhs-loan-textarea"
+                      placeholder="Contoh: Mohon sertakan kabel ekstensi atau konverter bila tersedia."
+                      value={formValues.notes}
+                      onChange={(e) => updateField('notes', e.target.value)}
+                    />
+                  </FormField>
+                </div>
+              </div>
+
+              <div className="mhs-loan-form-actions">
+                <Button variant="outline" onClick={handleCloseModal}>
+                  Batal
+                </Button>
+                <Button variant="outline" onClick={handleResetForm}>
+                  Reset
+                </Button>
+                <Button type="submit" variant="primary">
+                  Ajukan Peminjaman
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

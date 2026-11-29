@@ -16,7 +16,7 @@ describe('PeminjamanBarangPage', () => {
     window.localStorage.clear();
   });
 
-  it('renders the 3 catalog items (Kabel HDMI, Proyektor, Speaker) and both borrower categories', () => {
+  it('renders the 3 catalog items and hides the loan form until an item is selected', () => {
     renderPage();
 
     expect(screen.getByRole('heading', { name: 'Kabel HDMI' })).toBeTruthy();
@@ -33,62 +33,109 @@ describe('PeminjamanBarangPage', () => {
         .getByRole('tab', { name: /Organisasi Mahasiswa/i })
         .getAttribute('aria-selected'),
     ).toBe('false');
+
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('switches form fields between PJ Mahasiswa (Kebutuhan Kuliah) and Organisasi Mahasiswa (Kebutuhan Kegiatan)', () => {
+  it('opens the modal popup when clicking an item and closes via close button or Escape key', () => {
     renderPage();
 
-    expect(screen.getByLabelText(/Mata Kuliah/i)).toBeTruthy();
-    expect(screen.getByLabelText(/Dosen Pengampu/i)).toBeTruthy();
-    expect(screen.getByLabelText(/Ruangan Kuliah/i)).toBeTruthy();
-    expect(screen.queryByLabelText(/Nama Organisasi/i)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Pinjam Kabel HDMI/i }));
 
-    fireEvent.click(screen.getByRole('tab', { name: /Organisasi Mahasiswa/i }));
-
-    expect(screen.getByLabelText(/Nama Organisasi/i)).toBeTruthy();
-    expect(screen.getByLabelText(/Nama Kegiatan/i)).toBeTruthy();
-    expect(screen.getByLabelText(/Lokasi Kegiatan/i)).toBeTruthy();
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toBeTruthy();
     expect(
-      screen.getByLabelText(/Nomor Surat \/ Proposal Kegiatan/i),
+      within(dialog).getByRole('heading', {
+        name: /Formulir Peminjaman — Kabel HDMI/i,
+      }),
     ).toBeTruthy();
-    expect(screen.queryByLabelText(/Mata Kuliah/i)).toBeNull();
-  });
-
-  it('shows validation alerts when submitting incomplete required fields', () => {
-    renderPage();
-
-    fireEvent.click(screen.getByRole('button', { name: /Ajukan Peminjaman/i }));
-
-    const alerts = screen.getAllByRole('alert');
-    expect(alerts.length).toBeGreaterThan(0);
-    expect(screen.getByText(/Nomor HP \/ WhatsApp wajib diisi/i)).toBeTruthy();
-    expect(screen.getByText(/Nama mata kuliah wajib diisi/i)).toBeTruthy();
-  });
-
-  it('submits a PJ Mahasiswa (Kebutuhan Kuliah) loan for Kabel HDMI and decrements available stock', () => {
-    renderPage();
+    expect(within(dialog).getByLabelText(/Mata Kuliah/i)).toBeTruthy();
+    expect(within(dialog).getByLabelText(/Dosen Pengampu/i)).toBeTruthy();
+    expect(within(dialog).getByLabelText(/Ruangan Kuliah/i)).toBeTruthy();
 
     fireEvent.click(
-      screen.getByRole('button', { name: /Pilih Kabel HDMI|Barang Dipilih/i }),
+      within(dialog).getByRole('button', { name: 'Tutup formulir' }),
     );
-    fireEvent.change(screen.getByLabelText(/No\. HP \/ WhatsApp/i), {
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /Pinjam Proyektor/i }));
+    expect(screen.getByRole('dialog')).toBeTruthy();
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('switches form fields inside the modal between Kuliah and Kegiatan', () => {
+    renderPage();
+
+    fireEvent.click(screen.getByRole('button', { name: /Pinjam Kabel HDMI/i }));
+    const dialog = screen.getByRole('dialog');
+
+    expect(within(dialog).getByLabelText(/Mata Kuliah/i)).toBeTruthy();
+    expect(within(dialog).queryByLabelText(/Nama Organisasi/i)).toBeNull();
+
+    fireEvent.click(
+      within(dialog).getByRole('button', {
+        name: /Organisasi Mahasiswa \(Kegiatan\)/i,
+      }),
+    );
+
+    expect(within(dialog).getByLabelText(/Nama Organisasi/i)).toBeTruthy();
+    expect(within(dialog).getByLabelText(/Nama Kegiatan/i)).toBeTruthy();
+    expect(within(dialog).getByLabelText(/Lokasi Kegiatan/i)).toBeTruthy();
+    expect(
+      within(dialog).getByLabelText(/Nomor Surat \/ Proposal Kegiatan/i),
+    ).toBeTruthy();
+    expect(within(dialog).queryByLabelText(/Mata Kuliah/i)).toBeNull();
+  });
+
+  it('keeps the modal open and shows validation alerts when submitting incomplete fields', () => {
+    renderPage();
+
+    fireEvent.click(screen.getByRole('button', { name: /Pinjam Kabel HDMI/i }));
+    const dialog = screen.getByRole('dialog');
+
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: /Ajukan Peminjaman/i }),
+    );
+
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(within(dialog).getAllByRole('alert').length).toBeGreaterThan(0);
+    expect(
+      within(dialog).getByText(/Nomor HP \/ WhatsApp wajib diisi/i),
+    ).toBeTruthy();
+    expect(
+      within(dialog).getByText(/Nama mata kuliah wajib diisi/i),
+    ).toBeTruthy();
+  });
+
+  it('submits a PJ Mahasiswa (Kebutuhan Kuliah) loan from modal, closes popup, and decrements stock', () => {
+    renderPage();
+
+    fireEvent.click(screen.getByRole('button', { name: /Pinjam Kabel HDMI/i }));
+    const dialog = screen.getByRole('dialog');
+
+    fireEvent.change(within(dialog).getByLabelText(/No\. HP \/ WhatsApp/i), {
       target: { value: '081234567899' },
     });
-    fireEvent.change(screen.getByLabelText(/Kelas \/ Angkatan/i), {
+    fireEvent.change(within(dialog).getByLabelText(/Kelas \/ Angkatan/i), {
       target: { value: '4B' },
     });
-    fireEvent.change(screen.getByLabelText(/Mata Kuliah/i), {
+    fireEvent.change(within(dialog).getByLabelText(/Mata Kuliah/i), {
       target: { value: 'Pemrograman Web Lanjut' },
     });
-    fireEvent.change(screen.getByLabelText(/Dosen Pengampu/i), {
+    fireEvent.change(within(dialog).getByLabelText(/Dosen Pengampu/i), {
       target: { value: 'Ibu Sari Dewi' },
     });
-    fireEvent.change(screen.getByLabelText(/Ruangan Kuliah/i), {
+    fireEvent.change(within(dialog).getByLabelText(/Ruangan Kuliah/i), {
       target: { value: 'R.205' },
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /Ajukan Peminjaman/i }));
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: /Ajukan Peminjaman/i }),
+    );
 
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(
       screen.getByText(
         /Pengajuan RPL\/PJM\/2025\/0103 untuk 1 unit Kabel HDMI \(PJ Mahasiswa — Kebutuhan Kuliah\) berhasil dikirim/i,
@@ -101,33 +148,38 @@ describe('PeminjamanBarangPage', () => {
     expect(screen.getByText('5 / 8 unit')).toBeTruthy();
   });
 
-  it('submits an Organisasi Mahasiswa (Kebutuhan Kegiatan) loan and filters records by purpose', () => {
+  it('submits an Organisasi Mahasiswa (Kebutuhan Kegiatan) loan from modal and filters table', () => {
     renderPage();
 
     fireEvent.click(screen.getByRole('tab', { name: /Organisasi Mahasiswa/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Pilih Proyektor/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Pinjam Proyektor/i }));
 
-    fireEvent.change(screen.getByLabelText(/No\. HP \/ WhatsApp/i), {
+    const dialog = screen.getByRole('dialog');
+
+    fireEvent.change(within(dialog).getByLabelText(/No\. HP \/ WhatsApp/i), {
       target: { value: '081999888777' },
     });
-    fireEvent.change(screen.getByLabelText(/Nama Organisasi/i), {
+    fireEvent.change(within(dialog).getByLabelText(/Nama Organisasi/i), {
       target: { value: 'BEM UPI Cibiru' },
     });
-    fireEvent.change(screen.getByLabelText(/Nama Kegiatan/i), {
+    fireEvent.change(within(dialog).getByLabelText(/Nama Kegiatan/i), {
       target: { value: 'Masa Orientasi Mahasiswa Baru' },
     });
-    fireEvent.change(screen.getByLabelText(/Lokasi Kegiatan/i), {
+    fireEvent.change(within(dialog).getByLabelText(/Lokasi Kegiatan/i), {
       target: { value: 'Lapangan Utama' },
     });
     fireEvent.change(
-      screen.getByLabelText(/Nomor Surat \/ Proposal Kegiatan/i),
+      within(dialog).getByLabelText(/Nomor Surat \/ Proposal Kegiatan/i),
       {
         target: { value: '088/BEM/VI/2025' },
       },
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Ajukan Peminjaman/i }));
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: /Ajukan Peminjaman/i }),
+    );
 
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(
       screen.getByText(
         /Organisasi Mahasiswa — Kebutuhan Kegiatan\) berhasil dikirim/i,
