@@ -4,7 +4,6 @@ import {
   getBorrowerLabel,
   getPurposeCategory,
   getPurposeLabel,
-  type BorrowerType,
   type LoanFormErrors,
   type LoanFormValues,
   type LoanItem,
@@ -23,7 +22,6 @@ export interface LoanRequestModalProps {
   onClose: () => void;
   onReset: () => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
-  onRoleChange: (nextRole: BorrowerType) => void;
   onItemChange: (itemId: LoanItemId) => void;
   onUpdateField: <K extends keyof LoanFormValues>(
     field: K,
@@ -41,11 +39,13 @@ export function LoanRequestModal({
   onClose,
   onReset,
   onSubmit,
-  onRoleChange,
   onItemChange,
   onUpdateField,
 }: LoanRequestModalProps) {
   const activePurpose = getPurposeCategory(formValues.borrowerType);
+  const categoryItems = items.filter(
+    (item) => item.purposeCategory === selectedItem.purposeCategory,
+  );
 
   return (
     <div className="ds-modal-backdrop" onClick={onClose}>
@@ -82,38 +82,6 @@ export function LoanRequestModal({
           </button>
         </div>
 
-        <div
-          className="mhs-loan-modal__role-bar"
-          role="group"
-          aria-label="Ubah Peran Peminjam"
-        >
-          <span className="mhs-loan-meta-text">Kategori peminjam:</span>
-          <div className="mhs-loan-modal__role-actions">
-            <Button
-              size="sm"
-              variant={
-                formValues.borrowerType === 'pj_mahasiswa'
-                  ? 'primary'
-                  : 'outline'
-              }
-              onClick={() => onRoleChange('pj_mahasiswa')}
-            >
-              PJ Mahasiswa (Kuliah)
-            </Button>
-            <Button
-              size="sm"
-              variant={
-                formValues.borrowerType === 'organisasi_mahasiswa'
-                  ? 'primary'
-                  : 'outline'
-              }
-              onClick={() => onRoleChange('organisasi_mahasiswa')}
-            >
-              Organisasi Mahasiswa (Kegiatan)
-            </Button>
-          </div>
-        </div>
-
         {modalError ? (
           <Alert tone="danger" className="mhs-loan-feedback">
             {modalError}
@@ -133,7 +101,7 @@ export function LoanRequestModal({
                 value={formValues.itemId}
                 onChange={(e) => onItemChange(e.target.value as LoanItemId)}
               >
-                {items.map((item) => (
+                {categoryItems.map((item) => (
                   <option
                     key={item.id}
                     value={item.id}

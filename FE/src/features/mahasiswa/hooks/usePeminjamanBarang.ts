@@ -3,12 +3,12 @@ import {
   createDefaultFormValues,
   generateReferenceNo,
   getBorrowerLabel,
+  getBorrowerTypeForPurpose,
   getPurposeCategory,
   getPurposeLabel,
   loadLoanState,
   saveLoanState,
   validateLoanForm,
-  type BorrowerType,
   type ItemLoanRecord,
   type LoanFormErrors,
   type LoanFormValues,
@@ -37,6 +37,7 @@ export function usePeminjamanBarang() {
   const [errors, setErrors] = useState<LoanFormErrors>({});
   const [modalError, setModalError] = useState<string | null>(null);
   const [pageFeedback, setPageFeedback] = useState<PageFeedback | null>(null);
+  const [catalogFilter, setCatalogFilter] = useState<RecordFilter>('all');
   const [filter, setFilter] = useState<RecordFilter>('all');
 
   useEffect(() => {
@@ -104,36 +105,18 @@ export function usePeminjamanBarang() {
     setModalError(null);
   }
 
-  function handleRoleChange(nextRole: BorrowerType) {
-    setFormValues((prev) => {
-      const item = items.find((entry) => entry.id === prev.itemId);
-      const maxAllowed = item ? item.maxPerLoan[nextRole] : 1;
-      const currentQty = Number(prev.quantity);
-      const clampedQty =
-        Number.isInteger(currentQty) && currentQty > maxAllowed
-          ? String(Math.max(1, maxAllowed))
-          : prev.quantity;
-
-      return {
-        ...prev,
-        borrowerType: nextRole,
-        quantity: clampedQty,
-      };
-    });
-    setErrors({});
-    setModalError(null);
-  }
-
   function handleItemSelectInForm(itemId: LoanItemId) {
     const targetItem = items.find((entry) => entry.id === itemId);
     if (!targetItem || targetItem.availableStock === 0) {
       return;
     }
 
+    const nextRole = getBorrowerTypeForPurpose(targetItem.purposeCategory);
+
     setFormValues((prev) => {
       const maxForRole = Math.min(
         targetItem.availableStock,
-        targetItem.maxPerLoan[prev.borrowerType],
+        targetItem.maxPerLoan[nextRole],
       );
       const currentQty = Number(prev.quantity);
       const nextQty =
@@ -142,6 +125,7 @@ export function usePeminjamanBarang() {
           : '1';
       return {
         ...prev,
+        borrowerType: nextRole,
         itemId,
         quantity: nextQty,
       };
@@ -312,6 +296,7 @@ export function usePeminjamanBarang() {
     errors,
     modalError,
     pageFeedback,
+    catalogFilter,
     filter,
     selectedItem,
     activePurpose,
@@ -322,9 +307,9 @@ export function usePeminjamanBarang() {
     filteredRecords,
     kuliahCount,
     kegiatanCount,
+    setCatalogFilter,
     setFilter,
     updateField,
-    handleRoleChange,
     handleItemSelectInForm,
     handleOpenLoanModal,
     handleCloseModal,

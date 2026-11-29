@@ -13,6 +13,7 @@ export interface LoanItem {
   subtitle: string;
   description: string;
   location: string;
+  purposeCategory: LoanPurposeCategory;
   totalStock: number;
   availableStock: number;
   condition: 'Baik';
@@ -94,6 +95,7 @@ export const INITIAL_LOAN_ITEMS: readonly LoanItem[] = [
     description:
       'Kabel transmisi audio-visual 5 meter untuk menghubungkan laptop ke proyektor atau layar kelas.',
     location: 'Ruang Logistik & Lab RPL',
+    purposeCategory: 'kuliah',
     totalStock: 8,
     availableStock: 6,
     condition: 'Baik',
@@ -111,6 +113,7 @@ export const INITIAL_LOAN_ITEMS: readonly LoanItem[] = [
     description:
       'Proyektor LCD portable lengkap dengan kabel daya, remote, dan tas penyimpanan.',
     location: 'Ruang Logistik & Lab RPL',
+    purposeCategory: 'kuliah',
     totalStock: 5,
     availableStock: 3,
     condition: 'Baik',
@@ -128,6 +131,7 @@ export const INITIAL_LOAN_ITEMS: readonly LoanItem[] = [
     description:
       'Speaker aktif portable dengan dua mikrofon nirkabel untuk presentasi kelas dan acara kampus.',
     location: 'Ruang Logistik & Lab RPL',
+    purposeCategory: 'kegiatan',
     totalStock: 4,
     availableStock: 2,
     condition: 'Baik',
@@ -195,6 +199,12 @@ export function getPurposeCategory(
   borrowerType: BorrowerType,
 ): LoanPurposeCategory {
   return borrowerType === 'pj_mahasiswa' ? 'kuliah' : 'kegiatan';
+}
+
+export function getBorrowerTypeForPurpose(
+  category: LoanPurposeCategory,
+): BorrowerType {
+  return category === 'kuliah' ? 'pj_mahasiswa' : 'organisasi_mahasiswa';
 }
 
 export function getBorrowerLabel(borrowerType: BorrowerType): string {
@@ -405,8 +415,20 @@ export function loadLoanState(): PersistedLoanState {
       return cloneInitialState();
     }
 
+    const canonicalById = new Map(
+      INITIAL_LOAN_ITEMS.map((item) => [item.id, item]),
+    );
+    const hydratedItems = (parsed.items as LoanItem[]).map((item) => {
+      const fallback = canonicalById.get(item.id);
+      return {
+        ...item,
+        purposeCategory:
+          fallback?.purposeCategory ?? item.purposeCategory ?? 'kuliah',
+      };
+    });
+
     return {
-      items: parsed.items as LoanItem[],
+      items: hydratedItems,
       records: parsed.records as ItemLoanRecord[],
     };
   } catch {

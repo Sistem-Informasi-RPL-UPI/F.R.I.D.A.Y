@@ -2,7 +2,6 @@ import { Alert, Badge } from '../../../shared/ui';
 import { LoanItemCatalog } from '../components/LoanItemCatalog';
 import { LoanRecordsTable } from '../components/LoanRecordsTable';
 import { LoanRequestModal } from '../components/LoanRequestModal';
-import { LoanRoleSelector } from '../components/LoanRoleSelector';
 import { LoanSummaryStats } from '../components/LoanSummaryStats';
 import { usePeminjamanBarang } from '../hooks/usePeminjamanBarang';
 
@@ -15,6 +14,7 @@ export function PeminjamanBarangPage() {
     errors,
     modalError,
     pageFeedback,
+    catalogFilter,
     filter,
     selectedItem,
     maxAllowedForSelected,
@@ -24,9 +24,9 @@ export function PeminjamanBarangPage() {
     filteredRecords,
     kuliahCount,
     kegiatanCount,
+    setCatalogFilter,
     setFilter,
     updateField,
-    handleRoleChange,
     handleItemSelectInForm,
     handleOpenLoanModal,
     handleCloseModal,
@@ -43,9 +43,9 @@ export function PeminjamanBarangPage() {
             Peminjaman Barang &amp; Sarana Kampus
           </h3>
           <p className="mhs-loan-header__desc">
-            Ajukan peminjaman Kabel HDMI, Proyektor, dan Speaker untuk PJ
-            Mahasiswa (kebutuhan kuliah) atau Organisasi Mahasiswa (kebutuhan
-            kegiatan).
+            Ajukan peminjaman Kabel HDMI dan Proyektor untuk kebutuhan kuliah
+            (PJ Mahasiswa) atau Speaker untuk kebutuhan kegiatan (Organisasi
+            Mahasiswa).
           </p>
         </div>
         <div className="mhs-loan-header__badges">
@@ -65,15 +65,11 @@ export function PeminjamanBarangPage() {
         <Alert tone={pageFeedback.tone}>{pageFeedback.message}</Alert>
       ) : null}
 
-      <LoanRoleSelector
-        borrowerType={formValues.borrowerType}
-        onRoleChange={handleRoleChange}
-      />
-
       <LoanItemCatalog
         items={items}
-        borrowerType={formValues.borrowerType}
+        catalogFilter={catalogFilter}
         activeModalItemId={isFormModalOpen ? formValues.itemId : null}
+        onCatalogFilterChange={setCatalogFilter}
         onOpenLoanModal={handleOpenLoanModal}
       />
 
@@ -98,7 +94,6 @@ export function PeminjamanBarangPage() {
           onClose={handleCloseModal}
           onReset={handleResetForm}
           onSubmit={handleSubmit}
-          onRoleChange={handleRoleChange}
           onItemChange={handleItemSelectInForm}
           onUpdateField={updateField}
         />
