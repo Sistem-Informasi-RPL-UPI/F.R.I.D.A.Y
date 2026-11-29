@@ -1,0 +1,433 @@
+import type { BadgeTone } from '../../../shared/ui';
+
+export type BorrowerType = 'pj_mahasiswa' | 'organisasi_mahasiswa';
+export type LoanPurposeCategory = 'kuliah' | 'kegiatan';
+export type LoanItemId = 'hdmi' | 'proyektor' | 'speaker';
+export type ItemLoanStatus =
+  'menunggu' | 'disetujui' | 'dikembalikan' | 'dibatalkan';
+
+export interface LoanItem {
+  id: LoanItemId;
+  code: string;
+  name: string;
+  subtitle: string;
+  description: string;
+  location: string;
+  totalStock: number;
+  availableStock: number;
+  condition: 'Baik';
+  maxPerLoan: Record<BorrowerType, number>;
+  iconClass: string;
+}
+
+export interface ItemLoanRecord {
+  id: string;
+  referenceNo: string;
+  borrowerType: BorrowerType;
+  purposeCategory: LoanPurposeCategory;
+  itemId: LoanItemId;
+  itemCode: string;
+  itemName: string;
+  quantity: number;
+  borrowerName: string;
+  borrowerNim: string;
+  contactPhone: string;
+  prodi?: string;
+  kelas?: string;
+  mataKuliah?: string;
+  dosenPengampu?: string;
+  ruangan?: string;
+  namaOrganisasi?: string;
+  namaKegiatan?: string;
+  lokasiKegiatan?: string;
+  nomorSurat?: string;
+  tanggalPinjam: string;
+  jamMulai: string;
+  tanggalKembali: string;
+  jamSelesai: string;
+  notes: string;
+  status: ItemLoanStatus;
+  createdAt: string;
+}
+
+export interface LoanFormValues {
+  borrowerType: BorrowerType;
+  itemId: LoanItemId;
+  quantity: string;
+  borrowerName: string;
+  borrowerNim: string;
+  contactPhone: string;
+  prodi: string;
+  kelas: string;
+  mataKuliah: string;
+  dosenPengampu: string;
+  ruangan: string;
+  namaOrganisasi: string;
+  namaKegiatan: string;
+  lokasiKegiatan: string;
+  nomorSurat: string;
+  tanggalPinjam: string;
+  jamMulai: string;
+  tanggalKembali: string;
+  jamSelesai: string;
+  notes: string;
+}
+
+export type LoanFormErrors = Partial<Record<keyof LoanFormValues, string>>;
+
+export const PRODI_OPTIONS = [
+  'RPL',
+  'PGSD',
+  'PGPAUD',
+  'PMM',
+  'TEKKOM',
+] as const;
+
+export const STORAGE_KEY = 'friday_peminjaman_barang_v1';
+
+export const INITIAL_LOAN_ITEMS: readonly LoanItem[] = [
+  {
+    id: 'hdmi',
+    code: 'INV-HDMI-01',
+    name: 'Kabel HDMI',
+    subtitle: 'Kabel HDMI 4K (5 Meter)',
+    description:
+      'Kabel transmisi audio-visual 5 meter untuk menghubungkan laptop ke proyektor atau layar kelas.',
+    location: 'Ruang Logistik & Lab RPL',
+    totalStock: 8,
+    availableStock: 6,
+    condition: 'Baik',
+    maxPerLoan: {
+      pj_mahasiswa: 2,
+      organisasi_mahasiswa: 3,
+    },
+    iconClass: 'bi bi-plug',
+  },
+  {
+    id: 'proyektor',
+    code: 'INV-PRJ-01',
+    name: 'Proyektor',
+    subtitle: 'Proyektor LCD Portable 3600 Lumens',
+    description:
+      'Proyektor LCD portable lengkap dengan kabel daya, remote, dan tas penyimpanan.',
+    location: 'Ruang Logistik & Lab RPL',
+    totalStock: 5,
+    availableStock: 3,
+    condition: 'Baik',
+    maxPerLoan: {
+      pj_mahasiswa: 1,
+      organisasi_mahasiswa: 2,
+    },
+    iconClass: 'bi bi-projector',
+  },
+  {
+    id: 'speaker',
+    code: 'INV-SPK-01',
+    name: 'Speaker',
+    subtitle: 'Speaker Portable Bluetooth + 2 Mic',
+    description:
+      'Speaker aktif portable dengan dua mikrofon nirkabel untuk presentasi kelas dan acara kampus.',
+    location: 'Ruang Logistik & Lab RPL',
+    totalStock: 4,
+    availableStock: 2,
+    condition: 'Baik',
+    maxPerLoan: {
+      pj_mahasiswa: 1,
+      organisasi_mahasiswa: 2,
+    },
+    iconClass: 'bi bi-speaker',
+  },
+];
+
+export const INITIAL_LOAN_RECORDS: readonly ItemLoanRecord[] = [
+  {
+    id: 'loan-seed-1',
+    referenceNo: 'RPL/PJM/2025/0101',
+    borrowerType: 'pj_mahasiswa',
+    purposeCategory: 'kuliah',
+    itemId: 'proyektor',
+    itemCode: 'INV-PRJ-01',
+    itemName: 'Proyektor',
+    quantity: 1,
+    borrowerName: 'Alya Rahmadani',
+    borrowerNim: '2201024',
+    contactPhone: '081234567890',
+    prodi: 'RPL',
+    kelas: '4A',
+    mataKuliah: 'Rekayasa Kebutuhan Perangkat Lunak',
+    dosenPengampu: 'Dr. Raden Budiarto',
+    ruangan: 'Lab Multimedia (R.12)',
+    tanggalPinjam: '2025-06-19',
+    jamMulai: '08:00',
+    tanggalKembali: '2025-06-19',
+    jamSelesai: '10:30',
+    notes: 'Presentasi proyek kelompok.',
+    status: 'disetujui',
+    createdAt: '2025-06-18T08:30:00.000Z',
+  },
+  {
+    id: 'loan-seed-2',
+    referenceNo: 'RPL/PJM/2025/0102',
+    borrowerType: 'organisasi_mahasiswa',
+    purposeCategory: 'kegiatan',
+    itemId: 'speaker',
+    itemCode: 'INV-SPK-01',
+    itemName: 'Speaker',
+    quantity: 1,
+    borrowerName: 'Naufal Pratama',
+    borrowerNim: '2201089',
+    contactPhone: '081398765432',
+    namaOrganisasi: 'HIMARPL',
+    namaKegiatan: 'Workshop UI/UX & Design System',
+    lokasiKegiatan: 'Aula Kampus Cibiru',
+    nomorSurat: '024/SU/HIMARPL/VI/2025',
+    tanggalPinjam: '2025-06-21',
+    jamMulai: '08:30',
+    tanggalKembali: '2025-06-21',
+    jamSelesai: '16:00',
+    notes: 'Butuh dua mikrofon nirkabel terisi penuh.',
+    status: 'menunggu',
+    createdAt: '2025-06-18T10:15:00.000Z',
+  },
+];
+
+export function getPurposeCategory(
+  borrowerType: BorrowerType,
+): LoanPurposeCategory {
+  return borrowerType === 'pj_mahasiswa' ? 'kuliah' : 'kegiatan';
+}
+
+export function getBorrowerLabel(borrowerType: BorrowerType): string {
+  return borrowerType === 'pj_mahasiswa'
+    ? 'PJ Mahasiswa'
+    : 'Organisasi Mahasiswa';
+}
+
+export function getPurposeLabel(category: LoanPurposeCategory): string {
+  return category === 'kuliah' ? 'Kebutuhan Kuliah' : 'Kebutuhan Kegiatan';
+}
+
+export function getStatusMeta(status: ItemLoanStatus): {
+  label: string;
+  tone: BadgeTone;
+} {
+  switch (status) {
+    case 'menunggu':
+      return { label: 'Menunggu Persetujuan', tone: 'accent' };
+    case 'disetujui':
+      return { label: 'Disetujui', tone: 'success' };
+    case 'dikembalikan':
+      return { label: 'Dikembalikan', tone: 'secondary' };
+    case 'dibatalkan':
+      return { label: 'Dibatalkan', tone: 'danger' };
+  }
+}
+
+export function createDefaultFormValues(
+  borrowerType: BorrowerType,
+  itemId: LoanItemId = 'hdmi',
+): LoanFormValues {
+  return {
+    borrowerType,
+    itemId,
+    quantity: '1',
+    borrowerName: 'Alya Rahmadani',
+    borrowerNim: '2201024',
+    contactPhone: '',
+    prodi: 'RPL',
+    kelas: '',
+    mataKuliah: '',
+    dosenPengampu: '',
+    ruangan: '',
+    namaOrganisasi: '',
+    namaKegiatan: '',
+    lokasiKegiatan: '',
+    nomorSurat: '',
+    tanggalPinjam: '2025-06-20',
+    jamMulai: '08:00',
+    tanggalKembali: '2025-06-20',
+    jamSelesai: '10:30',
+    notes: '',
+  };
+}
+
+export function validateLoanForm(
+  values: LoanFormValues,
+  item: LoanItem | undefined,
+): LoanFormErrors {
+  const errors: LoanFormErrors = {};
+
+  if (!item) {
+    errors.itemId = 'Pilih barang yang tersedia terlebih dahulu.';
+  } else if (item.availableStock <= 0) {
+    errors.itemId = `Stok ${item.name} sedang habis.`;
+  }
+
+  const parsedQty = Number(values.quantity);
+  if (
+    !values.quantity.trim() ||
+    !Number.isInteger(parsedQty) ||
+    parsedQty < 1
+  ) {
+    errors.quantity = 'Jumlah unit minimal 1.';
+  } else if (item) {
+    const maxForRole = item.maxPerLoan[values.borrowerType];
+    if (parsedQty > maxForRole) {
+      errors.quantity = `Maksimal ${maxForRole} unit untuk ${getBorrowerLabel(values.borrowerType)}.`;
+    } else if (parsedQty > item.availableStock) {
+      errors.quantity = `Stok tersedia hanya ${item.availableStock} unit.`;
+    }
+  }
+
+  if (!values.borrowerName.trim()) {
+    errors.borrowerName = 'Nama peminjam wajib diisi.';
+  }
+
+  if (!values.borrowerNim.trim()) {
+    errors.borrowerNim = 'NIM wajib diisi.';
+  }
+
+  if (!values.contactPhone.trim()) {
+    errors.contactPhone = 'Nomor HP / WhatsApp wajib diisi.';
+  }
+
+  if (!values.tanggalPinjam) {
+    errors.tanggalPinjam = 'Tanggal pinjam wajib diisi.';
+  }
+
+  if (!values.jamMulai) {
+    errors.jamMulai = 'Jam mulai wajib diisi.';
+  }
+
+  if (!values.jamSelesai) {
+    errors.jamSelesai = 'Jam selesai wajib diisi.';
+  }
+
+  if (values.borrowerType === 'pj_mahasiswa') {
+    if (!values.prodi.trim()) {
+      errors.prodi = 'Program studi wajib dipilih.';
+    }
+    if (!values.kelas.trim()) {
+      errors.kelas = 'Kelas wajib diisi.';
+    }
+    if (!values.mataKuliah.trim()) {
+      errors.mataKuliah = 'Nama mata kuliah wajib diisi.';
+    }
+    if (!values.dosenPengampu.trim()) {
+      errors.dosenPengampu = 'Nama dosen pengampu wajib diisi.';
+    }
+    if (!values.ruangan.trim()) {
+      errors.ruangan = 'Ruangan kuliah wajib diisi.';
+    }
+
+    if (
+      values.jamMulai &&
+      values.jamSelesai &&
+      values.jamSelesai <= values.jamMulai
+    ) {
+      errors.jamSelesai = 'Jam selesai harus lebih akhir dari jam mulai.';
+    }
+  } else {
+    if (!values.namaOrganisasi.trim()) {
+      errors.namaOrganisasi = 'Nama organisasi wajib diisi.';
+    }
+    if (!values.namaKegiatan.trim()) {
+      errors.namaKegiatan = 'Nama kegiatan wajib diisi.';
+    }
+    if (!values.lokasiKegiatan.trim()) {
+      errors.lokasiKegiatan = 'Lokasi kegiatan wajib diisi.';
+    }
+    if (!values.nomorSurat.trim()) {
+      errors.nomorSurat = 'Nomor surat / proposal kegiatan wajib diisi.';
+    }
+    if (!values.tanggalKembali) {
+      errors.tanggalKembali = 'Tanggal pengembalian wajib diisi.';
+    }
+
+    if (
+      values.tanggalPinjam &&
+      values.jamMulai &&
+      values.tanggalKembali &&
+      values.jamSelesai
+    ) {
+      const startIso = `${values.tanggalPinjam}T${values.jamMulai}`;
+      const endIso = `${values.tanggalKembali}T${values.jamSelesai}`;
+      if (endIso <= startIso) {
+        errors.jamSelesai =
+          'Waktu pengembalian harus lebih akhir dari waktu mulai pinjam.';
+      }
+    }
+  }
+
+  return errors;
+}
+
+export function generateReferenceNo(existingCount: number): string {
+  const sequence = String(101 + existingCount).padStart(4, '0');
+  return `RPL/PJM/2025/${sequence}`;
+}
+
+export interface PersistedLoanState {
+  items: LoanItem[];
+  records: ItemLoanRecord[];
+}
+
+function cloneInitialState(): PersistedLoanState {
+  return {
+    items: INITIAL_LOAN_ITEMS.map((item) => ({
+      ...item,
+      maxPerLoan: { ...item.maxPerLoan },
+    })),
+    records: INITIAL_LOAN_RECORDS.map((record) => ({ ...record })),
+  };
+}
+
+export function loadLoanState(): PersistedLoanState {
+  if (typeof window === 'undefined') {
+    return cloneInitialState();
+  }
+
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) {
+      return cloneInitialState();
+    }
+
+    const parsed: unknown = JSON.parse(raw);
+    if (
+      typeof parsed !== 'object' ||
+      parsed === null ||
+      !('items' in parsed) ||
+      !('records' in parsed) ||
+      !Array.isArray(parsed.items) ||
+      !Array.isArray(parsed.records)
+    ) {
+      return cloneInitialState();
+    }
+
+    return {
+      items: parsed.items as LoanItem[],
+      records: parsed.records as ItemLoanRecord[],
+    };
+  } catch {
+    return cloneInitialState();
+  }
+}
+
+export function saveLoanState(
+  items: readonly LoanItem[],
+  records: readonly ItemLoanRecord[],
+): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+
+  try {
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ items, records }),
+    );
+  } catch {
+    // Abaikan kegagalan storage (mis. quota penuh atau mode privat)
+  }
+}

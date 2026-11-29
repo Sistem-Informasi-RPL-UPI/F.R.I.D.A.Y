@@ -1772,3 +1772,382 @@ main {
     grid-template-columns: 1fr;
   }
 }
+
+/* ==========================================================================
+   Peminjaman Barang (Design System Tokenized)
+   ========================================================================== */
+
+.mhs-loan-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  padding-top: var(--space-2);
+}
+
+.mhs-loan-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.mhs-loan-header__title {
+  font-family: var(--font-heading);
+  font-size: var(--text-h5-size);
+  line-height: var(--text-h5-lh);
+  color: var(--color-ink-primary);
+  margin: 0 0 var(--space-1);
+}
+
+.mhs-loan-header__desc {
+  font-size: var(--text-body-sm-size);
+  line-height: var(--text-body-sm-lh);
+  color: var(--color-ink-secondary);
+  margin: 0;
+  max-width: 68ch;
+}
+
+.mhs-loan-header__badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.mhs-loan-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.mhs-loan-stat-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-4);
+}
+
+.mhs-loan-stat-card__label {
+  font-size: var(--text-body-sm-size);
+  font-weight: 600;
+  color: var(--color-ink-muted);
+}
+
+.mhs-loan-stat-card__value {
+  font-family: var(--font-heading);
+  font-size: var(--text-h4-size);
+  line-height: var(--text-h4-lh);
+  color: var(--color-ink-primary);
+}
+
+.mhs-loan-stat-card__hint {
+  font-size: var(--text-body-sm-size);
+  color: var(--color-ink-secondary);
+}
+
+.mhs-loan-section-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.mhs-loan-section-head--standalone {
+  margin-bottom: var(--space-3);
+}
+
+.mhs-loan-section-head__title {
+  font-family: var(--font-heading);
+  font-size: var(--text-h6-size);
+  line-height: var(--text-h6-lh);
+  color: var(--color-ink-primary);
+  margin: 0 0 var(--space-1);
+}
+
+.mhs-loan-section-head__desc {
+  font-size: var(--text-body-sm-size);
+  color: var(--color-ink-secondary);
+  margin: 0;
+}
+
+.mhs-loan-role-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.mhs-loan-role-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border-strong);
+  background-color: var(--color-surface);
+  color: var(--color-ink-primary);
+  text-align: left;
+  cursor: pointer;
+  font-family: var(--font-body);
+  transition:
+    border-color var(--transition-fast),
+    background-color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.mhs-loan-role-card:hover {
+  border-color: var(--color-primary);
+  background-color: var(--color-surface-muted);
+}
+
+.mhs-loan-role-card:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.mhs-loan-role-card--active {
+  border-color: var(--color-primary);
+  background-color: var(--color-primary-soft);
+  box-shadow: var(--shadow-sm);
+}
+
+.mhs-loan-role-card--org.mhs-loan-role-card--active {
+  border-color: var(--color-info);
+  background-color: var(--color-secondary-soft);
+}
+
+.mhs-loan-role-card__top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.mhs-loan-role-card__icon {
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  color: var(--color-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.15rem;
+}
+
+.mhs-loan-role-card__title {
+  font-family: var(--font-heading);
+  font-size: var(--text-body-md-size);
+  color: var(--color-ink-primary);
+}
+
+.mhs-loan-role-card__desc {
+  font-size: var(--text-body-sm-size);
+  line-height: var(--text-body-sm-lh);
+  color: var(--color-ink-secondary);
+  margin: 0;
+}
+
+.mhs-loan-policy-alert {
+  margin-top: var(--space-4);
+  font-size: var(--text-body-sm-size);
+}
+
+.mhs-loan-item-card {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-4);
+  transition:
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.mhs-loan-item-card--selected {
+  border-color: var(--color-primary);
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+  box-shadow: var(--shadow-lg);
+}
+
+.mhs-loan-item-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.mhs-loan-item-card__icon {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-md);
+  background-color: var(--color-primary-soft);
+  color: var(--color-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.35rem;
+}
+
+.mhs-loan-item-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.mhs-loan-item-card__code {
+  font-size: var(--text-body-sm-size);
+  font-weight: 600;
+  color: var(--color-ink-muted);
+}
+
+.mhs-loan-item-card__title {
+  font-family: var(--font-heading);
+  font-size: var(--text-h6-size);
+  line-height: var(--text-h6-lh);
+  color: var(--color-ink-primary);
+  margin: 0;
+}
+
+.mhs-loan-item-card__subtitle {
+  font-size: var(--text-body-sm-size);
+  font-weight: 600;
+  color: var(--color-primary);
+  margin: 0;
+}
+
+.mhs-loan-item-card__desc {
+  font-size: var(--text-body-sm-size);
+  line-height: var(--text-body-sm-lh);
+  color: var(--color-ink-secondary);
+  margin: var(--space-1) 0 0;
+}
+
+.mhs-loan-item-card__meta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-surface-muted);
+  border: 1px solid var(--color-border);
+  font-size: var(--text-body-sm-size);
+}
+
+.mhs-loan-item-card__meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  color: var(--color-ink-secondary);
+}
+
+.mhs-loan-item-card__meta-row strong {
+  color: var(--color-ink-primary);
+}
+
+.mhs-loan-form-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.mhs-loan-feedback {
+  margin-bottom: var(--space-4);
+}
+
+.mhs-loan-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.mhs-loan-form-span-2 {
+  grid-column: span 2;
+}
+
+.mhs-loan-textarea {
+  resize: vertical;
+  min-height: 84px;
+}
+
+.mhs-loan-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-6);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+
+.mhs-loan-list-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.mhs-loan-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.mhs-loan-ref {
+  font-family: monospace;
+  font-size: var(--text-body-sm-size);
+  color: var(--color-ink-secondary);
+}
+
+.mhs-loan-role-badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.mhs-loan-meta-text {
+  font-size: var(--text-body-sm-size);
+  color: var(--color-ink-muted);
+}
+
+.mhs-loan-empty-state {
+  margin: 0;
+  padding: var(--space-6);
+  text-align: center;
+  color: var(--color-ink-muted);
+  background-color: var(--color-surface-muted);
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--color-border-strong);
+}
+
+@media (max-width: 1024px) {
+  .mhs-loan-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .mhs-loan-stats,
+  .mhs-loan-role-grid,
+  .mhs-loan-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .mhs-loan-form-span-2 {
+    grid-column: span 1;
+  }
+}
