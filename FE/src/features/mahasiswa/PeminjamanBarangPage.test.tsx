@@ -20,7 +20,11 @@ describe('PeminjamanBarangPage', () => {
   it('shows only Kebutuhan Kuliah items (Kabel HDMI & Proyektor) for verified PJ Mahasiswa and hides user switcher card', () => {
     renderPage('pj_mahasiswa');
 
-    expect(screen.getByText(/Terverifikasi: PJ Mahasiswa/i)).toBeTruthy();
+    expect(
+      screen.queryByRole('heading', {
+        name: /Peminjaman Barang & Sarana Kampus/i,
+      }),
+    ).toBeNull();
     expect(
       screen.queryByRole('region', { name: /Status Verifikasi Peminjam/i }),
     ).toBeNull();
@@ -72,8 +76,10 @@ describe('PeminjamanBarangPage', () => {
     renderPage('organisasi_mahasiswa');
 
     expect(
-      screen.getByText(/Terverifikasi: Organisasi Mahasiswa/i),
-    ).toBeTruthy();
+      screen.queryByRole('heading', {
+        name: /Peminjaman Barang & Sarana Kampus/i,
+      }),
+    ).toBeNull();
     expect(screen.getByRole('heading', { name: 'Kabel HDMI' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Proyektor' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Speaker' })).toBeTruthy();

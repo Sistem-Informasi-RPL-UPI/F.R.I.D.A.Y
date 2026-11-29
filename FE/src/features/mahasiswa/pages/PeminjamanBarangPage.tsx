@@ -1,4 +1,4 @@
-import { Alert, Badge } from '../../../shared/ui';
+import { Alert } from '../../../shared/ui';
 import { LoanItemCatalog } from '../components/LoanItemCatalog';
 import { LoanRecordsTable } from '../components/LoanRecordsTable';
 import { LoanRequestModal } from '../components/LoanRequestModal';
@@ -13,7 +13,6 @@ export function PeminjamanBarangPage({
   verifiedRole = 'pj_mahasiswa',
 }: PeminjamanBarangPageProps) {
   const {
-    activeUser,
     visibleItems,
     userRecords,
     formValues,
@@ -34,23 +33,6 @@ export function PeminjamanBarangPage({
 
   return (
     <div className="mhs-loan-page">
-      <header className="mhs-loan-header">
-        <div>
-          <h3 className="mhs-loan-header__title">
-            Peminjaman Barang &amp; Sarana Kampus
-          </h3>
-          <p className="mhs-loan-header__desc">
-            {verifiedRole === 'pj_mahasiswa'
-              ? `${activeUser.name} (${activeUser.nim}) — Menampilkan perangkat kebutuhan kuliah (Kabel HDMI dan Proyektor).`
-              : `${activeUser.name} (${activeUser.nim})${activeUser.organizationName ? ` • ${activeUser.organizationName}` : ''} — Menampilkan seluruh perangkat untuk kebutuhan kegiatan.`}
-          </p>
-        </div>
-        <div className="mhs-loan-header__badges">
-          <Badge tone="success">{activeUser.verificationLabel}</Badge>
-          <Badge tone="secondary">Lab &amp; Logistik RPL</Badge>
-        </div>
-      </header>
-
       {pageFeedback ? (
         <Alert tone={pageFeedback.tone}>{pageFeedback.message}</Alert>
       ) : null}
