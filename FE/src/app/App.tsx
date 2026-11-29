@@ -32,7 +32,7 @@ export function App() {
   // Portal Mahasiswa menampilkan layout sidebar mandiri (light theme 1440w) tanpa Navbar ganda
   const isStudentRoute =
     location.pathname === '/' ||
-    location.pathname === '/peminjaman-barang' ||
+    location.pathname.startsWith('/peminjaman-barang') ||
     location.pathname === '/peminjaman-ruangan' ||
     location.pathname === '/riwayat-peminjaman' ||
     location.pathname === '/notifikasi' ||
@@ -78,7 +78,25 @@ export function App() {
         {/* Tampilan Mahasiswa (Default saat aplikasi dibuka - Sesuai Mockup 1440w Light) */}
         <Route element={<MahasiswaLayout />}>
           <Route index element={<MahasiswaDashboardPage />} />
-          <Route path="peminjaman-barang" element={<PeminjamanBarangPage />} />
+          <Route
+            path="peminjaman-barang"
+            element={<Navigate to="/peminjaman-barang/pj" replace />}
+          />
+          <Route
+            path="peminjaman-barang/pj"
+            element={
+              <PeminjamanBarangPage key="pj" verifiedRole="pj_mahasiswa" />
+            }
+          />
+          <Route
+            path="peminjaman-barang/organisasi"
+            element={
+              <PeminjamanBarangPage
+                key="organisasi"
+                verifiedRole="organisasi_mahasiswa"
+              />
+            }
+          />
           <Route
             path="peminjaman-ruangan"
             element={<PeminjamanRuanganPage />}

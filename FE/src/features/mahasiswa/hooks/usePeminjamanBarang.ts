@@ -24,17 +24,15 @@ export interface PageFeedback {
 }
 
 export function usePeminjamanBarang(
-  initialVerifiedRole: BorrowerType = 'pj_mahasiswa',
+  verifiedRole: BorrowerType = 'pj_mahasiswa',
 ) {
   const [initialState] = useState(() => loadLoanState());
   const [items, setItems] = useState<LoanItem[]>(initialState.items);
   const [records, setRecords] = useState<ItemLoanRecord[]>(
     initialState.records,
   );
-  const [verifiedRole, setVerifiedRole] =
-    useState<BorrowerType>(initialVerifiedRole);
   const [formValues, setFormValues] = useState<LoanFormValues>(() =>
-    createDefaultFormValues(initialVerifiedRole, 'hdmi'),
+    createDefaultFormValues(verifiedRole, 'hdmi'),
   );
   const [isFormModalOpen, setIsFormModalOpen] = useState(false);
   const [errors, setErrors] = useState<LoanFormErrors>({});
@@ -76,15 +74,6 @@ export function usePeminjamanBarang(
   const userRecords = records.filter(
     (record) => record.borrowerType === verifiedRole,
   );
-
-  function handleSwitchVerifiedUser(nextRole: BorrowerType) {
-    setVerifiedRole(nextRole);
-    setIsFormModalOpen(false);
-    setErrors({});
-    setModalError(null);
-    setPageFeedback(null);
-    setFormValues(createDefaultFormValues(nextRole, 'hdmi'));
-  }
 
   function updateField<K extends keyof LoanFormValues>(
     field: K,
@@ -293,7 +282,6 @@ export function usePeminjamanBarang(
     selectedItem,
     activePurpose,
     maxAllowedForSelected,
-    handleSwitchVerifiedUser,
     updateField,
     handleItemSelectInForm,
     handleOpenLoanModal,

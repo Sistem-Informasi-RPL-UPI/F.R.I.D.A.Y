@@ -8,6 +8,11 @@ export function MahasiswaLayout() {
   const pageTitles: Record<string, string> = {
     '/': 'Dashboard',
     '/peminjaman-barang': 'Peminjaman Barang',
+    '/peminjaman-barang/pj': 'Peminjaman Barang — PJ Mahasiswa',
+    '/peminjaman-barang/organisasi': 'Peminjaman Barang — Organisasi Mahasiswa',
+    '/peminjaman-barang/pj': 'Peminjaman Barang — PJ Mahasiswa',
+    '/peminjaman-barang/organisasi':
+      'Peminjaman Barang — Organisasi Mahasiswa',
     '/peminjaman-ruangan': 'Peminjaman Ruangan',
     '/riwayat-peminjaman': 'Riwayat Peminjaman',
     '/notifikasi': 'Notifikasi & Log Aktivitas',

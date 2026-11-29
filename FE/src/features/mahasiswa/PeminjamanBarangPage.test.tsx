@@ -4,10 +4,10 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { BorrowerType } from './data/peminjamanBarang';
 import { PeminjamanBarangPage } from './pages/PeminjamanBarangPage';
 
-function renderPage(initialVerifiedRole?: BorrowerType) {
+function renderPage(verifiedRole?: BorrowerType) {
   return render(
     <MemoryRouter>
-      <PeminjamanBarangPage initialVerifiedRole={initialVerifiedRole} />
+      <PeminjamanBarangPage verifiedRole={verifiedRole} />
     </MemoryRouter>,
   );
 }
@@ -17,12 +17,15 @@ describe('PeminjamanBarangPage', () => {
     window.localStorage.clear();
   });
 
-  it('shows only Kebutuhan Kuliah items (Kabel HDMI & Proyektor) for verified PJ Mahasiswa and hides Speaker', () => {
-    renderPage();
+  it('shows only Kebutuhan Kuliah items (Kabel HDMI & Proyektor) for verified PJ Mahasiswa and hides user switcher card', () => {
+    renderPage('pj_mahasiswa');
 
     expect(screen.getByText(/Terverifikasi: PJ Mahasiswa/i)).toBeTruthy();
     expect(
-      screen.queryByRole('region', { name: /Ringkasan Inventaris/i }),
+      screen.queryByRole('region', { name: /Status Verifikasi Peminjam/i }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole('group', { name: /Simulasi Akun Terverifikasi/i }),
     ).toBeNull();
     expect(screen.getByRole('heading', { name: 'Kabel HDMI' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Proyektor' })).toBeTruthy();
@@ -66,11 +69,7 @@ describe('PeminjamanBarangPage', () => {
   });
 
   it('shows all 3 items (HDMI, Proyektor, Speaker) without category filter buttons for verified Organisasi Mahasiswa', () => {
-    renderPage();
-
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Akun Organisasi Mahasiswa' }),
-    );
+    renderPage('organisasi_mahasiswa');
 
     expect(
       screen.getByText(/Terverifikasi: Organisasi Mahasiswa/i),
