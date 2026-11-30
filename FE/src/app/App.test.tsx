@@ -108,20 +108,23 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
     expect(screen.getByText(/\(2\/2\) Terpisah/i)).toBeTruthy();
   });
 
-  it('routes /peminjaman-barang/pj to PJ Mahasiswa (HDMI & Proyektor) and /peminjaman-barang/organisasi to Organisasi Mahasiswa (all 3 items)', () => {
+  it('routes /peminjaman-barang/pj to the PJ Mahasiswa basket and /peminjaman-barang/organisasi to the Organisasi Mahasiswa catalog', () => {
     const pjRender = render(
       <MemoryRouter initialEntries={['/peminjaman-barang']}>
         <App />
       </MemoryRouter>,
     );
 
+    expect(screen.getByText('Keranjang')).toBeTruthy();
     expect(
-      screen.getByRole('heading', {
-        name: 'Peminjaman Barang — PJ Mahasiswa',
-      }),
+      screen.getByRole('heading', { name: 'Keranjang peminjaman' }),
     ).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Kabel HDMI' })).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Proyektor' })).toBeTruthy();
+    expect(
+      screen.getByRole('heading', { name: 'Proyektor Epson EB-X06' }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('heading', { name: 'Kamera Canon EOS M50' }),
+    ).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Speaker' })).toBeNull();
     pjRender.unmount();
 
@@ -137,7 +140,9 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
       }),
     ).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Kabel HDMI' })).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Proyektor' })).toBeTruthy();
+    expect(
+      screen.getByRole('heading', { name: 'Proyektor Epson EB-X06' }),
+    ).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Speaker' })).toBeTruthy();
   });
 });

@@ -1,5 +1,6 @@
 import { Alert } from '../../../shared/ui';
 import { LoanItemCatalog } from '../components/LoanItemCatalog';
+import { LoanBasketView } from '../components/LoanBasketView';
 import { LoanRecordsTable } from '../components/LoanRecordsTable';
 import { LoanRequestModal } from '../components/LoanRequestModal';
 import type { BorrowerType } from '../data/peminjamanBarang';
@@ -9,9 +10,7 @@ export interface PeminjamanBarangPageProps {
   verifiedRole?: BorrowerType;
 }
 
-export function PeminjamanBarangPage({
-  verifiedRole = 'pj_mahasiswa',
-}: PeminjamanBarangPageProps) {
+function OrganisasiLoanView({ verifiedRole }: { verifiedRole: BorrowerType }) {
   const {
     visibleItems,
     userRecords,
@@ -67,4 +66,14 @@ export function PeminjamanBarangPage({
       ) : null}
     </div>
   );
+}
+
+export function PeminjamanBarangPage({
+  verifiedRole = 'pj_mahasiswa',
+}: PeminjamanBarangPageProps) {
+  if (verifiedRole === 'pj_mahasiswa') {
+    return <LoanBasketView />;
+  }
+
+  return <OrganisasiLoanView verifiedRole={verifiedRole} />;
 }

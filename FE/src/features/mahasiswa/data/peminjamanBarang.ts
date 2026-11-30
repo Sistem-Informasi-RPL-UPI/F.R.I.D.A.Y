@@ -2,9 +2,13 @@ import type { BadgeTone } from '../../../shared/ui';
 
 export type BorrowerType = 'pj_mahasiswa' | 'organisasi_mahasiswa';
 export type LoanPurposeCategory = 'kuliah' | 'kegiatan';
-export type LoanItemId = 'hdmi' | 'proyektor' | 'speaker';
+export type LoanItemId = 'hdmi' | 'proyektor' | 'kamera' | 'tripod' | 'speaker';
 export type ItemLoanStatus =
   'menunggu' | 'disetujui' | 'dikembalikan' | 'dibatalkan';
+
+export type LoanItemMediaTone = 'violet' | 'sky' | 'sand';
+export type LoanItemIllustration =
+  'projector' | 'camera' | 'tripod' | 'cable' | 'speaker';
 
 export interface LoanItem {
   id: LoanItemId;
@@ -14,6 +18,9 @@ export interface LoanItem {
   description: string;
   location: string;
   purposeCategory: LoanPurposeCategory;
+  categoryLabel: string;
+  mediaTone: LoanItemMediaTone;
+  illustration: LoanItemIllustration;
   totalStock: number;
   availableStock: number;
   condition: 'Baik';
@@ -122,6 +129,9 @@ export const INITIAL_LOAN_ITEMS: readonly LoanItem[] = [
       'Kabel transmisi audio-visual 5 meter untuk menghubungkan laptop ke proyektor atau layar kelas.',
     location: 'Ruang Logistik & Lab RPL',
     purposeCategory: 'kuliah',
+    categoryLabel: 'Aksesoris',
+    mediaTone: 'sky',
+    illustration: 'cable',
     totalStock: 8,
     availableStock: 6,
     condition: 'Baik',
@@ -133,21 +143,66 @@ export const INITIAL_LOAN_ITEMS: readonly LoanItem[] = [
   },
   {
     id: 'proyektor',
-    code: 'INV-PRJ-01',
-    name: 'Proyektor',
-    subtitle: 'Proyektor LCD Portable 3600 Lumens',
+    code: 'AV-PRJ-014',
+    name: 'Proyektor Epson EB-X06',
+    subtitle: '3.600 lumens · HDMI · Kabel daya',
     description:
       'Proyektor LCD portable lengkap dengan kabel daya, remote, dan tas penyimpanan.',
     location: 'Ruang Logistik & Lab RPL',
     purposeCategory: 'kuliah',
+    categoryLabel: 'Audio Visual',
+    mediaTone: 'violet',
+    illustration: 'projector',
     totalStock: 5,
     availableStock: 3,
     condition: 'Baik',
     maxPerLoan: {
-      pj_mahasiswa: 1,
+      pj_mahasiswa: 2,
       organisasi_mahasiswa: 2,
     },
     iconClass: 'bi bi-projector',
+  },
+  {
+    id: 'kamera',
+    code: 'AV-CAM-008',
+    name: 'Kamera Canon EOS M50',
+    subtitle: 'Mirrorless 24.1MP · Lensa 15–45 mm',
+    description:
+      'Kamera mirrorless dengan lensa kit untuk dokumentasi kegiatan kelas dan organisasi.',
+    location: 'Ruang Logistik & Lab RPL',
+    purposeCategory: 'kuliah',
+    categoryLabel: 'Dokumentasi',
+    mediaTone: 'sky',
+    illustration: 'camera',
+    totalStock: 3,
+    availableStock: 2,
+    condition: 'Baik',
+    maxPerLoan: {
+      pj_mahasiswa: 2,
+      organisasi_mahasiswa: 1,
+    },
+    iconClass: 'bi bi-camera',
+  },
+  {
+    id: 'tripod',
+    code: 'AV-TRI-021',
+    name: 'Tripod Aluminium 1,7 m',
+    subtitle: 'Kepala 3-way · Beban maks. 4 kg',
+    description:
+      'Tripod aluminium ringan dengan kepala three-way untuk kamera dan perekaman kegiatan.',
+    location: 'Ruang Logistik & Lab RPL',
+    purposeCategory: 'kuliah',
+    categoryLabel: 'Aksesoris',
+    mediaTone: 'sand',
+    illustration: 'tripod',
+    totalStock: 6,
+    availableStock: 4,
+    condition: 'Baik',
+    maxPerLoan: {
+      pj_mahasiswa: 2,
+      organisasi_mahasiswa: 2,
+    },
+    iconClass: 'bi bi-camera-reels',
   },
   {
     id: 'speaker',
@@ -158,6 +213,9 @@ export const INITIAL_LOAN_ITEMS: readonly LoanItem[] = [
       'Speaker aktif portable dengan dua mikrofon nirkabel untuk presentasi kelas dan acara kampus.',
     location: 'Ruang Logistik & Lab RPL',
     purposeCategory: 'kegiatan',
+    categoryLabel: 'Audio Visual',
+    mediaTone: 'violet',
+    illustration: 'speaker',
     totalStock: 4,
     availableStock: 2,
     condition: 'Baik',
@@ -169,6 +227,17 @@ export const INITIAL_LOAN_ITEMS: readonly LoanItem[] = [
   },
 ];
 
+/** Barang yang tampil pada keranjang peminjaman PJ Mahasiswa. */
+export const PJ_BASKET_ITEM_IDS: readonly LoanItemId[] = [
+  'proyektor',
+  'kamera',
+  'tripod',
+];
+
+/** Tanggal awal keranjang mengikuti contoh alur peminjaman. */
+export const DEFAULT_BASKET_TANGGAL_PINJAM = '2026-12-02';
+export const DEFAULT_BASKET_TANGGAL_KEMBALI = '2026-12-04';
+
 export const INITIAL_LOAN_RECORDS: readonly ItemLoanRecord[] = [
   {
     id: 'loan-seed-1',
@@ -176,8 +245,8 @@ export const INITIAL_LOAN_RECORDS: readonly ItemLoanRecord[] = [
     borrowerType: 'pj_mahasiswa',
     purposeCategory: 'kuliah',
     itemId: 'proyektor',
-    itemCode: 'INV-PRJ-01',
-    itemName: 'Proyektor',
+    itemCode: 'AV-PRJ-014',
+    itemName: 'Proyektor Epson EB-X06',
     quantity: 1,
     borrowerName: 'Alya Rahmadani',
     borrowerNim: '2201024',
@@ -450,16 +519,12 @@ export function loadLoanState(): PersistedLoanState {
       return cloneInitialState();
     }
 
-    const canonicalById = new Map(
-      INITIAL_LOAN_ITEMS.map((item) => [item.id, item]),
-    );
-    const hydratedItems = (parsed.items as LoanItem[]).map((item) => {
-      const fallback = canonicalById.get(item.id);
-      return {
-        ...item,
-        purposeCategory:
-          fallback?.purposeCategory ?? item.purposeCategory ?? 'kuliah',
-      };
+    const persistedItems = parsed.items as LoanItem[];
+    const hydratedItems = INITIAL_LOAN_ITEMS.map((canonical) => {
+      const stored = persistedItems.find((item) => item.id === canonical.id);
+      return stored
+        ? { ...canonical, availableStock: stored.availableStock }
+        : { ...canonical };
     });
 
     return {
