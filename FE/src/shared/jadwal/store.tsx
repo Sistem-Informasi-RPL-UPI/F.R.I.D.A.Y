@@ -2079,26 +2079,30 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
           }
           if (conflict) continue;
 
-          // FR-G2 + Dedicated Lab Routing:
-          // - RPL + Laboratorium Praktikum -> Room 24 (E2.005 LABKOM RPL) only
-          // - Teknik Komputer + Laboratorium Praktikum -> Rooms 27 (LAB ROBOTIKA), 25 (LABKOM PGSD), 35 (LAB. Inovasi Teknologi dan Media Digital)
+          // FR-G2 + Dedicated Lab Routing (with fallback to Rooms 1..22 if dedicated labs are full):
+          // - RPL + Laboratorium Praktikum -> Room 24 (E2.005 LABKOM RPL) first, fallback 1..22
+          // - Teknik Komputer + Laboratorium Praktikum -> Rooms 27 (LAB ROBOTIKA), 25 (LABKOM PGSD), 35 (LAB. Inovasi Teknologi & Media) first, fallback 1..22
+          // - PMM (Pendidikan Multimedia) -> Rooms 26 (LABKOM MULTIMEDIA), 35 (LAB. Inovasi Teknologi & Media) first, fallback 1..22
           // - Others -> Rooms 1..22
           const normCourseProdi = normalizeProdi(mk.prodi).toUpperCase();
+          const regularRooms = Array.from({ length: 22 }, (_, i) => i + 1);
           let targetRooms: number[];
           if (
             dedicatedLabRouting &&
             mk.kebutuhanRuang === 'Laboratorium Praktikum' &&
             normCourseProdi === 'RPL'
           ) {
-            targetRooms = [24];
+            targetRooms = [24, ...regularRooms];
           } else if (
             dedicatedLabRouting &&
             mk.kebutuhanRuang === 'Laboratorium Praktikum' &&
             normCourseProdi === 'TEKNIK KOMPUTER'
           ) {
-            targetRooms = [27, 25, 35];
+            targetRooms = [27, 25, 35, ...regularRooms];
+          } else if (dedicatedLabRouting && normCourseProdi === 'PMM') {
+            targetRooms = [26, 35, ...regularRooms];
           } else {
-            targetRooms = Array.from({ length: 22 }, (_, i) => i + 1);
+            targetRooms = regularRooms;
           }
 
           for (let rIdx = 0; rIdx < targetRooms.length; rIdx++) {
@@ -2157,31 +2161,10 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
       }
 
       if (!bestCandidate) {
-        const normCourseProdi = normalizeProdi(mk.prodi).toUpperCase();
-        if (
-          dedicatedLabRouting &&
-          mk.kebutuhanRuang === 'Laboratorium Praktikum' &&
-          normCourseProdi === 'RPL'
-        ) {
-          parkedReasons.set(
-            mk.id,
-            'Slot ruang khusus E2.005 (LABKOM RPL) penuh atau bentrok pada jam dosen.',
-          );
-        } else if (
-          dedicatedLabRouting &&
-          mk.kebutuhanRuang === 'Laboratorium Praktikum' &&
-          normCourseProdi === 'TEKNIK KOMPUTER'
-        ) {
-          parkedReasons.set(
-            mk.id,
-            'Slot ruang lab (LAB ROBOTIKA, LABKOM PGSD, LAB. Inovasi Teknologi & Media) penuh atau bentrok pada jam dosen.',
-          );
-        } else {
-          parkedReasons.set(
-            mk.id,
-            'Tidak mendapat slot Ruang 1–22 bebas bentrok pada jam dosen.',
-          );
-        }
+        parkedReasons.set(
+          mk.id,
+          'Tidak mendapat slot ruang yang bebas bentrok pada jam dosen & kelompok mahasiswa.',
+        );
         overflowCount++;
         continue;
       }
