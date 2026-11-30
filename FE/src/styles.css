@@ -2105,9 +2105,9 @@ main {
 
 .mhs-container--workspace .mhs-content {
   width: 100%;
-  max-width: var(--container-max);
-  margin: 0 auto;
-  padding: var(--space-6) var(--space-8) var(--space-8);
+  max-width: none;
+  margin: 0;
+  padding: var(--space-2) 36px var(--space-8);
 }
 
 .mhs-basket-page {

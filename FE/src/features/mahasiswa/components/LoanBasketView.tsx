@@ -222,11 +222,12 @@ export function LoanBasketView() {
                             variant="primary"
                             size="sm"
                             className="mhs-loan-item-card__btn"
+                            aria-label={`Pinjam ${item.name}`}
                             onClick={() => updateQuantity(item.id, 1)}
                           >
-                            <span>Pinjam {item.name}</span>
+                            <span>Pinjam Barang Tersebut</span>
                             <i
-                              className="bi bi-arrow-right"
+                              
                               aria-hidden="true"
                             />
                           </Button>

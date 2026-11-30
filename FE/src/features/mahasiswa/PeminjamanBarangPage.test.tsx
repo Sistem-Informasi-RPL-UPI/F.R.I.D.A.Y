@@ -61,6 +61,7 @@ describe('PeminjamanBarangPage', () => {
       expect(
         screen.getByRole('button', { name: /Pinjam Terminal Listrik/i }),
       ).toBeTruthy();
+      expect(screen.getAllByText('Pinjam Barang Tersebut').length).toBe(3);
       expect(screen.getAllByText('Maks. 1 unit').length).toBe(3);
 
       const lanjutButton = screen.getByRole('button', {

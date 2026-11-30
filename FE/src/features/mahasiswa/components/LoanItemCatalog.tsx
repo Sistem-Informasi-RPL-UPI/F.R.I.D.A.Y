@@ -108,11 +108,18 @@ export function LoanItemCatalog({
                     variant="primary"
                     size="sm"
                     className="mhs-loan-item-card__btn"
+                    aria-label={
+                      isOutOfStock
+                        ? `${item.name} tidak tersedia`
+                        : `Pinjam ${item.name}`
+                    }
                     disabled={isOutOfStock}
                     onClick={() => onOpenLoanModal(item.id)}
                   >
                     <span>
-                      {isOutOfStock ? 'Tidak Tersedia' : `Pinjam ${item.name}`}
+                      {isOutOfStock
+                        ? 'Tidak Tersedia'
+                        : 'Pinjam Barang Tersebut'}
                     </span>
                     {!isOutOfStock ? (
                       <i className="bi bi-arrow-right" aria-hidden="true" />
