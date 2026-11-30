@@ -2182,6 +2182,58 @@ main {
   gap: var(--space-4);
 }
 
+.mhs-loan-card-qty {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 36px 1fr 36px;
+  align-items: center;
+  padding: var(--space-1);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border-strong);
+  background-color: var(--color-surface-muted);
+}
+
+.mhs-loan-card-qty__btn {
+  width: 36px;
+  height: 30px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-surface);
+  color: var(--color-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--text-body-sm-size);
+  cursor: pointer;
+  transition:
+    background-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.mhs-loan-card-qty__btn:hover:not(:disabled) {
+  background-color: var(--color-primary);
+  color: var(--color-ink-inverse);
+}
+
+.mhs-loan-card-qty__btn:disabled {
+  background-color: transparent;
+  color: var(--color-border-strong);
+  cursor: not-allowed;
+}
+
+.mhs-loan-card-qty__btn:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
+
+.mhs-loan-card-qty__value {
+  text-align: center;
+  font-family: var(--font-heading);
+  font-size: var(--text-body-sm-size);
+  font-weight: 700;
+  color: var(--color-ink-primary);
+}
+
 .mhs-basket-thumb--violet {
   background-color: var(--color-primary-soft);
 }

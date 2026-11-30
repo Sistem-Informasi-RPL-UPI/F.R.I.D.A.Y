@@ -30,7 +30,9 @@ describe('PeminjamanBarangPage', () => {
       ).toBeNull();
 
       expect(
-        screen.getByRole('heading', { name: 'Barang pilihan' }),
+        screen.getByRole('heading', {
+          name: 'Pilih Barang Yang Akan Dipinjam',
+        }),
       ).toBeTruthy();
       expect(
         screen.getByRole('heading', { name: 'Proyektor Epson EB-X06' }),
@@ -66,12 +68,6 @@ describe('PeminjamanBarangPage', () => {
         name: /Lanjut ke Formulir/i,
       }) as HTMLButtonElement;
       expect(lanjutButton.disabled).toBe(true);
-
-      expect(
-        screen.queryByRole('heading', {
-          name: 'Pilih Barang yang Akan Dipinjam',
-        }),
-      ).toBeNull();
     });
 
     it('adds item to cart via Pinjam button (max 1 unit) and allows deleting in cart', () => {
@@ -98,12 +94,28 @@ describe('PeminjamanBarangPage', () => {
       );
 
       expect(
+        screen.queryByRole('button', { name: 'Sudah di Keranjang' }),
+      ).toBeNull();
+
+      const qtyGroup = screen.getByRole('group', {
+        name: 'Jumlah Proyektor Epson EB-X06',
+      });
+      expect(within(qtyGroup).getByText('1')).toBeTruthy();
+      expect(
         (
-          screen.getByRole('button', {
-            name: 'Sudah di Keranjang',
+          within(qtyGroup).getByRole('button', {
+            name: 'Tambah jumlah Proyektor Epson EB-X06',
           }) as HTMLButtonElement
         ).disabled,
       ).toBe(true);
+      expect(
+        (
+          within(qtyGroup).getByRole('button', {
+            name: 'Kurangi jumlah Proyektor Epson EB-X06',
+          }) as HTMLButtonElement
+        ).disabled,
+      ).toBe(false);
+
       expect(screen.queryByText('1 barang')).toBeNull();
       expect(screen.getByText('1 barang · 1 unit')).toBeTruthy();
       const cartItemList = within(cartPanel).getByRole('list', {
@@ -121,6 +133,26 @@ describe('PeminjamanBarangPage', () => {
       }) as HTMLButtonElement;
       expect(lanjutButton.disabled).toBe(false);
 
+      // Kurangi dari 1 -> 0 langsung dari kontrol - pada kartu barang
+      fireEvent.click(
+        within(qtyGroup).getByRole('button', {
+          name: 'Kurangi jumlah Proyektor Epson EB-X06',
+        }),
+      );
+      expect(
+        screen.getByRole('button', { name: /Pinjam Proyektor Epson EB-X06/i }),
+      ).toBeTruthy();
+      expect(
+        within(cartPanel).queryByRole('list', {
+          name: 'Daftar barang di keranjang',
+        }),
+      ).toBeNull();
+      expect(lanjutButton.disabled).toBe(true);
+
+      // Tambah lagi lalu hapus dari panel keranjang
+      fireEvent.click(
+        screen.getByRole('button', { name: /Pinjam Proyektor Epson EB-X06/i }),
+      );
       fireEvent.click(
         within(cartPanel).getByRole('button', {
           name: 'Hapus Proyektor Epson EB-X06 dari keranjang',

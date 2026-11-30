@@ -54,7 +54,9 @@ export function LoanBasketView() {
 
       <section className="mhs-basket-section" aria-label="Pilih barang">
         <div className="mhs-basket-main__head">
-          <h2 className="mhs-basket-main__title">Pilih Barang Yang Akan Dipinjam</h2>
+          <h2 className="mhs-basket-main__title">
+            Pilih Barang Yang Akan Dipinjam
+          </h2>
         </div>
 
         <div className="mhs-basket-layout">
@@ -153,15 +155,39 @@ export function LoanBasketView() {
                             <span>Tidak Tersedia</span>
                           </Button>
                         ) : isSelected ? (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="mhs-loan-item-card__btn"
-                            disabled
+                          <div
+                            className="mhs-loan-card-qty"
+                            role="group"
+                            aria-label={`Jumlah ${item.name}`}
                           >
-                            <i className="bi bi-check2" aria-hidden="true" />
-                            <span>Sudah di Keranjang</span>
-                          </Button>
+                            <button
+                              type="button"
+                              className="mhs-loan-card-qty__btn"
+                              aria-label={`Kurangi jumlah ${item.name}`}
+                              onClick={() =>
+                                updateQuantity(item.id, quantity - 1)
+                              }
+                            >
+                              <i className="bi bi-dash-lg" aria-hidden="true" />
+                            </button>
+                            <span
+                              className="mhs-loan-card-qty__value"
+                              aria-live="polite"
+                            >
+                              {quantity}
+                            </span>
+                            <button
+                              type="button"
+                              className="mhs-loan-card-qty__btn"
+                              aria-label={`Tambah jumlah ${item.name}`}
+                              disabled={quantity >= maxQuantity}
+                              onClick={() =>
+                                updateQuantity(item.id, quantity + 1)
+                              }
+                            >
+                              <i className="bi bi-plus-lg" aria-hidden="true" />
+                            </button>
+                          </div>
                         ) : (
                           <Button
                             variant="primary"
