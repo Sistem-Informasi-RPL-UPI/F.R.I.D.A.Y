@@ -65,7 +65,7 @@ describe('PeminjamanBarangPage', () => {
       expect(screen.getAllByText('Maks. 1 unit').length).toBe(3);
 
       const lanjutButton = screen.getByRole('button', {
-        name: /Lanjut ke Formulir/i,
+        name: 'Pengajuan Barang',
       }) as HTMLButtonElement;
       expect(lanjutButton.disabled).toBe(true);
     });
@@ -129,7 +129,7 @@ describe('PeminjamanBarangPage', () => {
       expect(within(cartPanel).getByText('1 Item')).toBeTruthy();
 
       const lanjutButton = screen.getByRole('button', {
-        name: /Lanjut ke Formulir/i,
+        name: 'Pengajuan Barang',
       }) as HTMLButtonElement;
       expect(lanjutButton.disabled).toBe(false);
 
@@ -215,44 +215,46 @@ describe('PeminjamanBarangPage', () => {
         screen.getByRole('button', { name: /Pinjam Kabel HDMI/i }),
       );
 
-      fireEvent.click(
-        screen.getByRole('button', { name: /Lanjut ke Formulir/i }),
-      );
+      fireEvent.click(screen.getByRole('button', { name: 'Pengajuan Barang' }));
 
-      const dialog = screen.getByRole('dialog');
+      expect(screen.queryByRole('dialog')).toBeNull();
       expect(
-        within(dialog).getByRole('heading', { name: 'Detail peminjaman' }),
+        screen.queryByRole('heading', { name: 'Katalog Inventaris' }),
+      ).toBeNull();
+      expect(
+        screen.getByRole('heading', { name: 'Detail Peminjaman' }),
       ).toBeTruthy();
+
+      const summaryAside = screen.getByRole('complementary', {
+        name: 'Ringkasan pengajuan',
+      });
       expect(
-        within(dialog).getByText(
+        within(summaryAside).getByText(
           `2 barang · 2 unit · ${todayLabel} (Hari yang sama)`,
         ),
       ).toBeTruthy();
 
-      fireEvent.click(
-        within(dialog).getByRole('button', { name: 'Kirim permintaan' }),
-      );
+      fireEvent.click(screen.getByRole('button', { name: 'Kirim permintaan' }));
 
-      expect(screen.getByRole('dialog')).toBeTruthy();
-      expect(within(dialog).getByText('Kelas wajib diisi.')).toBeTruthy();
-      expect(
-        within(dialog).getByText('Ruangan kuliah wajib diisi.'),
-      ).toBeTruthy();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.getByText('Kelas wajib diisi.')).toBeTruthy();
+      expect(screen.getByText('Ruangan kuliah wajib diisi.')).toBeTruthy();
 
-      fireEvent.change(within(dialog).getByLabelText('Kelas / Angkatan *'), {
+      fireEvent.change(screen.getByLabelText('Kelas / Angkatan *'), {
         target: { value: '4B' },
       });
-      fireEvent.change(within(dialog).getByLabelText('Ruangan Kuliah *'), {
+      fireEvent.change(screen.getByLabelText('Ruangan Kuliah *'), {
         target: { value: 'Lab Multimedia (R.12)' },
       });
 
-      fireEvent.click(
-        within(dialog).getByRole('button', { name: 'Kirim permintaan' }),
-      );
+      fireEvent.click(screen.getByRole('button', { name: 'Kirim permintaan' }));
 
       expect(
-        screen.queryByRole('heading', { name: 'Detail peminjaman' }),
+        screen.queryByRole('heading', { name: 'Detail Peminjaman' }),
       ).toBeNull();
+      expect(
+        screen.getByRole('heading', { name: 'Katalog Inventaris' }),
+      ).toBeTruthy();
 
       const successDialog = screen.getByRole('dialog');
       expect(

@@ -127,20 +127,13 @@ export function useLoanBasket() {
   );
 
   useEffect(() => {
-    if (!isDetailOpen && !submissionSuccess) {
+    if (!submissionSuccess) {
       return;
     }
 
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
-        if (isDetailOpen) {
-          setIsDetailOpen(false);
-          setErrors({});
-          setModalError(null);
-        }
-        if (submissionSuccess) {
-          setSubmissionSuccess(null);
-        }
+        setSubmissionSuccess(null);
       }
     }
 
@@ -148,7 +141,7 @@ export function useLoanBasket() {
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isDetailOpen, submissionSuccess]);
+  }, [submissionSuccess]);
 
   function updateQuantity(itemId: LoanItemId, nextQuantity: number) {
     setEntries((previous) =>
