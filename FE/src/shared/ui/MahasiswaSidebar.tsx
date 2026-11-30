@@ -1,5 +1,4 @@
 import {
-  Bell,
   Building2,
   HelpCircle,
   History,
@@ -7,6 +6,7 @@ import {
   LogOut,
   Package,
   Settings,
+  Activity,
   type LucideIcon,
 } from 'lucide-react';
 import { Link, NavLink } from 'react-router';
@@ -46,10 +46,9 @@ const NAV_ITEMS: readonly SidebarNavItem[] = [
     Icon: History,
   },
   {
-    to: '/notifikasi',
-    label: 'Notifikasi/Log Aktivitas',
-    Icon: Bell,
-    badge: '3',
+    to: '/log-aktivitas',
+    label: 'Log Aktivitas',
+    Icon: Activity,
   },
   {
     to: '/pengaturan-akun',

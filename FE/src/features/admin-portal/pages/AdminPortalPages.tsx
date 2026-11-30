@@ -1,7 +1,28 @@
+import {
+  ArrowRight,
+  Building2,
+  CalendarRange,
+  Clock,
+  Grid3x3,
+  IdCard,
+  ShieldCheck,
+  type LucideIcon,
+} from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useJadwalStore } from '../../../shared/jadwal';
 import { Badge, Button, Card, Input } from '../../../shared/ui';
+
+interface AdminStatCard {
+  id: string;
+  title: string;
+  count: string;
+  subtext: string;
+  Icon: LucideIcon;
+  iconBg: string;
+  iconColor: string;
+  accentColor: string;
+}
 
 interface LoanSubmission {
   id: string;
@@ -83,13 +104,13 @@ export function AdminDashboardPage() {
     );
   }
 
-  const statCards = [
+  const statCards: readonly AdminStatCard[] = [
     {
       id: 'jadwal-mk',
       title: 'MK Terjadwal di Matriks',
       count: `${scheduledCourses.length} / ${readyCourses.length}`,
       subtext: `${parkedCourses.length} MK berada di panel parkir`,
-      iconClass: 'bi bi-calendar3-range-fill',
+      Icon: CalendarRange,
       iconBg: '#EEF2FF',
       iconColor: '#1D2BD7',
       accentColor: '#E0E7FF',
@@ -99,7 +120,7 @@ export function AdminDashboardPage() {
       title: 'Data Dosen Pengampu',
       count: String(dosenList.length),
       subtext: `${rooms.length} ruangan referensi aktif`,
-      iconClass: 'bi bi-person-badge-fill',
+      Icon: IdCard,
       iconBg: '#ECFDF5',
       iconColor: '#10B981',
       accentColor: '#D1FAE5',
@@ -109,7 +130,7 @@ export function AdminDashboardPage() {
       title: 'Peminjaman Ruangan & Barang',
       count: String(submissions.length),
       subtext: 'Terintegrasi dengan Portal Mahasiswa',
-      iconClass: 'bi bi-building-check',
+      Icon: Building2,
       iconBg: '#F0F9FF',
       iconColor: '#0284C7',
       accentColor: '#E0F2FE',
@@ -119,7 +140,7 @@ export function AdminDashboardPage() {
       title: 'Menunggu Persetujuan Admin',
       count: String(pendingCount),
       subtext: 'Pengajuan mahasiswa perlu ditinjau',
-      iconClass: 'bi bi-clock-history',
+      Icon: Clock,
       iconBg: '#FFFBEB',
       iconColor: '#F59E0B',
       accentColor: '#FEF3C7',
@@ -142,7 +163,7 @@ export function AdminDashboardPage() {
         </div>
         <div className="mhs-hero__graphic" aria-hidden="true">
           <div className="mhs-hero__circle">
-            <i className="bi bi-calendar3-range-fill" />
+            <CalendarRange size={30} strokeWidth={1.8} />
           </div>
         </div>
       </section>
@@ -155,7 +176,7 @@ export function AdminDashboardPage() {
                 className="mhs-stat-card__icon"
                 style={{ backgroundColor: card.iconBg, color: card.iconColor }}
               >
-                <i className={card.iconClass} />
+                <card.Icon size={18} strokeWidth={2} aria-hidden="true" />
               </div>
               <span className="mhs-stat-card__title">{card.title}</span>
             </div>
@@ -190,7 +211,7 @@ export function AdminDashboardPage() {
             className="mhs-action-card mhs-action-card--primary"
           >
             <div className="mhs-action-card__icon-wrap">
-              <i className="bi bi-grid-3x3-gap-fill" />
+              <Grid3x3 size={20} strokeWidth={2} aria-hidden="true" />
             </div>
             <div className="mhs-action-card__info">
               <span className="mhs-action-card__title">
@@ -201,7 +222,12 @@ export function AdminDashboardPage() {
                 ruang
               </span>
             </div>
-            <i className="bi bi-arrow-right mhs-action-card__arrow" />
+            <ArrowRight
+              size={18}
+              strokeWidth={2}
+              className="mhs-action-card__arrow"
+              aria-hidden="true"
+            />
           </Link>
 
           <Link
@@ -209,7 +235,7 @@ export function AdminDashboardPage() {
             className="mhs-action-card mhs-action-card--outline"
           >
             <div className="mhs-action-card__icon-wrap">
-              <i className="bi bi-building-check" />
+              <Building2 size={20} strokeWidth={2} aria-hidden="true" />
             </div>
             <div className="mhs-action-card__info">
               <span className="mhs-action-card__title">
@@ -219,7 +245,12 @@ export function AdminDashboardPage() {
                 Setujui peminjaman ruangan &amp; barang bebas bentrok kuliah
               </span>
             </div>
-            <i className="bi bi-arrow-right mhs-action-card__arrow" />
+            <ArrowRight
+              size={18}
+              strokeWidth={2}
+              className="mhs-action-card__arrow"
+              aria-hidden="true"
+            />
           </Link>
         </div>
       </section>
@@ -331,7 +362,7 @@ export function AdminDashboardPage() {
               </p>
             </div>
             <div className="mhs-info-card__bell" aria-hidden="true">
-              <i className="bi bi-shield-check" />
+              <ShieldCheck size={18} strokeWidth={2} />
             </div>
           </div>
 

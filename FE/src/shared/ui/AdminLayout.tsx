@@ -1,3 +1,27 @@
+import {
+  ArrowLeft,
+  ArrowRight,
+  Bell,
+  BookOpenText,
+  Building2,
+  CalendarCheck2,
+  CalendarRange,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+  Clock,
+  Cpu,
+  GraduationCap,
+  Grid3x3,
+  HelpCircle,
+  History,
+  IdCard,
+  LayoutGrid,
+  LogOut,
+  Package,
+  Settings,
+  type LucideIcon,
+} from 'lucide-react';
 import { useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useJadwalStore } from '../jadwal';
@@ -8,8 +32,17 @@ interface WorkflowStep {
   to: string;
   label: string;
   shortDesc: string;
-  iconClass: string;
+  Icon: LucideIcon;
   badgeCount?: number;
+}
+
+interface AdminSidebarMenuItem {
+  to: string;
+  label: string;
+  Icon: LucideIcon;
+  end?: boolean;
+  forceActive?: boolean;
+  badge?: string;
 }
 
 const WIZARD_SCHEDULING_PATHS = [
@@ -52,7 +85,7 @@ export function AdminLayout() {
       to: '/admin/integrator',
       label: 'Integrator & Generator',
       shortDesc: `${readyCourses.length} MK Antrean`,
-      iconClass: 'bi bi-cpu-fill',
+      Icon: Cpu,
       badgeCount:
         pendingDosenCourses.length > 0 ? pendingDosenCourses.length : undefined,
     },
@@ -60,22 +93,22 @@ export function AdminLayout() {
       stepNumber: 2,
       to: '/admin/dosen/ketersediaan',
       label: 'Ketersediaan Dosen',
-      shortDesc: 'Hari & Jam (07:00–17:00)',
-      iconClass: 'bi bi-calendar2-check-fill',
+      shortDesc: 'Hari & Jam (07:00–18:00)',
+      Icon: CalendarCheck2,
     },
     {
       stepNumber: 3,
       to: '/admin/pengaturan/waktu',
       label: 'Setting Waktu',
       shortDesc: 'Durasi SKS & 37 Ruang',
-      iconClass: 'bi bi-clock-history',
+      Icon: Clock,
     },
     {
       stepNumber: 4,
       to: '/admin/jadwal/matriks',
       label: 'Matriks Mind Mapping',
       shortDesc: '37 Ruangan • Drag & Drop',
-      iconClass: 'bi bi-grid-3x3-gap-fill',
+      Icon: Grid3x3,
       badgeCount: parkedCourses.length > 0 ? parkedCourses.length : undefined,
     },
   ];
@@ -97,17 +130,17 @@ export function AdminLayout() {
   const isSettingsRoute = location.pathname.startsWith('/admin/pengaturan/');
 
   // Dedicated Admin Sidebar menus with Kelola Dosen and Daftar Mata Kuliah separated as standalone menus
-  const adminSidebarMenus = [
+  const adminSidebarMenus: AdminSidebarMenuItem[] = [
     {
       to: '/admin/dashboard',
       label: 'Dashboard Admin',
-      iconClass: 'bi bi-grid-fill',
+      Icon: LayoutGrid,
       end: true,
     },
     {
       to: '/admin/integrator',
       label: 'Penjadwalan & Mind Mapping',
-      iconClass: 'bi bi-calendar3-range-fill',
+      Icon: CalendarRange,
       forceActive: isWizardSchedulingRoute,
       badge:
         parkedCourses.length > 0 ? String(parkedCourses.length) : undefined,
@@ -115,14 +148,14 @@ export function AdminLayout() {
     {
       to: '/admin/dosen',
       label: 'Kelola Dosen',
-      iconClass: 'bi bi-person-badge-fill',
+      Icon: IdCard,
       end: true,
       badge: dosenList.length > 0 ? String(dosenList.length) : undefined,
     },
     {
       to: '/admin/daftar-mata-kuliah',
       label: 'Daftar Mata Kuliah',
-      iconClass: 'bi bi-journal-text',
+      Icon: BookOpenText,
       end: true,
       badge: readyCourses.length > 0 ? String(readyCourses.length) : undefined,
     },
@@ -134,30 +167,30 @@ export function AdminLayout() {
     {
       to: '/admin/peminjaman-barang',
       label: 'Kelola Peminjaman Barang',
-      iconClass: 'bi bi-box-seam',
+      Icon: Package,
       badge: '1',
     },
     {
       to: '/admin/peminjaman-ruangan',
       label: 'Kelola Peminjaman Ruangan',
-      iconClass: 'bi bi-building',
+      Icon: Building2,
       badge: '1',
     },
     {
       to: '/admin/riwayat-layanan',
       label: 'Riwayat & Laporan',
-      iconClass: 'bi bi-clock-history',
+      Icon: History,
     },
     {
       to: '/admin/notifikasi',
       label: 'Notifikasi/Log Aktivitas',
-      iconClass: 'bi bi-bell',
+      Icon: Bell,
       badge: '2',
     },
     {
       to: '/admin/pengaturan-akun',
       label: 'Pengaturan akun',
-      iconClass: 'bi bi-gear',
+      Icon: Settings,
     },
   ];
 
@@ -220,13 +253,11 @@ export function AdminLayout() {
               title={collapsed ? 'Buka Sidebar' : 'Lipat Sidebar'}
               onClick={handleToggleCollapse}
             >
-              <i
-                className={
-                  collapsed
-                    ? 'bi bi-chevron-double-right'
-                    : 'bi bi-chevron-double-left'
-                }
-              />
+              {collapsed ? (
+                <ChevronsRight size={16} strokeWidth={2} aria-hidden="true" />
+              ) : (
+                <ChevronsLeft size={16} strokeWidth={2} aria-hidden="true" />
+              )}
             </button>
           </div>
 
@@ -248,8 +279,8 @@ export function AdminLayout() {
                   }`
                 }
               >
-                <span className="mhs-sidebar__nav-icon">
-                  <i className={item.iconClass} />
+                <span className="mhs-sidebar__nav-icon" aria-hidden="true">
+                  <item.Icon size={18} strokeWidth={1.9} />
                 </span>
                 {!collapsed && (
                   <>
@@ -268,7 +299,7 @@ export function AdminLayout() {
           <div className="mhs-sidebar__bottom">
             <div className="mhs-help-card">
               <div className="mhs-help-card__icon" aria-hidden="true">
-                <i className="bi bi-question-lg" />
+                <HelpCircle size={16} strokeWidth={2} />
               </div>
               <div className="mhs-help-card__title">Butuh bantuan?</div>
               <div className="mhs-help-card__desc">
@@ -288,7 +319,7 @@ export function AdminLayout() {
               className="mhs-sidebar__logout-btn"
               onClick={() => navigate('/')}
             >
-              <i className="bi bi-box-arrow-right" />
+              <LogOut size={18} strokeWidth={1.9} aria-hidden="true" />
               <span>Keluar</span>
             </button>
           </div>
@@ -310,7 +341,8 @@ export function AdminLayout() {
           <div className="mhs-header__right">
             <Link to="/" className="mhs-header__admin-link">
               <span className="mhs-header__admin-badge">
-                <i className="bi bi-mortarboard-fill" /> Lihat Portal Mahasiswa
+                <GraduationCap size={15} strokeWidth={2} aria-hidden="true" />{' '}
+                Lihat Portal Mahasiswa
               </span>
             </Link>
 
@@ -320,7 +352,7 @@ export function AdminLayout() {
               aria-label="Notifikasi"
               onClick={() => navigate('/admin/notifikasi')}
             >
-              <i className="bi bi-bell" />
+              <Bell size={18} strokeWidth={1.9} aria-hidden="true" />
               <span className="mhs-header__icon-dot" />
             </button>
 
@@ -334,7 +366,12 @@ export function AdminLayout() {
                   Administrator - RPL
                 </span>
               </div>
-              <i className="bi bi-chevron-right mhs-header__chevron" />
+              <ChevronRight
+                size={16}
+                strokeWidth={2}
+                className="mhs-header__chevron"
+                aria-hidden="true"
+              />
             </div>
           </div>
         </header>
@@ -364,7 +401,11 @@ export function AdminLayout() {
                       }`}
                     >
                       <span className="mhs-wizard-step__num">
-                        <i className={step.iconClass} />
+                        <step.Icon
+                          size={16}
+                          strokeWidth={2}
+                          aria-hidden="true"
+                        />
                       </span>
                       <span className="mhs-wizard-step__info">
                         <span className="mhs-wizard-step__label">
@@ -391,8 +432,8 @@ export function AdminLayout() {
                     variant="outline"
                     onClick={() => navigate(prevStep.to)}
                   >
-                    <i className="bi bi-arrow-left" /> Sebelumnya:{' '}
-                    {prevStep.label}
+                    <ArrowLeft size={15} strokeWidth={2} aria-hidden="true" />{' '}
+                    Sebelumnya: {prevStep.label}
                   </Button>
                 ) : (
                   <span />
@@ -405,7 +446,7 @@ export function AdminLayout() {
                     onClick={() => navigate(nextStep.to)}
                   >
                     Selanjutnya: {nextStep.label}{' '}
-                    <i className="bi bi-arrow-right" />
+                    <ArrowRight size={15} strokeWidth={2} aria-hidden="true" />
                   </Button>
                 )}
               </div>
@@ -429,7 +470,8 @@ export function AdminLayout() {
                           : 'outline'
                       }
                     >
-                      <i className="bi bi-clock" /> Setting Waktu (07:00–17:00)
+                      <Clock size={15} strokeWidth={2} aria-hidden="true" />{' '}
+                      Setting Waktu (07:00–17:00)
                     </Button>
                   </Link>
                   <Link to="/admin/pengaturan/ruangan">
@@ -441,7 +483,8 @@ export function AdminLayout() {
                           : 'outline'
                       }
                     >
-                      <i className="bi bi-building" /> Referensi 37 Ruangan
+                      <Building2 size={15} strokeWidth={2} aria-hidden="true" />{' '}
+                      Referensi 37 Ruangan
                     </Button>
                   </Link>
                 </div>
@@ -459,8 +502,8 @@ export function AdminLayout() {
                     variant="outline"
                     onClick={() => navigate(prevStep.to)}
                   >
-                    <i className="bi bi-arrow-left" /> Kembali ke{' '}
-                    {prevStep.label}
+                    <ArrowLeft size={15} strokeWidth={2} aria-hidden="true" />{' '}
+                    Kembali ke {prevStep.label}
                   </Button>
                 )}
               </div>
@@ -471,7 +514,7 @@ export function AdminLayout() {
                     onClick={() => navigate(nextStep.to)}
                   >
                     Lanjut ke Langkah {nextStep.stepNumber}: {nextStep.label}{' '}
-                    <i className="bi bi-arrow-right" />
+                    <ArrowRight size={15} strokeWidth={2} aria-hidden="true" />
                   </Button>
                 )}
               </div>
