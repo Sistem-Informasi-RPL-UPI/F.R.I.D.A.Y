@@ -53,17 +53,6 @@ export function MahasiswaLayout() {
         <main className="mhs-content">
           <Outlet />
         </main>
-
-        {/* Bottom Floating Action Shortcut */}
-        <button
-          type="button"
-          className="mhs-floating-btn"
-          aria-label="Kembali ke atas"
-          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-          title="Scroll ke atas"
-        >
-          <ArrowUp size={18} strokeWidth={2} aria-hidden="true" />
-        </button>
       </div>
     </div>
   );
