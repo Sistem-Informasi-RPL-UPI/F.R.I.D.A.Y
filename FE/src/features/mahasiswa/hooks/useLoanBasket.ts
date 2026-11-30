@@ -1,6 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
-  DEFAULT_BASKET_TANGGAL_PINJAM,
   DEMO_VERIFIED_USERS,
   generateReferenceNo,
   getAvailableStockForDate,
@@ -11,6 +10,14 @@ import {
   type LoanItem,
   type LoanItemId,
 } from '../data/peminjamanBarang';
+
+function getTodayIsoDate(): string {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
 
 export interface BasketEntry {
   itemId: LoanItemId;
@@ -70,9 +77,7 @@ export function useLoanBasket() {
   const [entries, setEntries] = useState<BasketEntry[]>(() =>
     createDefaultEntries(initialState.items),
   );
-  const [tanggalPinjam, setTanggalPinjam] = useState(
-    DEFAULT_BASKET_TANGGAL_PINJAM,
-  );
+  const [tanggalPinjam] = useState<string>(() => getTodayIsoDate());
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [detailValues, setDetailValues] = useState<BasketDetailValues>({
     kelas: '',
@@ -166,31 +171,6 @@ export function useLoanBasket() {
   function removeItem(itemId: LoanItemId) {
     setEntries((previous) =>
       previous.filter((entry) => entry.itemId !== itemId),
-    );
-    setPageFeedback(null);
-  }
-
-  function changeTanggalPinjam(nextDate: string) {
-    setTanggalPinjam(nextDate);
-    setEntries((previous) =>
-      previous.map((entry) => {
-        const item = items.find((candidate) => candidate.id === entry.itemId);
-        if (!item) {
-          return entry;
-        }
-
-        const availableOnDate = getAvailableStockForDate(
-          item,
-          records,
-          nextDate,
-        );
-        const maxQuantity = getMaxBasketQuantity(item, availableOnDate);
-
-        return {
-          ...entry,
-          quantity: Math.min(entry.quantity, maxQuantity),
-        };
-      }),
     );
     setPageFeedback(null);
   }
@@ -356,7 +336,6 @@ export function useLoanBasket() {
     pageFeedback,
     updateQuantity,
     removeItem,
-    changeTanggalPinjam,
     openDetail,
     closeDetail,
     updateDetailField,

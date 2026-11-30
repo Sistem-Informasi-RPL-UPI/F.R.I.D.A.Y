@@ -89,6 +89,22 @@ describe('PeminjamanBarangPage', () => {
         name: 'Kurangi jumlah Proyektor Epson EB-X06',
       }) as HTMLButtonElement;
 
+      const cartPanel = screen.getByRole('complementary', {
+        name: 'Keranjang peminjaman',
+      });
+      expect(
+        within(cartPanel).getByRole('heading', { name: 'Keranjang' }),
+      ).toBeTruthy();
+      expect(
+        within(cartPanel).getByText(/Belum ada barang di keranjang/i),
+      ).toBeTruthy();
+      expect(
+        within(cartPanel).queryByRole('list', {
+          name: 'Daftar barang di keranjang',
+        }),
+      ).toBeNull();
+      expect(within(cartPanel).queryByText('Biaya peminjaman')).toBeNull();
+
       fireEvent.click(addProyektorBtn);
 
       expect(within(proyektorGroup).getByText('1')).toBeTruthy();
@@ -96,6 +112,13 @@ describe('PeminjamanBarangPage', () => {
       expect(subtractProyektorBtn.disabled).toBe(false);
       expect(screen.getByText('1 barang')).toBeTruthy();
       expect(screen.getByText('1 barang · 1 unit')).toBeTruthy();
+      const cartItemList = within(cartPanel).getByRole('list', {
+        name: 'Daftar barang di keranjang',
+      });
+      expect(
+        within(cartItemList).getByText('Proyektor Epson EB-X06'),
+      ).toBeTruthy();
+      expect(within(cartItemList).getByText('1 unit')).toBeTruthy();
 
       const lanjutButton = screen.getByRole('button', {
         name: 'Lanjut ke detail peminjaman',
@@ -104,68 +127,69 @@ describe('PeminjamanBarangPage', () => {
 
       fireEvent.click(subtractProyektorBtn);
       expect(within(proyektorGroup).getByText('0')).toBeTruthy();
+      expect(
+        within(cartPanel).queryByRole('list', {
+          name: 'Daftar barang di keranjang',
+        }),
+      ).toBeNull();
       expect(lanjutButton.disabled).toBe(true);
 
-      fireEvent.click(screen.getAllByRole('button', { name: 'Hapus' })[0]);
-
-      expect(
-        screen.queryByRole('heading', { name: 'Proyektor Epson EB-X06' }),
-      ).toBeNull();
-    });
-
-    it('enforces same-day return and updates item availability based on the selected borrow date', () => {
-      renderPage('pj_mahasiswa');
-
-      expect(screen.queryByLabelText('Tanggal kembali')).toBeNull();
-      expect(
-        screen.getByText(/Batas pengembalian: hari yang sama \(02 Des 2026\)/i),
-      ).toBeTruthy();
-
-      expect(screen.getByText('Tersedia · 3/5 unit')).toBeTruthy();
-      expect(screen.getByText('Tersedia · 6/8 unit')).toBeTruthy();
-      expect(screen.getByText('Tersedia · 5/6 unit')).toBeTruthy();
-
+      // Tambah lagi lalu hapus langsung dari panel keranjang
+      fireEvent.click(addProyektorBtn);
+      expect(within(proyektorGroup).getByText('1')).toBeTruthy();
       fireEvent.click(
-        screen.getByRole('button', {
-          name: 'Tambah jumlah Proyektor Epson EB-X06',
+        within(cartPanel).getByRole('button', {
+          name: 'Hapus Proyektor Epson EB-X06 dari keranjang',
         }),
       );
-      expect(screen.getByText('1 barang · 1 unit')).toBeTruthy();
 
-      // Pindah ke 03 Des 2026 di mana 5 Proyektor sudah dipesan penuh
-      fireEvent.change(screen.getByLabelText('Tanggal pinjam'), {
-        target: { value: '2026-12-03' },
-      });
-
+      expect(within(proyektorGroup).getByText('0')).toBeTruthy();
       expect(
-        screen.getByText(/Batas pengembalian: hari yang sama \(03 Des 2026\)/i),
+        within(cartPanel).queryByRole('list', {
+          name: 'Daftar barang di keranjang',
+        }),
+      ).toBeNull();
+      expect(
+        screen.getByRole('heading', { name: 'Proyektor Epson EB-X06' }),
       ).toBeTruthy();
-      expect(
-        screen.getByText('Habis pada tanggal ini · 0/5 unit'),
-      ).toBeTruthy();
-      expect(screen.getByText('Tersedia · 8/8 unit')).toBeTruthy();
-      expect(screen.getByText('Tersedia · 6/6 unit')).toBeTruthy();
-      expect(screen.getByText('0 barang · 0 unit')).toBeTruthy();
-      expect(
-        (
-          screen.getByRole('button', {
-            name: 'Tambah jumlah Proyektor Epson EB-X06',
-          }) as HTMLButtonElement
-        ).disabled,
-      ).toBe(true);
-
-      // Pindah ke tanggal kosong 05 Des 2026 -> seluruh stok penuh kembali
-      fireEvent.change(screen.getByLabelText('Tanggal pinjam'), {
-        target: { value: '2026-12-05' },
-      });
-
-      expect(screen.getByText('Tersedia · 5/5 unit')).toBeTruthy();
-      expect(screen.getByText('Tersedia · 8/8 unit')).toBeTruthy();
-      expect(screen.getByText('Tersedia · 6/6 unit')).toBeTruthy();
+      expect(lanjutButton.disabled).toBe(true);
     });
 
-    it('opens the detail step for selected items, validates required fields, submits, and resets quantities to 0', () => {
+    it('uses real-time today date automatically without borrow-date selector or fee rows', () => {
       renderPage('pj_mahasiswa');
+
+      expect(screen.queryByLabelText('Tanggal pinjam')).toBeNull();
+      expect(screen.queryByLabelText('Tanggal kembali')).toBeNull();
+      expect(
+        screen.queryByLabelText('Batas pengembalian hari yang sama'),
+      ).toBeNull();
+      expect(
+        screen.queryByText(/Batas pengembalian: hari yang sama/i),
+      ).toBeNull();
+      expect(screen.queryByText('Biaya peminjaman')).toBeNull();
+
+      expect(screen.getByText(/Tersedia · \d+\/5 unit/)).toBeTruthy();
+      expect(screen.getByText(/Tersedia · \d+\/8 unit/)).toBeTruthy();
+      expect(screen.getByText(/Tersedia · \d+\/6 unit/)).toBeTruthy();
+    });
+
+    it('opens the detail step for selected items with real-time today date, validates required fields, submits, and resets quantities to 0', () => {
+      renderPage('pj_mahasiswa');
+
+      const todayLabel = new Intl.DateTimeFormat('id-ID', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      }).format(new Date());
+
+      const proyektorBeforeText =
+        screen.getByText(/Tersedia · \d+\/5 unit/).textContent ?? '';
+      const hdmiBeforeText =
+        screen.getByText(/Tersedia · \d+\/8 unit/).textContent ?? '';
+      const proyektorBefore = Number(
+        proyektorBeforeText.match(/(\d+)\/5/)?.[1] ?? '0',
+      );
+      const hdmiBefore = Number(hdmiBeforeText.match(/(\d+)\/8/)?.[1] ?? '0');
 
       fireEvent.click(
         screen.getByRole('button', {
@@ -187,7 +211,9 @@ describe('PeminjamanBarangPage', () => {
         within(dialog).getByRole('heading', { name: 'Detail peminjaman' }),
       ).toBeTruthy();
       expect(
-        within(dialog).getByText(/2 barang · 2 unit · 02 Des 2026/),
+        within(dialog).getByText(
+          `2 barang · 2 unit · ${todayLabel} (Hari yang sama)`,
+        ),
       ).toBeTruthy();
 
       fireEvent.click(
@@ -216,13 +242,12 @@ describe('PeminjamanBarangPage', () => {
         screen.getByText(/2 pengajuan peminjaman \(2 unit\) berhasil dikirim/i),
       ).toBeTruthy();
       expect(screen.getByText('0 barang · 0 unit')).toBeTruthy();
-      expect(screen.getByText('Tersedia · 2/5 unit')).toBeTruthy();
-      expect(screen.getByText('Tersedia · 5/8 unit')).toBeTruthy();
-
-      fireEvent.change(screen.getByLabelText('Tanggal pinjam'), {
-        target: { value: '2026-12-05' },
-      });
-      expect(screen.getByText('Tersedia · 5/5 unit')).toBeTruthy();
+      expect(
+        screen.getByText(`Tersedia · ${proyektorBefore - 1}/5 unit`),
+      ).toBeTruthy();
+      expect(
+        screen.getByText(`Tersedia · ${hdmiBefore - 1}/8 unit`),
+      ).toBeTruthy();
     });
   });
 
