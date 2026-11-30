@@ -1992,6 +1992,8 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
     const cohortBusy = new Set<string>();
 
     const lecturerDailySks: Record<string, Record<DayName, number>> = {};
+    const lecturerSessionSks: Record<string, { pagi: number; siang: number }> =
+      {};
     const lecturerRoomUses: Record<string, Record<number, number>> = {};
     const matrixDailySks: Record<DayName, number> = {
       SENIN: 0,
@@ -2001,6 +2003,7 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
       JUMAT: 0,
       SABTU: 0,
     };
+    const matrixSessionSks = { pagi: 0, siang: 0 };
 
     const placements = new Map<number, CandidateSegmentInput>();
     const parkedReasons = new Map<number, string>();
@@ -2047,7 +2050,7 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
       }
 
       let bestCandidate: CandidateSegmentInput | null = null;
-      let bestTuple: [number, number, number, number, number] | null = null;
+      let bestTuple: number[] | null = null;
 
       for (const day of allowedDays) {
         for (let pos = 1; pos <= maxAutoPos; pos++) {
@@ -2078,7 +2081,7 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
 
           // FR-G2 + Dedicated Lab Routing:
           // - RPL + Laboratorium Praktikum -> Room 24 (E2.005 LABKOM RPL) only
-          // - Teknik Komputer + Laboratorium Praktikum -> Room 27 (E1.004 LAB ROBOTIKA) only
+          // - Teknik Komputer + Laboratorium Praktikum -> Rooms 27 (LAB ROBOTIKA), 25 (LABKOM PGSD), 35 (LAB. Inovasi Teknologi dan Media Digital)
           // - Others -> Rooms 1..22
           const normCourseProdi = normalizeProdi(mk.prodi).toUpperCase();
           let targetRooms: number[];
@@ -2093,12 +2096,13 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
             mk.kebutuhanRuang === 'Laboratorium Praktikum' &&
             normCourseProdi === 'TEKNIK KOMPUTER'
           ) {
-            targetRooms = [27];
+            targetRooms = [27, 25, 35];
           } else {
             targetRooms = Array.from({ length: 22 }, (_, i) => i + 1);
           }
 
-          for (const room of targetRooms) {
+          for (let rIdx = 0; rIdx < targetRooms.length; rIdx++) {
+            const room = targetRooms[rIdx]!;
             let roomTaken = false;
             for (let p = pos; p <= endPos; p++) {
               if (roomBusy.has(`${day}|${room}|${p}`)) {
@@ -2108,17 +2112,25 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
             }
             if (roomTaken) continue;
 
+            const sessionKey = pos <= MORNING_MAX_POS ? 'pagi' : 'siang';
+
             // FR-G8: Daily SKS of lecturer on this day
             let lecDayLoad = 0;
+            let lecSessionLoad = 0;
             for (const code of codes) {
               lecDayLoad = Math.max(
                 lecDayLoad,
                 lecturerDailySks[code]?.[day] ?? 0,
               );
+              lecSessionLoad = Math.max(
+                lecSessionLoad,
+                lecturerSessionSks[code]?.[sessionKey] ?? 0,
+              );
             }
 
-            // FR-G9: Overall matrix SKS on this day
+            // FR-G9: Overall matrix SKS on this day & session (pagi vs siang)
             const matDayLoad = matrixDailySks[day] ?? 0;
+            const matSessionLoad = matrixSessionSks[sessionKey];
 
             // FR-G7: Room variety per lecturer (0 prior uses in this room is best)
             let roomUses = 0;
@@ -2126,15 +2138,17 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
               roomUses += lecturerRoomUses[code]?.[room] ?? 0;
             }
 
-            const tuple: [number, number, number, number, number] = [
+            const tuple = [
               lecDayLoad,
+              lecSessionLoad,
               matDayLoad,
+              matSessionLoad,
               roomUses,
               pos,
-              room,
+              rIdx,
             ];
 
-            if (!bestTuple || compareTuple5(tuple, bestTuple) < 0) {
+            if (!bestTuple || compareTuple(tuple, bestTuple) < 0) {
               bestTuple = tuple;
               bestCandidate = { day, room, pos, len: mk.sks };
             }
@@ -2160,7 +2174,7 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
         ) {
           parkedReasons.set(
             mk.id,
-            'Slot ruang khusus E1.004 (LAB ROBOTIKA) penuh atau bentrok pada jam dosen.',
+            'Slot ruang lab (LAB ROBOTIKA, LABKOM PGSD, LAB. Inovasi Teknologi & Media) penuh atau bentrok pada jam dosen.',
           );
         } else {
           parkedReasons.set(
@@ -2181,7 +2195,10 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
         }
       }
 
+      const chosenSession =
+        bestCandidate.pos <= MORNING_MAX_POS ? 'pagi' : 'siang';
       matrixDailySks[bestCandidate.day] += mk.sks;
+      matrixSessionSks[chosenSession] += mk.sks;
       for (const code of codes) {
         lecturerDailySks[code] ??= {
           SENIN: 0,
@@ -2192,6 +2209,8 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
           SABTU: 0,
         };
         lecturerDailySks[code][bestCandidate.day] += mk.sks;
+        lecturerSessionSks[code] ??= { pagi: 0, siang: 0 };
+        lecturerSessionSks[code][chosenSession] += mk.sks;
         lecturerRoomUses[code] ??= {};
         lecturerRoomUses[code][bestCandidate.room] =
           (lecturerRoomUses[code][bestCandidate.room] ?? 0) + 1;
@@ -2379,11 +2398,9 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
   );
 }
 
-function compareTuple5(
-  a: [number, number, number, number, number],
-  b: [number, number, number, number, number],
-): number {
-  for (let i = 0; i < 5; i++) {
+function compareTuple(a: readonly number[], b: readonly number[]): number {
+  const len = Math.min(a.length, b.length);
+  for (let i = 0; i < len; i++) {
     if (a[i] !== b[i]) return (a[i] ?? 0) - (b[i] ?? 0);
   }
   return 0;

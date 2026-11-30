@@ -323,8 +323,9 @@ class PrdScheduleEngine
         $lecturerBusy = []; // [$code][$day][$pos] = true
         $cohortBusy = [];   // [$cohort][$day][$pos] = true
 
-        // Soft constraint trackers (FR-G7, FR-G8, FR-G9)
+        // Soft constraint trackers (FR-G7, FR-G8, FR-G9, plus morning/afternoon session balance)
         $lecturerDailySks = []; // [$code][$day] = int
+        $lecturerSessionSks = []; // [$code]['pagi'|'siang'] = int
         $lecturerRoomUses = []; // [$code][$room] = int
         $matrixDailySks = [
             'SENIN' => 0,
@@ -334,6 +335,7 @@ class PrdScheduleEngine
             'JUMAT' => 0,
             'SABTU' => 0,
         ];
+        $matrixSessionSks = ['pagi' => 0, 'siang' => 0];
 
         $placements = []; // [$mkId => ['day' => ..., 'room' => ..., 'pos' => ..., 'len' => ...]]
         $parkedReasons = [];
@@ -409,19 +411,19 @@ class PrdScheduleEngine
 
                     // FR-G2 + Dedicated Lab Routing:
                     // - RPL + Laboratorium Praktikum -> Room 24 (E2.005 LABKOM RPL)
-                    // - Teknik Komputer + Laboratorium Praktikum -> Room 27 (E1.004 LAB ROBOTIKA)
+                    // - Teknik Komputer + Laboratorium Praktikum -> Rooms 27 (LAB ROBOTIKA), 25 (LABKOM PGSD), 35 (LAB. Inovasi Teknologi dan Media Digital)
                     // - Others -> Rooms 1..22
                     $normProdi = mb_strtoupper(trim((string) $mk->prodi));
                     $isLab = $mk->kebutuhan_ruang === 'Laboratorium Praktikum';
                     if ($dedicatedLabRouting && $isLab && $normProdi === 'RPL') {
                         $targetRooms = [24];
                     } elseif ($dedicatedLabRouting && $isLab && in_array($normProdi, ['TEKNIK KOMPUTER', 'TEKKOM', 'TEKOM'], true)) {
-                        $targetRooms = [27];
+                        $targetRooms = [27, 25, 35];
                     } else {
                         $targetRooms = range(1, 22);
                     }
 
-                    foreach ($targetRooms as $room) {
+                    foreach ($targetRooms as $rIdx => $room) {
                         $roomOccupied = false;
                         for ($p = $pos; $p <= $endPos; $p++) {
                             if (! empty($roomBusy[$day][$room][$p])) {
@@ -434,24 +436,30 @@ class PrdScheduleEngine
                             continue;
                         }
 
+                        $sessionKey = $pos <= TimeSlotCalculator::MORNING_MAX_POS ? 'pagi' : 'siang';
+
                         // Compute soft-constraint score tuple (lower is better):
                         // 1. FR-G8: Max daily SKS of assigned lecturer(s) on this day BEFORE adding this course
+                        // 2. Balance morning (Pos 1-6) vs afternoon (Pos 7-12) teaching load per lecturer
                         $lecDaySks = 0;
+                        $lecSessionSks = 0;
                         foreach ($codes as $code) {
                             $lecDaySks = max($lecDaySks, $lecturerDailySks[$code][$day] ?? 0);
+                            $lecSessionSks = max($lecSessionSks, $lecturerSessionSks[$code][$sessionKey] ?? 0);
                         }
 
-                        // 2. FR-G9: Total SKS of the entire matrix on this day
+                        // 3. FR-G9: Total SKS of the entire matrix on this day & session
                         $matDaySks = $matrixDailySks[$day] ?? 0;
+                        $matSessionSks = $matrixSessionSks[$sessionKey] ?? 0;
 
-                        // 3. FR-G7: How many times assigned lecturer(s) have already used this room (0 is best!)
+                        // 4. FR-G7: How many times assigned lecturer(s) have already used this room (0 is best!)
                         $roomUseCount = 0;
                         foreach ($codes as $code) {
                             $roomUseCount += ($lecturerRoomUses[$code][$room] ?? 0);
                         }
 
-                        // 4. FR-G10: Earliest Pos, then room number
-                        $scoreTuple = [$lecDaySks, $matDaySks, $roomUseCount, $pos, $room];
+                        // 5. FR-G10: Earliest Pos within the balanced session, then preferred room order
+                        $scoreTuple = [$lecDaySks, $lecSessionSks, $matDaySks, $matSessionSks, $roomUseCount, $pos, (int) $rIdx];
 
                         if ($bestScore === null || $this->compareTuples($scoreTuple, $bestScore) < 0) {
                             $bestScore = $scoreTuple;
@@ -472,7 +480,7 @@ class PrdScheduleEngine
                 if ($dedicatedLabRouting && $isLab && $normProdi === 'RPL') {
                     $parkedReasons[$mk->id] = 'Slot ruang khusus E2.005 (LABKOM RPL) penuh atau bentrok pada jam dosen.';
                 } elseif ($dedicatedLabRouting && $isLab && in_array($normProdi, ['TEKNIK KOMPUTER', 'TEKKOM', 'TEKOM'], true)) {
-                    $parkedReasons[$mk->id] = 'Slot ruang khusus E1.004 (LAB ROBOTIKA) penuh atau bentrok pada jam dosen.';
+                    $parkedReasons[$mk->id] = 'Slot ruang lab (LAB ROBOTIKA, LABKOM PGSD, LAB. Inovasi Teknologi & Media) penuh atau bentrok pada jam dosen.';
                 } else {
                     $parkedReasons[$mk->id] = 'Tidak ada slot Ruang 1–22 yang bebas bentrok pada jam ketersediaan dosen.';
                 }
@@ -495,9 +503,12 @@ class PrdScheduleEngine
                 }
             }
 
+            $chosenSession = $bPos <= TimeSlotCalculator::MORNING_MAX_POS ? 'pagi' : 'siang';
             $matrixDailySks[$bDay] = ($matrixDailySks[$bDay] ?? 0) + $sks;
+            $matrixSessionSks[$chosenSession] = ($matrixSessionSks[$chosenSession] ?? 0) + $sks;
             foreach ($codes as $code) {
                 $lecturerDailySks[$code][$bDay] = ($lecturerDailySks[$code][$bDay] ?? 0) + $sks;
+                $lecturerSessionSks[$code][$chosenSession] = ($lecturerSessionSks[$code][$chosenSession] ?? 0) + $sks;
                 $lecturerRoomUses[$code][$bRoom] = ($lecturerRoomUses[$code][$bRoom] ?? 0) + 1;
             }
         }

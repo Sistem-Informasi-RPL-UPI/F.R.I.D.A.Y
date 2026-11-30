@@ -790,6 +790,11 @@ main {
   box-shadow: var(--shadow-lg);
 }
 
+.ds-course-card--dimmed {
+  opacity: 0.22;
+  filter: grayscale(45%);
+}
+
 .ds-course-card--pgsd {
   background-color: var(--color-prodi-pgsd-soft);
   border-color: var(--color-prodi-pgsd);
@@ -1410,6 +1415,9 @@ main {
 }
 
 .mhs-content {
+  max-width: none;
+  width: 100%;
+  margin: 0;
   padding: 0 36px 36px;
   flex: 1;
 }

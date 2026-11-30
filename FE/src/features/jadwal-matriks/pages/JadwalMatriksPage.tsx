@@ -86,6 +86,8 @@ export function JadwalMatriksPage() {
   const buildingFilter = buildingOverride ?? paramBuilding;
 
   const [parkSearch, setParkSearch] = useState('');
+  const [matrixSearch, setMatrixSearch] = useState('');
+  const [matchCursor, setMatchCursor] = useState(0);
   const [draggedCourseId, setDraggedCourseId] = useState<number | null>(null);
   const [hoveredSlotKey, setHoveredSlotKey] = useState<string | null>(null);
   const [hoveredState, setHoveredState] = useState<
@@ -136,6 +138,65 @@ export function JadwalMatriksPage() {
         (c.dosen1?.display.toLowerCase().includes(q) ?? false),
     );
   }, [parkSearch, parkedCourses]);
+
+  const normalizedMatrixQuery = matrixSearch.trim().toLowerCase();
+
+  const matrixMatchedCourses = useMemo(() => {
+    if (!normalizedMatrixQuery) return [];
+    return readyCourses.filter((c) => {
+      if (c.segments.length === 0) return false;
+      const semKelas = formatSemesterKelas(c.semester, c.kelas).toLowerCase();
+      const haystack = [
+        c.kode,
+        c.nama,
+        c.prodi,
+        c.kelas,
+        semKelas,
+        c.dosen1?.display ?? '',
+        c.dosen2?.display ?? '',
+        c.ruangDisplay,
+        c.hariDisplay,
+      ]
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(normalizedMatrixQuery);
+    });
+  }, [normalizedMatrixQuery, readyCourses]);
+
+  const matrixMatchedIds = useMemo(
+    () => new Set(matrixMatchedCourses.map((c) => c.id)),
+    [matrixMatchedCourses],
+  );
+
+  function jumpToMatrixMatch(nextIndex?: number) {
+    if (matrixMatchedCourses.length === 0) return;
+    const idx =
+      (((nextIndex ?? matchCursor) % matrixMatchedCourses.length) +
+        matrixMatchedCourses.length) %
+      matrixMatchedCourses.length;
+    setMatchCursor(idx);
+    const targetCourse = matrixMatchedCourses[idx];
+    const seg = targetCourse?.segments[0];
+    if (!seg) return;
+    if (dayFilter !== 'ALL' && dayFilter !== seg.day) {
+      setDayFilter('ALL');
+    }
+    if (buildingFilter !== 'ALL' && buildingFilter !== seg.gedung) {
+      setBuildingFilter('ALL');
+    }
+    window.setTimeout(() => {
+      const cell = document.querySelector(
+        `[data-testid="slot-${seg.day}-${seg.room}-${seg.pos}"]`,
+      );
+      if (cell && typeof cell.scrollIntoView === 'function') {
+        cell.scrollIntoView({
+          behavior: 'smooth',
+          block: 'center',
+          inline: 'center',
+        });
+      }
+    }, 50);
+  }
 
   // Build occupancy map: day|room|pos -> { course, segment, isStart }
   const slotOccupancy = useMemo(() => {
@@ -729,6 +790,66 @@ export function JadwalMatriksPage() {
             </label>
           </div>
         </div>
+
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '0.6rem',
+            marginTop: '0.75rem',
+            paddingTop: '0.75rem',
+            borderTop: '1px solid var(--color-border)',
+          }}
+        >
+          <div style={{ flex: '1 1 280px', maxWidth: '420px' }}>
+            <Input
+              aria-label="Cari di Matriks Mind Mapping"
+              placeholder="Cari MK, kode, dosen, kelas, atau ruang di matriks..."
+              value={matrixSearch}
+              onChange={(e) => {
+                setMatrixSearch(e.target.value);
+                setMatchCursor(0);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  jumpToMatrixMatch(matchCursor + 1);
+                }
+              }}
+            />
+          </div>
+          {normalizedMatrixQuery && (
+            <>
+              <Badge
+                tone={matrixMatchedCourses.length > 0 ? 'primary' : 'danger'}
+              >
+                {matrixMatchedCourses.length} MK ditemukan
+              </Badge>
+              {matrixMatchedCourses.length > 0 && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => jumpToMatrixMatch(matchCursor + 1)}
+                >
+                  Lompat ke Hasil (
+                  {(matchCursor % matrixMatchedCourses.length) + 1}/
+                  {matrixMatchedCourses.length})
+                </Button>
+              )}
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setMatrixSearch('');
+                  setMatchCursor(0);
+                }}
+              >
+                Reset Pencarian
+              </Button>
+            </>
+          )}
+        </div>
       </Card>
 
       {/* FR-X1..FR-X5: Tabel Matriks 37 Ruangan dengan 3 Header Sticky & 3 Kolom Kiri Sticky */}
@@ -885,9 +1006,13 @@ export function JadwalMatriksPage() {
                                 className={`ds-course-card ${getProdiCardClass(
                                   occ.course.prodi,
                                 )} ${
-                                  highlightedCourseId === occ.course.id
+                                  highlightedCourseId === occ.course.id ||
+                                  (normalizedMatrixQuery &&
+                                    matrixMatchedIds.has(occ.course.id))
                                     ? 'ds-course-card--highlight'
-                                    : ''
+                                    : normalizedMatrixQuery
+                                      ? 'ds-course-card--dimmed'
+                                      : ''
                                 }`}
                                 style={{
                                   height: '100%',
