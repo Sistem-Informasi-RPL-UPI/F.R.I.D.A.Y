@@ -21,6 +21,13 @@ describe('PeminjamanBarangPage', () => {
     it('renders Proyektor, Kabel HDMI, and Terminal Listrik with default quantity 0 and max 1 unit', () => {
       renderPage('pj_mahasiswa');
 
+      const tahapNav = screen.getByRole('navigation', {
+        name: 'Tahap peminjaman',
+      });
+      expect(within(tahapNav).getByText('Katalog Inventaris')).toBeTruthy();
+      expect(within(tahapNav).getByText('Detail Peminjaman')).toBeTruthy();
+      expect(within(tahapNav).getByText('Konfirmasi')).toBeTruthy();
+
       expect(
         screen.getByRole('heading', { name: 'Katalog Inventaris' }),
       ).toBeTruthy();
@@ -224,6 +231,25 @@ describe('PeminjamanBarangPage', () => {
       expect(
         screen.getByRole('heading', { name: 'Detail Peminjaman' }),
       ).toBeTruthy();
+      expect(
+        screen.queryByRole('button', { name: /Kembali ke Katalog/i }),
+      ).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Kembali' })).toBeNull();
+
+      // Bisa kembali ke Tahap 1 melalui breadcrumb lalu kembali ke Tahap 2
+      const tahapNav = screen.getByRole('navigation', {
+        name: 'Tahap peminjaman',
+      });
+      fireEvent.click(
+        within(tahapNav).getByRole('button', { name: 'Katalog Inventaris' }),
+      );
+      expect(
+        screen.getByRole('heading', { name: 'Katalog Inventaris' }),
+      ).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Pengajuan Barang' }));
+      expect(
+        screen.getByRole('heading', { name: 'Detail Peminjaman' }),
+      ).toBeTruthy();
 
       const summaryAside = screen.getByRole('complementary', {
         name: 'Ringkasan pengajuan',
@@ -252,6 +278,16 @@ describe('PeminjamanBarangPage', () => {
       expect(
         screen.queryByRole('heading', { name: 'Detail Peminjaman' }),
       ).toBeNull();
+      expect(
+        within(tahapNav).getByText('Konfirmasi').getAttribute('aria-current'),
+      ).toBe('step');
+
+      expect(
+        within(tahapNav)
+          .getByText('Konfirmasi')
+          .getAttribute('aria-current'),
+      ).toBe('step');
+
       expect(
         screen.getByRole('heading', { name: 'Katalog Inventaris' }),
       ).toBeTruthy();

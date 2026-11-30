@@ -44,8 +44,73 @@ export function LoanBasketView() {
   const isBasketEmpty = lines.length === 0;
   const hasSelectedItems = selectedLines.length > 0;
 
+  const isStep1Active = !isDetailOpen && !submissionSuccess;
+  const isStep2Active = isDetailOpen;
+  const isStep3Active = Boolean(submissionSuccess);
+
   return (
     <div className="mhs-basket-page">
+      <nav className="mhs-basket-crumb" aria-label="Tahap peminjaman">
+        {isDetailOpen ? (
+          <button
+            type="button"
+            className="mhs-basket-crumb__item mhs-basket-crumb__btn"
+            onClick={closeDetail}
+          >
+            <i className="bi bi-house-door" aria-hidden="true" />
+            <span>Katalog Inventaris</span>
+          </button>
+        ) : (
+          <span
+            className={`mhs-basket-crumb__item ${
+              isStep1Active ? 'mhs-basket-crumb__item--active' : ''
+            }`}
+            aria-current={isStep1Active ? 'step' : undefined}
+          >
+            <i className="bi bi-house-door" aria-hidden="true" />
+            <span>Katalog Inventaris</span>
+          </span>
+        )}
+
+        <i
+          className="bi bi-chevron-right mhs-basket-crumb__sep"
+          aria-hidden="true"
+        />
+
+        {isStep2Active ? (
+          <span
+            className="mhs-basket-crumb__item mhs-basket-crumb__item--active"
+            aria-current="step"
+          >
+            Detail Peminjaman
+          </span>
+        ) : hasSelectedItems && isScheduleValid && !submissionSuccess ? (
+          <button
+            type="button"
+            className="mhs-basket-crumb__item mhs-basket-crumb__btn"
+            onClick={openDetail}
+          >
+            Detail Peminjaman
+          </button>
+        ) : (
+          <span className="mhs-basket-crumb__item">Detail Peminjaman</span>
+        )}
+
+        <i
+          className="bi bi-chevron-right mhs-basket-crumb__sep"
+          aria-hidden="true"
+        />
+
+        <span
+          className={`mhs-basket-crumb__item ${
+            isStep3Active ? 'mhs-basket-crumb__item--active' : ''
+          }`}
+          aria-current={isStep3Active ? 'step' : undefined}
+        >
+          Konfirmasi
+        </span>
+      </nav>
+
       {isDetailOpen ? (
         <LoanBasketDetailModal
           activeUser={activeUser}
@@ -55,7 +120,6 @@ export function LoanBasketView() {
           values={detailValues}
           errors={errors}
           modalError={modalError}
-          onClose={closeDetail}
           onSubmit={handleSubmit}
           onUpdateField={updateDetailField}
         />

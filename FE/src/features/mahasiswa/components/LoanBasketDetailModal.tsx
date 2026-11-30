@@ -23,7 +23,6 @@ export interface LoanBasketDetailModalProps {
   values: BasketDetailValues;
   errors: BasketDetailErrors;
   modalError: string | null;
-  onClose: () => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onUpdateField: <K extends keyof BasketDetailValues>(
     field: K,
@@ -39,7 +38,6 @@ export function LoanBasketDetailModal({
   values,
   errors,
   modalError,
-  onClose,
   onSubmit,
   onUpdateField,
 }: LoanBasketDetailModalProps) {
@@ -48,13 +46,6 @@ export function LoanBasketDetailModal({
       className="mhs-basket-detail-page"
       aria-labelledby="basket-detail-title"
     >
-      <div className="mhs-basket-detail__back">
-        <Button variant="outline" size="sm" onClick={onClose}>
-          <i className="bi bi-arrow-left" aria-hidden="true" />
-          <span>Kembali ke Katalog</span>
-        </Button>
-      </div>
-
       <header className="mhs-basket-heading">
         <h1 id="basket-detail-title" className="mhs-basket-title">
           Detail Peminjaman
@@ -159,9 +150,6 @@ export function LoanBasketDetailModal({
             </div>
 
             <div className="mhs-basket-modal__actions">
-              <Button variant="outline" onClick={onClose}>
-                Kembali
-              </Button>
               <Button type="submit" variant="primary">
                 Kirim permintaan
               </Button>
