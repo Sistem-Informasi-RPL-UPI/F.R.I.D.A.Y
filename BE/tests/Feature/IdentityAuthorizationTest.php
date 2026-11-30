@@ -5,6 +5,8 @@ use App\Modules\Dosen\Models\Dosen;
 use App\Modules\Facilities\Models\Building;
 use App\Modules\Facilities\Models\Item;
 use App\Modules\Facilities\Models\Room;
+use App\Modules\Identity\Models\UniversityDomain;
+use Database\Seeders\AdminUserSeeder;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
@@ -268,4 +270,19 @@ it('bootstraps the initial super_admin once when enabled', function (): void {
 
     // Second run must be rejected
     $this->artisan('app:bootstrap-admin')->assertFailed();
+});
+
+it('seeds default local super_admin and upi.edu allowlist idempotently via AdminUserSeeder', function (): void {
+    $this->seed(AdminUserSeeder::class);
+    $this->seed(AdminUserSeeder::class);
+
+    $admin = User::query()->where('email', 'admin@upi.edu')->firstOrFail();
+    expect($admin->role)->toBe('super_admin');
+    expect($admin->is_active)->toBeTrue();
+    expect($admin->email_verified_at)->not->toBeNull();
+    expect($admin->activated_at)->not->toBeNull();
+
+    $domain = UniversityDomain::query()->where('domain', 'upi.edu')->firstOrFail();
+    expect($domain->is_active)->toBeTrue();
+    expect(User::query()->where('email', 'admin@upi.edu')->count())->toBe(1);
 });
