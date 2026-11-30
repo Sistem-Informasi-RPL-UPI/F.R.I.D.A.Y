@@ -9,3 +9,4 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('schedule-changes:process-deadlines')->hourly();
+Schedule::command('room-loans:process-deadlines')->hourly();

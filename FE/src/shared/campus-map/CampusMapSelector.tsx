@@ -1,9 +1,6 @@
 import clsx from 'clsx';
 import type { KeyboardEvent } from 'react';
-import type {
-  BookableBuildingId,
-  BuildingConfig,
-} from './campusBuildings';
+import type { BookableBuildingId, BuildingConfig } from './campusBuildings';
 
 export interface CampusMapSelectorProps {
   buildings: readonly BuildingConfig[];

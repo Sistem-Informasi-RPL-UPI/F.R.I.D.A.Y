@@ -1,18 +1,30 @@
+import clsx from 'clsx';
 import {
+  Activity,
   Building2,
+  CalendarClock,
+  ChevronDown,
+  ClipboardList,
+  GitMerge,
   HelpCircle,
   History,
   LayoutGrid,
   LogOut,
+  MapPin,
   Package,
   Settings,
-  Activity,
+  ShieldCheck,
   type LucideIcon,
 } from 'lucide-react';
-import { Link, NavLink } from 'react-router';
+import { useState, type ReactNode } from 'react';
+import { Link, NavLink, useLocation } from 'react-router';
 
 export interface MahasiswaSidebarProps {
   onLogout?: () => void;
+  portalSubtitle?: string;
+  visibleGroups?: ReadonlyArray<'pj' | 'organisasi'>;
+  statusCard?: ReactNode;
+  logoutSlot?: ReactNode;
 }
 
 interface SidebarNavItem {
@@ -23,7 +35,15 @@ interface SidebarNavItem {
   badge?: string;
 }
 
-const NAV_ITEMS: readonly SidebarNavItem[] = [
+interface SidebarDropdownGroup {
+  key: 'pj' | 'organisasi';
+  prefix: string;
+  label: string;
+  Icon: LucideIcon;
+  items: readonly SidebarNavItem[];
+}
+
+const TOP_NAV_ITEMS: readonly SidebarNavItem[] = [
   {
     to: '/',
     label: 'Dashboard',
@@ -35,11 +55,43 @@ const NAV_ITEMS: readonly SidebarNavItem[] = [
     label: 'Peminjaman Barang',
     Icon: Package,
   },
+];
+
+const DROPDOWN_GROUPS: readonly SidebarDropdownGroup[] = [
   {
-    to: '/pj/ruangan',
+    key: 'pj',
+    prefix: '/pj',
     label: 'Perubahan Jadwal (PJ)',
-    Icon: Building2,
+    Icon: CalendarClock,
+    items: [
+      { to: '/pj/jadwal', label: 'Jadwal Kelas Saya', Icon: CalendarClock },
+      { to: '/pj/ruangan', label: 'Pilih Ruangan & Ajukan', Icon: Building2 },
+      { to: '/pj/riwayat', label: 'Riwayat Pengajuan', Icon: History },
+      { to: '/pj/gabung', label: 'Inbox Gabung Kelas', Icon: GitMerge },
+      { to: '/pj/klaim', label: 'Klaim & Status PJ', Icon: ShieldCheck },
+    ],
   },
+  {
+    key: 'organisasi',
+    prefix: '/organisasi',
+    label: 'Peminjaman Organisasi',
+    Icon: Building2,
+    items: [
+      {
+        to: '/organisasi/ruangan',
+        label: 'Pilih Ruangan & Ajukan',
+        Icon: MapPin,
+      },
+      {
+        to: '/organisasi/pengajuan',
+        label: 'Status & Unggah SIK',
+        Icon: ClipboardList,
+      },
+    ],
+  },
+];
+
+const BOTTOM_NAV_ITEMS: readonly SidebarNavItem[] = [
   {
     to: '/riwayat-peminjaman',
     label: 'Riwayat Peminjaman',
@@ -57,7 +109,43 @@ const NAV_ITEMS: readonly SidebarNavItem[] = [
   },
 ];
 
-export function MahasiswaSidebar({ onLogout }: MahasiswaSidebarProps) {
+export function MahasiswaSidebar({
+  onLogout,
+  portalSubtitle = 'Rekayasa Perangkat Lunak',
+  visibleGroups = ['pj'],
+  statusCard,
+  logoutSlot,
+}: MahasiswaSidebarProps) {
+  const location = useLocation();
+  const [openOverrides, setOpenOverrides] = useState<Record<string, boolean>>(
+    {},
+  );
+  const shownGroups = DROPDOWN_GROUPS.filter((group) =>
+    visibleGroups.includes(group.key),
+  );
+
+  function renderNavItem({ to, label, Icon, end, badge }: SidebarNavItem) {
+    return (
+      <NavLink
+        key={to}
+        to={to}
+        end={end}
+        className={({ isActive }) =>
+          clsx(
+            'mhs-sidebar__nav-item',
+            isActive && 'mhs-sidebar__nav-item--active',
+          )
+        }
+      >
+        <span className="mhs-sidebar__nav-icon" aria-hidden="true">
+          <Icon size={18} strokeWidth={1.9} />
+        </span>
+        <span className="mhs-sidebar__nav-label">{label}</span>
+        {badge && <span className="mhs-sidebar__badge">{badge}</span>}
+      </NavLink>
+    );
+  }
+
   return (
     <aside className="mhs-sidebar" aria-label="Sidebar Navigasi Mahasiswa">
       <div className="mhs-sidebar__top">
@@ -68,64 +156,117 @@ export function MahasiswaSidebar({ onLogout }: MahasiswaSidebarProps) {
           </div>
           <div className="mhs-sidebar__brand-text">
             <h1 className="mhs-sidebar__brand-title">FRIDAY</h1>
-            <p className="mhs-sidebar__brand-subtitle">
-              Rekayasa Perangkat Lunak
-            </p>
+            <p className="mhs-sidebar__brand-subtitle">{portalSubtitle}</p>
           </div>
         </Link>
 
         {/* Menu Section */}
         <div className="mhs-sidebar__menu-label">MENU UTAMA</div>
         <nav className="mhs-sidebar__nav">
-          {NAV_ITEMS.map(({ to, label, Icon, end, badge }) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={end}
-              className={({ isActive }) =>
-                `mhs-sidebar__nav-item ${isActive ? 'mhs-sidebar__nav-item--active' : ''}`
-              }
-            >
-              <span className="mhs-sidebar__nav-icon" aria-hidden="true">
-                <Icon size={18} strokeWidth={1.9} />
-              </span>
-              <span className="mhs-sidebar__nav-label">{label}</span>
-              {badge && <span className="mhs-sidebar__badge">{badge}</span>}
-            </NavLink>
-          ))}
+          {TOP_NAV_ITEMS.map(renderNavItem)}
+
+          {shownGroups.map((group) => {
+            const isRouteInGroup = location.pathname.startsWith(group.prefix);
+            const isOpen = openOverrides[group.key] ?? isRouteInGroup;
+            const submenuId = `mhs-sidebar-submenu-${group.key}`;
+
+            return (
+              <div key={group.key} className="mhs-sidebar__group">
+                <button
+                  type="button"
+                  aria-expanded={isOpen}
+                  aria-controls={submenuId}
+                  className={clsx(
+                    'mhs-sidebar__nav-item mhs-sidebar__group-trigger',
+                    isRouteInGroup && 'mhs-sidebar__group-trigger--active',
+                  )}
+                  onClick={() =>
+                    setOpenOverrides((prev) => ({
+                      ...prev,
+                      [group.key]: !isOpen,
+                    }))
+                  }
+                >
+                  <span className="mhs-sidebar__nav-icon" aria-hidden="true">
+                    <group.Icon size={18} strokeWidth={1.9} />
+                  </span>
+                  <span className="mhs-sidebar__nav-label">{group.label}</span>
+                  <ChevronDown
+                    size={16}
+                    strokeWidth={2}
+                    aria-hidden="true"
+                    className={clsx(
+                      'mhs-sidebar__group-chevron',
+                      isOpen && 'mhs-sidebar__group-chevron--open',
+                    )}
+                  />
+                </button>
+
+                {isOpen && (
+                  <div id={submenuId} className="mhs-sidebar__submenu">
+                    {group.items.map((sub) => (
+                      <NavLink
+                        key={sub.to}
+                        to={sub.to}
+                        className={({ isActive }) =>
+                          clsx(
+                            'mhs-sidebar__subitem',
+                            isActive && 'mhs-sidebar__subitem--active',
+                          )
+                        }
+                      >
+                        <sub.Icon
+                          size={15}
+                          strokeWidth={1.9}
+                          aria-hidden="true"
+                        />
+                        <span>{sub.label}</span>
+                      </NavLink>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+
+          {BOTTOM_NAV_ITEMS.map(renderNavItem)}
         </nav>
       </div>
 
       <div className="mhs-sidebar__bottom">
-        {/* Help Card */}
-        <div className="mhs-help-card">
-          <div className="mhs-help-card__icon" aria-hidden="true">
-            <HelpCircle size={16} strokeWidth={2} />
+        {statusCard ?? (
+          <div className="mhs-help-card">
+            <div className="mhs-help-card__icon" aria-hidden="true">
+              <HelpCircle size={16} strokeWidth={2} />
+            </div>
+            <div className="mhs-help-card__title">Butuh bantuan?</div>
+            <div className="mhs-help-card__desc">
+              Hubungi pusat layanan akademik.
+            </div>
+            <button
+              type="button"
+              className="mhs-help-card__btn"
+              onClick={() =>
+                alert(
+                  'Pusat Bantuan Akademik RPL: hubungi helpdesk@rpl.upi.edu',
+                )
+              }
+            >
+              Pusat Bantuan
+            </button>
           </div>
-          <div className="mhs-help-card__title">Butuh bantuan?</div>
-          <div className="mhs-help-card__desc">
-            Hubungi pusat layanan akademik.
-          </div>
+        )}
+
+        {logoutSlot ?? (
           <button
             type="button"
-            className="mhs-help-card__btn"
-            onClick={() =>
-              alert('Pusat Bantuan Akademik RPL: hubungi helpdesk@rpl.upi.edu')
-            }
+            className="mhs-sidebar__logout-btn"
+            onClick={onLogout ?? (() => alert('Sesi Anda telah diakhiri.'))}
           >
-            Pusat Bantuan
+            <LogOut size={18} strokeWidth={1.9} aria-hidden="true" />
+            <span>Keluar</span>
           </button>
-        </div>
-
-        {/* Logout Button */}
-        <button
-          type="button"
-          className="mhs-sidebar__logout-btn"
-          onClick={onLogout ?? (() => alert('Sesi Anda telah diakhiri.'))}
-        >
-          <LogOut size={18} strokeWidth={1.9} aria-hidden="true" />
-          <span>Keluar</span>
-        </button>
+        )}
       </div>
     </aside>
   );

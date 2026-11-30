@@ -6,6 +6,8 @@ use App\Models\User;
 use App\Modules\Academic\Models\AcademicPeriod;
 use App\Modules\Academic\Models\TimeSlot;
 use App\Modules\Facilities\Models\Room;
+use App\Modules\Loans\Enums\RoomLoanStatus;
+use App\Modules\Loans\Models\RoomLoan;
 use App\Modules\ScheduleChanges\Exceptions\ScheduleChangeDomainException;
 use App\Modules\ScheduleChanges\Models\ScheduleChange;
 use App\Modules\Scheduling\Models\ScheduleEntry;
@@ -157,6 +159,7 @@ class RoomAvailabilityService
         Room $room,
         CarbonInterface|string $date,
         ?int $ignoreScheduleChangeId = null,
+        ?int $ignoreRoomLoanId = null,
     ): array {
         $dateObj = $date instanceof CarbonInterface ? $date->copy()->startOfDay() : Carbon::parse($date)->startOfDay();
         $dateString = $dateObj->toDateString();
@@ -270,6 +273,10 @@ class RoomAvailabilityService
             }
         }
 
+        foreach ($this->loadHoldingRoomLoansForDate($room->id, $dateString, $ignoreRoomLoanId) as $roomLoan) {
+            $blocks[] = $this->buildOrganizationLoanBlock($roomLoan, $dateString);
+        }
+
         return $this->formatRoomAvailabilityResponse(
             room: $room,
             mode: 'date',
@@ -291,6 +298,7 @@ class RoomAvailabilityService
         int $dayOfWeek,
         ?CarbonInterface $referenceDate = null,
         ?int $ignoreScheduleChangeId = null,
+        ?int $ignoreRoomLoanId = null,
     ): array {
         $refDate = ($referenceDate ?? now())->copy()->startOfDay();
         $refDateString = $refDate->toDateString();
@@ -393,6 +401,13 @@ class RoomAvailabilityService
             }
         }
 
+        foreach ($this->loadUpcomingHoldingRoomLoansForDayOfWeek($room->id, $dayOfWeek, $refDateString, $ignoreRoomLoanId) as $roomLoan) {
+            $loanDate = $this->resolveRoomLoanDateString($roomLoan);
+            if ($loanDate !== null) {
+                $blocks[] = $this->buildOrganizationLoanBlock($roomLoan, $loanDate);
+            }
+        }
+
         return $this->formatRoomAvailabilityResponse(
             room: $room,
             mode: 'day_of_week',
@@ -422,6 +437,39 @@ class RoomAvailabilityService
         $schedule = $changeType === ScheduleChange::TYPE_TEMPORARY && $targetDate !== null
             ? $this->getRoomScheduleForDate($room, $targetDate, $ignoreScheduleChangeId)
             : $this->getRoomScheduleForDayOfWeek($room, $targetDayOfWeek, $referenceDate, $ignoreScheduleChangeId);
+
+        $conflicts = [];
+        foreach ($schedule['blocks'] as $block) {
+            if ($this->timesOverlap($startTime, $endTime, $block['start_time_full'], $block['end_time_full'])) {
+                $conflicts[] = $block;
+            }
+        }
+
+        return [
+            'has_conflict' => $conflicts !== [],
+            'conflicts' => $conflicts,
+        ];
+    }
+
+    /**
+     * Check whether an organization room loan interval conflicts with academic schedules,
+     * PJ schedule changes, or other holding organization room loans.
+     *
+     * @return array{has_conflict: bool, conflicts: list<array<string, mixed>>}
+     */
+    public function checkRoomLoanConflicts(
+        Room $room,
+        CarbonInterface $bookingDate,
+        string $startTime,
+        string $endTime,
+        ?int $ignoreRoomLoanId = null,
+    ): array {
+        $schedule = $this->getRoomScheduleForDate(
+            room: $room,
+            date: $bookingDate,
+            ignoreScheduleChangeId: null,
+            ignoreRoomLoanId: $ignoreRoomLoanId,
+        );
 
         $conflicts = [];
         foreach ($schedule['blocks'] as $block) {
@@ -887,6 +935,124 @@ class RoomAvailabilityService
             'floor' => $room->floor,
             'capacity' => $room->capacity,
             'room_type' => $room->room_type,
+        ];
+    }
+
+    /**
+     * @return Collection<int, RoomLoan>
+     */
+    private function loadHoldingRoomLoansForDate(int $roomId, string $dateString, ?int $ignoreRoomLoanId): Collection
+    {
+        return RoomLoan::query()
+            ->with(['user:id,name,nim_nip'])
+            ->where('room_id', $roomId)
+            ->whereIn('status', RoomLoanStatus::holdingValues())
+            ->when(
+                $ignoreRoomLoanId !== null,
+                fn ($query) => $query->whereKeyNot($ignoreRoomLoanId),
+            )
+            ->where(function ($query) use ($dateString): void {
+                $query->whereDate('booking_date', $dateString)
+                    ->orWhere(function ($legacyQuery) use ($dateString): void {
+                        $legacyQuery->whereNull('booking_date')
+                            ->whereDate('start_at', '<=', $dateString)
+                            ->whereDate('end_at', '>=', $dateString);
+                    });
+            })
+            ->get();
+    }
+
+    /**
+     * @return Collection<int, RoomLoan>
+     */
+    private function loadUpcomingHoldingRoomLoansForDayOfWeek(
+        int $roomId,
+        int $dayOfWeek,
+        string $refDateString,
+        ?int $ignoreRoomLoanId,
+    ): Collection {
+        $candidates = RoomLoan::query()
+            ->with(['user:id,name,nim_nip'])
+            ->where('room_id', $roomId)
+            ->whereIn('status', RoomLoanStatus::holdingValues())
+            ->when(
+                $ignoreRoomLoanId !== null,
+                fn ($query) => $query->whereKeyNot($ignoreRoomLoanId),
+            )
+            ->where(function ($query) use ($refDateString): void {
+                $query->whereDate('booking_date', '>=', $refDateString)
+                    ->orWhere(function ($legacyQuery) use ($refDateString): void {
+                        $legacyQuery->whereNull('booking_date')
+                            ->whereDate('end_at', '>=', $refDateString);
+                    });
+            })
+            ->get();
+
+        return $candidates->filter(function (RoomLoan $loan) use ($dayOfWeek): bool {
+            $dateString = $this->resolveRoomLoanDateString($loan);
+            if ($dateString === null) {
+                return false;
+            }
+
+            return Carbon::parse($dateString)->dayOfWeekIso === $dayOfWeek;
+        })->values();
+    }
+
+    private function resolveRoomLoanDateString(RoomLoan $loan): ?string
+    {
+        if ($loan->booking_date !== null) {
+            return $loan->booking_date->toDateString();
+        }
+
+        return $loan->start_at?->toDateString();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function buildOrganizationLoanBlock(RoomLoan $loan, string $dateString): array
+    {
+        $rawStart = $loan->start_time ?? $loan->start_at?->format('H:i:s') ?? '00:00:00';
+        $rawEnd = $loan->end_time ?? $loan->end_at?->format('H:i:s') ?? '23:59:59';
+        $startFull = $this->normalizeTime((string) $rawStart);
+        $endFull = $this->normalizeTime((string) $rawEnd);
+
+        $statusEnum = $loan->statusEnum();
+        $slotType = $loan->status === RoomLoanStatus::Approved->value
+            ? 'organization'
+            : 'organization_pending';
+        $organizationName = $loan->organization_name ?? $loan->user?->name ?? 'Organisasi';
+        $eventName = $loan->event_name ?? $loan->purpose;
+
+        return [
+            'slot_type' => $slotType,
+            'status' => $loan->status,
+            'change_type' => null,
+            'schedule_entry_id' => null,
+            'schedule_change_id' => null,
+            'schedule_requirement_id' => null,
+            'room_loan_id' => $loan->id,
+            'start_time' => $this->formatShortTime($startFull),
+            'end_time' => $this->formatShortTime($endFull),
+            'start_time_full' => $startFull,
+            'end_time_full' => $endFull,
+            'target_date' => $dateString,
+            'origin_label' => null,
+            'is_merge' => false,
+            'course' => null,
+            'lecturer' => null,
+            'student_class' => null,
+            'merged_classes' => [],
+            'total_student_count' => (int) $loan->attendee_count,
+            'organization_booking' => [
+                'room_loan_id' => $loan->id,
+                'event_name' => $eventName,
+                'organization_name' => $organizationName,
+                'pic_name' => $loan->pic_name,
+                'attendee_count' => (int) $loan->attendee_count,
+                'status' => $loan->status,
+                'status_label' => $statusEnum?->label() ?? (string) $loan->status,
+            ],
         ];
     }
 

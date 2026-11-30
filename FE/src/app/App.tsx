@@ -3,9 +3,9 @@ import {
   AdminDashboardPage,
   AdminNotifikasiPage,
   AdminPeminjamanBarangPage,
-  AdminPeminjamanRuanganPage,
   AdminPengaturanAkunPage,
   AdminRiwayatLayananPage,
+  AdminRoomLoansPage,
   AdminScheduleApprovalsPage,
 } from '../features/admin-portal';
 import { LoginPage, RoleGuard } from '../features/auth';
@@ -27,11 +27,16 @@ import {
 } from '../features/mahasiswa';
 import { MindMappingPage } from '../features/mind-mapping';
 import {
+  OrganisasiApprovalProofPage,
+  OrganisasiLayout,
+  OrganisasiLoansPage,
+  OrganisasiRoomSelectionPage,
+} from '../features/organisasi';
+import {
   ReferensiRuanganPage,
   SettingWaktuPage,
 } from '../features/pengaturan-waktu';
 import {
-  OrganisasiPlaceholderPage,
   PjClaimPage,
   PjHistoryPage,
   PjLayout,
@@ -136,10 +141,21 @@ export function App() {
           path="/organisasi"
           element={
             <RoleGuard allowedRoles={['organisasi']} demoRole="organisasi">
-              <OrganisasiPlaceholderPage />
+              <OrganisasiLayout />
             </RoleGuard>
           }
-        />
+        >
+          <Route
+            index
+            element={<Navigate to="/organisasi/ruangan" replace />}
+          />
+          <Route path="ruangan" element={<OrganisasiRoomSelectionPage />} />
+          <Route path="pengajuan" element={<OrganisasiLoansPage />} />
+          <Route
+            path="pengajuan/:loanId/bukti"
+            element={<OrganisasiApprovalProofPage />}
+          />
+        </Route>
 
         {/* Multi-page Admin Workspace with Left Sidebar (PRD v1.3 Section 3B & Integrated Admin Menus) */}
         <Route path="/admin" element={<AdminLayout />}>
@@ -169,7 +185,11 @@ export function App() {
           />
           <Route
             path="peminjaman-ruangan"
-            element={<AdminPeminjamanRuanganPage />}
+            element={
+              <RoleGuard allowedRoles={['admin']} demoRole="admin">
+                <AdminRoomLoansPage />
+              </RoleGuard>
+            }
           />
           <Route path="riwayat-layanan" element={<AdminRiwayatLayananPage />} />
           <Route path="notifikasi" element={<AdminNotifikasiPage />} />

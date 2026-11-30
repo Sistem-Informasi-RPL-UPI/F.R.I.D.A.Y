@@ -6,4 +6,5 @@ export {
   AdminPengaturanAkunPage,
   AdminRiwayatLayananPage,
 } from './pages/AdminPortalPages';
+export { AdminRoomLoansPage } from './pages/AdminRoomLoansPage';
 export { AdminScheduleApprovalsPage } from './pages/AdminScheduleApprovalsPage';

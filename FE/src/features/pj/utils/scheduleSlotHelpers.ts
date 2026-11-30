@@ -1,187 +1,39 @@
+import {
+  DAY_OPTIONS,
+  buildTimelineBarPosition,
+  deriveTimeRangeFromSlots,
+  findBlockConflicts,
+  formatIsoDateId,
+  formatIsoDateTimeId,
+  formatIsoDateToDayOfWeek,
+  getSlotVisualMeta,
+  minutesToTime,
+  timeToMinutes,
+  timesOverlap,
+  type DeriveSlotsResult,
+  type RoomScheduleBlock,
+  type SlotVisualMeta,
+  type SlotVisualType,
+} from '../../../shared/campus-map';
 import type { BadgeTone } from '../../../shared/ui';
-import type {
-  AvailabilityTimeSlot,
-  MergeCandidate,
-  MyEffectiveScheduleItem,
-  RoomScheduleBlock,
-} from '../api/pjApi';
+import type { MergeCandidate, MyEffectiveScheduleItem } from '../api/pjApi';
 
-export type SlotVisualType =
-  'permanent' | 'temporary' | 'pending' | 'merged' | 'empty';
-
-export interface SlotVisualMeta {
-  label: string;
-  badgeTone: BadgeTone;
-  cssModifier: string;
-  description: string;
-  selectable: boolean;
-}
-
-export const DAY_OPTIONS: ReadonlyArray<{ value: number; label: string }> = [
-  { value: 1, label: 'Senin' },
-  { value: 2, label: 'Selasa' },
-  { value: 3, label: 'Rabu' },
-  { value: 4, label: 'Kamis' },
-  { value: 5, label: 'Jumat' },
-  { value: 6, label: 'Sabtu' },
-];
-
-export function getSlotVisualMeta(slotType: SlotVisualType): SlotVisualMeta {
-  switch (slotType) {
-    case 'permanent':
-      return {
-        label: 'Permanen',
-        badgeTone: 'primary',
-        cssModifier: 'pj-slot--permanent',
-        description: 'Jadwal kuliah resmi yang berlaku tetap.',
-        selectable: false,
-      };
-    case 'temporary':
-      return {
-        label: 'Sementara',
-        badgeTone: 'secondary',
-        cssModifier: 'pj-slot--temporary',
-        description: 'Pindahan sementara pada tanggal ini.',
-        selectable: false,
-      };
-    case 'pending':
-      return {
-        label: 'Menunggu',
-        badgeTone: 'accent',
-        cssModifier: 'pj-slot--pending',
-        description: 'Slot sedang ditahan oleh pengajuan yang menunggu ACC.',
-        selectable: false,
-      };
-    case 'merged':
-      return {
-        label: 'Gabungan',
-        badgeTone: 'primary',
-        cssModifier: 'pj-slot--merged',
-        description: 'Slot ditempati bersama oleh dua kelas.',
-        selectable: false,
-      };
-    case 'empty':
-      return {
-        label: 'Kosong',
-        badgeTone: 'success',
-        cssModifier: 'pj-slot--empty',
-        description: 'Slot tersedia dan dapat dipilih untuk pengajuan pindah.',
-        selectable: true,
-      };
-  }
-}
-
-export function timeToMinutes(hhmm: string): number {
-  const parts = hhmm.trim().split(':');
-  const hours = Number(parts[0] ?? 0);
-  const minutes = Number(parts[1] ?? 0);
-  return hours * 60 + minutes;
-}
-
-export function minutesToTime(totalMinutes: number): string {
-  const clamped = Math.max(0, Math.min(23 * 60 + 59, totalMinutes));
-  const h = Math.floor(clamped / 60);
-  const m = clamped % 60;
-  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
-}
-
-export function timesOverlap(
-  startA: string,
-  endA: string,
-  startB: string,
-  endB: string,
-): boolean {
-  const a1 = timeToMinutes(startA);
-  const a2 = timeToMinutes(endA);
-  const b1 = timeToMinutes(startB);
-  const b2 = timeToMinutes(endB);
-  return a1 < b2 && a2 > b1;
-}
-
-export type DeriveSlotsResult =
-  | { valid: true; startTime: string; endTime: string }
-  | { valid: false; error: string };
-
-export function deriveTimeRangeFromSlots(
-  selectedSlotIds: readonly number[],
-  allSlots: readonly AvailabilityTimeSlot[],
-): DeriveSlotsResult {
-  if (selectedSlotIds.length === 0) {
-    return { valid: false, error: 'Pilih minimal 1 blok waktu.' };
-  }
-
-  const slotMap = new Map<number, AvailabilityTimeSlot>();
-  for (const slot of allSlots) {
-    slotMap.set(slot.id, slot);
-  }
-
-  const chosen: AvailabilityTimeSlot[] = [];
-  for (const id of selectedSlotIds) {
-    const found = slotMap.get(id);
-    if (!found) {
-      return { valid: false, error: 'Blok waktu tidak ditemukan.' };
-    }
-    if (found.is_break) {
-      return { valid: false, error: 'Blok jam istirahat tidak dapat dipilih.' };
-    }
-    chosen.push(found);
-  }
-
-  chosen.sort((a, b) => a.slot_order - b.slot_order);
-
-  for (let i = 1; i < chosen.length; i++) {
-    if (chosen[i].slot_order !== chosen[i - 1].slot_order + 1) {
-      return {
-        valid: false,
-        error: 'Blok waktu yang dipilih harus berurutan tanpa celah.',
-      };
-    }
-  }
-
-  return {
-    valid: true,
-    startTime: chosen[0].start_time.slice(0, 5),
-    endTime: chosen[chosen.length - 1].end_time.slice(0, 5),
-  };
-}
-
-export function findBlockConflicts(
-  startTime: string,
-  endTime: string,
-  blocks: readonly RoomScheduleBlock[],
-): RoomScheduleBlock[] {
-  return blocks.filter((block) =>
-    timesOverlap(startTime, endTime, block.start_time, block.end_time),
-  );
-}
-
-export function buildTimelineBarPosition(
-  startTime: string,
-  endTime: string,
-  dayStart = '07:00',
-  dayEnd = '18:00',
-): { topPercent: number; heightPercent: number } {
-  const minStart = timeToMinutes(dayStart);
-  const maxEnd = timeToMinutes(dayEnd);
-  const span = Math.max(60, maxEnd - minStart);
-
-  const clampedStart = Math.max(
-    minStart,
-    Math.min(maxEnd, timeToMinutes(startTime)),
-  );
-  const clampedEnd = Math.max(
-    clampedStart + 15,
-    Math.min(maxEnd, timeToMinutes(endTime)),
-  );
-
-  const topPercent = ((clampedStart - minStart) / span) * 100;
-  const heightPercent = ((clampedEnd - clampedStart) / span) * 100;
-
-  return {
-    topPercent: Number(topPercent.toFixed(2)),
-    heightPercent: Number(heightPercent.toFixed(2)),
-  };
-}
+export {
+  DAY_OPTIONS,
+  buildTimelineBarPosition,
+  deriveTimeRangeFromSlots,
+  findBlockConflicts,
+  formatIsoDateId,
+  formatIsoDateTimeId,
+  formatIsoDateToDayOfWeek,
+  getSlotVisualMeta,
+  minutesToTime,
+  timeToMinutes,
+  timesOverlap,
+  type DeriveSlotsResult,
+  type SlotVisualMeta,
+  type SlotVisualType,
+};
 
 export function detectClientMergeCandidate(
   scheduleItem: MyEffectiveScheduleItem | null,
@@ -205,7 +57,13 @@ export function detectClientMergeCandidate(
   }
 
   const host = conflicts[0];
-  if (host.slot_type === 'pending') {
+  if (
+    host.slot_type === 'pending' ||
+    host.slot_type === 'organization' ||
+    host.slot_type === 'organization_pending' ||
+    host.schedule_entry_id === null ||
+    host.schedule_requirement_id === null
+  ) {
     return null;
   }
 
@@ -253,41 +111,6 @@ export function detectClientMergeCandidate(
       host_pj_name: null,
     },
   };
-}
-
-export function formatIsoDateToDayOfWeek(isoDate: string): number {
-  const d = new Date(`${isoDate}T00:00:00`);
-  if (Number.isNaN(d.getTime())) {
-    return 1;
-  }
-  const day = d.getDay();
-  return day === 0 ? 7 : day;
-}
-
-export function formatIsoDateId(isoDate: string | null | undefined): string {
-  if (!isoDate) return '-';
-  const d = new Date(isoDate.length === 10 ? `${isoDate}T00:00:00` : isoDate);
-  if (Number.isNaN(d.getTime())) return isoDate;
-  return new Intl.DateTimeFormat('id-ID', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  }).format(d);
-}
-
-export function formatIsoDateTimeId(
-  isoDateTime: string | null | undefined,
-): string {
-  if (!isoDateTime) return '-';
-  const d = new Date(isoDateTime);
-  if (Number.isNaN(d.getTime())) return isoDateTime;
-  return new Intl.DateTimeFormat('id-ID', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(d);
 }
 
 export function getScheduleChangeStatusMeta(

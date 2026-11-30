@@ -3,56 +3,37 @@ import {
   ensureCsrfCookie,
   shouldUseBackendApi,
 } from '../../../shared/api/client';
-import { getTodayIsoDate } from '../../../shared/campus-map';
+import {
+  getTodayIsoDate,
+  type AcademicPeriodSummary,
+  type AvailabilityTimeSlot,
+  type BlockSlotType,
+  type CourseSummary,
+  type LecturerSummary,
+  type MergedClassItem,
+  type OrganizationBookingSummary,
+  type RoomAvailabilityResponse,
+  type RoomScheduleBlock,
+  type RoomSummary,
+  type StudentClassSummary,
+  type StudyProgramSummary,
+} from '../../../shared/campus-map';
 import type { AuthUser } from '../../auth';
 
-export interface AcademicPeriodSummary {
-  id: number;
-  code: string;
-  name: string;
-  start_date?: string | null;
-  end_date?: string | null;
-}
-
-export interface StudyProgramSummary {
-  id: number;
-  code: string;
-  name: string;
-  color_hex?: string;
-}
-
-export interface CourseSummary {
-  id: number;
-  code: string;
-  name: string;
-  sks: number;
-  study_program: StudyProgramSummary | null;
-}
-
-export interface LecturerSummary {
-  id: number;
-  nip: string;
-  name: string;
-}
-
-export interface StudentClassSummary {
-  id: number;
-  name: string;
-  student_count: number;
-}
-
-export interface RoomSummary {
-  id: number;
-  building_id?: number;
-  building_code?: string | null;
-  building_name?: string | null;
-  code: string;
-  short_code: string | null;
-  name: string;
-  floor: number;
-  capacity?: number;
-  room_type?: string;
-}
+export type {
+  AcademicPeriodSummary,
+  AvailabilityTimeSlot,
+  BlockSlotType,
+  CourseSummary,
+  LecturerSummary,
+  MergedClassItem,
+  OrganizationBookingSummary,
+  RoomAvailabilityResponse,
+  RoomScheduleBlock,
+  RoomSummary,
+  StudentClassSummary,
+  StudyProgramSummary,
+};
 
 export interface ClaimableRequirement {
   id: number;
@@ -125,57 +106,6 @@ export interface MyEffectiveScheduleItem {
   effective_slot: ScheduleSlotSummary;
   has_active_permanent_move: boolean;
   active_changes: ActiveScheduleChangeBrief[];
-}
-
-export interface AvailabilityTimeSlot {
-  id: number;
-  day_of_week: number;
-  slot_order: number;
-  start_time: string;
-  end_time: string;
-  label: string;
-  is_break: boolean;
-}
-
-export interface MergedClassItem {
-  schedule_entry_id: number | null;
-  schedule_change_id: number | null;
-  course: CourseSummary | null;
-  lecturer: LecturerSummary | null;
-  student_class: StudentClassSummary | null;
-}
-
-export interface RoomScheduleBlock {
-  slot_type: 'permanent' | 'temporary' | 'pending' | 'merged';
-  status: string;
-  change_type: 'temporary' | 'permanent' | null;
-  schedule_entry_id: number;
-  schedule_change_id: number | null;
-  schedule_requirement_id: number;
-  start_time: string;
-  end_time: string;
-  start_time_full: string;
-  end_time_full: string;
-  target_date: string | null;
-  origin_label: string | null;
-  is_merge: boolean;
-  course: CourseSummary | null;
-  lecturer: LecturerSummary | null;
-  student_class: StudentClassSummary | null;
-  merged_classes: MergedClassItem[];
-  total_student_count: number;
-}
-
-export interface RoomAvailabilityResponse {
-  room: RoomSummary | null;
-  mode: 'date' | 'day_of_week';
-  date: string | null;
-  day_of_week: number;
-  day_name: string;
-  academic_period: AcademicPeriodSummary | null;
-  schedule_run_id: number | null;
-  time_slots: AvailabilityTimeSlot[];
-  blocks: RoomScheduleBlock[];
 }
 
 export interface MergeCandidate {

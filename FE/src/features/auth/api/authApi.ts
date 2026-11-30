@@ -43,7 +43,7 @@ export function getDefaultHomeRoute(role: UserRole): string {
     case 'pj_mata_kuliah':
       return '/pj/jadwal';
     case 'organisasi':
-      return '/organisasi';
+      return '/organisasi/ruangan';
     default:
       return '/login';
   }

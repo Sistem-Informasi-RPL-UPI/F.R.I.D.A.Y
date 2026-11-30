@@ -28,11 +28,8 @@ export function MahasiswaLayout() {
           </div>
 
           <div className="mhs-header__right">
-            {/* Shortcut switch to PJ Portal & Admin */}
-            <Link to="/pj/jadwal" className="mhs-header__admin-link">
-              <span className="mhs-header__admin-badge">
-                Portal PJ Mata Kuliah
-              </span>
+            <Link to="/organisasi/ruangan" className="mhs-header__admin-link">
+              <span className="mhs-header__admin-badge">Portal Organisasi</span>
             </Link>
             <Link to="/admin/dosen" className="mhs-header__admin-link">
               <span className="mhs-header__admin-badge">Area Admin Jadwal</span>

@@ -50,7 +50,7 @@ function buildMergeCandidateFromBlock(
 ): MergeCandidate {
   const guestCount = scheduleItem.student_class?.student_count ?? 0;
   return {
-    host_schedule_entry_id: block.schedule_entry_id,
+    host_schedule_entry_id: block.schedule_entry_id ?? 0,
     host_schedule_change_id: block.schedule_change_id,
     host_class_name: block.student_class?.name ?? null,
     course_code: block.course?.code ?? null,
