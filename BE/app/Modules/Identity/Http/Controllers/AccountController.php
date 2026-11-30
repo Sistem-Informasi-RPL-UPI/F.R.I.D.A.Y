@@ -1,0 +1,229 @@
+<?php
+
+namespace App\Modules\Identity\Http\Controllers;
+
+use App\Http\Controllers\Controller;
+use App\Models\User;
+use App\Modules\Identity\Http\Resources\UserResource;
+use App\Modules\Identity\Models\AuditLog;
+use App\Modules\Identity\Models\UniversityDomain;
+use Illuminate\Auth\Events\Registered;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Password;
+use Illuminate\Validation\Rule;
+
+class AccountController extends Controller
+{
+    public function index(Request $request): JsonResponse
+    {
+        Gate::authorize('viewAny', User::class);
+        $filters = $request->validate([
+            'page' => ['sometimes', 'integer', 'min:1'],
+            'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
+        ]);
+        $perPage = (int) ($filters['per_page'] ?? 25);
+
+        return UserResource::collection(User::query()->with('organization')->orderBy('id')->paginate($perPage))->response();
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        Gate::authorize('create', User::class);
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
+            'role' => ['required', Rule::in(['student', 'organization', 'sarpras', 'super_admin'])],
+            'phone' => ['nullable', 'string', 'max:24'],
+            'organization' => ['required_if:role,organization', 'array'],
+            'organization.code' => ['required_if:role,organization', 'string', 'max:64', 'unique:organizations,code'],
+            'organization.name' => ['required_if:role,organization', 'string', 'max:255', 'unique:organizations,name'],
+            'organization.faculty' => ['nullable', 'string', 'max:255'],
+            'organization.logo_url' => ['nullable', 'url', 'max:2048'],
+            'organization.contact_email' => ['nullable', 'email', 'max:255'],
+            'organization.contact_phone' => ['nullable', 'string', 'max:24'],
+        ]);
+        if ($data['role'] === 'student' && ! UniversityDomain::allows(strtolower($data['email']))) {
+            return response()->json([
+                'message' => 'Email mahasiswa harus menggunakan domain universitas yang diizinkan.',
+                'code' => 'university_domain_not_allowed',
+                'errors' => ['email' => ['Domain email belum diizinkan.']],
+            ], 422);
+        }
+        $user = DB::transaction(function () use ($data, $request): User {
+            $user = User::query()->create([
+                'name' => $data['name'],
+                'email' => strtolower($data['email']),
+                'password' => Hash::make(str()->random(64)),
+                'role' => $data['role'],
+                'phone' => $data['phone'] ?? null,
+                'is_active' => true,
+                'activated_at' => null,
+            ]);
+            if ($data['role'] === 'organization') {
+                $user->organization()->create($data['organization']);
+            }
+            AuditLog::query()->create([
+                'actor_id' => $request->user()->id,
+                'subject_id' => $user->id,
+                'action' => 'account.created',
+                'changes' => ['role' => $data['role']],
+            ]);
+
+            return $user;
+        });
+        if ($user->role === 'student') {
+            event(new Registered($user));
+        }
+        Password::sendResetLink(['email' => $user->email]);
+
+        return (new UserResource($user->load('organization')))->response()->setStatusCode(201);
+    }
+
+    public function update(Request $request, User $user): UserResource|JsonResponse
+    {
+        Gate::authorize('update', $user);
+        $data = $request->validate([
+            'name' => ['sometimes', 'string', 'max:255'],
+            'email' => ['sometimes', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
+            'role' => ['sometimes', Rule::in(['student', 'organization', 'sarpras', 'super_admin'])],
+            'phone' => ['sometimes', 'nullable', 'string', 'max:24'],
+            'organization' => ['sometimes', 'array'],
+            'organization.code' => ['required_if:role,organization', 'string', 'max:64', Rule::unique('organizations', 'code')->ignore($user->organization?->id)],
+            'organization.name' => ['required_if:role,organization', 'string', 'max:255', Rule::unique('organizations', 'name')->ignore($user->organization?->id)],
+            'organization.faculty' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'organization.logo_url' => ['sometimes', 'nullable', 'url', 'max:2048'],
+            'organization.contact_email' => ['sometimes', 'nullable', 'email', 'max:255'],
+            'organization.contact_phone' => ['sometimes', 'nullable', 'string', 'max:24'],
+        ]);
+        if (isset($data['role']) && $user->id === $request->user()->id && $data['role'] !== $user->role) {
+            return response()->json(['message' => 'Anda tidak dapat mengubah role sendiri.', 'code' => 'self_role_change_forbidden'], 403);
+        }
+        if ($user->role === 'super_admin' && isset($data['role']) && $data['role'] !== 'super_admin'
+            && User::query()->where('role', 'super_admin')->where('is_active', true)->count() <= 1) {
+            return response()->json(['message' => 'Setidaknya satu Admin Utama aktif harus tetap tersedia.', 'code' => 'last_super_admin'], 409);
+        }
+        $targetRole = $data['role'] ?? $user->role;
+        $targetEmail = strtolower($data['email'] ?? $user->email);
+        if ($targetRole === 'student'
+            && ($targetRole !== $user->role || $targetEmail !== $user->email)
+            && ! UniversityDomain::allows($targetEmail)) {
+            return response()->json([
+                'message' => 'Email mahasiswa harus menggunakan domain universitas yang diizinkan.',
+                'code' => 'university_domain_not_allowed',
+                'errors' => ['email' => ['Domain email belum diizinkan.']],
+            ], 422);
+        }
+        if (isset($data['role']) && $data['role'] !== $user->role && $data['role'] === 'organization' && ! $user->organization && ! isset($data['organization'])) {
+            return response()->json([
+                'message' => 'Data organisasi wajib diisi saat mengubah role menjadi Ormawa.',
+                'code' => 'organization_details_required',
+            ], 422);
+        }
+        $changes = [];
+        if (isset($data['role']) && $data['role'] !== $user->role) {
+            $changes['role'] = ['from' => $user->role, 'to' => $data['role']];
+            if ($data['role'] === 'student') {
+                $data['email_verified_at'] = null;
+                $data['activated_at'] = null;
+            } elseif ($user->role === 'student') {
+                $data['activated_at'] = null;
+            }
+        }
+        $emailChanged = array_key_exists('email', $data) && strtolower($data['email']) !== $user->email;
+        if ($emailChanged) {
+            $data['email'] = strtolower($data['email']);
+            $changes['email_changed'] = true;
+            $data['activated_at'] = null;
+            if (in_array($user->role, ['student', 'mahasiswa'], true)) {
+                $data['email_verified_at'] = null;
+                $data['activated_at'] = null;
+            }
+        }
+        if (array_diff(array_keys($data), ['email_verified_at', 'activated_at']) !== []) {
+            $changes['fields'] = array_keys($data);
+        }
+        $previousRole = $user->role;
+        $needsVerification = ($previousRole !== 'student' && $targetRole === 'student')
+            || ($emailChanged && in_array($previousRole, ['student', 'mahasiswa'], true));
+        $needsPasswordSetup = isset($data['role']) && $data['role'] !== $previousRole;
+        DB::transaction(function () use ($user, $data, $changes, $request, $previousRole): void {
+            $user->fill(collect($data)->except(['organization', 'email_verified_at'])->all());
+            if (array_key_exists('email_verified_at', $data)) {
+                $user->forceFill(['email_verified_at' => $data['email_verified_at']]);
+            }
+            $user->save();
+            if (isset($data['organization']) && $user->role === 'organization') {
+                $user->organization()->updateOrCreate([], $data['organization']);
+            }
+            if (isset($data['role']) && $data['role'] !== 'organization') {
+                $user->organization()->delete();
+            }
+            if (isset($data['role']) && $data['role'] !== $previousRole) {
+                DB::table('sessions')->where('user_id', $user->id)->delete();
+            }
+            if ($changes !== []) {
+                AuditLog::query()->create([
+                    'actor_id' => $request->user()->id,
+                    'subject_id' => $user->id,
+                    'action' => 'account.updated',
+                    'changes' => $changes,
+                ]);
+            }
+        });
+        if ($needsVerification) {
+            event(new Registered($user->fresh()));
+        }
+        if ($needsPasswordSetup || $emailChanged) {
+            Password::sendResetLink(['email' => $user->email]);
+        }
+
+        return new UserResource($user->fresh()->load('organization'));
+    }
+
+    public function activate(Request $request, User $user): JsonResponse
+    {
+        Gate::authorize('update', $user);
+        $user->forceFill(['is_active' => true, 'activated_at' => null])->save();
+        $status = Password::sendResetLink(['email' => $user->email]);
+        AuditLog::query()->create([
+            'actor_id' => $request->user()->id,
+            'subject_id' => $user->id,
+            'action' => 'account.activated',
+            'changes' => ['is_active' => true],
+        ]);
+
+        return response()->json([
+            'data' => (new UserResource($user->fresh()->load('organization')))->resolve(),
+            'message' => $status === Password::RESET_LINK_SENT
+                ? 'Instruksi pengaturan password dikirim ke alamat akun.'
+                : 'Akun diaktifkan; pengaturan password dapat diminta ulang.',
+        ]);
+    }
+
+    public function deactivate(Request $request, User $user): JsonResponse
+    {
+        Gate::authorize('update', $user);
+        if ($user->id === $request->user()->id) {
+            return response()->json(['message' => 'Anda tidak dapat menonaktifkan akun sendiri.', 'code' => 'self_deactivation_forbidden'], 403);
+        }
+        if ($user->role === 'super_admin' && User::query()->where('role', 'super_admin')->where('is_active', true)->count() <= 1) {
+            return response()->json(['message' => 'Setidaknya satu Admin Utama aktif harus tetap tersedia.', 'code' => 'last_super_admin'], 409);
+        }
+        DB::transaction(function () use ($user, $request): void {
+            $user->forceFill(['is_active' => false])->save();
+            DB::table('sessions')->where('user_id', $user->id)->delete();
+            AuditLog::query()->create([
+                'actor_id' => $request->user()->id,
+                'subject_id' => $user->id,
+                'action' => 'account.deactivated',
+                'changes' => ['is_active' => false],
+            ]);
+        });
+
+        return response()->json(['data' => (new UserResource($user->fresh()->load('organization')))->resolve()]);
+    }
+}

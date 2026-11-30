@@ -16,10 +16,12 @@ import {
   HelpCircle,
   History,
   IdCard,
+  KeyRound,
   LayoutGrid,
   LogOut,
   Package,
   Settings,
+  Users,
   type LucideIcon,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -43,6 +45,7 @@ interface AdminSidebarMenuItem {
   end?: boolean;
   forceActive?: boolean;
   badge?: string;
+  superAdminOnly?: boolean;
 }
 
 const WIZARD_SCHEDULING_PATHS = [
@@ -53,7 +56,19 @@ const WIZARD_SCHEDULING_PATHS = [
   '/admin/jadwal/matriks',
 ];
 
-export function AdminLayout() {
+export interface AdminLayoutProps {
+  displayName?: string;
+  roleLabel?: string;
+  userRole?: 'super_admin' | 'sarpras';
+  onLogout?: () => void;
+}
+
+export function AdminLayout({
+  displayName = 'Administrator',
+  roleLabel = 'Admin Utama',
+  userRole = 'super_admin',
+  onLogout,
+}: AdminLayoutProps) {
   const location = useLocation();
   const navigate = useNavigate();
   const { pendingDosenCourses, parkedCourses, dosenList, readyCourses } =
@@ -130,7 +145,7 @@ export function AdminLayout() {
   const isSettingsRoute = location.pathname.startsWith('/admin/pengaturan/');
 
   // Dedicated Admin Sidebar menus with Kelola Dosen and Daftar Mata Kuliah separated as standalone menus
-  const adminSidebarMenus: AdminSidebarMenuItem[] = [
+  const allAdminSidebarMenus: AdminSidebarMenuItem[] = [
     {
       to: '/admin/dashboard',
       label: 'Dashboard Admin',
@@ -144,6 +159,7 @@ export function AdminLayout() {
       forceActive: isWizardSchedulingRoute,
       badge:
         parkedCourses.length > 0 ? String(parkedCourses.length) : undefined,
+      superAdminOnly: true,
     },
     {
       to: '/admin/dosen',
@@ -151,6 +167,7 @@ export function AdminLayout() {
       Icon: IdCard,
       end: true,
       badge: dosenList.length > 0 ? String(dosenList.length) : undefined,
+      superAdminOnly: true,
     },
     {
       to: '/admin/daftar-mata-kuliah',
@@ -158,6 +175,7 @@ export function AdminLayout() {
       Icon: BookOpenText,
       end: true,
       badge: readyCourses.length > 0 ? String(readyCourses.length) : undefined,
+      superAdminOnly: true,
     },
     {
       to: '/admin/peminjaman-barang',
@@ -183,11 +201,27 @@ export function AdminLayout() {
       badge: '2',
     },
     {
+      to: '/admin/users',
+      label: 'Manajemen Akun',
+      Icon: Users,
+      superAdminOnly: true,
+    },
+    {
       to: '/admin/pengaturan-akun',
       label: 'Pengaturan akun',
       Icon: Settings,
     },
+    {
+      to: '/admin/ubah-kata-sandi',
+      label: 'Ubah Kata Sandi',
+      Icon: KeyRound,
+    },
   ];
+
+  const adminSidebarMenus =
+    userRole === 'sarpras'
+      ? allAdminSidebarMenus.filter((item) => !item.superAdminOnly)
+      : allAdminSidebarMenus;
 
   const adminPageTitles: Record<string, string> = {
     '/admin/dashboard': 'Dashboard Admin Akademik',
@@ -197,7 +231,9 @@ export function AdminLayout() {
     '/admin/peminjaman-ruangan': 'Kelola Peminjaman Ruangan',
     '/admin/riwayat-layanan': 'Riwayat & Laporan Layanan',
     '/admin/notifikasi': 'Notifikasi & Log Aktivitas',
+    '/admin/users': 'Manajemen Akun & Domain Universitas',
     '/admin/pengaturan-akun': 'Pengaturan Akun Admin',
+    '/admin/ubah-kata-sandi': 'Ubah Kata Sandi',
   };
 
   const headerTitle = isWizardSchedulingRoute
@@ -302,16 +338,24 @@ export function AdminLayout() {
               <button
                 type="button"
                 className="mhs-help-card__btn"
-                onClick={() => navigate('/admin/pengaturan/ruangan')}
+                onClick={() =>
+                  navigate(
+                    userRole === 'sarpras'
+                      ? '/admin/peminjaman-ruangan'
+                      : '/admin/pengaturan/ruangan',
+                  )
+                }
               >
-                Referensi 37 Ruangan
+                {userRole === 'sarpras'
+                  ? 'Kelola Peminjaman Ruangan'
+                  : 'Referensi 37 Ruangan'}
               </button>
             </div>
 
             <button
               type="button"
               className="mhs-sidebar__logout-btn"
-              onClick={() => navigate('/')}
+              onClick={onLogout ?? (() => navigate('/'))}
             >
               <LogOut size={18} strokeWidth={1.9} aria-hidden="true" />
               <span>Keluar</span>
@@ -352,13 +396,11 @@ export function AdminLayout() {
 
             <div className="mhs-header__profile">
               <div className="mhs-header__avatar" aria-hidden="true">
-                AD
+                {displayName.slice(0, 2).toUpperCase()}
               </div>
               <div className="mhs-header__user-info">
-                <span className="mhs-header__user-name">Admin Akademik</span>
-                <span className="mhs-header__user-meta">
-                  Administrator - RPL
-                </span>
+                <span className="mhs-header__user-name">{displayName}</span>
+                <span className="mhs-header__user-meta">{roleLabel}</span>
               </div>
               <ChevronRight
                 size={16}

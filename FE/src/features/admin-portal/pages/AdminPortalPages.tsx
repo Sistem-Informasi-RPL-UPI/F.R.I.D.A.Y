@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
+import { useAuth } from '../../auth';
 import { useJadwalStore } from '../../../shared/jadwal';
 import { Badge, Button, Card, Input } from '../../../shared/ui';
 
@@ -84,6 +85,8 @@ const INITIAL_SUBMISSIONS: LoanSubmission[] = [
 ];
 
 export function AdminDashboardPage() {
+  const auth = useAuth();
+  const isSarpras = auth.data?.role === 'sarpras';
   const { dosenList, readyCourses, scheduledCourses, parkedCourses, rooms } =
     useJadwalStore();
   const [submissions, setSubmissions] =
@@ -206,29 +209,31 @@ export function AdminDashboardPage() {
         </div>
 
         <div className="mhs-quick-access__cards">
-          <Link
-            to="/admin/integrator"
-            className="mhs-action-card mhs-action-card--primary"
-          >
-            <div className="mhs-action-card__icon-wrap">
-              <Grid3x3 size={20} strokeWidth={2} aria-hidden="true" />
-            </div>
-            <div className="mhs-action-card__info">
-              <span className="mhs-action-card__title">
-                Penjadwalan &amp; Mind Mapping
-              </span>
-              <span className="mhs-action-card__sub">
-                Integrator, ketersediaan dosen, setting waktu &amp; matriks 37
-                ruang
-              </span>
-            </div>
-            <ArrowRight
-              size={18}
-              strokeWidth={2}
-              className="mhs-action-card__arrow"
-              aria-hidden="true"
-            />
-          </Link>
+          {!isSarpras ? (
+            <Link
+              to="/admin/integrator"
+              className="mhs-action-card mhs-action-card--primary"
+            >
+              <div className="mhs-action-card__icon-wrap">
+                <Grid3x3 size={20} strokeWidth={2} aria-hidden="true" />
+              </div>
+              <div className="mhs-action-card__info">
+                <span className="mhs-action-card__title">
+                  Penjadwalan &amp; Mind Mapping
+                </span>
+                <span className="mhs-action-card__sub">
+                  Integrator, ketersediaan dosen, setting waktu &amp; matriks 37
+                  ruang
+                </span>
+              </div>
+              <ArrowRight
+                size={18}
+                strokeWidth={2}
+                className="mhs-action-card__arrow"
+                aria-hidden="true"
+              />
+            </Link>
+          ) : null}
 
           <Link
             to="/admin/peminjaman-ruangan"

@@ -1,14 +1,37 @@
-import { apiRequest, ensureCsrfCookie } from '../../../shared/api/client';
+import {
+  ApiError,
+  apiRequest,
+  ensureCsrfCookie,
+} from '../../../shared/api/client';
 
 export interface AuthUser {
   id: number;
   name: string;
   email: string;
-  role: 'admin' | 'mahasiswa' | 'dosen' | 'staff';
+  role: 'student' | 'organization' | 'sarpras' | 'super_admin';
   nim_nip: string | null;
   phone: string | null;
   is_active: boolean;
+  email_verified_at: string | null;
+  activated_at: string | null;
+  organization: OrganizationProfile | null;
 }
+
+export interface OrganizationProfile {
+  id: number;
+  code: string;
+  name: string;
+  faculty: string | null;
+  logo_url: string | null;
+  contact_email: string | null;
+  contact_phone: string | null;
+}
+
+export interface ApiResource<T> {
+  data: T;
+}
+
+export const authQueryKey = ['auth', 'me'] as const;
 
 export async function login(
   email: string,
@@ -22,11 +45,79 @@ export async function login(
   return res.data;
 }
 
-export async function fetchMe(): Promise<AuthUser> {
-  const res = await apiRequest<{ data: AuthUser }>('/api/v1/auth/me');
-  return res.data;
+export async function fetchMe(signal?: AbortSignal): Promise<AuthUser | null> {
+  try {
+    const res = await apiRequest<{ data: AuthUser }>('/api/v1/auth/me', {
+      signal,
+    });
+    return res.data;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) {
+      return null;
+    }
+    throw error;
+  }
 }
 
 export async function logout(): Promise<void> {
+  await ensureCsrfCookie();
   await apiRequest<void>('/api/v1/auth/logout', { method: 'POST' });
+}
+
+export async function registerStudent(input: {
+  name: string;
+  email: string;
+  password: string;
+  password_confirmation: string;
+}): Promise<AuthUser> {
+  await ensureCsrfCookie();
+  const response = await apiRequest<ApiResource<AuthUser>>(
+    '/api/v1/auth/register',
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    },
+  );
+  return response.data;
+}
+
+export async function requestPasswordReset(email: string): Promise<void> {
+  await ensureCsrfCookie();
+  await apiRequest('/api/v1/auth/forgot-password', {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  });
+}
+
+export async function resetPassword(input: {
+  token: string;
+  email: string;
+  password: string;
+  password_confirmation: string;
+}): Promise<void> {
+  await ensureCsrfCookie();
+  await apiRequest('/api/v1/auth/reset-password', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function resendVerification(email: string): Promise<void> {
+  await ensureCsrfCookie();
+  await apiRequest('/api/v1/auth/verification/resend', {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  });
+}
+
+export async function changePassword(input: {
+  current_password: string;
+  password: string;
+  password_confirmation: string;
+}): Promise<void> {
+  await ensureCsrfCookie();
+  await apiRequest('/api/v1/auth/password/change', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
 }

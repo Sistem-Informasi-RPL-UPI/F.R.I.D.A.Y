@@ -1,7 +1,17 @@
 import { Link, Outlet, useLocation } from 'react-router';
 import { MahasiswaSidebar } from './MahasiswaSidebar';
 
-export function MahasiswaLayout() {
+export interface MahasiswaLayoutProps {
+  displayName?: string;
+  roleLabel?: string;
+  onLogout?: () => void;
+}
+
+export function MahasiswaLayout({
+  displayName = 'Mahasiswa',
+  roleLabel = 'Mahasiswa',
+  onLogout,
+}: MahasiswaLayoutProps) {
   const location = useLocation();
 
   // Dynamic header titles based on pathname
@@ -18,7 +28,7 @@ export function MahasiswaLayout() {
 
   return (
     <div className="mhs-container">
-      <MahasiswaSidebar />
+      <MahasiswaSidebar onLogout={onLogout} />
 
       <div className="mhs-main-area">
         {/* Top Header / Navbar */}
@@ -37,13 +47,11 @@ export function MahasiswaLayout() {
             {/* User Profile Pill */}
             <div className="mhs-header__profile">
               <div className="mhs-header__avatar" aria-hidden="true">
-                AR
+                {displayName.slice(0, 2).toUpperCase()}
               </div>
               <div className="mhs-header__user-info">
-                <span className="mhs-header__user-name">Alya Rahmadani</span>
-                <span className="mhs-header__user-meta">
-                  Mahasiswa - 2201024
-                </span>
+                <span className="mhs-header__user-name">{displayName}</span>
+                <span className="mhs-header__user-meta">{roleLabel}</span>
               </div>
             </div>
           </div>

@@ -17,7 +17,7 @@ class ItemLoanController extends Controller
         $user = $request->user();
         $query = ItemLoan::query()->with(['item', 'user:id,name,nim_nip'])->latest();
 
-        if (! $user->isAdmin()) {
+        if (! $user->canManageLoans()) {
             $query->where('user_id', $user->id);
         } elseif ($request->filled('status')) {
             $query->where('status', $request->string('status'));

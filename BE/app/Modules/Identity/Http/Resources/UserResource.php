@@ -20,6 +20,17 @@ class UserResource extends JsonResource
             'nim_nip' => $this->nim_nip,
             'phone' => $this->phone,
             'is_active' => $this->is_active,
+            'email_verified_at' => $this->email_verified_at?->toISOString(),
+            'activated_at' => $this->activated_at?->toISOString(),
+            'organization' => $this->organization ? [
+                'id' => $this->organization->id,
+                'code' => $this->organization->code,
+                'name' => $this->organization->name,
+                'faculty' => $this->organization->faculty,
+                'logo_url' => $this->organization->logo_url,
+                'contact_email' => $this->organization->contact_email,
+                'contact_phone' => $this->organization->contact_phone,
+            ] : null,
         ];
     }
 }

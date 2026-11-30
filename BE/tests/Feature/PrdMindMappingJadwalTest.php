@@ -1,12 +1,14 @@
 <?php
 
+use App\Models\User;
 use App\Modules\Dosen\Models\Dosen;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 
 uses(DatabaseTransactions::class);
 
 it('returns 37 reference rooms matching PRD Lampiran A', function (): void {
-    $response = $this->getJson('/api/v1/ruangan')->assertOk();
+    $user = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
+    $response = $this->actingAs($user)->getJson('/api/v1/ruangan')->assertOk();
 
     $rooms = $response->json('data');
     expect($rooms)->toHaveCount(37);
@@ -20,6 +22,9 @@ it('returns 37 reference rooms matching PRD Lampiran A', function (): void {
 });
 
 it('manages dosen CRUD, duplicate code rejection, duplicate name warning, and delete confirmation', function (): void {
+    $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
+    $this->actingAs($admin);
+
     // Create lecturer
     $this->postJson('/api/v1/dosen', [
         'kode' => ' dsn101 ',
@@ -74,6 +79,9 @@ it('manages dosen CRUD, duplicate code rejection, duplicate name warning, and de
 });
 
 it('imports courses with combined classes, zero SKS fallback, and holds unregistered lecturers until mapped', function (): void {
+    $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
+    $this->actingAs($admin);
+
     Dosen::query()->create([
         'kode' => 'DSN201',
         'nama' => 'Prof. Hendra Kusuma',
@@ -136,6 +144,9 @@ it('imports courses with combined classes, zero SKS fallback, and holds unregist
 });
 
 it('generates conflict-free schedule, enforces hard constraints, splits across break on confirmation, and recalculates time settings', function (): void {
+    $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
+    $this->actingAs($admin);
+
     Dosen::query()->create(['kode' => 'DSN301', 'nama' => 'Dr. Raka', 'status' => 'Dosen Tetap']);
     Dosen::query()->create(['kode' => 'DSN302', 'nama' => 'Dr. Maya', 'status' => 'Dosen Luar']);
 

@@ -1,33 +1,649 @@
 openapi: 3.1.2
 info:
   title: FRIDAY Academic & Mind Mapping Jadwal API
-  version: 1.3.0
-  description: REST API for UPI Kampus Cibiru Mind Mapping Jadwal Perkuliahan 2023/2024 (v1.3), Academic Scheduling, Facilities, and Loans.
+  version: 1.4.0
+  description: >
+    REST API for UPI Kampus Cibiru Mind Mapping Jadwal Perkuliahan (v1.3),
+    Academic Scheduling, Facilities, Loans, and Sanctum SPA Identity & RBAC
+    (`student`, `organization`, `sarpras`, `super_admin`).
 servers:
-  - url: http://localhost:8000/api/v1
+  - url: http://localhost:8000
+    description: Deployment-neutral local API origin
+security:
+  - sessionCookie: []
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: friday_session
+      description: >
+        Laravel Sanctum SPA HttpOnly session cookie. Unsafe state-changing requests
+        from cross-origin stateful SPAs also require the readable `XSRF-TOKEN` cookie
+        to be echoed in the `X-XSRF-TOKEN` request header.
+  parameters:
+    XsrfHeader:
+      name: X-XSRF-TOKEN
+      in: header
+      required: false
+      description: Decoded value of the `XSRF-TOKEN` cookie for cross-origin SPA CSRF protection.
+      schema:
+        type: string
+  schemas:
+    Role:
+      type: string
+      enum: [student, organization, sarpras, super_admin]
+    OrganizationProfile:
+      type: object
+      required: [id, code, name, faculty, logo_url, contact_email, contact_phone]
+      properties:
+        id:
+          type: integer
+        code:
+          type: string
+        name:
+          type: string
+        faculty:
+          type: [string, 'null']
+        logo_url:
+          type: [string, 'null']
+          format: uri
+        contact_email:
+          type: [string, 'null']
+          format: email
+        contact_phone:
+          type: [string, 'null']
+    UserResource:
+      type: object
+      required:
+        [id, name, email, role, nim_nip, phone, is_active, email_verified_at, activated_at, organization]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        role:
+          $ref: '#/components/schemas/Role'
+        nim_nip:
+          type: [string, 'null']
+        phone:
+          type: [string, 'null']
+        is_active:
+          type: boolean
+        email_verified_at:
+          type: [string, 'null']
+          format: date-time
+        activated_at:
+          type: [string, 'null']
+          format: date-time
+        organization:
+          oneOf:
+            - $ref: '#/components/schemas/OrganizationProfile'
+            - type: 'null'
+    UniversityDomain:
+      type: object
+      required: [id, domain, is_active]
+      properties:
+        id:
+          type: [integer, 'null']
+        domain:
+          type: string
+        is_active:
+          type: boolean
+        source:
+          type: string
+          enum: [environment, database]
+    ErrorResponse:
+      type: object
+      required: [message, code]
+      properties:
+        message:
+          type: string
+        code:
+          type: string
+    ValidationErrorResponse:
+      type: object
+      required: [message, code, errors]
+      properties:
+        message:
+          type: string
+        code:
+          type: string
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+    PaginationLinks:
+      type: object
+      required: [first, last, prev, next]
+      properties:
+        first:
+          type: [string, 'null']
+        last:
+          type: [string, 'null']
+        prev:
+          type: [string, 'null']
+        next:
+          type: [string, 'null']
+    PaginationMeta:
+      type: object
+      required: [current_page, from, last_page, path, per_page, to, total]
+      properties:
+        current_page:
+          type: integer
+        from:
+          type: [integer, 'null']
+        last_page:
+          type: integer
+        path:
+          type: string
+        per_page:
+          type: integer
+        to:
+          type: [integer, 'null']
+        total:
+          type: integer
 paths:
-  /dosen:
+  /sanctum/csrf-cookie:
     get:
+      operationId: getSanctumCsrfCookie
+      tags: [Identity]
+      security: []
+      summary: Bootstrap SPA session and XSRF-TOKEN cookies
+      responses:
+        '204':
+          description: Session and XSRF cookies initialized
+  /api/v1/auth/login:
+    post:
+      operationId: authLogin
+      tags: [Identity]
+      security: []
+      summary: Authenticate first-party SPA session user
+      parameters:
+        - $ref: '#/components/parameters/XsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  format: password
+                remember:
+                  type: boolean
+      responses:
+        '200':
+          description: Authenticated user profile (Cache-Control private, no-store)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/UserResource'
+        '400':
+          description: Non-SPA request context (`invalid_request_context`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '419':
+          description: CSRF token mismatch
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Invalid credentials (`invalid_credentials`) or structural validation failure (`validation_failed`)
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/ErrorResponse'
+                  - $ref: '#/components/schemas/ValidationErrorResponse'
+        '429':
+          description: Login throttled (`too_many_requests`, exposes `Retry-After`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/auth/register:
+    post:
+      operationId: authRegisterStudent
+      tags: [Identity]
+      security: []
+      summary: Register a student account using an allowlisted university email domain
+      parameters:
+        - $ref: '#/components/parameters/XsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password, password_confirmation]
+              properties:
+                name:
+                  type: string
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  minLength: 8
+                password_confirmation:
+                  type: string
+                  minLength: 8
+      responses:
+        '201':
+          description: Student account registered pending email verification
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/UserResource'
+        '400':
+          description: Invalid SPA request context
+        '419':
+          description: CSRF token mismatch
+        '422':
+          description: Validation failed or disallowed email domain
+  /api/v1/auth/verification/resend:
+    post:
+      operationId: authResendVerification
+      tags: [Identity]
+      security: []
+      summary: Request a new email verification link (non-enumerating)
+      parameters:
+        - $ref: '#/components/parameters/XsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email:
+                  type: string
+                  format: email
+      responses:
+        '202':
+          description: Verification instructions sent if applicable
+        '422':
+          description: Validation failed
+        '429':
+          description: Throttled
+  /api/v1/auth/verification/{id}/{hash}:
+    get:
+      operationId: authVerifyEmail
+      tags: [Identity]
+      security: []
+      summary: Verify student email via signed URL and activate account
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: hash
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '302':
+          description: Redirects to frontend `/verify-email?verified=1`
+        '403':
+          description: Invalid or expired verification signature
+  /api/v1/auth/forgot-password:
+    post:
+      operationId: authForgotPassword
+      tags: [Identity]
+      security: []
+      summary: Request password reset link (non-enumerating)
+      parameters:
+        - $ref: '#/components/parameters/XsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email:
+                  type: string
+                  format: email
+      responses:
+        '202':
+          description: Reset instructions sent if account matches
+        '422':
+          description: Validation failed
+        '429':
+          description: Throttled
+  /api/v1/auth/reset-password:
+    post:
+      operationId: authResetPassword
+      tags: [Identity]
+      security: []
+      summary: Reset password with token, activate managed account, and revoke existing sessions
+      parameters:
+        - $ref: '#/components/parameters/XsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, email, password, password_confirmation]
+              properties:
+                token:
+                  type: string
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  minLength: 8
+                password_confirmation:
+                  type: string
+                  minLength: 8
+      responses:
+        '200':
+          description: Password reset completed
+        '422':
+          description: Invalid reset token or validation failure
+  /api/v1/auth/me:
+    get:
+      operationId: authMe
+      tags: [Identity]
+      summary: Current authenticated and active user
+      responses:
+        '200':
+          description: User resource (Cache-Control private, no-store)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/UserResource'
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Account inactive or unverified (`account_inactive`)
+  /api/v1/auth/profile:
+    patch:
+      operationId: authUpdateProfile
+      tags: [Identity]
+      summary: Update current user's name or phone
+      parameters:
+        - $ref: '#/components/parameters/XsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                phone:
+                  type: [string, 'null']
+      responses:
+        '200':
+          description: Updated user resource
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Account inactive
+        '422':
+          description: Validation failed
+  /api/v1/auth/password/change:
+    post:
+      operationId: authChangePassword
+      tags: [Identity]
+      summary: Change current user's password and revoke other sessions
+      parameters:
+        - $ref: '#/components/parameters/XsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password, password, password_confirmation]
+              properties:
+                current_password:
+                  type: string
+                password:
+                  type: string
+                  minLength: 8
+                password_confirmation:
+                  type: string
+                  minLength: 8
+      responses:
+        '204':
+          description: Password changed and session regenerated
+        '401':
+          description: Unauthenticated
+        '422':
+          description: Invalid current password or validation failed
+  /api/v1/auth/logout:
+    post:
+      operationId: authLogout
+      tags: [Identity]
+      summary: Logout and invalidate session
+      parameters:
+        - $ref: '#/components/parameters/XsrfHeader'
+      responses:
+        '204':
+          description: Logged out
+        '401':
+          description: Unauthenticated
+        '419':
+          description: CSRF token mismatch
+  /api/v1/auth/users:
+    get:
+      operationId: listUsers
+      tags: [Identity Admin]
+      summary: List managed user accounts (super_admin)
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+        - name: per_page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        '200':
+          description: Paginated user list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, links, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/UserResource'
+                  links:
+                    $ref: '#/components/schemas/PaginationLinks'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Forbidden (requires super_admin)
+    post:
+      operationId: createUser
+      tags: [Identity Admin]
+      summary: Create managed account and organization profile (super_admin)
+      parameters:
+        - $ref: '#/components/parameters/XsrfHeader'
+      responses:
+        '201':
+          description: Account created and setup instructions sent
+        '403':
+          description: Forbidden (requires super_admin)
+        '422':
+          description: Validation failed or disallowed student domain
+  /api/v1/auth/users/{user}:
+    patch:
+      operationId: updateUser
+      tags: [Identity Admin]
+      summary: Update managed user account or role (super_admin)
+      parameters:
+        - $ref: '#/components/parameters/XsrfHeader'
+        - name: user
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: User updated
+        '403':
+          description: Forbidden or self-role-change rejected
+        '409':
+          description: Cannot demote last active super_admin
+        '422':
+          description: Validation failed
+  /api/v1/auth/users/{user}/activate:
+    post:
+      operationId: activateUser
+      tags: [Identity Admin]
+      summary: Activate managed account and send password setup link (super_admin)
+      parameters:
+        - $ref: '#/components/parameters/XsrfHeader'
+        - name: user
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: User activated
+        '403':
+          description: Forbidden (requires super_admin)
+  /api/v1/auth/users/{user}/deactivate:
+    post:
+      operationId: deactivateUser
+      tags: [Identity Admin]
+      summary: Deactivate account and revoke active sessions (super_admin)
+      parameters:
+        - $ref: '#/components/parameters/XsrfHeader'
+        - name: user
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: User deactivated
+        '403':
+          description: Forbidden or self-deactivation rejected
+        '409':
+          description: Cannot deactivate last active super_admin
+  /api/v1/auth/university-domains:
+    get:
+      operationId: listUniversityDomains
+      tags: [Identity Admin]
+      summary: List allowlisted university email domains (super_admin)
+      responses:
+        '200':
+          description: Merged environment and database domains
+        '403':
+          description: Forbidden (requires super_admin)
+    post:
+      operationId: createUniversityDomain
+      tags: [Identity Admin]
+      summary: Add allowlisted university email domain (super_admin)
+      parameters:
+        - $ref: '#/components/parameters/XsrfHeader'
+      responses:
+        '201':
+          description: Domain created
+        '403':
+          description: Forbidden (requires super_admin)
+        '422':
+          description: Validation failed
+  /api/v1/auth/university-domains/{universityDomain}:
+    patch:
+      operationId: updateUniversityDomain
+      tags: [Identity Admin]
+      summary: Enable or disable a university email domain (super_admin)
+      parameters:
+        - $ref: '#/components/parameters/XsrfHeader'
+        - name: universityDomain
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Domain status updated
+        '403':
+          description: Forbidden (requires super_admin)
+  /api/v1/dosen:
+    get:
+      operationId: listDosen
+      tags: [Scheduling]
       summary: Daftar data dosen beserta jumlah MK, total SKS, dan 4 statistik
       responses:
         '200':
           description: Daftar dosen dan statistik
+        '401':
+          description: Unauthenticated
     post:
-      summary: Tambah dosen baru (kode unik otomatis huruf besar)
+      operationId: createDosen
+      tags: [Scheduling]
+      summary: Tambah dosen baru (super_admin)
       responses:
         '201':
           description: Dosen ditambahkan
+        '403':
+          description: Forbidden (requires super_admin)
         '422':
           description: Kode dosen duplikat atau validasi gagal
-  /dosen/impor:
+  /api/v1/dosen/impor:
     post:
-      summary: Impor data dosen dari berkas .xlsx / .csv
+      operationId: importDosen
+      tags: [Scheduling]
+      summary: Impor data dosen dari berkas .xlsx / .csv (super_admin)
       responses:
         '200':
           description: Ringkasan dosen terimpor dan kode duplikat yang dilewati
-  /dosen/{kode}:
+        '403':
+          description: Forbidden (requires super_admin)
+  /api/v1/dosen/{kode}:
     put:
-      summary: Ubah data dosen (perubahan kode/nama otomatis berlaku di seluruh MK)
+      operationId: updateDosen
+      tags: [Scheduling]
+      summary: Ubah data dosen (super_admin)
       parameters:
         - name: kode
           in: path
@@ -37,8 +653,12 @@ paths:
       responses:
         '200':
           description: Dosen diperbarui
+        '403':
+          description: Forbidden (requires super_admin)
     delete:
-      summary: Hapus dosen (meminta konfirmasi bila masih mengampu MK)
+      operationId: deleteDosen
+      tags: [Scheduling]
+      summary: Hapus dosen (super_admin; konfirmasi bila masih mengampu MK)
       parameters:
         - name: kode
           in: path
@@ -48,10 +668,14 @@ paths:
       responses:
         '200':
           description: Dosen dihapus
+        '403':
+          description: Forbidden (requires super_admin)
         '409':
           description: Dosen masih mengampu MK (butuh konfirmasi force=1)
-  /dosen/{kode}/ketersediaan:
+  /api/v1/dosen/{kode}/ketersediaan:
     get:
+      operationId: showDosenAvailability
+      tags: [Scheduling]
       summary: Ambil pengaturan hari dan jam mengajar dosen
       parameters:
         - name: kode
@@ -63,7 +687,9 @@ paths:
         '200':
           description: Data ketersediaan dosen
     put:
-      summary: Simpan atau reset hari dan jam mengajar dosen
+      operationId: updateDosenAvailability
+      tags: [Scheduling]
+      summary: Simpan atau reset hari dan jam mengajar dosen (super_admin)
       parameters:
         - name: kode
           in: path
@@ -73,39 +699,59 @@ paths:
       responses:
         '200':
           description: Ketersediaan dosen diperbarui
-  /ruangan:
+        '403':
+          description: Forbidden (requires super_admin)
+  /api/v1/ruangan:
     get:
+      operationId: listReferenceRooms
+      tags: [Scheduling]
       summary: Daftar 37 ruangan referensi (Gedung B 1–18, Gedung E 19–22, Smart Class & Lab 23–37)
       responses:
         '200':
           description: 37 ruangan referensi sesuai Lampiran A
-  /mata-kuliah:
+  /api/v1/mata-kuliah:
     get:
+      operationId: listMataKuliah
+      tags: [Scheduling]
       summary: Daftar antrean mata kuliah beserta 4 statistik antrean
       responses:
         '200':
           description: Daftar mata kuliah dan statistik
     post:
-      summary: Tambah mata kuliah manual (mendukung pemecahan kelas gabungan)
+      operationId: createMataKuliah
+      tags: [Scheduling]
+      summary: Tambah mata kuliah manual (super_admin)
       responses:
         '201':
           description: Mata kuliah ditambahkan
+        '403':
+          description: Forbidden (requires super_admin)
         '422':
           description: Validasi gagal
     delete:
-      summary: Kosongkan seluruh antrean mata kuliah
+      operationId: clearMataKuliah
+      tags: [Scheduling]
+      summary: Kosongkan seluruh antrean mata kuliah (super_admin)
       responses:
         '200':
           description: Antrean dikosongkan
-  /mata-kuliah/impor:
+        '403':
+          description: Forbidden (requires super_admin)
+  /api/v1/mata-kuliah/impor:
     post:
-      summary: Impor baris mata kuliah hasil parser FE; mengembalikan baris diterima, menunggu dosen, dan ditolak
+      operationId: importMataKuliah
+      tags: [Scheduling]
+      summary: Impor baris mata kuliah hasil parser FE (super_admin)
       responses:
         '200':
           description: Hasil impor mata kuliah
-  /mata-kuliah/{id}:
+        '403':
+          description: Forbidden (requires super_admin)
+  /api/v1/mata-kuliah/{id}:
     put:
-      summary: Ubah mata kuliah atau petakan dosen belum terdaftar
+      operationId: updateMataKuliah
+      tags: [Scheduling]
+      summary: Ubah mata kuliah atau petakan dosen belum terdaftar (super_admin)
       parameters:
         - name: id
           in: path
@@ -115,8 +761,12 @@ paths:
       responses:
         '200':
           description: Mata kuliah diperbarui
+        '403':
+          description: Forbidden (requires super_admin)
     delete:
-      summary: Hapus satu baris mata kuliah
+      operationId: deleteMataKuliah
+      tags: [Scheduling]
+      summary: Hapus satu baris mata kuliah (super_admin)
       parameters:
         - name: id
           in: path
@@ -126,21 +776,31 @@ paths:
       responses:
         '200':
           description: Mata kuliah dihapus
-  /jadwal:
+        '403':
+          description: Forbidden (requires super_admin)
+  /api/v1/jadwal:
     get:
+      operationId: showJadwalMatrix
+      tags: [Scheduling]
       summary: Ambil kondisi matriks 37 ruangan, daftar parkir, dan setting waktu aktif
       responses:
         '200':
           description: State matriks jadwal dan parkir
-  /jadwal/generate:
+  /api/v1/jadwal/generate:
     post:
-      summary: Jalankan generator jadwal awal bebas bentrok beserta laporan audit pemerataan
+      operationId: generateJadwalMatrix
+      tags: [Scheduling]
+      summary: Jalankan generator jadwal awal bebas bentrok (super_admin)
       responses:
         '200':
           description: Hasil generate dan laporan audit
-  /mata-kuliah/{id}/jadwal:
+        '403':
+          description: Forbidden (requires super_admin)
+  /api/v1/mata-kuliah/{id}/jadwal:
     put:
-      summary: Pindah slot jadwal, pecah di jam istirahat, atau kembalikan ke parkir
+      operationId: updateMataKuliahJadwal
+      tags: [Scheduling]
+      summary: Pindah slot jadwal, pecah di jam istirahat, atau kembalikan ke parkir (super_admin)
       parameters:
         - name: id
           in: path
@@ -150,128 +810,234 @@ paths:
       responses:
         '200':
           description: Jadwal mata kuliah diperbarui
+        '403':
+          description: Forbidden (requires super_admin)
         '422':
           description: Melanggar hard constraint atau butuh konfirmasi pecah di jam istirahat
-  /jadwal/swap:
+  /api/v1/jadwal/swap:
     post:
-      summary: Tukar slot jadwal antara dua mata kuliah (swap dengan MK terpecah ditolak)
+      operationId: swapJadwal
+      tags: [Scheduling]
+      summary: Tukar slot jadwal antara dua mata kuliah (super_admin)
       responses:
         '200':
           description: Jadwal berhasil ditukar
+        '403':
+          description: Forbidden (requires super_admin)
         '422':
           description: Swap ditolak karena konflik atau MK terpecah
-  /pengaturan-waktu:
+  /api/v1/pengaturan-waktu:
     get:
+      operationId: showPengaturanWaktu
+      tags: [Scheduling]
       summary: Ambil konfigurasi durasi SKS, jam mulai pagi, istirahat, dan jadwal Jumat
       responses:
         '200':
           description: Konfigurasi setting waktu
     put:
-      summary: Perbarui setting waktu dan hitung ulang seluruh label jam serta matrix_cells
+      operationId: updatePengaturanWaktu
+      tags: [Scheduling]
+      summary: Perbarui setting waktu dan hitung ulang label jam (super_admin)
       responses:
         '200':
           description: Setting waktu diperbarui
-  /auth/login:
-    post:
-      summary: Authenticate session user
-      responses:
-        '200':
-          description: Authenticated user profile
-        '422':
-          description: Invalid credentials
-  /auth/me:
+        '403':
+          description: Forbidden (requires super_admin)
+  /api/v1/facilities/buildings:
     get:
-      summary: Current authenticated user
-      responses:
-        '200':
-          description: User resource
-  /auth/logout:
-    post:
-      summary: Logout and invalidate session
-      responses:
-        '204':
-          description: Logged out
-  /facilities/buildings:
-    get:
+      operationId: listBuildings
+      tags: [Facilities]
       summary: List buildings
       responses:
         '200':
           description: Building list
     post:
-      summary: Create building (Admin)
+      operationId: createBuilding
+      tags: [Facilities]
+      summary: Create building (super_admin or sarpras)
       responses:
         '201':
           description: Building created
-  /facilities/rooms:
+        '403':
+          description: Forbidden
+  /api/v1/facilities/rooms:
     get:
+      operationId: listRooms
+      tags: [Facilities]
       summary: List rooms
       responses:
         '200':
           description: Room list
     post:
-      summary: Create room (Admin)
+      operationId: createRoom
+      tags: [Facilities]
+      summary: Create room (super_admin or sarpras)
       responses:
         '201':
           description: Room created
-  /facilities/items:
+        '403':
+          description: Forbidden
+  /api/v1/facilities/items:
     get:
+      operationId: listItems
+      tags: [Facilities]
       summary: List borrowable items
       responses:
         '200':
           description: Item list
     post:
-      summary: Create item (Admin)
+      operationId: createItem
+      tags: [Facilities]
+      summary: Create item (super_admin or sarpras)
       responses:
         '201':
           description: Item created
-  /loans/rooms:
+        '403':
+          description: Forbidden
+  /api/v1/loans/rooms:
     get:
-      summary: List room loans
+      operationId: listRoomLoans
+      tags: [Loans]
+      summary: List room loans (own loans for student/organization, all for sarpras/super_admin)
       responses:
         '200':
           description: Room loan list
     post:
-      summary: Request room loan
+      operationId: createRoomLoan
+      tags: [Loans]
+      summary: Request room loan (student or organization)
       responses:
         '201':
           description: Room loan requested
-  /loans/items:
+        '403':
+          description: Forbidden
+  /api/v1/loans/rooms/{roomLoan}/cancel:
+    post:
+      operationId: cancelRoomLoan
+      tags: [Loans]
+      summary: Cancel own room loan (or any for sarpras/super_admin)
+      parameters:
+        - name: roomLoan
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Room loan cancelled
+        '403':
+          description: Forbidden
+  /api/v1/loans/rooms/{roomLoan}/review:
+    post:
+      operationId: reviewRoomLoan
+      tags: [Loans]
+      summary: Approve or reject room loan (sarpras or super_admin)
+      parameters:
+        - name: roomLoan
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Room loan reviewed
+        '403':
+          description: Forbidden
+  /api/v1/loans/items:
     get:
-      summary: List item loans
+      operationId: listItemLoans
+      tags: [Loans]
+      summary: List item loans (own loans for student/organization, all for sarpras/super_admin)
       responses:
         '200':
           description: Item loan list
     post:
-      summary: Request item loan
+      operationId: createItemLoan
+      tags: [Loans]
+      summary: Request item loan (student or organization)
       responses:
         '201':
           description: Item loan requested
-  /academic/overview:
+        '403':
+          description: Forbidden
+  /api/v1/loans/items/{itemLoan}/review:
+    post:
+      operationId: reviewItemLoan
+      tags: [Loans]
+      summary: Approve or reject item loan (sarpras or super_admin)
+      parameters:
+        - name: itemLoan
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Item loan reviewed
+        '403':
+          description: Forbidden
+  /api/v1/loans/items/{itemLoan}/return:
+    post:
+      operationId: returnItemLoan
+      tags: [Loans]
+      summary: Mark borrowed item loan as returned (sarpras or super_admin)
+      parameters:
+        - name: itemLoan
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Item loan returned
+        '403':
+          description: Forbidden
+  /api/v1/academic/overview:
     get:
+      operationId: academicOverview
+      tags: [Academic]
       summary: Fetch academic master overview
       responses:
         '200':
           description: Academic master collections
-  /scheduling/generate:
+  /api/v1/scheduling/generate:
     post:
-      summary: Generate schedule run (Admin)
+      operationId: generateScheduleRun
+      tags: [Academic Scheduling]
+      summary: Generate schedule run (super_admin)
       responses:
         '201':
           description: Schedule run generated
-  /scheduling/runs/{scheduleRun}/approve:
+        '403':
+          description: Forbidden (requires super_admin)
+  /api/v1/scheduling/runs/{scheduleRun}/approve:
     post:
-      summary: Approve conflict-free schedule run (Admin)
+      operationId: approveScheduleRun
+      tags: [Academic Scheduling]
+      summary: Approve conflict-free schedule run (super_admin)
+      parameters:
+        - name: scheduleRun
+          in: path
+          required: true
+          schema:
+            type: integer
       responses:
         '200':
           description: Schedule run approved
-  /scheduling/mind-mapping:
+        '403':
+          description: Forbidden (requires super_admin)
+  /api/v1/scheduling/mind-mapping:
     get:
+      operationId: getMindMapping
+      tags: [Academic Scheduling]
       summary: Get campus or building Mind Mapping matrix from approved schedule
       responses:
         '200':
           description: Matrix dataset
-  /scheduling/mind-mapping/export-html:
+  /api/v1/scheduling/mind-mapping/export-html:
     get:
+      operationId: exportMindMappingHtml
+      tags: [Academic Scheduling]
       summary: Export self-contained offline HTML Mind Mapping
       responses:
         '200':

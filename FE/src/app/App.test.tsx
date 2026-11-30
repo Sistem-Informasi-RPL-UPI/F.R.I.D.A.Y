@@ -1,7 +1,35 @@
 import { fireEvent, render, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { authQueryKey, type AuthUser } from '../features/auth/api/authApi';
 import { App } from './App';
+
+function renderApp(path: string, role: AuthUser['role'] = 'student') {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  queryClient.setQueryData(authQueryKey, {
+    id: 1,
+    name: 'Test User',
+    email: 'student@example.edu',
+    role,
+    nim_nip: null,
+    phone: null,
+    is_active: true,
+    email_verified_at: '2026-01-01T00:00:00.000Z',
+    activated_at: '2026-01-01T00:00:00.000Z',
+    organization: null,
+  } satisfies AuthUser);
+
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={[path]}>
+        <App />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
 
 describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workflow', () => {
   beforeEach(() => {
@@ -9,11 +37,7 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
   });
 
   it('renders the home screen without an API connection', () => {
-    render(
-      <MemoryRouter>
-        <App />
-      </MemoryRouter>,
-    );
+    renderApp('/');
 
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
       'FRIDAY',
@@ -21,11 +45,7 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
   });
 
   it('handles unknown routes and allows returning home', () => {
-    render(
-      <MemoryRouter initialEntries={['/unknown']}>
-        <App />
-      </MemoryRouter>,
-    );
+    renderApp('/unknown');
 
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
       'Page not found',
@@ -39,11 +59,7 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
   });
 
   it('navigates across multi-page /admin/... sidebar routes and auto-collapses on matrix page', () => {
-    render(
-      <MemoryRouter initialEntries={['/admin/dosen']}>
-        <App />
-      </MemoryRouter>,
-    );
+    renderApp('/admin/dosen', 'super_admin');
 
     expect(screen.getByRole('heading', { name: 'Kelola Dosen' })).toBeTruthy();
 
@@ -81,11 +97,7 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
   });
 
   it('prompts break split confirmation when 5 SKS course is placed at Pos 4 and splits into 3+2 SKS (FR-S1..FR-S6)', () => {
-    render(
-      <MemoryRouter initialEntries={['/admin/jadwal/matriks']}>
-        <App />
-      </MemoryRouter>,
-    );
+    renderApp('/admin/jadwal/matriks', 'super_admin');
 
     fireEvent.click(screen.getByText(/Praktikum Jaringan & Sistem Tertanam/i));
 
@@ -110,5 +122,61 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
 
     expect(screen.getByText(/\(1\/2\) Terpisah/i)).toBeTruthy();
     expect(screen.getByText(/\(2\/2\) Terpisah/i)).toBeTruthy();
+  });
+
+  it('restricts sarpras from /admin/users and scheduling menus while allowing super_admin', () => {
+    renderApp('/admin/dashboard', 'sarpras');
+
+    expect(screen.queryByRole('link', { name: 'Manajemen Akun' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Kelola Dosen' })).toBeNull();
+    expect(
+      screen.getByRole('link', { name: /Kelola Peminjaman Ruangan/i }),
+    ).toBeTruthy();
+
+    renderApp('/admin/users', 'sarpras');
+    expect(
+      screen.getByRole('heading', { name: 'Akses tidak diizinkan' }),
+    ).toBeTruthy();
+    expect(
+      screen
+        .getByRole('link', { name: 'Kembali ke beranda' })
+        .getAttribute('href'),
+    ).toBe('/admin/dashboard');
+  });
+
+  it('allows organization (Ormawa) on borrower workspace and displays Ormawa label', () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    queryClient.setQueryData(authQueryKey, {
+      id: 2,
+      name: 'Ketua HIMA',
+      email: 'hima@upi.edu',
+      role: 'organization',
+      nim_nip: null,
+      phone: null,
+      is_active: true,
+      email_verified_at: '2026-01-01T00:00:00.000Z',
+      activated_at: '2026-01-01T00:00:00.000Z',
+      organization: {
+        id: 10,
+        code: 'HIMARPL',
+        name: 'HIMA RPL',
+        faculty: 'Kampus Cibiru',
+        logo_url: null,
+        contact_email: null,
+        contact_phone: null,
+      },
+    } satisfies AuthUser);
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={['/']}>
+          <App />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByText('Ormawa • HIMA RPL')).toBeTruthy();
   });
 });

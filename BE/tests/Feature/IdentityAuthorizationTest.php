@@ -1,0 +1,271 @@
+<?php
+
+use App\Models\User;
+use App\Modules\Dosen\Models\Dosen;
+use App\Modules\Facilities\Models\Building;
+use App\Modules\Facilities\Models\Item;
+use App\Modules\Facilities\Models\Room;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
+
+uses(DatabaseTransactions::class);
+
+it('blocks unauthenticated guests from protected API endpoints', function (string $method, string $uri): void {
+    $this->json($method, $uri)->assertUnauthorized();
+})->with([
+    ['GET', '/api/v1/auth/me'],
+    ['GET', '/api/v1/auth/users'],
+    ['GET', '/api/v1/dosen'],
+    ['GET', '/api/v1/mata-kuliah'],
+    ['GET', '/api/v1/ruangan'],
+    ['GET', '/api/v1/jadwal'],
+    ['GET', '/api/v1/pengaturan-waktu'],
+    ['GET', '/api/v1/facilities/rooms'],
+    ['GET', '/api/v1/loans/rooms'],
+    ['GET', '/api/v1/academic/overview'],
+    ['GET', '/api/v1/scheduling/runs'],
+    ['GET', '/api/v1/notifications'],
+]);
+
+it('allows organization accounts to borrow and cancel own loans without manager privileges', function (): void {
+    $student = User::factory()->create(['role' => 'student']);
+    $ormawa = User::factory()->create(['role' => 'organization']);
+    $sarpras = User::factory()->create(['role' => 'sarpras']);
+
+    $building = Building::query()->create(['code' => 'GD-ORG', 'name' => 'Gedung Ormawa', 'floor_count' => 2]);
+    $room = Room::query()->create([
+        'building_id' => $building->id,
+        'code' => 'ORG-101',
+        'name' => 'Aula Ormawa',
+        'capacity' => 80,
+        'room_type' => 'kelas',
+    ]);
+    $item = Item::query()->create([
+        'code' => 'MIC-01',
+        'name' => 'Microphone Wireless',
+        'category' => 'Audio',
+        'total_stock' => 4,
+        'available_stock' => 4,
+    ]);
+
+    // Student creates a loan so we verify Ormawa only sees its own loans
+    $this->actingAs($student)->postJson('/api/v1/loans/rooms', [
+        'room_id' => $room->id,
+        'purpose' => 'Belajar Kelompok',
+        'start_at' => '2026-12-03 08:00:00',
+        'end_at' => '2026-12-03 10:00:00',
+        'attendee_count' => 10,
+    ])->assertCreated();
+
+    $ormawaLoanId = $this->actingAs($ormawa)
+        ->postJson('/api/v1/loans/rooms', [
+            'room_id' => $room->id,
+            'purpose' => 'Rapat Kerja Himpunan',
+            'start_at' => '2026-12-03 13:00:00',
+            'end_at' => '2026-12-03 15:00:00',
+            'attendee_count' => 40,
+        ])
+        ->assertCreated()
+        ->json('data.id');
+
+    $this->actingAs($ormawa)
+        ->postJson('/api/v1/loans/items', [
+            'item_id' => $item->id,
+            'quantity' => 2,
+            'purpose' => 'Acara Dies Natalis',
+            'borrowed_at' => '2026-12-03 12:00:00',
+            'due_at' => '2026-12-03 17:00:00',
+        ])
+        ->assertCreated();
+
+    $visibleLoans = $this->actingAs($ormawa)
+        ->getJson('/api/v1/loans/rooms')
+        ->assertOk()
+        ->json('data');
+    expect($visibleLoans)->toHaveCount(1);
+    expect($visibleLoans[0]['id'])->toBe($ormawaLoanId);
+
+    // Ormawa cannot review loans or manage facilities/users/scheduling
+    $this->actingAs($ormawa)
+        ->postJson("/api/v1/loans/rooms/{$ormawaLoanId}/review", ['decision' => 'approved'])
+        ->assertForbidden();
+    $this->actingAs($ormawa)
+        ->postJson('/api/v1/facilities/buildings', ['code' => 'X1', 'name' => 'Test'])
+        ->assertForbidden();
+    $this->actingAs($ormawa)
+        ->getJson('/api/v1/auth/users')
+        ->assertForbidden();
+
+    // Ormawa can cancel its own loan
+    $this->actingAs($ormawa)
+        ->postJson("/api/v1/loans/rooms/{$ormawaLoanId}/cancel")
+        ->assertOk()
+        ->assertJsonPath('data.status', 'cancelled');
+
+    // Sarpras sees all loans
+    expect($this->actingAs($sarpras)->getJson('/api/v1/loans/rooms')->assertOk()->json('data'))
+        ->toHaveCount(2);
+});
+
+it('restricts sarpras to facilities and loans while forbidding scheduling, academic, and user management', function (): void {
+    $sarpras = User::factory()->create(['role' => 'sarpras']);
+    $student = User::factory()->create(['role' => 'student']);
+
+    // Allowed: Facilities & Loans
+    $buildingId = $this->actingAs($sarpras)
+        ->postJson('/api/v1/facilities/buildings', [
+            'code' => 'GD-SRP',
+            'name' => 'Gedung Sarpras',
+            'floor_count' => 2,
+        ])
+        ->assertCreated()
+        ->json('data.id');
+
+    $room = Room::query()->create([
+        'building_id' => $buildingId,
+        'code' => 'SRP-101',
+        'name' => 'Ruang Sarpras',
+        'capacity' => 30,
+        'room_type' => 'kelas',
+    ]);
+
+    $loanId = $this->actingAs($student)
+        ->postJson('/api/v1/loans/rooms', [
+            'room_id' => $room->id,
+            'purpose' => 'Kegiatan Mahasiswa',
+            'start_at' => '2026-12-04 09:00:00',
+            'end_at' => '2026-12-04 11:00:00',
+            'attendee_count' => 20,
+        ])
+        ->assertCreated()
+        ->json('data.id');
+
+    $this->actingAs($sarpras)
+        ->postJson("/api/v1/loans/rooms/{$loanId}/review", ['decision' => 'approved'])
+        ->assertOk()
+        ->assertJsonPath('data.status', 'approved');
+
+    // Read-only allowed on scheduling/academic views
+    $this->actingAs($sarpras)->getJson('/api/v1/dosen')->assertOk();
+    $this->actingAs($sarpras)->getJson('/api/v1/jadwal')->assertOk();
+
+    // Forbidden: Scheduling, Academic, Dosen, MataKuliah, and Identity Admin
+    $this->actingAs($sarpras)->postJson('/api/v1/dosen', ['kode' => 'D99', 'nama' => 'Test', 'status' => 'Dosen Tetap'])->assertForbidden();
+    $this->actingAs($sarpras)->postJson('/api/v1/mata-kuliah', [])->assertForbidden();
+    $this->actingAs($sarpras)->postJson('/api/v1/jadwal/generate')->assertForbidden();
+    $this->actingAs($sarpras)->putJson('/api/v1/pengaturan-waktu', [])->assertForbidden();
+    $this->actingAs($sarpras)->postJson('/api/v1/academic/study-programs', [])->assertForbidden();
+    $this->actingAs($sarpras)->postJson('/api/v1/scheduling/generate', [])->assertForbidden();
+    $this->actingAs($sarpras)->getJson('/api/v1/auth/users')->assertForbidden();
+    $this->actingAs($sarpras)->getJson('/api/v1/auth/university-domains')->assertForbidden();
+});
+
+it('allows super_admin to manage accounts, organizations, university domains, and protects last super_admin', function (): void {
+    Notification::fake();
+
+    $superAdmin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
+
+    // Create organization user atomically
+    $createdOrg = $this->actingAs($superAdmin)
+        ->postJson('/api/v1/auth/users', [
+            'name' => 'Ketua HIMA RPL',
+            'email' => 'hima@upi.edu',
+            'role' => 'organization',
+            'phone' => '081234567890',
+            'organization' => [
+                'code' => 'HIMARPL',
+                'name' => 'Himpunan Mahasiswa RPL',
+                'faculty' => 'Kampus Cibiru',
+            ],
+        ])
+        ->assertCreated()
+        ->assertJsonPath('data.role', 'organization')
+        ->assertJsonPath('data.organization.code', 'HIMARPL');
+
+    $orgUserId = $createdOrg->json('data.id');
+    $this->assertDatabaseHas('audit_logs', [
+        'actor_id' => $superAdmin->id,
+        'subject_id' => $orgUserId,
+        'action' => 'account.created',
+    ]);
+
+    // Self-deactivation and self-role-change forbidden
+    $this->actingAs($superAdmin)
+        ->postJson("/api/v1/auth/users/{$superAdmin->id}/deactivate")
+        ->assertForbidden()
+        ->assertJsonPath('code', 'self_deactivation_forbidden');
+
+    $this->actingAs($superAdmin)
+        ->patchJson("/api/v1/auth/users/{$superAdmin->id}", ['role' => 'sarpras'])
+        ->assertForbidden()
+        ->assertJsonPath('code', 'self_role_change_forbidden');
+
+    // Protect last active super_admin (self-deactivation is blocked before count drops to 0)
+    $otherSuperAdmin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
+    $this->actingAs($superAdmin)
+        ->postJson("/api/v1/auth/users/{$otherSuperAdmin->id}/deactivate")
+        ->assertOk()
+        ->assertJsonPath('data.is_active', false);
+
+    // Re-verify session revocation on deactivation for organization account
+    DB::table('sessions')->insert([
+        'id' => 'org-session-to-revoke',
+        'user_id' => $orgUserId,
+        'ip_address' => '127.0.0.1',
+        'user_agent' => 'pest',
+        'payload' => 'a:0:{}',
+        'last_activity' => time(),
+    ]);
+
+    $this->actingAs($superAdmin)
+        ->postJson("/api/v1/auth/users/{$orgUserId}/deactivate")
+        ->assertOk()
+        ->assertJsonPath('data.is_active', false);
+    $this->assertDatabaseMissing('sessions', ['id' => 'org-session-to-revoke']);
+
+    $this->actingAs($superAdmin)
+        ->postJson("/api/v1/auth/users/{$orgUserId}/activate")
+        ->assertOk()
+        ->assertJsonPath('data.is_active', true);
+
+    // University domains management
+    $this->actingAs($superAdmin)
+        ->postJson('/api/v1/auth/university-domains', ['domain' => 'STUDENT.UPI.EDU'])
+        ->assertCreated()
+        ->assertJsonPath('data.domain', 'student.upi.edu');
+
+    $this->actingAs($superAdmin)
+        ->patchJson('/api/v1/auth/university-domains/student.upi.edu', ['is_active' => false])
+        ->assertOk()
+        ->assertJsonPath('data.is_active', false);
+
+    // Super admin can mutate scheduling resources
+    Dosen::query()->create(['kode' => 'DSN900', 'nama' => 'Dr. Super', 'status' => 'Dosen Tetap']);
+    $this->actingAs($superAdmin)->getJson('/api/v1/dosen')->assertOk();
+});
+
+it('bootstraps the initial super_admin once when enabled', function (): void {
+    config(['identity.bootstrap_enabled' => false]);
+    $this->artisan('app:bootstrap-admin')->assertFailed();
+
+    config(['identity.bootstrap_enabled' => true]);
+    $this->artisan('app:bootstrap-admin')
+        ->expectsQuestion('Nama Admin Utama', 'Root Admin')
+        ->expectsQuestion('Email Admin Utama', 'root@upi.edu')
+        ->expectsQuestion('Password awal', 'supersecret1')
+        ->expectsQuestion('Konfirmasi password', 'supersecret1')
+        ->assertSuccessful();
+
+    $bootstrapped = User::query()->where('email', 'root@upi.edu')->firstOrFail();
+    expect($bootstrapped->role)->toBe('super_admin');
+    expect($bootstrapped->email_verified_at)->not->toBeNull();
+    expect($bootstrapped->activated_at)->not->toBeNull();
+    $this->assertDatabaseHas('audit_logs', [
+        'subject_id' => $bootstrapped->id,
+        'action' => 'account.bootstrapped',
+    ]);
+
+    // Second run must be rejected
+    $this->artisan('app:bootstrap-admin')->assertFailed();
+});
