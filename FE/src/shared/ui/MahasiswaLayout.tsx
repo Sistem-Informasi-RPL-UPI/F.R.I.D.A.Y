@@ -11,7 +11,8 @@ export function MahasiswaLayout() {
     '/peminjaman-barang': 'Peminjaman Barang',
     '/peminjaman-ruangan': 'Peminjaman Ruangan',
     '/riwayat-peminjaman': 'Riwayat Peminjaman',
-    '/notifikasi': 'Notifikasi & Log Aktivitas',
+    '/log-aktivitas': 'Log Aktivitas',
+    '/notifikasi': 'Notifikasi',
     '/pengaturan-akun': 'Pengaturan Akun',
   };
 

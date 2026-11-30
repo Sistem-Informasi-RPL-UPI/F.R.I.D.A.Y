@@ -17,6 +17,7 @@ import { IntegratorPage } from '../features/integrator';
 import { JadwalMatriksPage } from '../features/jadwal-matriks';
 import { KetersediaanDosenPage } from '../features/ketersediaan-dosen';
 import { LoansPage } from '../features/loans';
+import { ActivityLogPage } from '../features/activity-log';
 import {
   MahasiswaDashboardPage,
   NotifikasiAktivitasPage,
@@ -43,6 +44,7 @@ export function App() {
     location.pathname === '/peminjaman-barang' ||
     location.pathname === '/peminjaman-ruangan' ||
     location.pathname === '/riwayat-peminjaman' ||
+    location.pathname === '/log-aktivitas' ||
     location.pathname === '/notifikasi' ||
     location.pathname === '/pengaturan-akun' ||
     location.pathname.startsWith('/admin');
@@ -96,6 +98,7 @@ export function App() {
             path="riwayat-peminjaman"
             element={<RiwayatPeminjamanPage />}
           />
+          <Route path="log-aktivitas" element={<ActivityLogPage />} />
           <Route path="notifikasi" element={<NotifikasiAktivitasPage />} />
           <Route path="pengaturan-akun" element={<PengaturanAkunPage />} />
         </Route>
