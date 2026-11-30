@@ -52,20 +52,19 @@ describe('PeminjamanBarangPage', () => {
       expect(screen.getByText('0 barang')).toBeTruthy();
       expect(screen.getByText('0 barang · 0 unit')).toBeTruthy();
 
-      const proyektorGroup = screen.getByRole('group', {
-        name: 'Jumlah Proyektor Epson EB-X06',
-      });
-      expect(within(proyektorGroup).getByText('0')).toBeTruthy();
       expect(
-        (
-          within(proyektorGroup).getByRole('button', {
-            name: 'Kurangi jumlah Proyektor Epson EB-X06',
-          }) as HTMLButtonElement
-        ).disabled,
-      ).toBe(true);
+        screen.getByRole('button', { name: /Pinjam Proyektor Epson EB-X06/i }),
+      ).toBeTruthy();
+      expect(
+        screen.getByRole('button', { name: /Pinjam Kabel HDMI/i }),
+      ).toBeTruthy();
+      expect(
+        screen.getByRole('button', { name: /Pinjam Terminal Listrik/i }),
+      ).toBeTruthy();
+      expect(screen.getAllByText('Maks. 1 unit').length).toBe(3);
 
       const lanjutButton = screen.getByRole('button', {
-        name: 'Lanjut ke detail peminjaman',
+        name: /Lanjut ke Formulir/i,
       }) as HTMLButtonElement;
       expect(lanjutButton.disabled).toBe(true);
 
@@ -76,18 +75,8 @@ describe('PeminjamanBarangPage', () => {
       ).toBeNull();
     });
 
-    it('enforces max 1 unit per item and allows returning back to 0 or removing items', () => {
+    it('adds item to cart via Pinjam button (max 1 unit) and allows deleting in cart', () => {
       renderPage('pj_mahasiswa');
-
-      const proyektorGroup = screen.getByRole('group', {
-        name: 'Jumlah Proyektor Epson EB-X06',
-      });
-      const addProyektorBtn = within(proyektorGroup).getByRole('button', {
-        name: 'Tambah jumlah Proyektor Epson EB-X06',
-      }) as HTMLButtonElement;
-      const subtractProyektorBtn = within(proyektorGroup).getByRole('button', {
-        name: 'Kurangi jumlah Proyektor Epson EB-X06',
-      }) as HTMLButtonElement;
 
       const cartPanel = screen.getByRole('complementary', {
         name: 'Keranjang peminjaman',
@@ -105,11 +94,17 @@ describe('PeminjamanBarangPage', () => {
       ).toBeNull();
       expect(within(cartPanel).queryByText('Biaya peminjaman')).toBeNull();
 
-      fireEvent.click(addProyektorBtn);
+      fireEvent.click(
+        screen.getByRole('button', { name: /Pinjam Proyektor Epson EB-X06/i }),
+      );
 
-      expect(within(proyektorGroup).getByText('1')).toBeTruthy();
-      expect(addProyektorBtn.disabled).toBe(true);
-      expect(subtractProyektorBtn.disabled).toBe(false);
+      expect(
+        (
+          screen.getByRole('button', {
+            name: 'Sudah di Keranjang',
+          }) as HTMLButtonElement
+        ).disabled,
+      ).toBe(true);
       expect(screen.getByText('1 barang')).toBeTruthy();
       expect(screen.getByText('1 barang · 1 unit')).toBeTruthy();
       const cartItemList = within(cartPanel).getByRole('list', {
@@ -119,39 +114,28 @@ describe('PeminjamanBarangPage', () => {
         within(cartItemList).getByText('Proyektor Epson EB-X06'),
       ).toBeTruthy();
       expect(within(cartItemList).getByText('1 unit')).toBeTruthy();
+      expect(within(cartItemList).queryByRole('group')).toBeNull();
+      expect(within(cartPanel).getByText('1 Item')).toBeTruthy();
 
       const lanjutButton = screen.getByRole('button', {
-        name: 'Lanjut ke detail peminjaman',
+        name: /Lanjut ke Formulir/i,
       }) as HTMLButtonElement;
       expect(lanjutButton.disabled).toBe(false);
 
-      fireEvent.click(subtractProyektorBtn);
-      expect(within(proyektorGroup).getByText('0')).toBeTruthy();
-      expect(
-        within(cartPanel).queryByRole('list', {
-          name: 'Daftar barang di keranjang',
-        }),
-      ).toBeNull();
-      expect(lanjutButton.disabled).toBe(true);
-
-      // Tambah lagi lalu hapus langsung dari panel keranjang
-      fireEvent.click(addProyektorBtn);
-      expect(within(proyektorGroup).getByText('1')).toBeTruthy();
       fireEvent.click(
         within(cartPanel).getByRole('button', {
           name: 'Hapus Proyektor Epson EB-X06 dari keranjang',
         }),
       );
 
-      expect(within(proyektorGroup).getByText('0')).toBeTruthy();
+      expect(
+        screen.getByRole('button', { name: /Pinjam Proyektor Epson EB-X06/i }),
+      ).toBeTruthy();
       expect(
         within(cartPanel).queryByRole('list', {
           name: 'Daftar barang di keranjang',
         }),
       ).toBeNull();
-      expect(
-        screen.getByRole('heading', { name: 'Proyektor Epson EB-X06' }),
-      ).toBeTruthy();
       expect(lanjutButton.disabled).toBe(true);
     });
 
@@ -168,9 +152,9 @@ describe('PeminjamanBarangPage', () => {
       ).toBeNull();
       expect(screen.queryByText('Biaya peminjaman')).toBeNull();
 
-      expect(screen.getByText(/Tersedia · \d+\/5 unit/)).toBeTruthy();
-      expect(screen.getByText(/Tersedia · \d+\/8 unit/)).toBeTruthy();
-      expect(screen.getByText(/Tersedia · \d+\/6 unit/)).toBeTruthy();
+      expect(screen.getByText(/\d+ \/ 5 unit/)).toBeTruthy();
+      expect(screen.getByText(/\d+ \/ 8 unit/)).toBeTruthy();
+      expect(screen.getByText(/\d+ \/ 6 unit/)).toBeTruthy();
     });
 
     it('opens the detail step for selected items with real-time today date, validates required fields, submits, and resets quantities to 0', () => {
@@ -183,27 +167,25 @@ describe('PeminjamanBarangPage', () => {
       }).format(new Date());
 
       const proyektorBeforeText =
-        screen.getByText(/Tersedia · \d+\/5 unit/).textContent ?? '';
+        screen.getByText(/\d+ \/ 5 unit/).textContent ?? '';
       const hdmiBeforeText =
-        screen.getByText(/Tersedia · \d+\/8 unit/).textContent ?? '';
+        screen.getByText(/\d+ \/ 8 unit/).textContent ?? '';
       const proyektorBefore = Number(
-        proyektorBeforeText.match(/(\d+)\/5/)?.[1] ?? '0',
+        proyektorBeforeText.match(/(\d+)\s*\/\s*5/)?.[1] ?? '0',
       );
-      const hdmiBefore = Number(hdmiBeforeText.match(/(\d+)\/8/)?.[1] ?? '0');
-
-      fireEvent.click(
-        screen.getByRole('button', {
-          name: 'Tambah jumlah Proyektor Epson EB-X06',
-        }),
-      );
-      fireEvent.click(
-        screen.getByRole('button', {
-          name: 'Tambah jumlah Kabel HDMI',
-        }),
+      const hdmiBefore = Number(
+        hdmiBeforeText.match(/(\d+)\s*\/\s*8/)?.[1] ?? '0',
       );
 
       fireEvent.click(
-        screen.getByRole('button', { name: 'Lanjut ke detail peminjaman' }),
+        screen.getByRole('button', { name: /Pinjam Proyektor Epson EB-X06/i }),
+      );
+      fireEvent.click(
+        screen.getByRole('button', { name: /Pinjam Kabel HDMI/i }),
+      );
+
+      fireEvent.click(
+        screen.getByRole('button', { name: /Lanjut ke Formulir/i }),
       );
 
       const dialog = screen.getByRole('dialog');
@@ -264,12 +246,8 @@ describe('PeminjamanBarangPage', () => {
       );
       expect(screen.queryByRole('dialog')).toBeNull();
       expect(screen.getByText('0 barang · 0 unit')).toBeTruthy();
-      expect(
-        screen.getByText(`Tersedia · ${proyektorBefore - 1}/5 unit`),
-      ).toBeTruthy();
-      expect(
-        screen.getByText(`Tersedia · ${hdmiBefore - 1}/8 unit`),
-      ).toBeTruthy();
+      expect(screen.getByText(`${proyektorBefore - 1} / 5 unit`)).toBeTruthy();
+      expect(screen.getByText(`${hdmiBefore - 1} / 8 unit`)).toBeTruthy();
     });
   });
 

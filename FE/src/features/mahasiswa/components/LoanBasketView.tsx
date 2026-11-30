@@ -127,79 +127,102 @@ export function LoanBasketView() {
               </p>
             </Card>
           ) : (
-            <div className="mhs-basket-list">
+            <div className="mhs-basket-grid">
               {lines.map(({ item, quantity, availableOnDate, maxQuantity }) => {
-                const isAvailable = availableOnDate > 0;
+                const isOutOfStock = availableOnDate === 0;
+                const isSelected = quantity > 0;
+                const stockPercent =
+                  item.totalStock > 0
+                    ? Math.round((availableOnDate / item.totalStock) * 100)
+                    : 0;
+                const stockTone = isOutOfStock
+                  ? 'danger'
+                  : availableOnDate <= 2
+                    ? 'accent'
+                    : 'success';
+                const stockLabel = isOutOfStock
+                  ? 'Stok Habis'
+                  : availableOnDate <= 2
+                    ? 'Stok Terbatas'
+                    : 'Tersedia';
+
                 return (
-                  <article key={item.id} className="ds-card mhs-basket-item">
-                    <div
-                      className={`mhs-basket-thumb mhs-basket-thumb--${item.mediaTone}`}
-                    >
-                      <LoanItemIllustration illustration={item.illustration} />
-                    </div>
-
-                    <div className="mhs-basket-item__body">
-                      <span className="mhs-basket-item__category">
-                        {item.categoryLabel}
-                      </span>
-                      <h3 className="mhs-basket-item__title">{item.name}</h3>
-                      <p className="mhs-basket-item__meta">{item.subtitle}</p>
-                      <Badge
-                        tone={isAvailable ? 'success' : 'danger'}
-                        className="mhs-basket-status"
+                  <article
+                    key={item.id}
+                    className={`ds-card mhs-loan-item-card ${
+                      isSelected ? 'mhs-loan-item-card--selected' : ''
+                    }`}
+                  >
+                    <div className="mhs-loan-item-card__head">
+                      <div
+                        className="mhs-loan-item-card__icon"
+                        aria-hidden="true"
                       >
-                        <span
-                          className="mhs-basket-status__dot"
-                          aria-hidden="true"
-                        />
-                        {isAvailable
-                          ? `Tersedia · ${availableOnDate}/${item.totalStock} unit`
-                          : `Habis pada tanggal ini · 0/${item.totalStock} unit`}
-                      </Badge>
-                      <span className="mhs-basket-item__code">{item.code}</span>
+                        <i className={item.iconClass} />
+                      </div>
+                      <Badge tone={stockTone}>{stockLabel}</Badge>
                     </div>
 
-                    <div className="mhs-basket-item__side">
-                      <div className="mhs-basket-qty-wrap">
+                    <div className="mhs-loan-item-card__body">
+                      <span className="mhs-loan-item-card__code">
+                        {item.code}
+                      </span>
+                      <h3 className="mhs-loan-item-card__title">{item.name}</h3>
+                    </div>
+
+                    <div className="mhs-loan-item-card__meta">
+                      <div className="mhs-loan-item-card__meta-row">
+                        <span>Stok tersedia</span>
+                        <strong>
+                          {availableOnDate} / {item.totalStock} unit
+                        </strong>
+                      </div>
+                      <div className="mhs-loan-stock-bar" aria-hidden="true">
                         <div
-                          className="mhs-basket-qty"
-                          role="group"
-                          aria-label={`Jumlah ${item.name}`}
-                        >
-                          <button
-                            type="button"
-                            className="mhs-basket-qty__btn"
-                            aria-label={`Kurangi jumlah ${item.name}`}
-                            disabled={quantity <= 0}
-                            onClick={() =>
-                              updateQuantity(item.id, quantity - 1)
-                            }
-                          >
-                            <i className="bi bi-dash-lg" aria-hidden="true" />
-                          </button>
-                          <span
-                            className="mhs-basket-qty__value"
-                            aria-live="polite"
-                          >
-                            {quantity}
-                          </span>
-                          <button
-                            type="button"
-                            className="mhs-basket-qty__btn"
-                            aria-label={`Tambah jumlah ${item.name}`}
-                            disabled={quantity >= maxQuantity}
-                            onClick={() =>
-                              updateQuantity(item.id, quantity + 1)
-                            }
-                          >
-                            <i className="bi bi-plus-lg" aria-hidden="true" />
-                          </button>
-                        </div>
-                        <span className="mhs-basket-qty__unit">
-                          {quantity} unit · maks. {maxQuantity}
-                        </span>
+                          className="mhs-loan-stock-bar__fill"
+                          style={{ width: `${stockPercent}%` }}
+                        />
+                      </div>
+                      <div className="mhs-loan-item-card__meta-row">
+                        <span>Lokasi ambil</span>
+                        <span>{item.location}</span>
+                      </div>
+                      <div className="mhs-loan-item-card__meta-row">
+                        <span>Batas PJ Mahasiswa</span>
+                        <strong>Maks. {maxQuantity} unit</strong>
                       </div>
                     </div>
+
+                    {isOutOfStock ? (
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        className="mhs-loan-item-card__btn"
+                        disabled
+                      >
+                        <span>Tidak Tersedia</span>
+                      </Button>
+                    ) : isSelected ? (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="mhs-loan-item-card__btn"
+                        disabled
+                      >
+                        <i className="bi bi-check2" aria-hidden="true" />
+                        <span>Sudah di Keranjang</span>
+                      </Button>
+                    ) : (
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        className="mhs-loan-item-card__btn"
+                        onClick={() => updateQuantity(item.id, 1)}
+                      >
+                        <span>Pinjam {item.name}</span>
+                        <i className="bi bi-arrow-right" aria-hidden="true" />
+                      </Button>
+                    )}
                   </article>
                 );
               })}
@@ -225,27 +248,36 @@ export function LoanBasketView() {
             >
               {selectedLines.map((line) => (
                 <li key={line.item.id} className="mhs-basket-summary__item">
-                  <span className="mhs-basket-summary__item-name">
-                    {line.item.name}
-                  </span>
-                  <div className="mhs-basket-summary__item-actions">
-                    <Badge tone="primary">{line.quantity} unit</Badge>
-                    <button
-                      type="button"
-                      className="mhs-basket-summary__remove"
-                      aria-label={`Hapus ${line.item.name} dari keranjang`}
-                      onClick={() => updateQuantity(line.item.id, 0)}
-                    >
-                      <i className="bi bi-trash3" aria-hidden="true" />
-                    </button>
+                  <div
+                    className={`mhs-basket-summary__thumb mhs-basket-thumb--${line.item.mediaTone}`}
+                  >
+                    <LoanItemIllustration
+                      illustration={line.item.illustration}
+                    />
+                  </div>
+                  <div className="mhs-basket-summary__item-body">
+                    <span className="mhs-basket-summary__item-name">
+                      {line.item.name}
+                    </span>
+                    <div className="mhs-basket-summary__item-controls">
+                      <Badge tone="primary">{line.quantity} unit</Badge>
+                      <button
+                        type="button"
+                        className="mhs-basket-summary__remove"
+                        aria-label={`Hapus ${line.item.name} dari keranjang`}
+                        onClick={() => updateQuantity(line.item.id, 0)}
+                      >
+                        <i className="bi bi-trash3" aria-hidden="true" />
+                      </button>
+                    </div>
                   </div>
                 </li>
               ))}
             </ul>
           ) : (
             <p className="mhs-basket-summary__empty">
-              Belum ada barang di keranjang. Klik tombol + pada daftar barang
-              untuk menambahkan.
+              Belum ada barang di keranjang. Klik tombol Pinjam pada kartu
+              barang untuk menambahkan.
             </p>
           )}
 
@@ -253,8 +285,8 @@ export function LoanBasketView() {
 
           <dl className="mhs-basket-summary__totals">
             <div>
-              <dt>Total barang</dt>
-              <dd>{totalUnits} unit</dd>
+              <dt>Total Barang</dt>
+              <dd>{totalUnits} Item</dd>
             </div>
           </dl>
 
@@ -265,13 +297,10 @@ export function LoanBasketView() {
             disabled={!hasSelectedItems || !isScheduleValid}
             onClick={openDetail}
           >
-            Lanjut ke detail peminjaman
+            <i className="bi bi-send-fill" aria-hidden="true" />
+            Lanjut ke Formulir
+            <i className="bi bi-arrow-right" aria-hidden="true" />
           </Button>
-
-          <p className="mhs-basket-summary__verify">
-            <i className="bi bi-check-lg" aria-hidden="true" />
-            Jadwal akan diverifikasi oleh admin.
-          </p>
         </aside>
       </div>
 
