@@ -7,6 +7,7 @@ import {
   LogOut,
   Package,
   Settings,
+  Activity,
   type LucideIcon,
 } from 'lucide-react';
 import { Link, NavLink } from 'react-router';
@@ -46,8 +47,13 @@ const NAV_ITEMS: readonly SidebarNavItem[] = [
     Icon: History,
   },
   {
+    to: '/log-aktivitas',
+    label: 'Log Aktivitas',
+    Icon: Activity,
+  },
+  {
     to: '/notifikasi',
-    label: 'Notifikasi/Log Aktivitas',
+    label: 'Notifikasi',
     Icon: Bell,
     badge: '3',
   },
