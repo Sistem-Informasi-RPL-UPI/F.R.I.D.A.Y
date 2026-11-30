@@ -115,7 +115,16 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
       </MemoryRouter>,
     );
 
-    expect(screen.getByText('Keranjang')).toBeTruthy();
+    expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).toBeNull();
+    expect(
+      screen.getByRole('heading', {
+        name: 'Peminjaman Barang — PJ Mahasiswa',
+      }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('link', { name: 'Area Admin Jadwal' }),
+    ).toBeTruthy();
+    expect(screen.getByText('Mahasiswa - 2201024')).toBeTruthy();
     expect(
       screen.getByRole('heading', { name: 'Keranjang peminjaman' }),
     ).toBeTruthy();

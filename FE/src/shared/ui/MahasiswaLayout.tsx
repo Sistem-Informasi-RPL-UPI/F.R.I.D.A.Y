@@ -30,38 +30,16 @@ export function MahasiswaLayout() {
       <div className="mhs-main-area">
         {/* Top Header / Navbar */}
         <header className="mhs-header">
-          {isBasketWorkspace ? (
-            <nav className="mhs-breadcrumb" aria-label="Breadcrumb">
-              <span className="mhs-breadcrumb__item">Workspace</span>
-              <i
-                className="bi bi-chevron-right mhs-breadcrumb__separator"
-                aria-hidden="true"
-              />
-              <span className="mhs-breadcrumb__item">Katalog barang</span>
-              <i
-                className="bi bi-chevron-right mhs-breadcrumb__separator"
-                aria-hidden="true"
-              />
-              <span className="mhs-breadcrumb__current" aria-current="page">
-                Keranjang
-              </span>
-            </nav>
-          ) : (
-            <div className="mhs-header__left">
-              <span className="mhs-header__subtitle">Sistem Informasi RPL</span>
-              <h2 className="mhs-header__title">{currentTitle}</h2>
-            </div>
-          )}
+          <div className="mhs-header__left">
+            <span className="mhs-header__subtitle">Sistem Informasi RPL</span>
+            <h2 className="mhs-header__title">{currentTitle}</h2>
+          </div>
 
           <div className="mhs-header__right">
             {/* Shortcut switch to admin for convenience */}
-            {!isBasketWorkspace ? (
-              <Link to="/admin/dosen" className="mhs-header__admin-link">
-                <span className="mhs-header__admin-badge">
-                  Area Admin Jadwal
-                </span>
-              </Link>
-            ) : null}
+            <Link to="/admin/dosen" className="mhs-header__admin-link">
+              <span className="mhs-header__admin-badge">Area Admin Jadwal</span>
+            </Link>
 
             {/* Notification bell button */}
             <button
@@ -74,28 +52,19 @@ export function MahasiswaLayout() {
               <span className="mhs-header__icon-dot" />
             </button>
 
-            {isBasketWorkspace ? (
-              <div
-                className="mhs-header__avatar mhs-header__avatar--round"
-                aria-label="Profil Alya Rahmadani"
-              >
+            {/* User Profile Pill */}
+            <div className="mhs-header__profile">
+              <div className="mhs-header__avatar" aria-hidden="true">
                 AR
               </div>
-            ) : (
-              /* User Profile Pill */
-              <div className="mhs-header__profile">
-                <div className="mhs-header__avatar" aria-hidden="true">
-                  AR
-                </div>
-                <div className="mhs-header__user-info">
-                  <span className="mhs-header__user-name">Alya Rahmadani</span>
-                  <span className="mhs-header__user-meta">
-                    Mahasiswa - 2201024
-                  </span>
-                </div>
-                <i className="bi bi-chevron-right mhs-header__chevron" />
+              <div className="mhs-header__user-info">
+                <span className="mhs-header__user-name">Alya Rahmadani</span>
+                <span className="mhs-header__user-meta">
+                  Mahasiswa - 2201024
+                </span>
               </div>
-            )}
+              <i className="bi bi-chevron-right mhs-header__chevron" />
+            </div>
           </div>
         </header>
 

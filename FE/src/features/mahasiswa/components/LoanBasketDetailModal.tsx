@@ -1,5 +1,5 @@
 import type { FormEvent } from 'react';
-import { Alert, Button, FormField, Input } from '../../../shared/ui';
+import { Alert, Badge, Button, FormField, Input } from '../../../shared/ui';
 import type {
   BasketDetailErrors,
   BasketDetailValues,
@@ -64,11 +64,15 @@ export function LoanBasketDetailModal({
         <div className="mhs-basket-modal__summary">
           <div className="mhs-basket-modal__items">
             {lines.map((line) => (
-              <span key={line.item.id} className="mhs-basket-modal__item">
+              <Badge
+                key={line.item.id}
+                tone="primary"
+                className="mhs-basket-modal__item"
+              >
                 <i className={line.item.iconClass} aria-hidden="true" />
                 {line.item.name}
                 <strong>{line.quantity} unit</strong>
-              </span>
+              </Badge>
             ))}
           </div>
           <div className="mhs-basket-modal__meta">

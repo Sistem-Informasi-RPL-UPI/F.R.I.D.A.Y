@@ -1,4 +1,4 @@
-import { Alert, Button } from '../../../shared/ui';
+import { Alert, Badge, Button, Card } from '../../../shared/ui';
 import { useLoanBasket } from '../hooks/useLoanBasket';
 import { LoanBasketDetailModal } from './LoanBasketDetailModal';
 import { LoanItemIllustration } from './LoanItemIllustration';
@@ -78,7 +78,10 @@ export function LoanBasketView() {
         </Alert>
       ) : null}
 
-      <ol className="mhs-basket-stepper" aria-label="Langkah peminjaman">
+      <ol
+        className="ds-card mhs-basket-stepper"
+        aria-label="Langkah peminjaman"
+      >
         {STEP_LIST.map((step, index) => {
           const isActive = step.number === 1;
           return (
@@ -116,17 +119,15 @@ export function LoanBasketView() {
           <div className="mhs-basket-main__head">
             <h2 className="mhs-basket-main__title">Barang pilihan</h2>
             <div className="mhs-basket-main__meta">
-              <span className="mhs-basket-date-chip">
+              <Badge tone="secondary">
                 Ketersediaan: {formatTanggal(tanggalPinjam)}
-              </span>
-              <span className="mhs-basket-count">
-                {selectedLines.length} barang
-              </span>
+              </Badge>
+              <Badge tone="primary">{selectedLines.length} barang</Badge>
             </div>
           </div>
 
           {isBasketEmpty ? (
-            <div className="mhs-basket-empty">
+            <Card className="mhs-basket-empty">
               <div className="mhs-basket-empty__icon" aria-hidden="true">
                 <i className="bi bi-basket3" />
               </div>
@@ -134,13 +135,13 @@ export function LoanBasketView() {
               <p>
                 Tambahkan barang dari katalog untuk mulai mengajukan peminjaman.
               </p>
-            </div>
+            </Card>
           ) : (
             <div className="mhs-basket-list">
               {lines.map(({ item, quantity, availableOnDate, maxQuantity }) => {
                 const isAvailable = availableOnDate > 0;
                 return (
-                  <article key={item.id} className="mhs-basket-item">
+                  <article key={item.id} className="ds-card mhs-basket-item">
                     <div
                       className={`mhs-basket-thumb mhs-basket-thumb--${item.mediaTone}`}
                     >
@@ -153,10 +154,9 @@ export function LoanBasketView() {
                       </span>
                       <h3 className="mhs-basket-item__title">{item.name}</h3>
                       <p className="mhs-basket-item__meta">{item.subtitle}</p>
-                      <span
-                        className={`mhs-basket-status ${
-                          isAvailable ? '' : 'mhs-basket-status--empty'
-                        }`}
+                      <Badge
+                        tone={isAvailable ? 'success' : 'danger'}
+                        className="mhs-basket-status"
                       >
                         <span
                           className="mhs-basket-status__dot"
@@ -165,7 +165,7 @@ export function LoanBasketView() {
                         {isAvailable
                           ? `Tersedia · ${availableOnDate}/${item.totalStock} unit`
                           : `Habis pada tanggal ini · 0/${item.totalStock} unit`}
-                      </span>
+                      </Badge>
                       <span className="mhs-basket-item__code">{item.code}</span>
                     </div>
 
@@ -224,7 +224,7 @@ export function LoanBasketView() {
             </div>
           )}
 
-          <div className="mhs-basket-note" role="note">
+          <Alert tone="info" className="mhs-basket-note" role="note">
             <span className="mhs-basket-note__icon" aria-hidden="true">
               <i className="bi bi-info-lg" />
             </span>
@@ -237,10 +237,13 @@ export function LoanBasketView() {
                 Batas pengembalian peminjaman kuliah adalah pada hari yang sama.
               </p>
             </div>
-          </div>
+          </Alert>
         </div>
 
-        <aside className="mhs-basket-summary" aria-label="Ringkasan peminjaman">
+        <aside
+          className="ds-card mhs-basket-summary"
+          aria-label="Ringkasan peminjaman"
+        >
           <h2 className="mhs-basket-summary__title">Ringkasan peminjaman</h2>
           <p className="mhs-basket-summary__subtitle">
             {selectedLines.length} barang · {totalUnits} unit
@@ -303,10 +306,9 @@ export function LoanBasketView() {
               </span>
             </div>
 
-            <div
-              className={`mhs-basket-duration ${
-                isScheduleValid ? '' : 'mhs-basket-duration--invalid'
-              }`}
+            <Alert
+              tone={isScheduleValid ? 'warning' : 'danger'}
+              className="mhs-basket-duration"
             >
               <i className="bi bi-clock-history" aria-hidden="true" />
               <span>
@@ -314,7 +316,7 @@ export function LoanBasketView() {
                   ? `Batas pengembalian: hari yang sama (${formatTanggal(tanggalPinjam)})`
                   : 'Tanggal pinjam belum valid'}
               </span>
-            </div>
+            </Alert>
           </div>
 
           <div className="mhs-basket-summary__divider" />
@@ -335,6 +337,7 @@ export function LoanBasketView() {
 
           <Button
             variant="primary"
+            size="md"
             className="mhs-basket-summary__btn"
             disabled={!hasSelectedItems || !isScheduleValid}
             onClick={openDetail}
