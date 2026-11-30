@@ -9,7 +9,6 @@ export function MahasiswaLayout() {
   const pageTitles: Record<string, string> = {
     '/': 'Dashboard',
     '/peminjaman-barang': 'Peminjaman Barang',
-    '/peminjaman-ruangan': 'Peminjaman Ruangan',
     '/riwayat-peminjaman': 'Riwayat Peminjaman',
     '/notifikasi': 'Notifikasi & Log Aktivitas',
     '/pengaturan-akun': 'Pengaturan Akun',
@@ -30,7 +29,12 @@ export function MahasiswaLayout() {
           </div>
 
           <div className="mhs-header__right">
-            {/* Shortcut switch to admin for convenience */}
+            {/* Shortcut switch to PJ Portal & Admin */}
+            <Link to="/pj/jadwal" className="mhs-header__admin-link">
+              <span className="mhs-header__admin-badge">
+                Portal PJ Mata Kuliah
+              </span>
+            </Link>
             <Link to="/admin/dosen" className="mhs-header__admin-link">
               <span className="mhs-header__admin-badge">Area Admin Jadwal</span>
             </Link>

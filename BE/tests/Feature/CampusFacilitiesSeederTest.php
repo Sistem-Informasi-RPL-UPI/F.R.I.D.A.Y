@@ -26,7 +26,7 @@ it('seeds 3 active buildings and 41 bookable rooms idempotently', function () {
 
 it('returns seeded rooms with floorplan metadata and rejects bookings exceeding capacity', function () {
     $this->seed(CampusFacilitiesSeeder::class);
-    $student = User::factory()->create(['role' => 'mahasiswa', 'is_active' => true]);
+    $student = User::factory()->create(['role' => 'organisasi', 'is_active' => true]);
 
     $response = $this->actingAs($student)
         ->getJson('/api/v1/facilities/rooms?bookable_only=1')

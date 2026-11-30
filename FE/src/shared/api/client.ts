@@ -2,18 +2,21 @@ export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
   readonly errors?: Record<string, string[]>;
+  readonly details?: Record<string, unknown>;
 
   constructor(
     message: string,
     status: number,
     code = 'API_ERROR',
     errors?: Record<string, string[]>,
+    details?: Record<string, unknown>,
   ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
     this.errors = errors;
+    this.details = details;
   }
 }
 
@@ -76,6 +79,7 @@ export async function apiRequest<T>(
             message?: string;
             code?: string;
             errors?: Record<string, string[]>;
+            details?: Record<string, unknown>;
           })
         : {};
     throw new ApiError(
@@ -83,6 +87,7 @@ export async function apiRequest<T>(
       response.status,
       err.code ?? 'HTTP_ERROR',
       err.errors,
+      err.details,
     );
   }
 
@@ -91,4 +96,8 @@ export async function apiRequest<T>(
 
 export function getApiOrigin(): string {
   return API_ORIGIN;
+}
+
+export function shouldUseBackendApi(): boolean {
+  return Boolean(import.meta.env.VITE_API_ORIGIN);
 }

@@ -6,8 +6,9 @@ import {
   AdminPeminjamanRuanganPage,
   AdminPengaturanAkunPage,
   AdminRiwayatLayananPage,
+  AdminScheduleApprovalsPage,
 } from '../features/admin-portal';
-import { LoginPage } from '../features/auth';
+import { LoginPage, RoleGuard } from '../features/auth';
 import { DaftarMataKuliahPage } from '../features/daftar-mata-kuliah';
 import { DashboardPage } from '../features/dashboard';
 import { DesignSystemPage } from '../features/design-system';
@@ -21,7 +22,6 @@ import {
   MahasiswaDashboardPage,
   NotifikasiAktivitasPage,
   PeminjamanBarangPage,
-  PeminjamanRuanganPage,
   PengaturanAkunPage,
   RiwayatPeminjamanPage,
 } from '../features/mahasiswa';
@@ -30,6 +30,15 @@ import {
   ReferensiRuanganPage,
   SettingWaktuPage,
 } from '../features/pengaturan-waktu';
+import {
+  OrganisasiPlaceholderPage,
+  PjClaimPage,
+  PjHistoryPage,
+  PjLayout,
+  PjMergeInboxPage,
+  PjMySchedulesPage,
+  PjRoomSelectionPage,
+} from '../features/pj';
 import { SchedulingPage } from '../features/scheduling';
 import { JadwalProvider } from '../shared/jadwal';
 import { AdminLayout, Button, MahasiswaLayout, Navbar } from '../shared/ui';
@@ -45,6 +54,8 @@ export function App() {
     location.pathname === '/riwayat-peminjaman' ||
     location.pathname === '/notifikasi' ||
     location.pathname === '/pengaturan-akun' ||
+    location.pathname.startsWith('/pj') ||
+    location.pathname.startsWith('/organisasi') ||
     location.pathname.startsWith('/admin');
 
   return (
@@ -90,7 +101,7 @@ export function App() {
           <Route path="peminjaman-barang" element={<PeminjamanBarangPage />} />
           <Route
             path="peminjaman-ruangan"
-            element={<PeminjamanRuanganPage />}
+            element={<Navigate to="/pj/ruangan" replace />}
           />
           <Route
             path="riwayat-peminjaman"
@@ -99,6 +110,36 @@ export function App() {
           <Route path="notifikasi" element={<NotifikasiAktivitasPage />} />
           <Route path="pengaturan-akun" element={<PengaturanAkunPage />} />
         </Route>
+
+        {/* Portal PJ Mata Kuliah (Jalur Terpisah dengan RoleGuard) */}
+        <Route
+          path="/pj"
+          element={
+            <RoleGuard
+              allowedRoles={['pj_mata_kuliah']}
+              demoRole="pj_mata_kuliah"
+            >
+              <PjLayout />
+            </RoleGuard>
+          }
+        >
+          <Route index element={<Navigate to="/pj/jadwal" replace />} />
+          <Route path="jadwal" element={<PjMySchedulesPage />} />
+          <Route path="ruangan" element={<PjRoomSelectionPage />} />
+          <Route path="riwayat" element={<PjHistoryPage />} />
+          <Route path="gabung" element={<PjMergeInboxPage />} />
+          <Route path="klaim" element={<PjClaimPage />} />
+        </Route>
+
+        {/* Portal Organisasi (Guard Role Terpisah — Fase 2) */}
+        <Route
+          path="/organisasi"
+          element={
+            <RoleGuard allowedRoles={['organisasi']} demoRole="organisasi">
+              <OrganisasiPlaceholderPage />
+            </RoleGuard>
+          }
+        />
 
         {/* Multi-page Admin Workspace with Left Sidebar (PRD v1.3 Section 3B & Integrated Admin Menus) */}
         <Route path="/admin" element={<AdminLayout />}>
@@ -114,6 +155,14 @@ export function App() {
           <Route path="daftar-mata-kuliah" element={<DaftarMataKuliahPage />} />
           <Route path="pengaturan/waktu" element={<SettingWaktuPage />} />
           <Route path="pengaturan/ruangan" element={<ReferensiRuanganPage />} />
+          <Route
+            path="persetujuan-jadwal"
+            element={
+              <RoleGuard allowedRoles={['admin']} demoRole="admin">
+                <AdminScheduleApprovalsPage />
+              </RoleGuard>
+            }
+          />
           <Route
             path="peminjaman-barang"
             element={<AdminPeminjamanBarangPage />}

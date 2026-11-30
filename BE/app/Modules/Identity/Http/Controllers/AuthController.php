@@ -3,6 +3,7 @@
 namespace App\Modules\Identity\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use App\Modules\Identity\Http\Requests\LoginRequest;
 use App\Modules\Identity\Http\Resources\UserResource;
 use Illuminate\Http\JsonResponse;
@@ -35,25 +36,32 @@ class AuthController extends Controller
 
         $request->session()->regenerate();
 
-        return (new UserResource($user))->response();
+        return (new UserResource($this->loadIdentityRelations($user)))->response();
     }
 
     public function me(Request $request): UserResource
     {
-        return new UserResource($request->user());
+        return new UserResource($this->loadIdentityRelations($request->user()));
     }
 
     public function updateProfile(Request $request): UserResource
     {
-        $validated = $request->validate([
-            'name' => ['sometimes', 'string', 'max:255'],
-            'phone' => ['nullable', 'string', 'max:24'],
-        ]);
-
         $user = $request->user();
+
+        if ($user->isPjMataKuliah()) {
+            $validated = $request->validate([
+                'phone' => ['nullable', 'string', 'max:24'],
+            ]);
+        } else {
+            $validated = $request->validate([
+                'name' => ['sometimes', 'string', 'max:255'],
+                'phone' => ['nullable', 'string', 'max:24'],
+            ]);
+        }
+
         $user->update($validated);
 
-        return new UserResource($user);
+        return new UserResource($this->loadIdentityRelations($user->fresh()));
     }
 
     public function logout(Request $request): Response
@@ -63,5 +71,15 @@ class AuthController extends Controller
         $request->session()->regenerateToken();
 
         return response()->noContent();
+    }
+
+    private function loadIdentityRelations(User $user): User
+    {
+        return $user->loadMissing([
+            'studyProgram',
+            'activePjAssignment.scheduleRequirement.course',
+            'activePjAssignment.scheduleRequirement.studentClass',
+            'activePjAssignment.scheduleRequirement.lecturer',
+        ]);
     }
 }

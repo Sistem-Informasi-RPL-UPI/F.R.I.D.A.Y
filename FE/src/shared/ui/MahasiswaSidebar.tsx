@@ -36,8 +36,8 @@ const NAV_ITEMS: readonly SidebarNavItem[] = [
     Icon: Package,
   },
   {
-    to: '/peminjaman-ruangan',
-    label: 'Peminjaman Ruangan',
+    to: '/pj/ruangan',
+    label: 'Perubahan Jadwal (PJ)',
     Icon: Building2,
   },
   {

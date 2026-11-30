@@ -10,7 +10,7 @@ uses(DatabaseTransactions::class);
 
 it('allows admin to create facilities and prevents room loan overlap', function () {
     $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
-    $student = User::factory()->create(['role' => 'mahasiswa', 'is_active' => true]);
+    $student = User::factory()->create(['role' => 'organisasi', 'is_active' => true]);
 
     $building = Building::query()->create(['code' => 'GD-A', 'name' => 'Gedung A', 'floor_count' => 3]);
     $room = Room::query()->create([

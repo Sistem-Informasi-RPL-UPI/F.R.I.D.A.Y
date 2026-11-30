@@ -2,15 +2,20 @@
 
 namespace App\Models;
 
-// use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Modules\Academic\Models\StudyProgram;
+use App\Modules\Identity\Enums\UserRole;
+use App\Modules\ScheduleChanges\Models\PjAssignment;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
-#[Fillable(['name', 'email', 'password', 'role', 'nim_nip', 'phone', 'is_active'])]
+#[Fillable(['name', 'email', 'password', 'role', 'nim_nip', 'study_program_id', 'phone', 'is_active'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
@@ -19,7 +24,46 @@ class User extends Authenticatable
 
     public function isAdmin(): bool
     {
-        return $this->role === 'admin';
+        return $this->role === UserRole::Admin->value;
+    }
+
+    public function isPjMataKuliah(): bool
+    {
+        return $this->role === UserRole::PjMataKuliah->value;
+    }
+
+    public function isOrganisasi(): bool
+    {
+        return $this->role === UserRole::Organisasi->value;
+    }
+
+    public function hasRole(string ...$roles): bool
+    {
+        return $this->role !== null && in_array($this->role, $roles, true);
+    }
+
+    public function studyProgram(): BelongsTo
+    {
+        return $this->belongsTo(StudyProgram::class);
+    }
+
+    public function pjAssignments(): HasMany
+    {
+        return $this->hasMany(PjAssignment::class);
+    }
+
+    public function activePjAssignment(): HasOne
+    {
+        return $this->hasOne(PjAssignment::class)
+            ->whereIn('status', [PjAssignment::STATUS_PENDING, PjAssignment::STATUS_APPROVED])
+            ->latestOfMany();
+    }
+
+    public function approvedPjAssignment(): HasOne
+    {
+        return $this->hasOne(PjAssignment::class)
+            ->where('status', PjAssignment::STATUS_APPROVED)
+            ->latestOfMany();
     }
 
     /**

@@ -1,11 +1,13 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { ApiError } from '../../../shared/api/client';
 import { Alert, Button, Card, FormField, Input } from '../../../shared/ui';
-import { login } from '../api/authApi';
+import { AUTH_ME_QUERY_KEY, getDefaultHomeRoute, login } from '../api/authApi';
 
 export function LoginPage() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -16,8 +18,9 @@ export function LoginPage() {
     setError(null);
     setLoading(true);
     try {
-      await login(email, password);
-      navigate('/dashboard');
+      const user = await login(email, password);
+      queryClient.setQueryData(AUTH_ME_QUERY_KEY, user);
+      navigate(getDefaultHomeRoute(user.role));
     } catch (err) {
       setError(
         err instanceof ApiError

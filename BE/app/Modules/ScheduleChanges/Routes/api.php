@@ -1,0 +1,44 @@
+<?php
+
+use App\Http\Middleware\EnsureAdminRole;
+use App\Modules\ScheduleChanges\Http\Controllers\PjAssignmentController;
+use App\Modules\ScheduleChanges\Http\Controllers\RoomAvailabilityController;
+use App\Modules\ScheduleChanges\Http\Controllers\ScheduleChangeController;
+use App\Modules\ScheduleChanges\Http\Controllers\ScheduleChangeSettingsController;
+use Illuminate\Support\Facades\Route;
+
+Route::middleware(['auth', 'role:pj_mata_kuliah'])
+    ->prefix('pj')
+    ->name('pj.')
+    ->group(function (): void {
+        Route::get('/requirements', [PjAssignmentController::class, 'requirements'])->name('requirements.index');
+        Route::get('/assignment', [PjAssignmentController::class, 'current'])->name('assignment.current');
+        Route::post('/assignments', [PjAssignmentController::class, 'store'])->name('assignments.store');
+        Route::get('/my-schedules', [RoomAvailabilityController::class, 'mySchedules'])->name('my-schedules.index');
+
+        Route::get('/schedule-changes', [ScheduleChangeController::class, 'pjIndex'])->name('schedule-changes.index');
+        Route::post('/schedule-changes', [ScheduleChangeController::class, 'store'])->name('schedule-changes.store');
+        Route::post('/schedule-changes/merge', [ScheduleChangeController::class, 'storeMerge'])->name('schedule-changes.merge');
+        Route::post('/schedule-changes/{scheduleChange}/cancel', [ScheduleChangeController::class, 'cancel'])->name('schedule-changes.cancel');
+
+        Route::get('/merge-requests', [ScheduleChangeController::class, 'mergeRequests'])->name('merge-requests.index');
+        Route::post('/merge-requests/{scheduleChange}/respond', [ScheduleChangeController::class, 'respondMerge'])->name('merge-requests.respond');
+    });
+
+Route::middleware('auth')
+    ->get('/rooms/{room}/availability', [RoomAvailabilityController::class, 'show'])
+    ->name('rooms.availability');
+
+Route::middleware(['auth', EnsureAdminRole::class])
+    ->prefix('admin')
+    ->name('admin.')
+    ->group(function (): void {
+        Route::get('/pj-assignments', [PjAssignmentController::class, 'adminIndex'])->name('pj-assignments.index');
+        Route::post('/pj-assignments/{pjAssignment}/review', [PjAssignmentController::class, 'review'])->name('pj-assignments.review');
+
+        Route::get('/schedule-changes', [ScheduleChangeController::class, 'adminIndex'])->name('schedule-changes.index');
+        Route::post('/schedule-changes/{scheduleChange}/review', [ScheduleChangeController::class, 'review'])->name('schedule-changes.review');
+
+        Route::get('/settings/schedule-changes', [ScheduleChangeSettingsController::class, 'show'])->name('settings.schedule-changes.show');
+        Route::patch('/settings/schedule-changes', [ScheduleChangeSettingsController::class, 'update'])->name('settings.schedule-changes.update');
+    });

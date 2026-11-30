@@ -127,6 +127,11 @@ export function AdminLayout() {
       badge: readyCourses.length > 0 ? String(readyCourses.length) : undefined,
     },
     {
+      to: '/admin/persetujuan-jadwal',
+      label: 'Persetujuan PJ & Jadwal',
+      iconClass: 'bi bi-clipboard2-check-fill',
+    },
+    {
       to: '/admin/peminjaman-barang',
       label: 'Kelola Peminjaman Barang',
       iconClass: 'bi bi-box-seam',
@@ -160,6 +165,7 @@ export function AdminLayout() {
     '/admin/dashboard': 'Dashboard Admin Akademik',
     '/admin/dosen': 'Master Data & Kelola Dosen',
     '/admin/daftar-mata-kuliah': 'Rekap Daftar Mata Kuliah',
+    '/admin/persetujuan-jadwal': 'Persetujuan PJ, Jadwal & Gabung Kelas',
     '/admin/peminjaman-barang': 'Kelola Peminjaman Barang',
     '/admin/peminjaman-ruangan': 'Kelola Peminjaman Ruangan',
     '/admin/riwayat-layanan': 'Riwayat & Laporan Layanan',
