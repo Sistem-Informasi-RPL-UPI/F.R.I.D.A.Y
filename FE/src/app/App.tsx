@@ -20,7 +20,6 @@ import { LoansPage } from '../features/loans';
 import { ActivityLogPage } from '../features/activity-log';
 import {
   MahasiswaDashboardPage,
-  NotifikasiAktivitasPage,
   PeminjamanBarangPage,
   PeminjamanRuanganPage,
   PengaturanAkunPage,
