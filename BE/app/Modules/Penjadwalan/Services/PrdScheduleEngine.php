@@ -409,18 +409,22 @@ class PrdScheduleEngine
                         continue;
                     }
 
-                    // FR-G2 + Dedicated Lab Routing:
-                    // - RPL + Laboratorium Praktikum -> Room 24 (E2.005 LABKOM RPL)
-                    // - Teknik Komputer + Laboratorium Praktikum -> Rooms 27 (LAB ROBOTIKA), 25 (LABKOM PGSD), 35 (LAB. Inovasi Teknologi dan Media Digital)
+                    // FR-G2 + Dedicated Lab Routing (with fallback to Rooms 1..22 if dedicated labs are full):
+                    // - RPL + Laboratorium Praktikum -> Room 24 (E2.005 LABKOM RPL) first, fallback 1..22
+                    // - Teknik Komputer + Laboratorium Praktikum -> Rooms 27 (LAB ROBOTIKA), 25 (LABKOM PGSD), 35 (LAB. Inovasi Teknologi & Media) first, fallback 1..22
+                    // - PMM + Teori/Praktikum -> Rooms 26 (LABKOM MULTIMEDIA), 35 (LAB. Inovasi Teknologi & Media) first, fallback 1..22
                     // - Others -> Rooms 1..22
                     $normProdi = mb_strtoupper(trim((string) $mk->prodi));
                     $isLab = $mk->kebutuhan_ruang === 'Laboratorium Praktikum';
+                    $regularRooms = range(1, 22);
                     if ($dedicatedLabRouting && $isLab && $normProdi === 'RPL') {
-                        $targetRooms = [24];
+                        $targetRooms = array_merge([24], $regularRooms);
                     } elseif ($dedicatedLabRouting && $isLab && in_array($normProdi, ['TEKNIK KOMPUTER', 'TEKKOM', 'TEKOM'], true)) {
-                        $targetRooms = [27, 25, 35];
+                        $targetRooms = array_merge([27, 25, 35], $regularRooms);
+                    } elseif ($dedicatedLabRouting && in_array($normProdi, ['PMM', 'PENDIDIKAN MULTIMEDIA'], true)) {
+                        $targetRooms = array_merge([26, 35], $regularRooms);
                     } else {
-                        $targetRooms = range(1, 22);
+                        $targetRooms = $regularRooms;
                     }
 
                     foreach ($targetRooms as $rIdx => $room) {
@@ -475,15 +479,7 @@ class PrdScheduleEngine
             }
 
             if ($bestCandidate === null) {
-                $normProdi = mb_strtoupper(trim((string) $mk->prodi));
-                $isLab = $mk->kebutuhan_ruang === 'Laboratorium Praktikum';
-                if ($dedicatedLabRouting && $isLab && $normProdi === 'RPL') {
-                    $parkedReasons[$mk->id] = 'Slot ruang khusus E2.005 (LABKOM RPL) penuh atau bentrok pada jam dosen.';
-                } elseif ($dedicatedLabRouting && $isLab && in_array($normProdi, ['TEKNIK KOMPUTER', 'TEKKOM', 'TEKOM'], true)) {
-                    $parkedReasons[$mk->id] = 'Slot ruang lab (LAB ROBOTIKA, LABKOM PGSD, LAB. Inovasi Teknologi & Media) penuh atau bentrok pada jam dosen.';
-                } else {
-                    $parkedReasons[$mk->id] = 'Tidak ada slot Ruang 1–22 yang bebas bentrok pada jam ketersediaan dosen.';
-                }
+                $parkedReasons[$mk->id] = 'Tidak ada slot ruang yang bebas bentrok pada jam ketersediaan dosen & kelompok mahasiswa.';
                 $overflowCount++;
 
                 continue;
