@@ -237,10 +237,32 @@ describe('PeminjamanBarangPage', () => {
         within(dialog).getByRole('button', { name: 'Kirim permintaan' }),
       );
 
-      expect(screen.queryByRole('dialog')).toBeNull();
       expect(
-        screen.getByText(/2 pengajuan peminjaman \(2 unit\) berhasil dikirim/i),
+        screen.queryByRole('heading', { name: 'Detail peminjaman' }),
+      ).toBeNull();
+
+      const successDialog = screen.getByRole('dialog');
+      expect(
+        within(successDialog).getByRole('heading', {
+          name: 'Pengajuan Peminjaman Berhasil',
+        }),
       ).toBeTruthy();
+      expect(
+        within(successDialog).getByText(
+          /2 pengajuan peminjaman \(2 unit\) berhasil dikirim/i,
+        ),
+      ).toBeTruthy();
+      expect(
+        within(successDialog).getByText('Proyektor Epson EB-X06 · 1 unit'),
+      ).toBeTruthy();
+      expect(
+        within(successDialog).getByText('Kabel HDMI · 1 unit'),
+      ).toBeTruthy();
+
+      fireEvent.click(
+        within(successDialog).getByRole('button', { name: 'Selesai' }),
+      );
+      expect(screen.queryByRole('dialog')).toBeNull();
       expect(screen.getByText('0 barang · 0 unit')).toBeTruthy();
       expect(
         screen.getByText(`Tersedia · ${proyektorBefore - 1}/5 unit`),

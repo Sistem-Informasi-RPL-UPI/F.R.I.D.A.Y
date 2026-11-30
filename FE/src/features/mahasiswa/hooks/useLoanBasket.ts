@@ -43,9 +43,13 @@ export type BasketDetailErrors = Partial<
   Record<keyof BasketDetailValues, string>
 >;
 
-export interface BasketFeedback {
-  tone: 'success' | 'info' | 'danger';
+export interface BasketSubmissionSuccess {
   message: string;
+  items: readonly { id: LoanItemId; name: string; quantity: number }[];
+  kelas: string;
+  ruangan: string;
+  jamMulai: string;
+  jamSelesai: string;
 }
 
 function createDefaultEntries(items: readonly LoanItem[]): BasketEntry[] {
@@ -88,7 +92,8 @@ export function useLoanBasket() {
   });
   const [errors, setErrors] = useState<BasketDetailErrors>({});
   const [modalError, setModalError] = useState<string | null>(null);
-  const [pageFeedback, setPageFeedback] = useState<BasketFeedback | null>(null);
+  const [submissionSuccess, setSubmissionSuccess] =
+    useState<BasketSubmissionSuccess | null>(null);
 
   const isScheduleValid = Boolean(tanggalPinjam);
   const tanggalKembali = tanggalPinjam;
@@ -122,15 +127,20 @@ export function useLoanBasket() {
   );
 
   useEffect(() => {
-    if (!isDetailOpen) {
+    if (!isDetailOpen && !submissionSuccess) {
       return;
     }
 
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
-        setIsDetailOpen(false);
-        setErrors({});
-        setModalError(null);
+        if (isDetailOpen) {
+          setIsDetailOpen(false);
+          setErrors({});
+          setModalError(null);
+        }
+        if (submissionSuccess) {
+          setSubmissionSuccess(null);
+        }
       }
     }
 
@@ -138,7 +148,7 @@ export function useLoanBasket() {
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isDetailOpen]);
+  }, [isDetailOpen, submissionSuccess]);
 
   function updateQuantity(itemId: LoanItemId, nextQuantity: number) {
     setEntries((previous) =>
@@ -165,14 +175,18 @@ export function useLoanBasket() {
         };
       }),
     );
-    setPageFeedback(null);
+    setSubmissionSuccess(null);
   }
 
   function removeItem(itemId: LoanItemId) {
     setEntries((previous) =>
       previous.filter((entry) => entry.itemId !== itemId),
     );
-    setPageFeedback(null);
+    setSubmissionSuccess(null);
+  }
+
+  function dismissSubmissionSuccess() {
+    setSubmissionSuccess(null);
   }
 
   function openDetail() {
@@ -299,6 +313,16 @@ export function useLoanBasket() {
     });
     const nextRecords = [...newRecords, ...records];
 
+    const submittedKelas = detailValues.kelas.trim();
+    const submittedRuangan = detailValues.ruangan.trim();
+    const submittedJamMulai = detailValues.jamMulai;
+    const submittedJamSelesai = detailValues.jamSelesai;
+    const submittedItems = selectedLines.map((line) => ({
+      id: line.item.id,
+      name: line.item.name,
+      quantity: line.quantity,
+    }));
+
     setItems(nextItems);
     setRecords(nextRecords);
     saveLoanState(nextItems, nextRecords);
@@ -315,9 +339,13 @@ export function useLoanBasket() {
     setErrors({});
     setModalError(null);
     setIsDetailOpen(false);
-    setPageFeedback({
-      tone: 'success',
+    setSubmissionSuccess({
       message: `${newRecords.length} pengajuan peminjaman (${totalUnits} unit) berhasil dikirim dan menunggu persetujuan admin.`,
+      items: submittedItems,
+      kelas: submittedKelas,
+      ruangan: submittedRuangan,
+      jamMulai: submittedJamMulai,
+      jamSelesai: submittedJamSelesai,
     });
   }
 
@@ -333,11 +361,12 @@ export function useLoanBasket() {
     detailValues,
     errors,
     modalError,
-    pageFeedback,
+    submissionSuccess,
     updateQuantity,
     removeItem,
     openDetail,
     closeDetail,
+    dismissSubmissionSuccess,
     updateDetailField,
     handleSubmit,
   };

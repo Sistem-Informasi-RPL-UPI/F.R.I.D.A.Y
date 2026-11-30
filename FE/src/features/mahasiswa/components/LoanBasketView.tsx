@@ -1,6 +1,7 @@
-import { Alert, Badge, Button, Card } from '../../../shared/ui';
+import { Badge, Button, Card } from '../../../shared/ui';
 import { useLoanBasket } from '../hooks/useLoanBasket';
 import { LoanBasketDetailModal } from './LoanBasketDetailModal';
+import { LoanBasketSuccessModal } from './LoanBasketSuccessModal';
 import { LoanItemIllustration } from './LoanItemIllustration';
 
 const STEP_LIST = [
@@ -45,10 +46,11 @@ export function LoanBasketView() {
     detailValues,
     errors,
     modalError,
-    pageFeedback,
+    submissionSuccess,
     updateQuantity,
     openDetail,
     closeDetail,
+    dismissSubmissionSuccess,
     updateDetailField,
     handleSubmit,
   } = useLoanBasket();
@@ -68,12 +70,6 @@ export function LoanBasketView() {
           Pilih barang kebutuhan kuliah yang ingin Anda pinjam hari ini.
         </p>
       </header>
-
-      {pageFeedback ? (
-        <Alert tone={pageFeedback.tone} className="mhs-basket-feedback">
-          {pageFeedback.message}
-        </Alert>
-      ) : null}
 
       <ol
         className="ds-card mhs-basket-stepper"
@@ -209,20 +205,6 @@ export function LoanBasketView() {
               })}
             </div>
           )}
-
-          <Alert tone="info" className="mhs-basket-note" role="note">
-            <span className="mhs-basket-note__icon" aria-hidden="true">
-              <i className="bi bi-info-lg" />
-            </span>
-            <div>
-              <p>
-                Barang di keranjang belum dipesan sebelum permintaan dikirim.
-              </p>
-              <p>
-                Batas pengembalian peminjaman kuliah adalah pada hari yang sama.
-              </p>
-            </div>
-          </Alert>
         </div>
 
         <aside
@@ -293,19 +275,6 @@ export function LoanBasketView() {
         </aside>
       </div>
 
-      <p className="mhs-basket-footer">
-        Pusat Sarana &amp; Prasarana · Butuh bantuan?{' '}
-        <button
-          type="button"
-          className="mhs-basket-footer__link"
-          onClick={() =>
-            alert('Hubungi admin fasilitas di helpdesk@rpl.upi.edu.')
-          }
-        >
-          Hubungi admin fasilitas.
-        </button>
-      </p>
-
       {isDetailOpen ? (
         <LoanBasketDetailModal
           lines={selectedLines}
@@ -317,6 +286,14 @@ export function LoanBasketView() {
           onClose={closeDetail}
           onSubmit={handleSubmit}
           onUpdateField={updateDetailField}
+        />
+      ) : null}
+
+      {submissionSuccess ? (
+        <LoanBasketSuccessModal
+          success={submissionSuccess}
+          periodeLabel={periodeLabel}
+          onClose={dismissSubmissionSuccess}
         />
       ) : null}
     </div>
