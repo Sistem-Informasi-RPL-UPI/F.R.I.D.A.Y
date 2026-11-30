@@ -45,7 +45,6 @@ export function App() {
     location.pathname === '/peminjaman-ruangan' ||
     location.pathname === '/riwayat-peminjaman' ||
     location.pathname === '/log-aktivitas' ||
-    location.pathname === '/notifikasi' ||
     location.pathname === '/pengaturan-akun' ||
     location.pathname.startsWith('/admin');
 
@@ -99,7 +98,6 @@ export function App() {
             element={<RiwayatPeminjamanPage />}
           />
           <Route path="log-aktivitas" element={<ActivityLogPage />} />
-          <Route path="notifikasi" element={<NotifikasiAktivitasPage />} />
           <Route path="pengaturan-akun" element={<PengaturanAkunPage />} />
         </Route>
 

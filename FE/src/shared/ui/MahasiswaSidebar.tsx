@@ -1,5 +1,4 @@
 import {
-  Bell,
   Building2,
   HelpCircle,
   History,
@@ -50,12 +49,6 @@ const NAV_ITEMS: readonly SidebarNavItem[] = [
     to: '/log-aktivitas',
     label: 'Log Aktivitas',
     Icon: Activity,
-  },
-  {
-    to: '/notifikasi',
-    label: 'Notifikasi',
-    Icon: Bell,
-    badge: '3',
   },
   {
     to: '/pengaturan-akun',
