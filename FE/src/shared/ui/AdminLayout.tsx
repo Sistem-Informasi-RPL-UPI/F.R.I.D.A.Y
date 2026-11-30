@@ -6,6 +6,7 @@ import {
   Building2,
   CalendarCheck2,
   CalendarRange,
+  ClipboardCheck,
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
@@ -162,7 +163,7 @@ export function AdminLayout() {
     {
       to: '/admin/persetujuan-jadwal',
       label: 'Persetujuan PJ & Jadwal',
-      iconClass: 'bi bi-clipboard2-check-fill',
+      Icon: ClipboardCheck,
     },
     {
       to: '/admin/peminjaman-barang',
