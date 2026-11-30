@@ -174,6 +174,12 @@ it('generates conflict-free schedule, enforces hard constraints, splits across b
         ->assertJsonPath('data.audit.conflicts_count', 0)
         ->assertJsonPath('data.audit.scheduled_count', 2);
 
+    // RPL + Laboratorium Praktikum (mk2Id) is routed directly to Room 24 (E2.005 LABKOM RPL)
+    $genCourses = collect($gen->json('data.jadwal.courses'));
+    $mk2Generated = $genCourses->firstWhere('id', $mk2Id);
+    expect($mk2Generated['segments'][0]['room'])->toBe(24);
+    expect($mk2Generated['segments'][0]['roomKode'])->toBe('E2.005');
+
     // Criterion 2: Dropping 5 SKS course at Pos 4 requires break split confirmation (3 SKS Pos 4-6 + 2 SKS Pos 7-8)
     $this->putJson("/api/v1/mata-kuliah/{$mk1Id}/jadwal", [
         'segments' => [

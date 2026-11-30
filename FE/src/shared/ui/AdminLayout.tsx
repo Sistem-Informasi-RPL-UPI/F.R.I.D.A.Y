@@ -60,7 +60,7 @@ export function AdminLayout() {
       stepNumber: 2,
       to: '/admin/dosen/ketersediaan',
       label: 'Ketersediaan Dosen',
-      shortDesc: 'Hari & Jam (07:00–17:00)',
+      shortDesc: 'Hari & Jam (07:00–18:00)',
       iconClass: 'bi bi-calendar2-check-fill',
     },
     {

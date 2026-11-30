@@ -15,7 +15,7 @@ class TimeSlotCalculator
 
     public const MORNING_MAX_POS = 6;
 
-    public const TOTAL_POS = 11;
+    public const TOTAL_POS = 12;
 
     public static function timeToMinutes(string $hhmm): int
     {
@@ -82,14 +82,9 @@ class TimeSlotCalculator
         ];
 
         $cursor = $afternoonStart;
-        $maxDayEndMinutes = 17 * 60; // 17:00 sharp
         for ($pos = self::MORNING_MAX_POS + 1; $pos <= self::TOTAL_POS; $pos++) {
             $start = self::minutesToTime($cursor);
-            $rawNext = $cursor + $durasi;
-            $cappedNext = ($pos === self::TOTAL_POS && $cursor < $maxDayEndMinutes && $rawNext > $maxDayEndMinutes)
-                ? $maxDayEndMinutes
-                : $rawNext;
-            $end = self::minutesToTime($cappedNext);
+            $end = self::minutesToTime($cursor + $durasi);
             $slots[] = [
                 'pos' => $pos,
                 'isBreak' => false,
@@ -98,7 +93,7 @@ class TimeSlotCalculator
                 'label' => "{$start} - {$end}",
                 'session' => 'siang',
             ];
-            $cursor = $cappedNext;
+            $cursor += $durasi;
         }
 
         return $slots;

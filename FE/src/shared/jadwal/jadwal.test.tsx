@@ -1,14 +1,17 @@
+import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   buildDayTimeSlots,
   buildKaprodiTemplateXlsx,
   buildOfflineHtmlDocument,
   DEFAULT_RUANGAN,
+  JadwalProvider,
   matchDosenByCodeOrName,
   normalizeDecimalText,
   normalizeSks,
   parseXlsxRowsByCoordinate,
   splitCombinedClasses,
+  useJadwalStore,
 } from './index';
 
 describe('PRD Mind Mapping Jadwal 2023/2024 (v1.3) shared utilities', () => {
@@ -143,5 +146,52 @@ describe('PRD Mind Mapping Jadwal 2023/2024 (v1.3) shared utilities', () => {
     expect(html).toContain('Mind Mapping Jadwal Perkuliahan 2023/2024');
     expect(html).not.toContain('https://');
     expect(html).not.toContain('http://');
+  });
+
+  it('balances lecturer teaching sessions across morning (Pos 1-6) and afternoon (Pos 7-12)', () => {
+    const { result } = renderHook(() => useJadwalStore(), {
+      wrapper: ({ children }) => <JadwalProvider>{children}</JadwalProvider>,
+    });
+
+    act(() => {
+      result.current.clearAllCourses();
+      result.current.addManualCourse({
+        prodi: 'RPL',
+        kode: 'RL801',
+        nama: 'Mata Kuliah Pagi/Siang 1',
+        sks: 3,
+        semester: '1',
+        kelas: '1A',
+        kodeDosen1: 'DSN001',
+        kebutuhanRuang: 'Ruang Kelas Biasa',
+      });
+    });
+    act(() => {
+      result.current.addManualCourse({
+        prodi: 'RPL',
+        kode: 'RL802',
+        nama: 'Mata Kuliah Pagi/Siang 2',
+        sks: 3,
+        semester: '3',
+        kelas: '3A',
+        kodeDosen1: 'DSN001',
+        kebutuhanRuang: 'Ruang Kelas Biasa',
+      });
+    });
+
+    act(() => {
+      result.current.generateSchedule();
+    });
+
+    const dsn1Courses = result.current.scheduledCourses.filter(
+      (c) => c.kodeDosen1 === 'DSN001',
+    );
+    expect(dsn1Courses).toHaveLength(2);
+    const hasMorning = dsn1Courses.some((c) => (c.segments[0]?.pos ?? 0) <= 6);
+    const hasAfternoon = dsn1Courses.some(
+      (c) => (c.segments[0]?.pos ?? 0) >= 7,
+    );
+    expect(hasMorning).toBe(true);
+    expect(hasAfternoon).toBe(true);
   });
 });

@@ -70,6 +70,10 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
       }),
     ).toBeTruthy();
 
+    // Verify Teknik Komputer + Laboratorium Praktikum (TK402) was generated directly into Room 27 (E1.004 LAB ROBOTIKA)
+    const slot27 = screen.getByTestId('slot-RABU-27-1');
+    expect(slot27.textContent).toContain('TK402');
+
     const sidebar = screen.getByRole('complementary', {
       name: /Sidebar Navigasi Admin/i,
     });
