@@ -49,7 +49,7 @@ describe('PeminjamanBarangPage', () => {
       ).toBeNull();
       expect(screen.queryByRole('heading', { name: 'Speaker' })).toBeNull();
 
-      expect(screen.getByText('0 barang')).toBeTruthy();
+      expect(screen.queryByText('0 barang')).toBeNull();
       expect(screen.getByText('0 barang · 0 unit')).toBeTruthy();
 
       expect(
@@ -105,7 +105,7 @@ describe('PeminjamanBarangPage', () => {
           }) as HTMLButtonElement
         ).disabled,
       ).toBe(true);
-      expect(screen.getByText('1 barang')).toBeTruthy();
+      expect(screen.queryByText('1 barang')).toBeNull();
       expect(screen.getByText('1 barang · 1 unit')).toBeTruthy();
       const cartItemList = within(cartPanel).getByRole('list', {
         name: 'Daftar barang di keranjang',
