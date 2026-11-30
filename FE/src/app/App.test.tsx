@@ -122,8 +122,9 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
     expect(
       screen.getByRole('heading', { name: 'Proyektor Epson EB-X06' }),
     ).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Kabel HDMI' })).toBeTruthy();
     expect(
-      screen.getByRole('heading', { name: 'Kamera Canon EOS M50' }),
+      screen.getByRole('heading', { name: 'Terminal Listrik' }),
     ).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Speaker' })).toBeNull();
     pjRender.unmount();

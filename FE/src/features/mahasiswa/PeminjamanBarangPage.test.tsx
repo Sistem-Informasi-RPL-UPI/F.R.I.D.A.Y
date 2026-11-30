@@ -18,7 +18,7 @@ describe('PeminjamanBarangPage', () => {
   });
 
   describe('PJ Mahasiswa keranjang peminjaman', () => {
-    it('renders the basket layout with three selected items and the three-step progress', () => {
+    it('renders Proyektor, Kabel HDMI, and Terminal Listrik with default quantity 0 and max 1 unit', () => {
       renderPage('pj_mahasiswa');
 
       expect(
@@ -37,21 +37,37 @@ describe('PeminjamanBarangPage', () => {
       expect(
         screen.getByRole('heading', { name: 'Proyektor Epson EB-X06' }),
       ).toBeTruthy();
+      expect(screen.getByRole('heading', { name: 'Kabel HDMI' })).toBeTruthy();
       expect(
-        screen.getByRole('heading', { name: 'Kamera Canon EOS M50' }),
+        screen.getByRole('heading', { name: 'Terminal Listrik' }),
       ).toBeTruthy();
       expect(
-        screen.getByRole('heading', { name: 'Tripod Aluminium 1,7 m' }),
-      ).toBeTruthy();
-      expect(screen.getByText('3 barang')).toBeTruthy();
-      expect(screen.getByText('3 barang · 3 unit')).toBeTruthy();
+        screen.queryByRole('heading', { name: 'Kamera Canon EOS M50' }),
+      ).toBeNull();
+      expect(
+        screen.queryByRole('heading', { name: 'Tripod Aluminium 1,7 m' }),
+      ).toBeNull();
+      expect(screen.queryByRole('heading', { name: 'Speaker' })).toBeNull();
 
+      expect(screen.getByText('0 barang')).toBeTruthy();
+      expect(screen.getByText('0 barang · 0 unit')).toBeTruthy();
+
+      const proyektorGroup = screen.getByRole('group', {
+        name: 'Jumlah Proyektor Epson EB-X06',
+      });
+      expect(within(proyektorGroup).getByText('0')).toBeTruthy();
       expect(
-        screen.getByRole('complementary', { name: 'Ringkasan peminjaman' }),
-      ).toBeTruthy();
-      expect(
-        screen.getByRole('button', { name: 'Lanjut ke detail peminjaman' }),
-      ).toBeTruthy();
+        (
+          within(proyektorGroup).getByRole('button', {
+            name: 'Kurangi jumlah Proyektor Epson EB-X06',
+          }) as HTMLButtonElement
+        ).disabled,
+      ).toBe(true);
+
+      const lanjutButton = screen.getByRole('button', {
+        name: 'Lanjut ke detail peminjaman',
+      }) as HTMLButtonElement;
+      expect(lanjutButton.disabled).toBe(true);
 
       expect(
         screen.queryByRole('heading', {
@@ -60,28 +76,41 @@ describe('PeminjamanBarangPage', () => {
       ).toBeNull();
     });
 
-    it('updates quantities, totals, and removes items from the basket', () => {
+    it('enforces max 1 unit per item and allows returning back to 0 or removing items', () => {
       renderPage('pj_mahasiswa');
 
       const proyektorGroup = screen.getByRole('group', {
         name: 'Jumlah Proyektor Epson EB-X06',
       });
-      fireEvent.click(
-        within(proyektorGroup).getByRole('button', {
-          name: 'Tambah jumlah Proyektor Epson EB-X06',
-        }),
-      );
+      const addProyektorBtn = within(proyektorGroup).getByRole('button', {
+        name: 'Tambah jumlah Proyektor Epson EB-X06',
+      }) as HTMLButtonElement;
+      const subtractProyektorBtn = within(proyektorGroup).getByRole('button', {
+        name: 'Kurangi jumlah Proyektor Epson EB-X06',
+      }) as HTMLButtonElement;
 
-      expect(within(proyektorGroup).getByText('2')).toBeTruthy();
-      expect(screen.getByText('3 barang · 4 unit')).toBeTruthy();
+      fireEvent.click(addProyektorBtn);
+
+      expect(within(proyektorGroup).getByText('1')).toBeTruthy();
+      expect(addProyektorBtn.disabled).toBe(true);
+      expect(subtractProyektorBtn.disabled).toBe(false);
+      expect(screen.getByText('1 barang')).toBeTruthy();
+      expect(screen.getByText('1 barang · 1 unit')).toBeTruthy();
+
+      const lanjutButton = screen.getByRole('button', {
+        name: 'Lanjut ke detail peminjaman',
+      }) as HTMLButtonElement;
+      expect(lanjutButton.disabled).toBe(false);
+
+      fireEvent.click(subtractProyektorBtn);
+      expect(within(proyektorGroup).getByText('0')).toBeTruthy();
+      expect(lanjutButton.disabled).toBe(true);
 
       fireEvent.click(screen.getAllByRole('button', { name: 'Hapus' })[0]);
 
       expect(
         screen.queryByRole('heading', { name: 'Proyektor Epson EB-X06' }),
       ).toBeNull();
-      expect(screen.getByText('2 barang')).toBeTruthy();
-      expect(screen.getByText('2 barang · 2 unit')).toBeTruthy();
     });
 
     it('recalculates the loan duration when the return date changes', () => {
@@ -96,8 +125,19 @@ describe('PeminjamanBarangPage', () => {
       expect(screen.getByText('Durasi pinjam 4 hari')).toBeTruthy();
     });
 
-    it('opens the detail step, validates required fields, and submits all basket items', () => {
+    it('opens the detail step for selected items, validates required fields, submits, and resets quantities to 0', () => {
       renderPage('pj_mahasiswa');
+
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: 'Tambah jumlah Proyektor Epson EB-X06',
+        }),
+      );
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: 'Tambah jumlah Kabel HDMI',
+        }),
+      );
 
       fireEvent.click(
         screen.getByRole('button', { name: 'Lanjut ke detail peminjaman' }),
@@ -108,7 +148,7 @@ describe('PeminjamanBarangPage', () => {
         within(dialog).getByRole('heading', { name: 'Detail peminjaman' }),
       ).toBeTruthy();
       expect(
-        within(dialog).getByText(/3 barang · 3 unit · 02 Des 2026/),
+        within(dialog).getByText(/2 barang · 2 unit · 02 Des 2026/),
       ).toBeTruthy();
 
       fireEvent.click(
@@ -134,11 +174,9 @@ describe('PeminjamanBarangPage', () => {
 
       expect(screen.queryByRole('dialog')).toBeNull();
       expect(
-        screen.getByText(/3 pengajuan peminjaman \(3 unit\) berhasil dikirim/i),
+        screen.getByText(/2 pengajuan peminjaman \(2 unit\) berhasil dikirim/i),
       ).toBeTruthy();
-      expect(
-        screen.getByRole('heading', { name: 'Keranjang masih kosong' }),
-      ).toBeTruthy();
+      expect(screen.getByText('0 barang · 0 unit')).toBeTruthy();
     });
   });
 
@@ -149,6 +187,9 @@ describe('PeminjamanBarangPage', () => {
       expect(screen.getByRole('heading', { name: 'Kabel HDMI' })).toBeTruthy();
       expect(
         screen.getByRole('heading', { name: 'Proyektor Epson EB-X06' }),
+      ).toBeTruthy();
+      expect(
+        screen.getByRole('heading', { name: 'Terminal Listrik' }),
       ).toBeTruthy();
       expect(
         screen.getByRole('heading', { name: 'Kamera Canon EOS M50' }),
@@ -192,7 +233,7 @@ describe('PeminjamanBarangPage', () => {
       const itemSelect = within(dialog).getByLabelText(
         /Barang yang Dipinjam/i,
       ) as HTMLSelectElement;
-      expect(itemSelect.options.length).toBe(5);
+      expect(itemSelect.options.length).toBe(6);
     });
 
     it('submits an Organisasi Mahasiswa loan for Proyektor and decrements stock', () => {

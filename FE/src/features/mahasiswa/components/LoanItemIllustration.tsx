@@ -94,6 +94,100 @@ export function LoanItemIllustration({
     );
   }
 
+  if (illustration === 'cable') {
+    return (
+      <svg
+        viewBox="0 0 120 100"
+        className="mhs-basket-illustration"
+        aria-hidden="true"
+        focusable="false"
+      >
+        <path
+          d="M34 62c0 14 52 14 52 0"
+          fill="none"
+          stroke="var(--color-primary)"
+          strokeWidth="4.5"
+          strokeLinecap="round"
+        />
+        <rect
+          x="26"
+          y="36"
+          width="16"
+          height="24"
+          rx="4"
+          fill="var(--color-surface)"
+          stroke="var(--color-primary)"
+          strokeWidth="2.5"
+        />
+        <rect
+          x="78"
+          y="36"
+          width="16"
+          height="24"
+          rx="4"
+          fill="var(--color-surface)"
+          stroke="var(--color-primary)"
+          strokeWidth="2.5"
+        />
+        <rect
+          x="29"
+          y="25"
+          width="10"
+          height="11"
+          rx="2"
+          fill="var(--color-secondary)"
+        />
+        <rect
+          x="81"
+          y="25"
+          width="10"
+          height="11"
+          rx="2"
+          fill="var(--color-secondary)"
+        />
+        <path
+          d="M31 44h6M83 44h6"
+          stroke="var(--color-ink-primary)"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+        />
+      </svg>
+    );
+  }
+
+  if (illustration === 'power_strip') {
+    return (
+      <svg
+        viewBox="0 0 120 100"
+        className="mhs-basket-illustration"
+        aria-hidden="true"
+        focusable="false"
+      >
+        <rect
+          x="20"
+          y="40"
+          width="74"
+          height="24"
+          rx="7"
+          fill="var(--color-surface)"
+          stroke="var(--color-border-strong)"
+          strokeWidth="2.5"
+        />
+        <circle cx="33" cy="52" r="5" fill="var(--color-primary)" />
+        <circle cx="48" cy="52" r="5" fill="var(--color-primary)" />
+        <circle cx="63" cy="52" r="5" fill="var(--color-primary)" />
+        <circle cx="78" cy="52" r="5" fill="var(--color-primary)" />
+        <path
+          d="M94 52h10c3 0 5 2 5 5v14"
+          fill="none"
+          stroke="var(--color-ink-primary)"
+          strokeWidth="3.5"
+          strokeLinecap="round"
+        />
+      </svg>
+    );
+  }
+
   return (
     <svg
       viewBox="0 0 120 100"

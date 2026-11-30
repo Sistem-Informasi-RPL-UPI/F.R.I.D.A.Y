@@ -42,19 +42,18 @@ export interface BasketFeedback {
 function createDefaultEntries(items: readonly LoanItem[]): BasketEntry[] {
   return PJ_BASKET_ITEM_IDS.flatMap((itemId) => {
     const item = items.find((entry) => entry.id === itemId);
-    if (!item || item.availableStock === 0) {
+    if (!item) {
       return [];
     }
 
-    return [{ itemId, quantity: 1 }];
+    return [{ itemId, quantity: 0 }];
   });
 }
 
 export function getMaxBasketQuantity(item: LoanItem): number {
-  return Math.max(
-    1,
-    Math.min(item.availableStock, item.maxPerLoan.pj_mahasiswa),
-  );
+  return item.availableStock > 0
+    ? Math.min(item.availableStock, item.maxPerLoan.pj_mahasiswa)
+    : 0;
 }
 
 export function countLoanDays(
@@ -102,7 +101,11 @@ export function useLoanBasket() {
     const item = items.find((candidate) => candidate.id === entry.itemId);
     return item ? [{ item, quantity: entry.quantity }] : [];
   });
-  const totalUnits = lines.reduce((total, line) => total + line.quantity, 0);
+  const selectedLines = lines.filter((line) => line.quantity > 0);
+  const totalUnits = selectedLines.reduce(
+    (total, line) => total + line.quantity,
+    0,
+  );
   const isScheduleValid =
     Boolean(tanggalPinjam) &&
     Boolean(tanggalKembali) &&
@@ -146,7 +149,7 @@ export function useLoanBasket() {
           ...entry,
           quantity: Math.min(
             getMaxBasketQuantity(item),
-            Math.max(1, nextQuantity),
+            Math.max(0, nextQuantity),
           ),
         };
       }),
@@ -173,7 +176,7 @@ export function useLoanBasket() {
   }
 
   function openDetail() {
-    if (lines.length === 0 || !isScheduleValid) {
+    if (selectedLines.length === 0 || !isScheduleValid) {
       return;
     }
 
@@ -210,8 +213,8 @@ export function useLoanBasket() {
 
     const validationErrors: BasketDetailErrors = {};
 
-    if (lines.length === 0) {
-      setModalError('Keranjang peminjaman masih kosong.');
+    if (selectedLines.length === 0) {
+      setModalError('Pilih minimal 1 barang sebelum mengirim permintaan.');
       return;
     }
 
@@ -251,7 +254,7 @@ export function useLoanBasket() {
     }
 
     const activeUser = DEMO_VERIFIED_USERS.pj_mahasiswa;
-    const newRecords: ItemLoanRecord[] = lines.map((line, index) => ({
+    const newRecords: ItemLoanRecord[] = selectedLines.map((line, index) => ({
       id: `loan-${Date.now()}-${records.length + index + 1}`,
       referenceNo: generateReferenceNo(records.length + index),
       borrowerType: 'pj_mahasiswa',
@@ -276,7 +279,7 @@ export function useLoanBasket() {
     }));
 
     const nextItems = items.map((item) => {
-      const line = lines.find((entry) => entry.item.id === item.id);
+      const line = selectedLines.find((entry) => entry.item.id === item.id);
       if (!line) {
         return item;
       }
@@ -291,7 +294,9 @@ export function useLoanBasket() {
     setItems(nextItems);
     setRecords(nextRecords);
     saveLoanState(nextItems, nextRecords);
-    setEntries([]);
+    setEntries((previous) =>
+      previous.map((entry) => ({ ...entry, quantity: 0 })),
+    );
     setDetailValues({
       kelas: '',
       ruangan: '',
@@ -311,6 +316,7 @@ export function useLoanBasket() {
   return {
     activeUser: DEMO_VERIFIED_USERS.pj_mahasiswa,
     lines,
+    selectedLines,
     totalUnits,
     tanggalPinjam,
     tanggalKembali,

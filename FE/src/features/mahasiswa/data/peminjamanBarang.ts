@@ -2,13 +2,14 @@ import type { BadgeTone } from '../../../shared/ui';
 
 export type BorrowerType = 'pj_mahasiswa' | 'organisasi_mahasiswa';
 export type LoanPurposeCategory = 'kuliah' | 'kegiatan';
-export type LoanItemId = 'hdmi' | 'proyektor' | 'kamera' | 'tripod' | 'speaker';
+export type LoanItemId =
+  'hdmi' | 'proyektor' | 'terminal_listrik' | 'kamera' | 'tripod' | 'speaker';
 export type ItemLoanStatus =
   'menunggu' | 'disetujui' | 'dikembalikan' | 'dibatalkan';
 
 export type LoanItemMediaTone = 'violet' | 'sky' | 'sand';
 export type LoanItemIllustration =
-  'projector' | 'camera' | 'tripod' | 'cable' | 'speaker';
+  'projector' | 'camera' | 'tripod' | 'cable' | 'power_strip' | 'speaker';
 
 export interface LoanItem {
   id: LoanItemId;
@@ -136,7 +137,7 @@ export const INITIAL_LOAN_ITEMS: readonly LoanItem[] = [
     availableStock: 6,
     condition: 'Baik',
     maxPerLoan: {
-      pj_mahasiswa: 2,
+      pj_mahasiswa: 1,
       organisasi_mahasiswa: 3,
     },
     iconClass: 'bi bi-plug',
@@ -157,10 +158,31 @@ export const INITIAL_LOAN_ITEMS: readonly LoanItem[] = [
     availableStock: 3,
     condition: 'Baik',
     maxPerLoan: {
-      pj_mahasiswa: 2,
+      pj_mahasiswa: 1,
       organisasi_mahasiswa: 2,
     },
     iconClass: 'bi bi-projector',
+  },
+  {
+    id: 'terminal_listrik',
+    code: 'AV-TRM-012',
+    name: 'Terminal Listrik',
+    subtitle: 'Stop kontak 4 lubang · Kabel 5 meter',
+    description:
+      'Terminal listrik 4 lubang dengan saklar pengaman dan kabel 5 meter untuk kebutuhan kelas.',
+    location: 'Ruang Logistik & Lab RPL',
+    purposeCategory: 'kuliah',
+    categoryLabel: 'Kelistrikan',
+    mediaTone: 'sand',
+    illustration: 'power_strip',
+    totalStock: 6,
+    availableStock: 5,
+    condition: 'Baik',
+    maxPerLoan: {
+      pj_mahasiswa: 1,
+      organisasi_mahasiswa: 2,
+    },
+    iconClass: 'bi bi-plug-fill',
   },
   {
     id: 'kamera',
@@ -230,8 +252,8 @@ export const INITIAL_LOAN_ITEMS: readonly LoanItem[] = [
 /** Barang yang tampil pada keranjang peminjaman PJ Mahasiswa. */
 export const PJ_BASKET_ITEM_IDS: readonly LoanItemId[] = [
   'proyektor',
-  'kamera',
-  'tripod',
+  'hdmi',
+  'terminal_listrik',
 ];
 
 /** Tanggal awal keranjang mengikuti contoh alur peminjaman. */
@@ -523,8 +545,18 @@ export function loadLoanState(): PersistedLoanState {
     const hydratedItems = INITIAL_LOAN_ITEMS.map((canonical) => {
       const stored = persistedItems.find((item) => item.id === canonical.id);
       return stored
-        ? { ...canonical, availableStock: stored.availableStock }
-        : { ...canonical };
+        ? {
+            ...canonical,
+            maxPerLoan: { ...canonical.maxPerLoan },
+            availableStock: Math.min(
+              canonical.totalStock,
+              Math.max(0, stored.availableStock),
+            ),
+          }
+        : {
+            ...canonical,
+            maxPerLoan: { ...canonical.maxPerLoan },
+          };
     });
 
     return {

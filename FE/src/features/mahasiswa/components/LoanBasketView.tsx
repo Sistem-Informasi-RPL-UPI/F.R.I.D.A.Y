@@ -37,6 +37,7 @@ function formatTanggal(isoDate: string): string {
 export function LoanBasketView() {
   const {
     lines,
+    selectedLines,
     totalUnits,
     tanggalPinjam,
     tanggalKembali,
@@ -59,6 +60,7 @@ export function LoanBasketView() {
 
   const periodeLabel = `${formatTanggal(tanggalPinjam)} – ${formatTanggal(tanggalKembali)}`;
   const isBasketEmpty = lines.length === 0;
+  const hasSelectedItems = selectedLines.length > 0;
 
   return (
     <div className="mhs-basket-page">
@@ -113,7 +115,9 @@ export function LoanBasketView() {
         <div className="mhs-basket-main">
           <div className="mhs-basket-main__head">
             <h2 className="mhs-basket-main__title">Barang pilihan</h2>
-            <span className="mhs-basket-count">{lines.length} barang</span>
+            <span className="mhs-basket-count">
+              {selectedLines.length} barang
+            </span>
           </div>
 
           {isBasketEmpty ? (
@@ -149,7 +153,7 @@ export function LoanBasketView() {
                           className="mhs-basket-status__dot"
                           aria-hidden="true"
                         />
-                        Tersedia
+                        {item.availableStock > 0 ? 'Tersedia' : 'Stok habis'}
                       </span>
                       <span className="mhs-basket-item__code">{item.code}</span>
                     </div>
@@ -173,7 +177,7 @@ export function LoanBasketView() {
                             type="button"
                             className="mhs-basket-qty__btn"
                             aria-label={`Kurangi jumlah ${item.name}`}
-                            disabled={quantity <= 1}
+                            disabled={quantity <= 0}
                             onClick={() =>
                               updateQuantity(item.id, quantity - 1)
                             }
@@ -199,7 +203,7 @@ export function LoanBasketView() {
                           </button>
                         </div>
                         <span className="mhs-basket-qty__unit">
-                          {quantity} unit
+                          {quantity} unit · maks. {maxQuantity}
                         </span>
                       </div>
                     </div>
@@ -228,7 +232,7 @@ export function LoanBasketView() {
         <aside className="mhs-basket-summary" aria-label="Ringkasan peminjaman">
           <h2 className="mhs-basket-summary__title">Ringkasan peminjaman</h2>
           <p className="mhs-basket-summary__subtitle">
-            {lines.length} barang · {totalUnits} unit
+            {selectedLines.length} barang · {totalUnits} unit
           </p>
 
           <div className="mhs-basket-summary__divider" />
@@ -327,7 +331,7 @@ export function LoanBasketView() {
           <Button
             variant="primary"
             className="mhs-basket-summary__btn"
-            disabled={isBasketEmpty || !isScheduleValid}
+            disabled={!hasSelectedItems || !isScheduleValid}
             onClick={openDetail}
           >
             Lanjut ke detail peminjaman
@@ -355,7 +359,7 @@ export function LoanBasketView() {
 
       {isDetailOpen ? (
         <LoanBasketDetailModal
-          lines={lines}
+          lines={selectedLines}
           totalUnits={totalUnits}
           periodeLabel={periodeLabel}
           values={detailValues}
