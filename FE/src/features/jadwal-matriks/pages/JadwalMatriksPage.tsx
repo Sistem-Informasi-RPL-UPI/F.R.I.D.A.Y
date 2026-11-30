@@ -1,3 +1,4 @@
+import { Calendar, Sparkles } from 'lucide-react';
 import { useEffect, useMemo, useState, type DragEvent } from 'react';
 import { useSearchParams } from 'react-router';
 import {
@@ -529,7 +530,8 @@ export function JadwalMatriksPage() {
             }}
             disabled={readyCourses.length === 0}
           >
-            <i className="bi bi-magic" /> Generate Jadwal Otomatis
+            <Sparkles size={15} strokeWidth={2} aria-hidden="true" /> Generate
+            Jadwal Otomatis
           </Button>
           <Button
             size="sm"
@@ -906,9 +908,11 @@ export function JadwalMatriksPage() {
                     colSpan={3}
                     className="ds-matrix-sticky-col-1 ds-matrix-day-banner__sticky"
                   >
-                    <i
-                      className="bi bi-calendar3"
-                      style={{ marginRight: '6px' }}
+                    <Calendar
+                      size={14}
+                      strokeWidth={2}
+                      style={{ verticalAlign: '-2px', marginRight: '6px' }}
+                      aria-hidden="true"
                     />
                     HARI {day}
                   </td>

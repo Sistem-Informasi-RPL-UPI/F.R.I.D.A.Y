@@ -1342,7 +1342,9 @@ main {
 }
 
 .mhs-header__admin-badge {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 0.78rem;
   font-weight: 600;
   padding: 6px 14px;
