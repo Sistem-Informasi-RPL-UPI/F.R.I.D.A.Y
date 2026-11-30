@@ -22,14 +22,12 @@ describe('PeminjamanBarangPage', () => {
       renderPage('pj_mahasiswa');
 
       expect(
-        screen.getByRole('heading', { name: 'Keranjang peminjaman' }),
+        screen.getByRole('heading', { name: 'Katalog Inventaris' }),
       ).toBeTruthy();
+      expect(screen.queryByText('PEMINJAMAN BARANG')).toBeNull();
       expect(
-        screen.getByRole('list', { name: 'Langkah peminjaman' }),
-      ).toBeTruthy();
-      expect(screen.getByText('Pilih barang')).toBeTruthy();
-      expect(screen.getByText('Detail peminjaman')).toBeTruthy();
-      expect(screen.getByText('Konfirmasi')).toBeTruthy();
+        screen.queryByRole('list', { name: 'Langkah peminjaman' }),
+      ).toBeNull();
 
       expect(
         screen.getByRole('heading', { name: 'Barang pilihan' }),

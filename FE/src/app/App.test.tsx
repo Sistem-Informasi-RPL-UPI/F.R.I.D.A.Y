@@ -118,7 +118,7 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
     expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).toBeNull();
     expect(
       screen.getByRole('heading', {
-        name: 'Peminjaman Barang — PJ Mahasiswa',
+        name: 'Peminjaman Barang Kuliah',
       }),
     ).toBeTruthy();
     expect(
@@ -126,7 +126,7 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
     ).toBeTruthy();
     expect(screen.getByText('Mahasiswa - 2201024')).toBeTruthy();
     expect(
-      screen.getByRole('heading', { name: 'Keranjang peminjaman' }),
+      screen.getByRole('heading', { name: 'Katalog Inventaris' }),
     ).toBeTruthy();
     expect(
       screen.getByRole('heading', { name: 'Proyektor Epson EB-X06' }),
@@ -146,7 +146,7 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
 
     expect(
       screen.getByRole('heading', {
-        name: 'Peminjaman Barang — Organisasi Mahasiswa',
+        name: 'Peminjaman Barang Kegiatan',
       }),
     ).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Kabel HDMI' })).toBeTruthy();

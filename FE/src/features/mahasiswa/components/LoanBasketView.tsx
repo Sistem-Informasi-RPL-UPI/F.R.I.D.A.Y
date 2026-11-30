@@ -4,24 +4,6 @@ import { LoanBasketDetailModal } from './LoanBasketDetailModal';
 import { LoanBasketSuccessModal } from './LoanBasketSuccessModal';
 import { LoanItemIllustration } from './LoanItemIllustration';
 
-const STEP_LIST = [
-  {
-    number: 1,
-    title: 'Pilih barang',
-    subtitle: 'Sedang dipilih',
-  },
-  {
-    number: 2,
-    title: 'Detail peminjaman',
-    subtitle: 'Jadwal & keperluan',
-  },
-  {
-    number: 3,
-    title: 'Konfirmasi',
-    subtitle: 'Kirim permintaan',
-  },
-];
-
 function formatTanggal(isoDate: string): string {
   const date = new Date(`${isoDate}T00:00:00`);
   if (Number.isNaN(date.getTime())) {
@@ -64,52 +46,15 @@ export function LoanBasketView() {
   return (
     <div className="mhs-basket-page">
       <header className="mhs-basket-heading">
-        <span className="mhs-basket-eyebrow">PEMINJAMAN BARANG</span>
-        <h1 className="mhs-basket-title">Keranjang peminjaman</h1>
+        <h1 className="mhs-basket-title">Katalog Inventaris</h1>
         <p className="mhs-basket-subtitle">
           Pilih barang kebutuhan kuliah yang ingin Anda pinjam hari ini.
         </p>
       </header>
 
-      <ol
-        className="ds-card mhs-basket-stepper"
-        aria-label="Langkah peminjaman"
-      >
-        {STEP_LIST.map((step, index) => {
-          const isActive = step.number === 1;
-          return (
-            <li
-              key={step.number}
-              className={`mhs-basket-stepper__step ${
-                isActive ? 'mhs-basket-stepper__step--active' : ''
-              }`}
-            >
-              <span
-                className="mhs-basket-stepper__number"
-                aria-current={isActive ? 'step' : undefined}
-              >
-                {step.number}
-              </span>
-              <span className="mhs-basket-stepper__text">
-                <span className="mhs-basket-stepper__title">{step.title}</span>
-                <span className="mhs-basket-stepper__subtitle">
-                  {step.subtitle}
-                </span>
-              </span>
-              {index < STEP_LIST.length - 1 ? (
-                <span
-                  className="mhs-basket-stepper__connector"
-                  aria-hidden="true"
-                />
-              ) : null}
-            </li>
-          );
-        })}
-      </ol>
-
       <section className="mhs-basket-section" aria-label="Pilih barang">
         <div className="mhs-basket-main__head">
-          <h2 className="mhs-basket-main__title">Barang pilihan</h2>
+          <h2 className="mhs-basket-main__title">Pilih Barang Yang Akan Dipinjam</h2>
         </div>
 
         <div className="mhs-basket-layout">
@@ -226,10 +171,7 @@ export function LoanBasketView() {
                             onClick={() => updateQuantity(item.id, 1)}
                           >
                             <span>Pinjam Barang Tersebut</span>
-                            <i
-                              
-                              aria-hidden="true"
-                            />
+                            <i aria-hidden="true" />
                           </Button>
                         )}
                       </article>
