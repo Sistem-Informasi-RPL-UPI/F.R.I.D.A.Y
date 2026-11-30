@@ -113,16 +113,55 @@ describe('PeminjamanBarangPage', () => {
       ).toBeNull();
     });
 
-    it('recalculates the loan duration when the return date changes', () => {
+    it('enforces same-day return and updates item availability based on the selected borrow date', () => {
       renderPage('pj_mahasiswa');
 
-      expect(screen.getByText('Durasi pinjam 2 hari')).toBeTruthy();
+      expect(screen.queryByLabelText('Tanggal kembali')).toBeNull();
+      expect(
+        screen.getByText(/Batas pengembalian: hari yang sama \(02 Des 2026\)/i),
+      ).toBeTruthy();
 
-      fireEvent.change(screen.getByLabelText('Tanggal kembali'), {
-        target: { value: '2026-12-06' },
+      expect(screen.getByText('Tersedia · 3/5 unit')).toBeTruthy();
+      expect(screen.getByText('Tersedia · 6/8 unit')).toBeTruthy();
+      expect(screen.getByText('Tersedia · 5/6 unit')).toBeTruthy();
+
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: 'Tambah jumlah Proyektor Epson EB-X06',
+        }),
+      );
+      expect(screen.getByText('1 barang · 1 unit')).toBeTruthy();
+
+      // Pindah ke 03 Des 2026 di mana 5 Proyektor sudah dipesan penuh
+      fireEvent.change(screen.getByLabelText('Tanggal pinjam'), {
+        target: { value: '2026-12-03' },
       });
 
-      expect(screen.getByText('Durasi pinjam 4 hari')).toBeTruthy();
+      expect(
+        screen.getByText(/Batas pengembalian: hari yang sama \(03 Des 2026\)/i),
+      ).toBeTruthy();
+      expect(
+        screen.getByText('Habis pada tanggal ini · 0/5 unit'),
+      ).toBeTruthy();
+      expect(screen.getByText('Tersedia · 8/8 unit')).toBeTruthy();
+      expect(screen.getByText('Tersedia · 6/6 unit')).toBeTruthy();
+      expect(screen.getByText('0 barang · 0 unit')).toBeTruthy();
+      expect(
+        (
+          screen.getByRole('button', {
+            name: 'Tambah jumlah Proyektor Epson EB-X06',
+          }) as HTMLButtonElement
+        ).disabled,
+      ).toBe(true);
+
+      // Pindah ke tanggal kosong 05 Des 2026 -> seluruh stok penuh kembali
+      fireEvent.change(screen.getByLabelText('Tanggal pinjam'), {
+        target: { value: '2026-12-05' },
+      });
+
+      expect(screen.getByText('Tersedia · 5/5 unit')).toBeTruthy();
+      expect(screen.getByText('Tersedia · 8/8 unit')).toBeTruthy();
+      expect(screen.getByText('Tersedia · 6/6 unit')).toBeTruthy();
     });
 
     it('opens the detail step for selected items, validates required fields, submits, and resets quantities to 0', () => {
@@ -177,6 +216,13 @@ describe('PeminjamanBarangPage', () => {
         screen.getByText(/2 pengajuan peminjaman \(2 unit\) berhasil dikirim/i),
       ).toBeTruthy();
       expect(screen.getByText('0 barang · 0 unit')).toBeTruthy();
+      expect(screen.getByText('Tersedia · 2/5 unit')).toBeTruthy();
+      expect(screen.getByText('Tersedia · 5/8 unit')).toBeTruthy();
+
+      fireEvent.change(screen.getByLabelText('Tanggal pinjam'), {
+        target: { value: '2026-12-05' },
+      });
+      expect(screen.getByText('Tersedia · 5/5 unit')).toBeTruthy();
     });
   });
 

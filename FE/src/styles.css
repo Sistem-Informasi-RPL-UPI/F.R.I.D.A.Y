@@ -2295,6 +2295,24 @@ main {
   color: var(--color-ink-primary);
 }
 
+.mhs-basket-main__meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.mhs-basket-date-chip {
+  flex-shrink: 0;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  background-color: var(--color-surface-muted);
+  border: 1px solid var(--color-border);
+  color: var(--color-ink-secondary);
+  font-size: var(--text-body-sm-size);
+  font-weight: 600;
+}
+
 .mhs-basket-count {
   flex-shrink: 0;
   padding: 6px 14px;
@@ -2406,6 +2424,15 @@ main {
   height: 6px;
   border-radius: 50%;
   background-color: #16a34a;
+}
+
+.mhs-basket-status--empty {
+  background-color: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+.mhs-basket-status--empty .mhs-basket-status__dot {
+  background-color: var(--color-danger);
 }
 
 .mhs-basket-item__code {
@@ -2649,6 +2676,16 @@ main {
 .mhs-basket-date:focus-within {
   border-color: var(--color-primary);
   box-shadow: 0 0 0 3px var(--color-primary-soft);
+}
+
+.mhs-basket-date--readonly {
+  background-color: var(--color-surface-muted);
+  cursor: default;
+}
+
+.mhs-basket-date--readonly:focus-within {
+  border-color: var(--color-border);
+  box-shadow: none;
 }
 
 .mhs-basket-date__icon {

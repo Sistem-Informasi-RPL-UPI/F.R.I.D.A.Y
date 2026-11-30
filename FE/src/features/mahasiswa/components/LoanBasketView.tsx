@@ -1,5 +1,5 @@
 import { Alert, Button } from '../../../shared/ui';
-import { getMaxBasketQuantity, useLoanBasket } from '../hooks/useLoanBasket';
+import { useLoanBasket } from '../hooks/useLoanBasket';
 import { LoanBasketDetailModal } from './LoanBasketDetailModal';
 import { LoanItemIllustration } from './LoanItemIllustration';
 
@@ -40,8 +40,6 @@ export function LoanBasketView() {
     selectedLines,
     totalUnits,
     tanggalPinjam,
-    tanggalKembali,
-    durationDays,
     isScheduleValid,
     isDetailOpen,
     detailValues,
@@ -51,14 +49,15 @@ export function LoanBasketView() {
     updateQuantity,
     removeItem,
     changeTanggalPinjam,
-    changeTanggalKembali,
     openDetail,
     closeDetail,
     updateDetailField,
     handleSubmit,
   } = useLoanBasket();
 
-  const periodeLabel = `${formatTanggal(tanggalPinjam)} – ${formatTanggal(tanggalKembali)}`;
+  const periodeLabel = isScheduleValid
+    ? `${formatTanggal(tanggalPinjam)} (Hari yang sama)`
+    : 'Tanggal belum dipilih';
   const isBasketEmpty = lines.length === 0;
   const hasSelectedItems = selectedLines.length > 0;
 
@@ -68,7 +67,8 @@ export function LoanBasketView() {
         <span className="mhs-basket-eyebrow">PEMINJAMAN BARANG</span>
         <h1 className="mhs-basket-title">Keranjang peminjaman</h1>
         <p className="mhs-basket-subtitle">
-          Periksa pilihan barang dan atur jadwal sebelum mengajukan.
+          Pilih tanggal untuk mengecek ketersediaan barang dan atur peminjaman
+          harian Anda.
         </p>
       </header>
 
@@ -115,9 +115,14 @@ export function LoanBasketView() {
         <div className="mhs-basket-main">
           <div className="mhs-basket-main__head">
             <h2 className="mhs-basket-main__title">Barang pilihan</h2>
-            <span className="mhs-basket-count">
-              {selectedLines.length} barang
-            </span>
+            <div className="mhs-basket-main__meta">
+              <span className="mhs-basket-date-chip">
+                Ketersediaan: {formatTanggal(tanggalPinjam)}
+              </span>
+              <span className="mhs-basket-count">
+                {selectedLines.length} barang
+              </span>
+            </div>
           </div>
 
           {isBasketEmpty ? (
@@ -132,8 +137,8 @@ export function LoanBasketView() {
             </div>
           ) : (
             <div className="mhs-basket-list">
-              {lines.map(({ item, quantity }) => {
-                const maxQuantity = getMaxBasketQuantity(item);
+              {lines.map(({ item, quantity, availableOnDate, maxQuantity }) => {
+                const isAvailable = availableOnDate > 0;
                 return (
                   <article key={item.id} className="mhs-basket-item">
                     <div
@@ -148,12 +153,18 @@ export function LoanBasketView() {
                       </span>
                       <h3 className="mhs-basket-item__title">{item.name}</h3>
                       <p className="mhs-basket-item__meta">{item.subtitle}</p>
-                      <span className="mhs-basket-status">
+                      <span
+                        className={`mhs-basket-status ${
+                          isAvailable ? '' : 'mhs-basket-status--empty'
+                        }`}
+                      >
                         <span
                           className="mhs-basket-status__dot"
                           aria-hidden="true"
                         />
-                        {item.availableStock > 0 ? 'Tersedia' : 'Stok habis'}
+                        {isAvailable
+                          ? `Tersedia · ${availableOnDate}/${item.totalStock} unit`
+                          : `Habis pada tanggal ini · 0/${item.totalStock} unit`}
                       </span>
                       <span className="mhs-basket-item__code">{item.code}</span>
                     </div>
@@ -219,11 +230,11 @@ export function LoanBasketView() {
             </span>
             <div>
               <p>
-                Barang di keranjang belum dipesan. Ketersediaan dicek saat
-                pengajuan.
+                Barang di keranjang belum dipesan. Ketersediaan dicek sesuai
+                tanggal yang dipilih.
               </p>
               <p>
-                Jumlah barang masih dapat diubah sebelum permintaan dikirim.
+                Batas pengembalian peminjaman kuliah adalah pada hari yang sama.
               </p>
             </div>
           </div>
@@ -259,6 +270,13 @@ export function LoanBasketView() {
                 type="date"
                 className="mhs-basket-date__input"
                 value={tanggalPinjam}
+                onClick={(event) => {
+                  try {
+                    event.currentTarget.showPicker?.();
+                  } catch {
+                    // Abaikan bila browser menolak programmatic picker
+                  }
+                }}
                 onChange={(event) => changeTanggalPinjam(event.target.value)}
               />
               <i
@@ -267,32 +285,22 @@ export function LoanBasketView() {
               />
             </div>
 
-            <label
-              className="mhs-basket-summary__field-label"
-              htmlFor="basket-tanggal-kembali"
+            <span className="mhs-basket-summary__field-label">
+              Batas pengembalian
+            </span>
+            <div
+              className="mhs-basket-date mhs-basket-date--readonly"
+              aria-label="Batas pengembalian hari yang sama"
             >
-              Tanggal kembali
-            </label>
-            <div className="mhs-basket-date">
               <i
-                className="bi bi-calendar3 mhs-basket-date__icon"
+                className="bi bi-calendar-check mhs-basket-date__icon"
                 aria-hidden="true"
               />
               <span className="mhs-basket-date__value">
-                {formatTanggal(tanggalKembali)}
+                {isScheduleValid
+                  ? `${formatTanggal(tanggalPinjam)} · Hari yang sama`
+                  : 'Pilih tanggal pinjam'}
               </span>
-              <input
-                id="basket-tanggal-kembali"
-                type="date"
-                className="mhs-basket-date__input"
-                min={tanggalPinjam}
-                value={tanggalKembali}
-                onChange={(event) => changeTanggalKembali(event.target.value)}
-              />
-              <i
-                className="bi bi-chevron-down mhs-basket-date__chevron"
-                aria-hidden="true"
-              />
             </div>
 
             <div
@@ -300,14 +308,11 @@ export function LoanBasketView() {
                 isScheduleValid ? '' : 'mhs-basket-duration--invalid'
               }`}
             >
-              <i
-                className="bi bi-exclamation-triangle-fill"
-                aria-hidden="true"
-              />
+              <i className="bi bi-clock-history" aria-hidden="true" />
               <span>
                 {isScheduleValid
-                  ? `Durasi pinjam ${durationDays} hari`
-                  : 'Tanggal kembali belum valid'}
+                  ? `Batas pengembalian: hari yang sama (${formatTanggal(tanggalPinjam)})`
+                  : 'Tanggal pinjam belum valid'}
               </span>
             </div>
           </div>

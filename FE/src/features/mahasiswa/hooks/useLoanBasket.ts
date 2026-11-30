@@ -1,9 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
-  DEFAULT_BASKET_TANGGAL_KEMBALI,
   DEFAULT_BASKET_TANGGAL_PINJAM,
   DEMO_VERIFIED_USERS,
   generateReferenceNo,
+  getAvailableStockForDate,
   loadLoanState,
   PJ_BASKET_ITEM_IDS,
   saveLoanState,
@@ -20,6 +20,8 @@ export interface BasketEntry {
 export interface BasketLine {
   item: LoanItem;
   quantity: number;
+  availableOnDate: number;
+  maxQuantity: number;
 }
 
 export interface BasketDetailValues {
@@ -50,24 +52,13 @@ function createDefaultEntries(items: readonly LoanItem[]): BasketEntry[] {
   });
 }
 
-export function getMaxBasketQuantity(item: LoanItem): number {
-  return item.availableStock > 0
-    ? Math.min(item.availableStock, item.maxPerLoan.pj_mahasiswa)
-    : 0;
-}
-
-export function countLoanDays(
-  tanggalPinjam: string,
-  tanggalKembali: string,
+export function getMaxBasketQuantity(
+  item: LoanItem,
+  availableOnDate: number = item.availableStock,
 ): number {
-  const start = Date.parse(`${tanggalPinjam}T00:00:00`);
-  const end = Date.parse(`${tanggalKembali}T00:00:00`);
-
-  if (Number.isNaN(start) || Number.isNaN(end) || end < start) {
-    return 0;
-  }
-
-  return Math.max(1, Math.round((end - start) / 86_400_000));
+  return availableOnDate > 0
+    ? Math.min(availableOnDate, item.maxPerLoan.pj_mahasiswa)
+    : 0;
 }
 
 export function useLoanBasket() {
@@ -82,9 +73,6 @@ export function useLoanBasket() {
   const [tanggalPinjam, setTanggalPinjam] = useState(
     DEFAULT_BASKET_TANGGAL_PINJAM,
   );
-  const [tanggalKembali, setTanggalKembali] = useState(
-    DEFAULT_BASKET_TANGGAL_KEMBALI,
-  );
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [detailValues, setDetailValues] = useState<BasketDetailValues>({
     kelas: '',
@@ -97,22 +85,36 @@ export function useLoanBasket() {
   const [modalError, setModalError] = useState<string | null>(null);
   const [pageFeedback, setPageFeedback] = useState<BasketFeedback | null>(null);
 
+  const isScheduleValid = Boolean(tanggalPinjam);
+  const tanggalKembali = tanggalPinjam;
+
   const lines: BasketLine[] = entries.flatMap((entry) => {
     const item = items.find((candidate) => candidate.id === entry.itemId);
-    return item ? [{ item, quantity: entry.quantity }] : [];
+    if (!item) {
+      return [];
+    }
+
+    const availableOnDate = getAvailableStockForDate(
+      item,
+      records,
+      tanggalPinjam,
+    );
+    const maxQuantity = getMaxBasketQuantity(item, availableOnDate);
+
+    return [
+      {
+        item,
+        quantity: Math.min(entry.quantity, maxQuantity),
+        availableOnDate,
+        maxQuantity,
+      },
+    ];
   });
   const selectedLines = lines.filter((line) => line.quantity > 0);
   const totalUnits = selectedLines.reduce(
     (total, line) => total + line.quantity,
     0,
   );
-  const isScheduleValid =
-    Boolean(tanggalPinjam) &&
-    Boolean(tanggalKembali) &&
-    tanggalKembali >= tanggalPinjam;
-  const durationDays = isScheduleValid
-    ? countLoanDays(tanggalPinjam, tanggalKembali)
-    : 0;
 
   useEffect(() => {
     if (!isDetailOpen) {
@@ -145,12 +147,16 @@ export function useLoanBasket() {
           return entry;
         }
 
+        const availableOnDate = getAvailableStockForDate(
+          item,
+          records,
+          tanggalPinjam,
+        );
+        const maxQuantity = getMaxBasketQuantity(item, availableOnDate);
+
         return {
           ...entry,
-          quantity: Math.min(
-            getMaxBasketQuantity(item),
-            Math.max(0, nextQuantity),
-          ),
+          quantity: Math.min(maxQuantity, Math.max(0, nextQuantity)),
         };
       }),
     );
@@ -164,15 +170,29 @@ export function useLoanBasket() {
     setPageFeedback(null);
   }
 
-  function changeTanggalPinjam(value: string) {
-    setTanggalPinjam(value);
-    if (tanggalKembali < value) {
-      setTanggalKembali(value);
-    }
-  }
+  function changeTanggalPinjam(nextDate: string) {
+    setTanggalPinjam(nextDate);
+    setEntries((previous) =>
+      previous.map((entry) => {
+        const item = items.find((candidate) => candidate.id === entry.itemId);
+        if (!item) {
+          return entry;
+        }
 
-  function changeTanggalKembali(value: string) {
-    setTanggalKembali(value);
+        const availableOnDate = getAvailableStockForDate(
+          item,
+          records,
+          nextDate,
+        );
+        const maxQuantity = getMaxBasketQuantity(item, availableOnDate);
+
+        return {
+          ...entry,
+          quantity: Math.min(entry.quantity, maxQuantity),
+        };
+      }),
+    );
+    setPageFeedback(null);
   }
 
   function openDetail() {
@@ -219,8 +239,16 @@ export function useLoanBasket() {
     }
 
     if (!isScheduleValid) {
+      setModalError('Pilih tanggal pinjam yang valid terlebih dahulu.');
+      return;
+    }
+
+    const unavailableLine = selectedLines.find(
+      (line) => line.quantity > line.availableOnDate,
+    );
+    if (unavailableLine) {
       setModalError(
-        'Tanggal kembali tidak boleh lebih awal dari tanggal pinjam.',
+        `Stok ${unavailableLine.item.name} tidak mencukupi pada tanggal yang dipilih.`,
       );
       return;
     }
@@ -320,7 +348,6 @@ export function useLoanBasket() {
     totalUnits,
     tanggalPinjam,
     tanggalKembali,
-    durationDays,
     isScheduleValid,
     isDetailOpen,
     detailValues,
@@ -330,7 +357,6 @@ export function useLoanBasket() {
     updateQuantity,
     removeItem,
     changeTanggalPinjam,
-    changeTanggalKembali,
     openDetail,
     closeDetail,
     updateDetailField,

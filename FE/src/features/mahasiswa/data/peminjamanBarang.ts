@@ -258,7 +258,7 @@ export const PJ_BASKET_ITEM_IDS: readonly LoanItemId[] = [
 
 /** Tanggal awal keranjang mengikuti contoh alur peminjaman. */
 export const DEFAULT_BASKET_TANGGAL_PINJAM = '2026-12-02';
-export const DEFAULT_BASKET_TANGGAL_KEMBALI = '2026-12-04';
+export const DEFAULT_BASKET_TANGGAL_KEMBALI = DEFAULT_BASKET_TANGGAL_PINJAM;
 
 export const INITIAL_LOAN_RECORDS: readonly ItemLoanRecord[] = [
   {
@@ -308,7 +308,126 @@ export const INITIAL_LOAN_RECORDS: readonly ItemLoanRecord[] = [
     status: 'menunggu',
     createdAt: '2025-06-18T10:15:00.000Z',
   },
+  {
+    id: 'loan-seed-3',
+    referenceNo: 'RPL/PJM/2026/0201',
+    borrowerType: 'pj_mahasiswa',
+    purposeCategory: 'kuliah',
+    itemId: 'proyektor',
+    itemCode: 'AV-PRJ-014',
+    itemName: 'Proyektor Epson EB-X06',
+    quantity: 2,
+    borrowerName: 'Rafi Akbar',
+    borrowerNim: '2201051',
+    contactPhone: '',
+    prodi: 'RPL',
+    kelas: '3A',
+    ruangan: 'R.203',
+    tanggalPinjam: '2026-12-02',
+    jamMulai: '08:00',
+    tanggalKembali: '2026-12-02',
+    jamSelesai: '10:30',
+    notes: 'Kuliah Pemrograman Berorientasi Objek.',
+    status: 'disetujui',
+    createdAt: '2026-11-29T08:00:00.000Z',
+  },
+  {
+    id: 'loan-seed-4',
+    referenceNo: 'RPL/PJM/2026/0202',
+    borrowerType: 'pj_mahasiswa',
+    purposeCategory: 'kuliah',
+    itemId: 'hdmi',
+    itemCode: 'INV-HDMI-01',
+    itemName: 'Kabel HDMI',
+    quantity: 2,
+    borrowerName: 'Siti Nurhaliza',
+    borrowerNim: '2201077',
+    contactPhone: '',
+    prodi: 'RPL',
+    kelas: '2B',
+    ruangan: 'R.205',
+    tanggalPinjam: '2026-12-02',
+    jamMulai: '13:00',
+    tanggalKembali: '2026-12-02',
+    jamSelesai: '15:30',
+    notes: 'Presentasi kelompok Basis Data.',
+    status: 'disetujui',
+    createdAt: '2026-11-29T08:15:00.000Z',
+  },
+  {
+    id: 'loan-seed-5',
+    referenceNo: 'RPL/PJM/2026/0203',
+    borrowerType: 'pj_mahasiswa',
+    purposeCategory: 'kuliah',
+    itemId: 'terminal_listrik',
+    itemCode: 'AV-TRM-012',
+    itemName: 'Terminal Listrik',
+    quantity: 1,
+    borrowerName: 'Dimas Wijaya',
+    borrowerNim: '2201042',
+    contactPhone: '',
+    prodi: 'RPL',
+    kelas: '4B',
+    ruangan: 'Lab RPL 2',
+    tanggalPinjam: '2026-12-02',
+    jamMulai: '09:30',
+    tanggalKembali: '2026-12-02',
+    jamSelesai: '12:00',
+    notes: 'Praktikum Jaringan Komputer.',
+    status: 'disetujui',
+    createdAt: '2026-11-29T09:00:00.000Z',
+  },
+  {
+    id: 'loan-seed-6',
+    referenceNo: 'RPL/PJM/2026/0204',
+    borrowerType: 'pj_mahasiswa',
+    purposeCategory: 'kuliah',
+    itemId: 'proyektor',
+    itemCode: 'AV-PRJ-014',
+    itemName: 'Proyektor Epson EB-X06',
+    quantity: 5,
+    borrowerName: 'Panitia UAS RPL',
+    borrowerNim: '2201010',
+    contactPhone: '',
+    prodi: 'RPL',
+    kelas: 'Gabungan',
+    ruangan: 'Gedung Utama',
+    tanggalPinjam: '2026-12-03',
+    jamMulai: '07:30',
+    tanggalKembali: '2026-12-03',
+    jamSelesai: '16:30',
+    notes: 'Sidang & ujian serentak.',
+    status: 'disetujui',
+    createdAt: '2026-11-29T10:00:00.000Z',
+  },
 ];
+
+export function getAvailableStockForDate(
+  item: LoanItem,
+  records: readonly ItemLoanRecord[],
+  targetDate: string,
+): number {
+  if (!targetDate) {
+    return item.availableStock;
+  }
+
+  const bookedOnDate = records.reduce((sum, record) => {
+    const isActiveBooking =
+      record.status === 'menunggu' || record.status === 'disetujui';
+    if (
+      record.itemId === item.id &&
+      isActiveBooking &&
+      targetDate >= record.tanggalPinjam &&
+      targetDate <= record.tanggalKembali
+    ) {
+      return sum + record.quantity;
+    }
+
+    return sum;
+  }, 0);
+
+  return Math.max(0, item.totalStock - bookedOnDate);
+}
 
 export function getPurposeCategory(
   borrowerType: BorrowerType,
