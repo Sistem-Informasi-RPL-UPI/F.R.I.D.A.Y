@@ -39,7 +39,7 @@ export function LoanBasketView() {
   } = useLoanBasket();
 
   const periodeLabel = isScheduleValid
-    ? `${formatTanggal(tanggalPinjam)} (Hari yang sama)`
+    ? formatTanggal(tanggalPinjam)
     : 'Tanggal belum dipilih';
   const isBasketEmpty = lines.length === 0;
   const hasSelectedItems = selectedLines.length > 0;

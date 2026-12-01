@@ -22,10 +22,8 @@ export function LoanBasketSuccessModal({
         onClick={(event) => event.stopPropagation()}
       >
         <div className="mhs-basket-success__icon" aria-hidden="true">
-          <i className="bi bi-check-circle-fill" />
+          <i className="bi bi-check-lg" />
         </div>
-
-        <Badge tone="success">Pengajuan Terkirim</Badge>
 
         <h2 id="basket-success-title" className="mhs-basket-success__title">
           Pengajuan Peminjaman Berhasil
@@ -48,7 +46,12 @@ export function LoanBasketSuccessModal({
         </div>
 
         <div className="mhs-basket-success__actions">
-          <Button variant="primary" size="md" onClick={onClose}>
+          <Button
+            variant="primary"
+            size="md"
+            className="mhs-basket-success__btn"
+            onClick={onClose}
+          >
             Selesai
           </Button>
         </div>

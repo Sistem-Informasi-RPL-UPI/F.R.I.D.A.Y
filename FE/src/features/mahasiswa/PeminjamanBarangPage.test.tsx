@@ -255,10 +255,9 @@ describe('PeminjamanBarangPage', () => {
         name: 'Ringkasan pengajuan',
       });
       expect(
-        within(summaryAside).getByText(
-          `2 barang · 2 unit · ${todayLabel} (Hari yang sama)`,
-        ),
+        within(summaryAside).getByText(`2 barang · 2 unit · ${todayLabel}`),
       ).toBeTruthy();
+      expect(screen.queryByText(/Hari yang sama/i)).toBeNull();
 
       fireEvent.click(screen.getByRole('button', { name: 'Kirim permintaan' }));
 
@@ -308,6 +307,7 @@ describe('PeminjamanBarangPage', () => {
       expect(
         within(successDialog).getByText('Kabel HDMI · 1 unit'),
       ).toBeTruthy();
+      expect(within(successDialog).queryByText(/Hari yang sama/i)).toBeNull();
 
       fireEvent.click(
         within(successDialog).getByRole('button', { name: 'Selesai' }),

@@ -2606,14 +2606,15 @@ main {
 }
 
 .mhs-basket-success-modal {
-  max-width: 480px;
-  border-radius: var(--radius-lg);
+  max-width: 420px;
+  padding: var(--space-8);
+  border-radius: var(--radius-xl);
   box-shadow: var(--shadow-lg);
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: var(--space-3);
+  gap: var(--space-4);
 }
 
 .mhs-basket-success__icon {
@@ -2648,7 +2649,7 @@ main {
 .mhs-basket-success__details {
   width: 100%;
   padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   border: 1px solid var(--color-border);
   background-color: var(--color-surface-muted);
   display: flex;
@@ -2677,6 +2678,11 @@ main {
   display: flex;
   justify-content: center;
   margin-top: var(--space-2);
+}
+
+.mhs-basket-success__btn {
+  width: 100%;
+  border-radius: var(--radius-pill);
 }
 
 @media (max-width: 1180px) {
