@@ -1,4 +1,4 @@
-import { Badge, Button, Card } from '../../../shared/ui';
+import { Badge, Card, PillButton } from '../../../shared/ui';
 import {
   getBorrowerLabel,
   type BorrowerType,
@@ -104,10 +104,10 @@ export function LoanItemCatalog({
                     </div>
                   </div>
 
-                  <Button
+                  <PillButton
                     variant="primary"
                     size="sm"
-                    className="mhs-loan-item-card__btn"
+                    fullWidth
                     aria-label={
                       isOutOfStock
                         ? `${item.name} tidak tersedia`
@@ -124,7 +124,7 @@ export function LoanItemCatalog({
                     {!isOutOfStock ? (
                       <i className="bi bi-arrow-right" aria-hidden="true" />
                     ) : null}
-                  </Button>
+                  </PillButton>
                 </Card>
               </div>
             );

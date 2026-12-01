@@ -4,9 +4,11 @@ export { Badge, type BadgeProps, type BadgeTone } from './Badge';
 export {
   Button,
   type ButtonProps,
+  type ButtonShape,
   type ButtonSize,
   type ButtonVariant,
 } from './Button';
+export { PillButton, type PillButtonProps } from './PillButton';
 export { Card, type CardProps } from './Card';
 export {
   FormField,

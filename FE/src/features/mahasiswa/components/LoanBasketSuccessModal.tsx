@@ -1,4 +1,4 @@
-import { Badge, Button } from '../../../shared/ui';
+import { Badge, PillButton } from '../../../shared/ui';
 import type { BasketSubmissionSuccess } from '../hooks/useLoanBasket';
 
 export interface LoanBasketSuccessModalProps {
@@ -46,14 +46,9 @@ export function LoanBasketSuccessModal({
         </div>
 
         <div className="mhs-basket-success__actions">
-          <Button
-            variant="primary"
-            size="md"
-            className="mhs-basket-success__btn"
-            onClick={onClose}
-          >
+          <PillButton variant="primary" size="md" fullWidth onClick={onClose}>
             Selesai
-          </Button>
+          </PillButton>
         </div>
       </div>
     </div>

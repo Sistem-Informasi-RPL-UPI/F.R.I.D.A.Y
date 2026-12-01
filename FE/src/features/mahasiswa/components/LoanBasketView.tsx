@@ -1,4 +1,4 @@
-import { Badge, Button, Card } from '../../../shared/ui';
+import { Badge, Card, PillButton } from '../../../shared/ui';
 import { useLoanBasket } from '../hooks/useLoanBasket';
 import { LoanBasketDetailModal } from './LoanBasketDetailModal';
 import { LoanBasketSuccessModal } from './LoanBasketSuccessModal';
@@ -228,14 +228,14 @@ export function LoanBasketView() {
                             </div>
 
                             {isOutOfStock ? (
-                              <Button
+                              <PillButton
                                 variant="primary"
                                 size="sm"
-                                className="mhs-loan-item-card__btn"
+                                fullWidth
                                 disabled
                               >
                                 <span>Tidak Tersedia</span>
-                              </Button>
+                              </PillButton>
                             ) : isSelected ? (
                               <div
                                 className="mhs-loan-card-qty"
@@ -277,16 +277,16 @@ export function LoanBasketView() {
                                 </button>
                               </div>
                             ) : (
-                              <Button
+                              <PillButton
                                 variant="primary"
                                 size="sm"
-                                className="mhs-loan-item-card__btn"
+                                fullWidth
                                 aria-label={`Pinjam ${item.name}`}
                                 onClick={() => updateQuantity(item.id, 1)}
                               >
                                 <span>Pinjam Barang Tersebut</span>
                                 <i aria-hidden="true" />
-                              </Button>
+                              </PillButton>
                             )}
                           </article>
                         );
@@ -365,15 +365,15 @@ export function LoanBasketView() {
                     </div>
                   </dl>
 
-                  <Button
+                  <PillButton
                     variant="primary"
                     size="md"
-                    className="mhs-basket-summary__btn"
+                    fullWidth
                     disabled={!hasSelectedItems || !isScheduleValid}
                     onClick={openDetail}
                   >
                     Pengajuan Barang
-                  </Button>
+                  </PillButton>
                 </div>
               </aside>
             </div>

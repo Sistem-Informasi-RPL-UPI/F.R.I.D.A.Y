@@ -1,4 +1,4 @@
-import { Badge, Button, Card } from '../../../shared/ui';
+import { Badge, Card, PillButton } from '../../../shared/ui';
 import {
   getBorrowerLabel,
   getPurposeCategory,
@@ -129,13 +129,13 @@ export function LoanRecordsTable({
                       </td>
                       <td>
                         {record.status === 'menunggu' ? (
-                          <Button
+                          <PillButton
                             variant="outline"
                             size="sm"
                             onClick={() => onCancelLoan(record.id)}
                           >
                             Batalkan
-                          </Button>
+                          </PillButton>
                         ) : (
                           <span className="mhs-loan-meta-text">—</span>
                         )}

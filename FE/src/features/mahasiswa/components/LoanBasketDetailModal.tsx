@@ -2,10 +2,10 @@ import type { FormEvent } from 'react';
 import {
   Alert,
   Badge,
-  Button,
   Card,
   FormField,
   Input,
+  PillButton,
 } from '../../../shared/ui';
 import type { VerifiedBorrowerUser } from '../data/peminjamanBarang';
 import type {
@@ -150,9 +150,9 @@ export function LoanBasketDetailModal({
             </div>
 
             <div className="mhs-basket-modal__actions">
-              <Button type="submit" variant="primary">
+              <PillButton type="submit" variant="primary">
                 Kirim permintaan
-              </Button>
+              </PillButton>
             </div>
           </form>
         </Card>

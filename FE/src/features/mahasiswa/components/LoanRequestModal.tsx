@@ -1,5 +1,5 @@
 import type { FormEvent } from 'react';
-import { Alert, Badge, Button, FormField, Input } from '../../../shared/ui';
+import { Alert, Badge, FormField, Input, PillButton } from '../../../shared/ui';
 import {
   getBorrowerLabel,
   getPurposeCategory,
@@ -234,15 +234,15 @@ export function LoanRequestModal({
           </div>
 
           <div className="mhs-loan-form-actions">
-            <Button variant="outline" onClick={onClose}>
+            <PillButton variant="outline" onClick={onClose}>
               Batal
-            </Button>
-            <Button variant="outline" onClick={onReset}>
+            </PillButton>
+            <PillButton variant="outline" onClick={onReset}>
               Reset
-            </Button>
-            <Button type="submit" variant="primary">
+            </PillButton>
+            <PillButton type="submit" variant="primary">
               Ajukan Peminjaman
-            </Button>
+            </PillButton>
           </div>
         </form>
       </div>

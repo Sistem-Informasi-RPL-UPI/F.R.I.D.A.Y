@@ -215,14 +215,20 @@ describe('PeminjamanBarangPage', () => {
         hdmiBeforeText.match(/(\d+)\s*\/\s*8/)?.[1] ?? '0',
       );
 
-      fireEvent.click(
-        screen.getByRole('button', { name: /Pinjam Proyektor Epson EB-X06/i }),
-      );
+      const proyektorButton = screen.getByRole('button', {
+        name: /Pinjam Proyektor Epson EB-X06/i,
+      });
+      expect(proyektorButton.className).toContain('ds-btn--pill');
+      fireEvent.click(proyektorButton);
       fireEvent.click(
         screen.getByRole('button', { name: /Pinjam Kabel HDMI/i }),
       );
 
-      fireEvent.click(screen.getByRole('button', { name: 'Pengajuan Barang' }));
+      const submitBasketButton = screen.getByRole('button', {
+        name: 'Pengajuan Barang',
+      });
+      expect(submitBasketButton.className).toContain('ds-btn--pill');
+      fireEvent.click(submitBasketButton);
 
       expect(screen.queryByRole('dialog')).toBeNull();
       expect(
@@ -259,7 +265,11 @@ describe('PeminjamanBarangPage', () => {
       ).toBeTruthy();
       expect(screen.queryByText(/Hari yang sama/i)).toBeNull();
 
-      fireEvent.click(screen.getByRole('button', { name: 'Kirim permintaan' }));
+      const sendRequestButton = screen.getByRole('button', {
+        name: 'Kirim permintaan',
+      });
+      expect(sendRequestButton.className).toContain('ds-btn--pill');
+      fireEvent.click(sendRequestButton);
 
       expect(screen.queryByRole('dialog')).toBeNull();
       expect(screen.getByText('Kelas wajib diisi.')).toBeTruthy();
@@ -309,9 +319,11 @@ describe('PeminjamanBarangPage', () => {
       ).toBeTruthy();
       expect(within(successDialog).queryByText(/Hari yang sama/i)).toBeNull();
 
-      fireEvent.click(
-        within(successDialog).getByRole('button', { name: 'Selesai' }),
-      );
+      const doneButton = within(successDialog).getByRole('button', {
+        name: 'Selesai',
+      });
+      expect(doneButton.className).toContain('ds-btn--pill');
+      fireEvent.click(doneButton);
       expect(screen.queryByRole('dialog')).toBeNull();
       expect(
         screen.queryByRole('heading', { name: 'Detail Peminjaman' }),
