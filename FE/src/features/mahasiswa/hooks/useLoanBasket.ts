@@ -114,7 +114,9 @@ export function useLoanBasket() {
     return [
       {
         item,
-        quantity: Math.min(entry.quantity, maxQuantity),
+        quantity: submissionSuccess
+          ? entry.quantity
+          : Math.min(entry.quantity, maxQuantity),
         availableOnDate,
         maxQuantity,
       },
@@ -126,6 +128,23 @@ export function useLoanBasket() {
     0,
   );
 
+  function dismissSubmissionSuccess() {
+    setSubmissionSuccess(null);
+    setIsDetailOpen(false);
+    setEntries((previous) =>
+      previous.map((entry) => ({ ...entry, quantity: 0 })),
+    );
+    setDetailValues({
+      kelas: '',
+      ruangan: '',
+      jamMulai: '08:00',
+      jamSelesai: '10:00',
+      notes: '',
+    });
+    setErrors({});
+    setModalError(null);
+  }
+
   useEffect(() => {
     if (!submissionSuccess) {
       return;
@@ -133,7 +152,7 @@ export function useLoanBasket() {
 
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
-        setSubmissionSuccess(null);
+        dismissSubmissionSuccess();
       }
     }
 
@@ -175,10 +194,6 @@ export function useLoanBasket() {
     setEntries((previous) =>
       previous.filter((entry) => entry.itemId !== itemId),
     );
-    setSubmissionSuccess(null);
-  }
-
-  function dismissSubmissionSuccess() {
     setSubmissionSuccess(null);
   }
 
@@ -319,19 +334,8 @@ export function useLoanBasket() {
     setItems(nextItems);
     setRecords(nextRecords);
     saveLoanState(nextItems, nextRecords);
-    setEntries((previous) =>
-      previous.map((entry) => ({ ...entry, quantity: 0 })),
-    );
-    setDetailValues({
-      kelas: '',
-      ruangan: '',
-      jamMulai: '08:00',
-      jamSelesai: '10:00',
-      notes: '',
-    });
     setErrors({});
     setModalError(null);
-    setIsDetailOpen(false);
     setSubmissionSuccess({
       message: `${newRecords.length} pengajuan peminjaman (${totalUnits} unit) berhasil dikirim dan menunggu persetujuan admin.`,
       items: submittedItems,

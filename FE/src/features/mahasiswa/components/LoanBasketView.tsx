@@ -45,13 +45,13 @@ export function LoanBasketView() {
   const hasSelectedItems = selectedLines.length > 0;
 
   const isStep1Active = !isDetailOpen && !submissionSuccess;
-  const isStep2Active = isDetailOpen;
+  const isStep2Active = isDetailOpen && !submissionSuccess;
   const isStep3Active = Boolean(submissionSuccess);
 
   return (
     <div className="mhs-basket-page">
       <nav className="mhs-basket-crumb" aria-label="Tahap peminjaman">
-        {isDetailOpen ? (
+        {isDetailOpen && !submissionSuccess ? (
           <button
             type="button"
             className="mhs-basket-crumb__item mhs-basket-crumb__btn"
@@ -378,16 +378,16 @@ export function LoanBasketView() {
               </aside>
             </div>
           </section>
-
-          {submissionSuccess ? (
-            <LoanBasketSuccessModal
-              success={submissionSuccess}
-              periodeLabel={periodeLabel}
-              onClose={dismissSubmissionSuccess}
-            />
-          ) : null}
         </>
       )}
+
+      {submissionSuccess ? (
+        <LoanBasketSuccessModal
+          success={submissionSuccess}
+          periodeLabel={periodeLabel}
+          onClose={dismissSubmissionSuccess}
+        />
+      ) : null}
     </div>
   );
 }

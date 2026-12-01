@@ -275,22 +275,21 @@ describe('PeminjamanBarangPage', () => {
 
       fireEvent.click(screen.getByRole('button', { name: 'Kirim permintaan' }));
 
+      // Saat pop-up konfirmasi terbuka, background tetap di Tahap 2 dan breadcrumb aktif di Tahap 3
       expect(
-        screen.queryByRole('heading', { name: 'Detail Peminjaman' }),
+        screen.getByRole('heading', { name: 'Detail Peminjaman' }),
+      ).toBeTruthy();
+      expect(
+        screen.queryByRole('heading', { name: 'Katalog Inventaris' }),
       ).toBeNull();
       expect(
         within(tahapNav).getByText('Konfirmasi').getAttribute('aria-current'),
       ).toBe('step');
-
       expect(
         within(tahapNav)
-          .getByText('Konfirmasi')
+          .getByText('Detail Peminjaman')
           .getAttribute('aria-current'),
-      ).toBe('step');
-
-      expect(
-        screen.getByRole('heading', { name: 'Katalog Inventaris' }),
-      ).toBeTruthy();
+      ).toBeNull();
 
       const successDialog = screen.getByRole('dialog');
       expect(
@@ -314,6 +313,12 @@ describe('PeminjamanBarangPage', () => {
         within(successDialog).getByRole('button', { name: 'Selesai' }),
       );
       expect(screen.queryByRole('dialog')).toBeNull();
+      expect(
+        screen.queryByRole('heading', { name: 'Detail Peminjaman' }),
+      ).toBeNull();
+      expect(
+        screen.getByRole('heading', { name: 'Katalog Inventaris' }),
+      ).toBeTruthy();
       expect(screen.getByText('0 barang · 0 unit')).toBeTruthy();
       expect(screen.getByText(`${proyektorBefore - 1} / 5 unit`)).toBeTruthy();
       expect(screen.getByText(`${hdmiBefore - 1} / 8 unit`)).toBeTruthy();
