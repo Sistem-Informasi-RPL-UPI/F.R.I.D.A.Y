@@ -375,9 +375,12 @@ describe('PeminjamanBarangPage', () => {
   });
 
   describe('Organisasi Mahasiswa catalog flow', () => {
-    it('shows the full catalog for verified Organisasi Mahasiswa', () => {
+    it('shows all 6 catalog items without per-loan limit and allows borrowing up to full available stock', () => {
       renderPage('organisasi_mahasiswa');
 
+      expect(
+        screen.getByRole('heading', { name: 'Katalog Inventaris' }),
+      ).toBeTruthy();
       expect(screen.getByRole('heading', { name: 'Kabel HDMI' })).toBeTruthy();
       expect(
         screen.getByRole('heading', { name: 'Proyektor Epson EB-X06' }),
@@ -392,99 +395,134 @@ describe('PeminjamanBarangPage', () => {
         screen.getByRole('heading', { name: 'Tripod Aluminium 1,7 m' }),
       ).toBeTruthy();
       expect(screen.getByRole('heading', { name: 'Speaker' })).toBeTruthy();
+      expect(screen.queryByText(/Batas PJ Mahasiswa/i)).toBeNull();
+      expect(screen.queryByText(/Maks\./i)).toBeNull();
+
+      const speakerStockText =
+        screen.getByText(/\d+ \/ 4 unit/).textContent ?? '';
+      const speakerAvailable = Number(
+        speakerStockText.match(/(\d+)\s*\/\s*4/)?.[1] ?? '0',
+      );
+      expect(speakerAvailable).toBeGreaterThan(2);
+
+      fireEvent.click(screen.getByRole('button', { name: /Pinjam Speaker/i }));
+
+      const plusSpeakerBtn = screen.getByRole('button', {
+        name: 'Tambah jumlah Speaker',
+      }) as HTMLButtonElement;
+      const qtyGroup = screen.getByRole('group', { name: 'Jumlah Speaker' });
+
+      for (let count = 1; count < speakerAvailable; count += 1) {
+        expect(plusSpeakerBtn.disabled).toBe(false);
+        fireEvent.click(plusSpeakerBtn);
+      }
+
+      expect(within(qtyGroup).getByText(String(speakerAvailable))).toBeTruthy();
+      expect(plusSpeakerBtn.disabled).toBe(true);
       expect(
-        screen.queryByRole('group', { name: /Filter Kategori Barang/i }),
-      ).toBeNull();
+        screen.getByText(`1 barang · ${speakerAvailable} unit`),
+      ).toBeTruthy();
     });
 
-    it('allows Organisasi Mahasiswa to borrow Proyektor in Kebutuhan Kegiatan mode', () => {
+    it('completes the 3-stage basket flow for Organisasi Mahasiswa with auto-filled account data and decrements stock', () => {
       renderPage('organisasi_mahasiswa');
 
-      fireEvent.click(
-        screen.getByRole('button', { name: /Pinjam Proyektor/i }),
+      const speakerStockText =
+        screen.getByText(/\d+ \/ 4 unit/).textContent ?? '';
+      const speakerBefore = Number(
+        speakerStockText.match(/(\d+)\s*\/\s*4/)?.[1] ?? '0',
       );
-      const dialog = screen.getByRole('dialog');
 
-      expect(
-        within(dialog).getByRole('heading', {
-          name: /Formulir Peminjaman — Proyektor Epson EB-X06/i,
-        }),
-      ).toBeTruthy();
-      expect(
-        within(dialog).getByText(/Organisasi Mahasiswa • Kebutuhan Kegiatan/i),
-      ).toBeTruthy();
-      expect(
-        (within(dialog).getByLabelText(/Nama Organisasi/i) as HTMLInputElement)
-          .value,
-      ).toBe('HIMARPL');
-      expect(within(dialog).getByLabelText(/Nama Kegiatan/i)).toBeTruthy();
-      expect(within(dialog).getByLabelText(/Lokasi Kegiatan/i)).toBeTruthy();
-      expect(
-        within(dialog).getByLabelText(/Nomor Surat \/ Proposal Kegiatan/i),
-      ).toBeTruthy();
-      expect(within(dialog).queryByLabelText(/Mata Kuliah/i)).toBeNull();
-
-      const itemSelect = within(dialog).getByLabelText(
-        /Barang yang Dipinjam/i,
-      ) as HTMLSelectElement;
-      expect(itemSelect.options.length).toBe(6);
-    });
-
-    it('submits an Organisasi Mahasiswa loan for Proyektor and decrements stock', () => {
-      renderPage('organisasi_mahasiswa');
-
+      fireEvent.click(screen.getByRole('button', { name: /Pinjam Speaker/i }));
       fireEvent.click(
-        screen.getByRole('button', { name: /Pinjam Proyektor/i }),
+        screen.getByRole('button', { name: 'Tambah jumlah Speaker' }),
       );
-      const dialog = screen.getByRole('dialog');
 
-      fireEvent.change(within(dialog).getByLabelText(/No\. HP \/ WhatsApp/i), {
+      fireEvent.click(screen.getByRole('button', { name: 'Pengajuan Barang' }));
+
+      expect(
+        screen.getByRole('heading', { name: 'Detail Peminjaman' }),
+      ).toBeTruthy();
+      const tahapNav = screen.getByRole('navigation', {
+        name: 'Tahap peminjaman',
+      });
+      expect(
+        within(tahapNav)
+          .getByText('Detail Peminjaman')
+          .getAttribute('aria-current'),
+      ).toBe('step');
+
+      const namaInput = screen.getByLabelText(
+        'Nama Lengkap',
+      ) as HTMLInputElement;
+      const nimInput = screen.getByLabelText('NIM') as HTMLInputElement;
+      const organisasiInput = screen.getByLabelText(
+        'Nama Organisasi',
+      ) as HTMLInputElement;
+      expect(namaInput.value).toBe('Naufal Pratama');
+      expect(namaInput.readOnly).toBe(true);
+      expect(nimInput.value).toBe('2201089');
+      expect(nimInput.readOnly).toBe(true);
+      expect(organisasiInput.value).toBe('HIMARPL');
+      expect(organisasiInput.readOnly).toBe(true);
+      expect(screen.queryByLabelText('Program Studi')).toBeNull();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Kirim Permintaan' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.getByText('Nomor HP / WhatsApp wajib diisi.')).toBeTruthy();
+      expect(screen.getByText('Nama kegiatan wajib diisi.')).toBeTruthy();
+      expect(screen.getByText('Lokasi kegiatan wajib diisi.')).toBeTruthy();
+      expect(
+        screen.getByText('Nomor surat / proposal kegiatan wajib diisi.'),
+      ).toBeTruthy();
+
+      fireEvent.change(screen.getByLabelText('No. HP / WhatsApp *'), {
         target: { value: '081999888777' },
       });
-      fireEvent.change(within(dialog).getByLabelText(/Nama Organisasi/i), {
-        target: { value: 'BEM UPI Cibiru' },
+      fireEvent.change(screen.getByLabelText('Nama Kegiatan *'), {
+        target: { value: 'Workshop UI/UX HIMARPL' },
       });
-      fireEvent.change(within(dialog).getByLabelText(/Nama Kegiatan/i), {
-        target: { value: 'Masa Orientasi Mahasiswa Baru' },
-      });
-      fireEvent.change(within(dialog).getByLabelText(/Lokasi Kegiatan/i), {
-        target: { value: 'Lapangan Utama' },
+      fireEvent.change(screen.getByLabelText('Lokasi Kegiatan *'), {
+        target: { value: 'Aula Kampus Cibiru' },
       });
       fireEvent.change(
-        within(dialog).getByLabelText(/Nomor Surat \/ Proposal Kegiatan/i),
+        screen.getByLabelText('Nomor Surat / Proposal Kegiatan *'),
         {
-          target: { value: '088/BEM/VI/2025' },
+          target: { value: '088/HIMARPL/VI/2025' },
         },
       );
 
-      fireEvent.click(
-        within(dialog).getByRole('button', { name: /Ajukan Peminjaman/i }),
-      );
+      fireEvent.click(screen.getByRole('button', { name: 'Kirim Permintaan' }));
 
-      expect(screen.queryByRole('dialog')).toBeNull();
       expect(
-        screen.getByText(
-          /Proyektor Epson EB-X06 \(Organisasi Mahasiswa — Kebutuhan Kegiatan\) berhasil dikirim/i,
+        screen.getByRole('heading', { name: 'Detail Peminjaman' }),
+      ).toBeTruthy();
+      expect(
+        within(tahapNav).getByText('Konfirmasi').getAttribute('aria-current'),
+      ).toBe('step');
+
+      const successDialog = screen.getByRole('dialog');
+      expect(
+        within(successDialog).getByRole('heading', {
+          name: 'Pengajuan Peminjaman Berhasil',
+        }),
+      ).toBeTruthy();
+      expect(within(successDialog).getByText('Speaker · 2 unit')).toBeTruthy();
+      expect(
+        within(successDialog).getByText(
+          /Workshop UI\/UX HIMARPL · Aula Kampus Cibiru/i,
         ),
       ).toBeTruthy();
-      expect(screen.getByText('2 / 5 unit')).toBeTruthy();
 
-      const table = screen.getByRole('table');
-      expect(within(table).getByText(/BEM UPI Cibiru/i)).toBeTruthy();
-    });
-
-    it('cancels a pending Organisasi Mahasiswa loan and restores Speaker stock', () => {
-      renderPage('organisasi_mahasiswa');
-
-      expect(screen.getByText('2 / 4 unit')).toBeTruthy();
-
-      const cancelButtons = screen.getAllByRole('button', {
-        name: 'Batalkan',
-      });
-      fireEvent.click(cancelButtons[0]);
-
-      expect(screen.getByText('3 / 4 unit')).toBeTruthy();
-      expect(screen.getByText('Dibatalkan')).toBeTruthy();
+      fireEvent.click(
+        within(successDialog).getByRole('button', { name: 'Selesai' }),
+      );
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(
+        screen.getByRole('heading', { name: 'Katalog Inventaris' }),
+      ).toBeTruthy();
+      expect(screen.getByText('0 barang · 0 unit')).toBeTruthy();
+      expect(screen.getByText(`${speakerBefore - 2} / 4 unit`)).toBeTruthy();
     });
   });
 });

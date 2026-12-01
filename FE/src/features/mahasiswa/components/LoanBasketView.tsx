@@ -1,8 +1,13 @@
 import { Badge, Card, PillButton } from '../../../shared/ui';
+import type { BorrowerType } from '../data/peminjamanBarang';
 import { useLoanBasket } from '../hooks/useLoanBasket';
 import { LoanBasketDetailModal } from './LoanBasketDetailModal';
 import { LoanBasketSuccessModal } from './LoanBasketSuccessModal';
 import { LoanItemIllustration } from './LoanItemIllustration';
+
+export interface LoanBasketViewProps {
+  verifiedRole?: BorrowerType;
+}
 
 function formatTanggal(isoDate: string): string {
   const date = new Date(`${isoDate}T00:00:00`);
@@ -17,7 +22,9 @@ function formatTanggal(isoDate: string): string {
   }).format(date);
 }
 
-export function LoanBasketView() {
+export function LoanBasketView({
+  verifiedRole = 'pj_mahasiswa',
+}: LoanBasketViewProps) {
   const {
     activeUser,
     lines,
@@ -36,7 +43,7 @@ export function LoanBasketView() {
     dismissSubmissionSuccess,
     updateDetailField,
     handleSubmit,
-  } = useLoanBasket();
+  } = useLoanBasket(verifiedRole);
 
   const periodeLabel = isScheduleValid
     ? formatTanggal(tanggalPinjam)
@@ -113,6 +120,7 @@ export function LoanBasketView() {
 
       {isDetailOpen ? (
         <LoanBasketDetailModal
+          verifiedRole={verifiedRole}
           activeUser={activeUser}
           lines={selectedLines}
           totalUnits={totalUnits}
@@ -128,7 +136,9 @@ export function LoanBasketView() {
           <header className="mhs-basket-heading">
             <h1 className="mhs-basket-title">Katalog Inventaris</h1>
             <p className="mhs-basket-subtitle">
-              Pilih barang kebutuhan kuliah yang ingin Anda pinjam hari ini.
+              {verifiedRole === 'pj_mahasiswa'
+                ? 'Pilih barang kebutuhan kuliah yang ingin Anda pinjam hari ini.'
+                : 'Pilih barang kebutuhan kegiatan organisasi yang ingin Anda pinjam hari ini.'}
             </p>
           </header>
 
@@ -221,10 +231,12 @@ export function LoanBasketView() {
                                 <span>Lokasi ambil</span>
                                 <span>{item.location}</span>
                               </div>
-                              <div className="mhs-loan-item-card__meta-row">
-                                <span>Batas PJ Mahasiswa</span>
-                                <strong>Maks. {maxQuantity} unit</strong>
-                              </div>
+                              {verifiedRole === 'pj_mahasiswa' ? (
+                                <div className="mhs-loan-item-card__meta-row">
+                                  <span>Batas PJ Mahasiswa</span>
+                                  <strong>Maks. {maxQuantity} unit</strong>
+                                </div>
+                              ) : null}
                             </div>
 
                             {isOutOfStock ? (

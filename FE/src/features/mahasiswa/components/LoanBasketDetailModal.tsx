@@ -8,7 +8,10 @@ import {
   PillButton,
   TimePicker,
 } from '../../../shared/ui';
-import type { VerifiedBorrowerUser } from '../data/peminjamanBarang';
+import type {
+  BorrowerType,
+  VerifiedBorrowerUser,
+} from '../data/peminjamanBarang';
 import {
   MAX_BASKET_NOTES_LENGTH,
   type BasketDetailErrors,
@@ -18,6 +21,7 @@ import {
 import { LoanItemIllustration } from './LoanItemIllustration';
 
 export interface LoanBasketDetailModalProps {
+  verifiedRole: BorrowerType;
   activeUser: VerifiedBorrowerUser;
   lines: readonly BasketLine[];
   totalUnits: number;
@@ -33,6 +37,7 @@ export interface LoanBasketDetailModalProps {
 }
 
 export function LoanBasketDetailModal({
+  verifiedRole,
   activeUser,
   lines,
   totalUnits,
@@ -43,6 +48,9 @@ export function LoanBasketDetailModal({
   onSubmit,
   onUpdateField,
 }: LoanBasketDetailModalProps) {
+  const isPjMahasiswa = verifiedRole === 'pj_mahasiswa';
+  const organizationName = activeUser.organizationName ?? 'HIMARPL';
+
   return (
     <section
       className="mhs-basket-detail-page"
@@ -53,7 +61,9 @@ export function LoanBasketDetailModal({
           Detail Peminjaman
         </h1>
         <p className="mhs-basket-subtitle">
-          Lengkapi jadwal dan keperluan kuliah sebelum mengirim permintaan.
+          {isPjMahasiswa
+            ? 'Lengkapi jadwal dan keperluan kuliah sebelum mengirim permintaan.'
+            : 'Lengkapi jadwal dan keperluan kegiatan organisasi sebelum mengirim permintaan.'}
         </p>
       </header>
 
@@ -77,45 +87,126 @@ export function LoanBasketDetailModal({
                 <Input id="basket-nim" value={activeUser.nim} readOnly />
               </FormField>
 
-              <FormField id="basket-prodi" label="Program Studi">
-                <Input
-                  id="basket-prodi"
-                  value={activeUser.prodi ?? 'RPL'}
-                  readOnly
-                />
-              </FormField>
+              {isPjMahasiswa ? (
+                <FormField id="basket-prodi" label="Program Studi">
+                  <Input
+                    id="basket-prodi"
+                    value={activeUser.prodi ?? 'RPL'}
+                    readOnly
+                  />
+                </FormField>
+              ) : (
+                <FormField id="basket-organisasi" label="Nama Organisasi">
+                  <Input
+                    id="basket-organisasi"
+                    value={organizationName}
+                    readOnly
+                  />
+                </FormField>
+              )}
 
-              <FormField
-                id="basket-kelas"
-                label="Kelas / Angkatan *"
-                error={errors.kelas}
-              >
-                <Input
-                  id="basket-kelas"
-                  placeholder="Contoh: 4A"
-                  value={values.kelas}
-                  hasError={Boolean(errors.kelas)}
-                  onChange={(event) =>
-                    onUpdateField('kelas', event.target.value)
-                  }
-                />
-              </FormField>
+              {isPjMahasiswa ? (
+                <>
+                  <FormField
+                    id="basket-kelas"
+                    label="Kelas / Angkatan *"
+                    error={errors.kelas}
+                  >
+                    <Input
+                      id="basket-kelas"
+                      placeholder="Contoh: 4A"
+                      value={values.kelas}
+                      hasError={Boolean(errors.kelas)}
+                      onChange={(event) =>
+                        onUpdateField('kelas', event.target.value)
+                      }
+                    />
+                  </FormField>
 
-              <FormField
-                id="basket-ruangan"
-                label="Ruangan Kuliah *"
-                error={errors.ruangan}
-              >
-                <Input
-                  id="basket-ruangan"
-                  placeholder="Contoh: Lab Multimedia (R.12)"
-                  value={values.ruangan}
-                  hasError={Boolean(errors.ruangan)}
-                  onChange={(event) =>
-                    onUpdateField('ruangan', event.target.value)
-                  }
-                />
-              </FormField>
+                  <FormField
+                    id="basket-ruangan"
+                    label="Ruangan Kuliah *"
+                    error={errors.ruangan}
+                  >
+                    <Input
+                      id="basket-ruangan"
+                      placeholder="Contoh: Lab Multimedia (R.12)"
+                      value={values.ruangan}
+                      hasError={Boolean(errors.ruangan)}
+                      onChange={(event) =>
+                        onUpdateField('ruangan', event.target.value)
+                      }
+                    />
+                  </FormField>
+                </>
+              ) : (
+                <>
+                  <FormField
+                    id="basket-contact-phone"
+                    label="No. HP / WhatsApp *"
+                    error={errors.contactPhone}
+                  >
+                    <Input
+                      id="basket-contact-phone"
+                      type="tel"
+                      placeholder="Contoh: 081234567890"
+                      value={values.contactPhone}
+                      hasError={Boolean(errors.contactPhone)}
+                      onChange={(event) =>
+                        onUpdateField('contactPhone', event.target.value)
+                      }
+                    />
+                  </FormField>
+
+                  <FormField
+                    id="basket-nama-kegiatan"
+                    label="Nama Kegiatan *"
+                    error={errors.namaKegiatan}
+                  >
+                    <Input
+                      id="basket-nama-kegiatan"
+                      placeholder="Contoh: Seminar Nasional Teknologi"
+                      value={values.namaKegiatan}
+                      hasError={Boolean(errors.namaKegiatan)}
+                      onChange={(event) =>
+                        onUpdateField('namaKegiatan', event.target.value)
+                      }
+                    />
+                  </FormField>
+
+                  <FormField
+                    id="basket-lokasi-kegiatan"
+                    label="Lokasi Kegiatan *"
+                    error={errors.lokasiKegiatan}
+                  >
+                    <Input
+                      id="basket-lokasi-kegiatan"
+                      placeholder="Contoh: Aula Barat UPI Cibiru"
+                      value={values.lokasiKegiatan}
+                      hasError={Boolean(errors.lokasiKegiatan)}
+                      onChange={(event) =>
+                        onUpdateField('lokasiKegiatan', event.target.value)
+                      }
+                    />
+                  </FormField>
+
+                  <FormField
+                    id="basket-nomor-surat"
+                    label="Nomor Surat / Proposal Kegiatan *"
+                    error={errors.nomorSurat}
+                  >
+                    <Input
+                      id="basket-nomor-surat"
+                      placeholder="Contoh: 031/SU/HIMARPL/VI/2025"
+                      value={values.nomorSurat}
+                      hasError={Boolean(errors.nomorSurat)}
+                      onChange={(event) =>
+                        onUpdateField('nomorSurat', event.target.value)
+                      }
+                    />
+                  </FormField>
+                </>
+              )}
 
               <FormField
                 id="basket-jam-mulai"
@@ -229,8 +320,10 @@ export function LoanBasketDetailModal({
               </dd>
             </div>
             <div>
-              <dt>Program Studi</dt>
-              <dd>{activeUser.prodi ?? 'RPL'}</dd>
+              <dt>{isPjMahasiswa ? 'Program Studi' : 'Organisasi'}</dt>
+              <dd>
+                {isPjMahasiswa ? (activeUser.prodi ?? 'RPL') : organizationName}
+              </dd>
             </div>
             <div>
               <dt>Total Barang</dt>

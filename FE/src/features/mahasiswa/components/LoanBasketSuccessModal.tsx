@@ -40,8 +40,8 @@ export function LoanBasketSuccessModal({
             ))}
           </div>
           <p className="mhs-basket-success__meta">
-            {periodeLabel} · {success.jamMulai}–{success.jamSelesai} · Kelas{' '}
-            {success.kelas} · {success.ruangan}
+            {periodeLabel} · {success.jamMulai}–{success.jamSelesai} ·{' '}
+            {success.summaryMeta}
           </p>
         </div>
 

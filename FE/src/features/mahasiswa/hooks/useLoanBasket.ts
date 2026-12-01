@@ -3,9 +3,11 @@ import {
   DEMO_VERIFIED_USERS,
   generateReferenceNo,
   getAvailableStockForDate,
+  getPurposeCategory,
   loadLoanState,
   PJ_BASKET_ITEM_IDS,
   saveLoanState,
+  type BorrowerType,
   type ItemLoanRecord,
   type LoanItem,
   type LoanItemId,
@@ -36,6 +38,10 @@ export interface BasketLine {
 export interface BasketDetailValues {
   kelas: string;
   ruangan: string;
+  contactPhone: string;
+  namaKegiatan: string;
+  lokasiKegiatan: string;
+  nomorSurat: string;
   jamMulai: string;
   jamSelesai: string;
   notes: string;
@@ -48,13 +54,31 @@ export type BasketDetailErrors = Partial<
 export interface BasketSubmissionSuccess {
   message: string;
   items: readonly { id: LoanItemId; name: string; quantity: number }[];
-  kelas: string;
-  ruangan: string;
   jamMulai: string;
   jamSelesai: string;
+  summaryMeta: string;
 }
 
-function createDefaultEntries(items: readonly LoanItem[]): BasketEntry[] {
+const INITIAL_DETAIL_VALUES: BasketDetailValues = {
+  kelas: '',
+  ruangan: '',
+  contactPhone: '',
+  namaKegiatan: '',
+  lokasiKegiatan: '',
+  nomorSurat: '',
+  jamMulai: '08:00',
+  jamSelesai: '10:00',
+  notes: '',
+};
+
+function createDefaultEntries(
+  items: readonly LoanItem[],
+  verifiedRole: BorrowerType = 'pj_mahasiswa',
+): BasketEntry[] {
+  if (verifiedRole === 'organisasi_mahasiswa') {
+    return items.map((item) => ({ itemId: item.id, quantity: 0 }));
+  }
+
   return PJ_BASKET_ITEM_IDS.flatMap((itemId) => {
     const item = items.find((entry) => entry.id === itemId);
     if (!item) {
@@ -68,30 +92,32 @@ function createDefaultEntries(items: readonly LoanItem[]): BasketEntry[] {
 export function getMaxBasketQuantity(
   item: LoanItem,
   availableOnDate: number = item.availableStock,
+  verifiedRole: BorrowerType = 'pj_mahasiswa',
 ): number {
+  if (verifiedRole === 'organisasi_mahasiswa') {
+    return Math.max(0, availableOnDate);
+  }
+
   return availableOnDate > 0
     ? Math.min(availableOnDate, item.maxPerLoan.pj_mahasiswa)
     : 0;
 }
 
-export function useLoanBasket() {
+export function useLoanBasket(verifiedRole: BorrowerType = 'pj_mahasiswa') {
+  const activeUser = DEMO_VERIFIED_USERS[verifiedRole];
   const [initialState] = useState(() => loadLoanState());
   const [items, setItems] = useState<LoanItem[]>(initialState.items);
   const [records, setRecords] = useState<ItemLoanRecord[]>(
     initialState.records,
   );
   const [entries, setEntries] = useState<BasketEntry[]>(() =>
-    createDefaultEntries(initialState.items),
+    createDefaultEntries(initialState.items, verifiedRole),
   );
   const [tanggalPinjam] = useState<string>(() => getTodayIsoDate());
   const [isDetailOpen, setIsDetailOpen] = useState(false);
-  const [detailValues, setDetailValues] = useState<BasketDetailValues>({
-    kelas: '',
-    ruangan: '',
-    jamMulai: '08:00',
-    jamSelesai: '10:00',
-    notes: '',
-  });
+  const [detailValues, setDetailValues] = useState<BasketDetailValues>(
+    INITIAL_DETAIL_VALUES,
+  );
   const [errors, setErrors] = useState<BasketDetailErrors>({});
   const [modalError, setModalError] = useState<string | null>(null);
   const [submissionSuccess, setSubmissionSuccess] =
@@ -111,7 +137,11 @@ export function useLoanBasket() {
       records,
       tanggalPinjam,
     );
-    const maxQuantity = getMaxBasketQuantity(item, availableOnDate);
+    const maxQuantity = getMaxBasketQuantity(
+      item,
+      availableOnDate,
+      verifiedRole,
+    );
 
     return [
       {
@@ -136,13 +166,7 @@ export function useLoanBasket() {
     setEntries((previous) =>
       previous.map((entry) => ({ ...entry, quantity: 0 })),
     );
-    setDetailValues({
-      kelas: '',
-      ruangan: '',
-      jamMulai: '08:00',
-      jamSelesai: '10:00',
-      notes: '',
-    });
+    setDetailValues(INITIAL_DETAIL_VALUES);
     setErrors({});
     setModalError(null);
   }
@@ -181,7 +205,11 @@ export function useLoanBasket() {
           records,
           tanggalPinjam,
         );
-        const maxQuantity = getMaxBasketQuantity(item, availableOnDate);
+        const maxQuantity = getMaxBasketQuantity(
+          item,
+          availableOnDate,
+          verifiedRole,
+        );
 
         return {
           ...entry,
@@ -263,12 +291,31 @@ export function useLoanBasket() {
       return;
     }
 
-    if (!detailValues.kelas.trim()) {
-      validationErrors.kelas = 'Kelas wajib diisi.';
-    }
+    if (verifiedRole === 'pj_mahasiswa') {
+      if (!detailValues.kelas.trim()) {
+        validationErrors.kelas = 'Kelas wajib diisi.';
+      }
 
-    if (!detailValues.ruangan.trim()) {
-      validationErrors.ruangan = 'Ruangan kuliah wajib diisi.';
+      if (!detailValues.ruangan.trim()) {
+        validationErrors.ruangan = 'Ruangan kuliah wajib diisi.';
+      }
+    } else {
+      if (!detailValues.contactPhone.trim()) {
+        validationErrors.contactPhone = 'Nomor HP / WhatsApp wajib diisi.';
+      }
+
+      if (!detailValues.namaKegiatan.trim()) {
+        validationErrors.namaKegiatan = 'Nama kegiatan wajib diisi.';
+      }
+
+      if (!detailValues.lokasiKegiatan.trim()) {
+        validationErrors.lokasiKegiatan = 'Lokasi kegiatan wajib diisi.';
+      }
+
+      if (!detailValues.nomorSurat.trim()) {
+        validationErrors.nomorSurat =
+          'Nomor surat / proposal kegiatan wajib diisi.';
+      }
     }
 
     if (!detailValues.jamMulai) {
@@ -295,22 +342,40 @@ export function useLoanBasket() {
       return;
     }
 
-    const activeUser = DEMO_VERIFIED_USERS.pj_mahasiswa;
+    const purposeCategory = getPurposeCategory(verifiedRole);
+    const trimmedKelas = detailValues.kelas.trim();
+    const trimmedRuangan = detailValues.ruangan.trim();
+    const trimmedContactPhone = detailValues.contactPhone.trim();
+    const trimmedNamaKegiatan = detailValues.namaKegiatan.trim();
+    const trimmedLokasiKegiatan = detailValues.lokasiKegiatan.trim();
+    const trimmedNomorSurat = detailValues.nomorSurat.trim();
+    const organizationName = activeUser.organizationName ?? 'HIMARPL';
+
     const newRecords: ItemLoanRecord[] = selectedLines.map((line, index) => ({
       id: `loan-${Date.now()}-${records.length + index + 1}`,
       referenceNo: generateReferenceNo(records.length + index),
-      borrowerType: 'pj_mahasiswa',
-      purposeCategory: 'kuliah',
+      borrowerType: verifiedRole,
+      purposeCategory,
       itemId: line.item.id,
       itemCode: line.item.code,
       itemName: line.item.name,
       quantity: line.quantity,
       borrowerName: activeUser.name,
       borrowerNim: activeUser.nim,
-      contactPhone: '',
-      prodi: activeUser.prodi ?? 'RPL',
-      kelas: detailValues.kelas.trim(),
-      ruangan: detailValues.ruangan.trim(),
+      contactPhone:
+        verifiedRole === 'organisasi_mahasiswa' ? trimmedContactPhone : '',
+      ...(verifiedRole === 'pj_mahasiswa'
+        ? {
+            prodi: activeUser.prodi ?? 'RPL',
+            kelas: trimmedKelas,
+            ruangan: trimmedRuangan,
+          }
+        : {
+            namaOrganisasi: organizationName,
+            namaKegiatan: trimmedNamaKegiatan,
+            lokasiKegiatan: trimmedLokasiKegiatan,
+            nomorSurat: trimmedNomorSurat,
+          }),
       tanggalPinjam,
       jamMulai: detailValues.jamMulai,
       tanggalKembali,
@@ -333,8 +398,6 @@ export function useLoanBasket() {
     });
     const nextRecords = [...newRecords, ...records];
 
-    const submittedKelas = detailValues.kelas.trim();
-    const submittedRuangan = detailValues.ruangan.trim();
     const submittedJamMulai = detailValues.jamMulai;
     const submittedJamSelesai = detailValues.jamSelesai;
     const submittedItems = selectedLines.map((line) => ({
@@ -342,6 +405,10 @@ export function useLoanBasket() {
       name: line.item.name,
       quantity: line.quantity,
     }));
+    const summaryMeta =
+      verifiedRole === 'pj_mahasiswa'
+        ? `Kelas ${trimmedKelas} · ${trimmedRuangan}`
+        : `${trimmedNamaKegiatan} · ${trimmedLokasiKegiatan}`;
 
     setItems(nextItems);
     setRecords(nextRecords);
@@ -351,15 +418,15 @@ export function useLoanBasket() {
     setSubmissionSuccess({
       message: `${newRecords.length} pengajuan peminjaman (${totalUnits} unit) berhasil dikirim dan menunggu persetujuan admin.`,
       items: submittedItems,
-      kelas: submittedKelas,
-      ruangan: submittedRuangan,
       jamMulai: submittedJamMulai,
       jamSelesai: submittedJamSelesai,
+      summaryMeta,
     });
   }
 
   return {
-    activeUser: DEMO_VERIFIED_USERS.pj_mahasiswa,
+    verifiedRole,
+    activeUser,
     lines,
     selectedLines,
     totalUnits,
