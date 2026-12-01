@@ -67,6 +67,24 @@ export function LoanBasketDetailModal({
 
           <form onSubmit={onSubmit} noValidate>
             <div className="mhs-basket-modal__grid">
+              <div className="mhs-basket-modal__span-2">
+                <FormField id="basket-nama" label="Nama Lengkap">
+                  <Input id="basket-nama" value={activeUser.name} readOnly />
+                </FormField>
+              </div>
+
+              <FormField id="basket-nim" label="NIM">
+                <Input id="basket-nim" value={activeUser.nim} readOnly />
+              </FormField>
+
+              <FormField id="basket-prodi" label="Program Studi">
+                <Input
+                  id="basket-prodi"
+                  value={activeUser.prodi ?? 'RPL'}
+                  readOnly
+                />
+              </FormField>
+
               <FormField
                 id="basket-kelas"
                 label="Kelas / Angkatan *"

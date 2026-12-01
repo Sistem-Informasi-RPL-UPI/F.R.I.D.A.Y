@@ -2734,6 +2734,12 @@ main {
 .mhs-basket-modal__textarea {
   resize: none;
   min-height: 104px;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.mhs-basket-modal__textarea::-webkit-scrollbar {
+  display: none;
 }
 
 .mhs-basket-modal__counter {

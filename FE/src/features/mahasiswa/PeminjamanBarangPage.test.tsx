@@ -275,6 +275,20 @@ describe('PeminjamanBarangPage', () => {
       expect(screen.getByText('Kelas wajib diisi.')).toBeTruthy();
       expect(screen.getByText('Ruangan kuliah wajib diisi.')).toBeTruthy();
 
+      const namaInput = screen.getByLabelText(
+        'Nama Lengkap',
+      ) as HTMLInputElement;
+      const nimInput = screen.getByLabelText('NIM') as HTMLInputElement;
+      const prodiInput = screen.getByLabelText(
+        'Program Studi',
+      ) as HTMLInputElement;
+      expect(namaInput.value).toBe('Alya Rahmadani');
+      expect(namaInput.readOnly).toBe(true);
+      expect(nimInput.value).toBe('2201024');
+      expect(nimInput.readOnly).toBe(true);
+      expect(prodiInput.value).toBe('RPL');
+      expect(prodiInput.readOnly).toBe(true);
+
       fireEvent.change(screen.getByLabelText('Kelas / Angkatan *'), {
         target: { value: '4B' },
       });
@@ -305,7 +319,7 @@ describe('PeminjamanBarangPage', () => {
       expect(notesField.value).toHaveLength(500);
       expect(screen.getByText('500 / 500 karakter')).toBeTruthy();
 
-      fireEvent.click(screen.getByRole('button', { name: 'Kirim permintaan' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Kirim Permintaan' }));
 
       // Saat pop-up konfirmasi terbuka, background tetap di Tahap 2 dan breadcrumb aktif di Tahap 3
       expect(
