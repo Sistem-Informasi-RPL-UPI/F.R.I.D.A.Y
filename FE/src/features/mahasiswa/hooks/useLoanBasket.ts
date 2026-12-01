@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
   DEMO_VERIFIED_USERS,
   generateReferenceNo,
@@ -42,6 +42,8 @@ export interface BasketDetailValues {
   namaKegiatan: string;
   lokasiKegiatan: string;
   nomorSurat: string;
+  tanggalPinjam: string;
+  tanggalKembali: string;
   jamMulai: string;
   jamSelesai: string;
   notes: string;
@@ -59,17 +61,24 @@ export interface BasketSubmissionSuccess {
   summaryMeta: string;
 }
 
-const INITIAL_DETAIL_VALUES: BasketDetailValues = {
-  kelas: '',
-  ruangan: '',
-  contactPhone: '',
-  namaKegiatan: '',
-  lokasiKegiatan: '',
-  nomorSurat: '',
-  jamMulai: '08:00',
-  jamSelesai: '10:00',
-  notes: '',
-};
+function createInitialDetailValues(
+  verifiedRole: BorrowerType,
+  todayDate: string,
+): BasketDetailValues {
+  return {
+    kelas: '',
+    ruangan: '',
+    contactPhone: '',
+    namaKegiatan: '',
+    lokasiKegiatan: '',
+    nomorSurat: '',
+    tanggalPinjam: verifiedRole === 'pj_mahasiswa' ? todayDate : '',
+    tanggalKembali: verifiedRole === 'pj_mahasiswa' ? todayDate : '',
+    jamMulai: '08:00',
+    jamSelesai: '10:00',
+    notes: '',
+  };
+}
 
 function createDefaultEntries(
   items: readonly LoanItem[],
@@ -113,18 +122,21 @@ export function useLoanBasket(verifiedRole: BorrowerType = 'pj_mahasiswa') {
   const [entries, setEntries] = useState<BasketEntry[]>(() =>
     createDefaultEntries(initialState.items, verifiedRole),
   );
-  const [tanggalPinjam] = useState<string>(() => getTodayIsoDate());
+  const [todayDate] = useState<string>(() => getTodayIsoDate());
   const [isDetailOpen, setIsDetailOpen] = useState(false);
-  const [detailValues, setDetailValues] = useState<BasketDetailValues>(
-    INITIAL_DETAIL_VALUES,
+  const [detailValues, setDetailValues] = useState<BasketDetailValues>(() =>
+    createInitialDetailValues(verifiedRole, todayDate),
   );
   const [errors, setErrors] = useState<BasketDetailErrors>({});
   const [modalError, setModalError] = useState<string | null>(null);
   const [submissionSuccess, setSubmissionSuccess] =
     useState<BasketSubmissionSuccess | null>(null);
 
-  const isScheduleValid = Boolean(tanggalPinjam);
-  const tanggalKembali = tanggalPinjam;
+  const tanggalPinjam = detailValues.tanggalPinjam;
+  const tanggalKembali = detailValues.tanggalKembali;
+  const activeStockDate = tanggalPinjam || todayDate;
+  const isScheduleValid =
+    verifiedRole === 'organisasi_mahasiswa' || Boolean(tanggalPinjam);
 
   const lines: BasketLine[] = entries.flatMap((entry) => {
     const item = items.find((candidate) => candidate.id === entry.itemId);
@@ -135,7 +147,7 @@ export function useLoanBasket(verifiedRole: BorrowerType = 'pj_mahasiswa') {
     const availableOnDate = getAvailableStockForDate(
       item,
       records,
-      tanggalPinjam,
+      activeStockDate,
     );
     const maxQuantity = getMaxBasketQuantity(
       item,
@@ -160,16 +172,16 @@ export function useLoanBasket(verifiedRole: BorrowerType = 'pj_mahasiswa') {
     0,
   );
 
-  function dismissSubmissionSuccess() {
+  const dismissSubmissionSuccess = useCallback(() => {
     setSubmissionSuccess(null);
     setIsDetailOpen(false);
     setEntries((previous) =>
       previous.map((entry) => ({ ...entry, quantity: 0 })),
     );
-    setDetailValues(INITIAL_DETAIL_VALUES);
+    setDetailValues(createInitialDetailValues(verifiedRole, todayDate));
     setErrors({});
     setModalError(null);
-  }
+  }, [verifiedRole, todayDate]);
 
   useEffect(() => {
     if (!submissionSuccess) {
@@ -186,7 +198,7 @@ export function useLoanBasket(verifiedRole: BorrowerType = 'pj_mahasiswa') {
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [submissionSuccess]);
+  }, [submissionSuccess, dismissSubmissionSuccess]);
 
   function updateQuantity(itemId: LoanItemId, nextQuantity: number) {
     setEntries((previous) =>
@@ -203,7 +215,7 @@ export function useLoanBasket(verifiedRole: BorrowerType = 'pj_mahasiswa') {
         const availableOnDate = getAvailableStockForDate(
           item,
           records,
-          tanggalPinjam,
+          activeStockDate,
         );
         const maxQuantity = getMaxBasketQuantity(
           item,
@@ -253,7 +265,18 @@ export function useLoanBasket(verifiedRole: BorrowerType = 'pj_mahasiswa') {
         : value
     ) as BasketDetailValues[K];
 
-    setDetailValues((previous) => ({ ...previous, [field]: nextValue }));
+    setDetailValues((previous) => {
+      const updated = { ...previous, [field]: nextValue };
+      if (
+        field === 'tanggalPinjam' &&
+        typeof nextValue === 'string' &&
+        previous.tanggalKembali &&
+        previous.tanggalKembali < nextValue
+      ) {
+        updated.tanggalKembali = '';
+      }
+      return updated;
+    });
     setErrors((previous) => {
       if (!previous[field]) {
         return previous;
@@ -316,6 +339,15 @@ export function useLoanBasket(verifiedRole: BorrowerType = 'pj_mahasiswa') {
         validationErrors.nomorSurat =
           'Nomor surat / proposal kegiatan wajib diisi.';
       }
+
+      if (!detailValues.tanggalPinjam) {
+        validationErrors.tanggalPinjam =
+          'Tanggal mulai kegiatan wajib dipilih.';
+      }
+
+      if (!detailValues.tanggalKembali) {
+        validationErrors.tanggalKembali = 'Tanggal pengembalian wajib dipilih.';
+      }
     }
 
     if (!detailValues.jamMulai) {
@@ -324,12 +356,26 @@ export function useLoanBasket(verifiedRole: BorrowerType = 'pj_mahasiswa') {
 
     if (!detailValues.jamSelesai) {
       validationErrors.jamSelesai = 'Jam selesai wajib diisi.';
+    } else if (verifiedRole === 'pj_mahasiswa') {
+      if (
+        detailValues.jamMulai &&
+        detailValues.jamSelesai <= detailValues.jamMulai
+      ) {
+        validationErrors.jamSelesai =
+          'Jam selesai harus lebih akhir dari jam mulai.';
+      }
     } else if (
+      detailValues.tanggalPinjam &&
       detailValues.jamMulai &&
-      detailValues.jamSelesai <= detailValues.jamMulai
+      detailValues.tanggalKembali &&
+      detailValues.jamSelesai
     ) {
-      validationErrors.jamSelesai =
-        'Jam selesai harus lebih akhir dari jam mulai.';
+      const startIso = `${detailValues.tanggalPinjam}T${detailValues.jamMulai}`;
+      const endIso = `${detailValues.tanggalKembali}T${detailValues.jamSelesai}`;
+      if (endIso <= startIso) {
+        validationErrors.jamSelesai =
+          'Waktu pengembalian harus lebih akhir dari waktu mulai pinjam.';
+      }
     }
 
     if (detailValues.notes.length > MAX_BASKET_NOTES_LENGTH) {
@@ -430,6 +476,7 @@ export function useLoanBasket(verifiedRole: BorrowerType = 'pj_mahasiswa') {
     lines,
     selectedLines,
     totalUnits,
+    minDate: todayDate,
     tanggalPinjam,
     tanggalKembali,
     isScheduleValid,

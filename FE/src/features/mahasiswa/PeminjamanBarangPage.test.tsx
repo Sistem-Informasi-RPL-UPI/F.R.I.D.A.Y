@@ -467,6 +467,22 @@ describe('PeminjamanBarangPage', () => {
       expect(organisasiInput.readOnly).toBe(true);
       expect(screen.queryByLabelText('Program Studi')).toBeNull();
 
+      const startDateTrigger = screen.getByLabelText(
+        'Tanggal Mulai Kegiatan *',
+      );
+      const endDateTrigger = screen.getByLabelText('Tanggal Pengembalian *');
+      expect(startDateTrigger.textContent).toContain('Pilih tanggal');
+      expect(endDateTrigger.textContent).toContain('Pilih tanggal');
+
+      const summaryAside = screen.getByRole('complementary', {
+        name: 'Ringkasan pengajuan',
+      });
+      expect(
+        within(summaryAside).getByText(
+          '1 barang · 2 unit · Tanggal belum dipilih',
+        ),
+      ).toBeTruthy();
+
       fireEvent.click(screen.getByRole('button', { name: 'Kirim Permintaan' }));
       expect(screen.queryByRole('dialog')).toBeNull();
       expect(screen.getByText('Nomor HP / WhatsApp wajib diisi.')).toBeTruthy();
@@ -474,6 +490,12 @@ describe('PeminjamanBarangPage', () => {
       expect(screen.getByText('Lokasi kegiatan wajib diisi.')).toBeTruthy();
       expect(
         screen.getByText('Nomor surat / proposal kegiatan wajib diisi.'),
+      ).toBeTruthy();
+      expect(
+        screen.getByText('Tanggal mulai kegiatan wajib dipilih.'),
+      ).toBeTruthy();
+      expect(
+        screen.getByText('Tanggal pengembalian wajib dipilih.'),
       ).toBeTruthy();
 
       fireEvent.change(screen.getByLabelText('No. HP / WhatsApp *'), {
@@ -491,6 +513,53 @@ describe('PeminjamanBarangPage', () => {
           target: { value: '088/HIMARPL/VI/2025' },
         },
       );
+
+      // Pilih rentang tanggal (hari ini s/d bulan berikutnya) via DatePicker kustom
+      const targetStart = new Date();
+      const targetEnd = new Date(
+        targetStart.getFullYear(),
+        targetStart.getMonth() + 1,
+        12,
+      );
+      const formatShortId = (d: Date) =>
+        new Intl.DateTimeFormat('id-ID', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+        }).format(d);
+
+      fireEvent.click(startDateTrigger);
+      const startCalendar = screen.getByRole('dialog', {
+        name: 'Pilih tanggal',
+      });
+      fireEvent.click(
+        within(startCalendar).getByRole('button', {
+          name: formatShortId(targetStart),
+        }),
+      );
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(startDateTrigger.textContent).toContain(
+        formatShortId(targetStart),
+      );
+
+      fireEvent.click(endDateTrigger);
+      const endCalendar = screen.getByRole('dialog', { name: 'Pilih tanggal' });
+      fireEvent.click(
+        within(endCalendar).getByRole('button', { name: 'Bulan berikutnya' }),
+      );
+      fireEvent.click(
+        within(endCalendar).getByRole('button', {
+          name: formatShortId(targetEnd),
+        }),
+      );
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(endDateTrigger.textContent).toContain(formatShortId(targetEnd));
+
+      expect(
+        within(summaryAside).getByText(
+          `1 barang · 2 unit · ${formatShortId(targetStart)} – ${formatShortId(targetEnd)}`,
+        ),
+      ).toBeTruthy();
 
       fireEvent.click(screen.getByRole('button', { name: 'Kirim Permintaan' }));
 

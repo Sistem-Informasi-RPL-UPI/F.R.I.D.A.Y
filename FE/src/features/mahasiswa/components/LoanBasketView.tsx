@@ -30,7 +30,9 @@ export function LoanBasketView({
     lines,
     selectedLines,
     totalUnits,
+    minDate,
     tanggalPinjam,
+    tanggalKembali,
     isScheduleValid,
     isDetailOpen,
     detailValues,
@@ -45,9 +47,11 @@ export function LoanBasketView({
     handleSubmit,
   } = useLoanBasket(verifiedRole);
 
-  const periodeLabel = isScheduleValid
-    ? formatTanggal(tanggalPinjam)
-    : 'Tanggal belum dipilih';
+  const periodeLabel = !tanggalPinjam
+    ? 'Tanggal belum dipilih'
+    : !tanggalKembali || tanggalPinjam === tanggalKembali
+      ? formatTanggal(tanggalPinjam)
+      : `${formatTanggal(tanggalPinjam)} – ${formatTanggal(tanggalKembali)}`;
   const isBasketEmpty = lines.length === 0;
   const hasSelectedItems = selectedLines.length > 0;
 
@@ -124,6 +128,7 @@ export function LoanBasketView({
           activeUser={activeUser}
           lines={selectedLines}
           totalUnits={totalUnits}
+          minDate={minDate}
           periodeLabel={periodeLabel}
           values={detailValues}
           errors={errors}
@@ -138,7 +143,7 @@ export function LoanBasketView({
             <p className="mhs-basket-subtitle">
               {verifiedRole === 'pj_mahasiswa'
                 ? 'Pilih barang kebutuhan kuliah yang ingin Anda pinjam hari ini.'
-                : 'Pilih barang kebutuhan kegiatan organisasi yang ingin Anda pinjam hari ini.'}
+                : 'Pilih barang kebutuhan kegiatan organisasi yang ingin Anda pinjam.'}
             </p>
           </header>
 

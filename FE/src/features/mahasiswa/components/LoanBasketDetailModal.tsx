@@ -3,6 +3,7 @@ import {
   Alert,
   Badge,
   Card,
+  DatePicker,
   FormField,
   Input,
   PillButton,
@@ -25,6 +26,7 @@ export interface LoanBasketDetailModalProps {
   activeUser: VerifiedBorrowerUser;
   lines: readonly BasketLine[];
   totalUnits: number;
+  minDate: string;
   periodeLabel: string;
   values: BasketDetailValues;
   errors: BasketDetailErrors;
@@ -41,6 +43,7 @@ export function LoanBasketDetailModal({
   activeUser,
   lines,
   totalUnits,
+  minDate,
   periodeLabel,
   values,
   errors,
@@ -202,6 +205,38 @@ export function LoanBasketDetailModal({
                       hasError={Boolean(errors.nomorSurat)}
                       onChange={(event) =>
                         onUpdateField('nomorSurat', event.target.value)
+                      }
+                    />
+                  </FormField>
+
+                  <FormField
+                    id="basket-tanggal-pinjam"
+                    label="Tanggal Mulai Kegiatan *"
+                    error={errors.tanggalPinjam}
+                  >
+                    <DatePicker
+                      id="basket-tanggal-pinjam"
+                      value={values.tanggalPinjam}
+                      minDate={minDate}
+                      hasError={Boolean(errors.tanggalPinjam)}
+                      onChange={(value) =>
+                        onUpdateField('tanggalPinjam', value)
+                      }
+                    />
+                  </FormField>
+
+                  <FormField
+                    id="basket-tanggal-kembali"
+                    label="Tanggal Pengembalian *"
+                    error={errors.tanggalKembali}
+                  >
+                    <DatePicker
+                      id="basket-tanggal-kembali"
+                      value={values.tanggalKembali}
+                      minDate={values.tanggalPinjam || minDate}
+                      hasError={Boolean(errors.tanggalKembali)}
+                      onChange={(value) =>
+                        onUpdateField('tanggalKembali', value)
                       }
                     />
                   </FormField>

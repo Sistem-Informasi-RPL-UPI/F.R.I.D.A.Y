@@ -17,7 +17,7 @@ export function MahasiswaLayout() {
   };
 
   const currentTitle = pageTitles[location.pathname] ?? 'Portal Mahasiswa';
-  const isBasketWorkspace = location.pathname === '/peminjaman-barang/pj';
+  const isBasketWorkspace = location.pathname.startsWith('/peminjaman-barang');
 
   return (
     <div
