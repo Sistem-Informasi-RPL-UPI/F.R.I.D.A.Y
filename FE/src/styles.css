@@ -272,6 +272,10 @@ main {
   color: var(--color-ink-primary);
 }
 
+.ds-field__required {
+  color: var(--color-danger);
+}
+
 .ds-input,
 .ds-select {
   width: 100%;
@@ -305,6 +309,143 @@ main {
 .ds-field__error {
   font-size: var(--text-body-sm-size);
   color: var(--color-danger);
+}
+
+.ds-time-picker {
+  position: relative;
+}
+
+.ds-time-picker__trigger {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ds-time-picker__trigger:disabled {
+  background-color: var(--color-surface-muted);
+  color: var(--color-ink-muted);
+  cursor: not-allowed;
+}
+
+.ds-time-picker__trigger--open {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-primary-soft);
+}
+
+.ds-time-picker__icon {
+  color: var(--color-primary);
+  font-size: var(--text-body-md-size);
+  flex-shrink: 0;
+}
+
+.ds-time-picker__value {
+  font-family: var(--font-heading);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-ink-primary);
+}
+
+.ds-time-picker__suffix {
+  font-size: var(--text-caption-size);
+  font-weight: 600;
+  color: var(--color-ink-muted);
+  margin-right: auto;
+}
+
+.ds-time-picker__chevron {
+  color: var(--color-ink-muted);
+  font-size: var(--text-caption-size);
+  transition: transform var(--transition-fast);
+}
+
+.ds-time-picker__trigger--open .ds-time-picker__chevron {
+  transform: rotate(180deg);
+  color: var(--color-primary);
+}
+
+.ds-time-picker__popover {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  left: 0;
+  z-index: 30;
+  width: 100%;
+  min-width: 210px;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-lg);
+}
+
+.ds-time-picker__columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.ds-time-picker__col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.ds-time-picker__col-title {
+  font-size: var(--text-caption-size);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-ink-muted);
+  text-align: center;
+}
+
+.ds-time-picker__list {
+  max-height: 176px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.ds-time-picker__list::-webkit-scrollbar {
+  display: none;
+}
+
+.ds-time-picker__option {
+  width: 100%;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background-color: transparent;
+  font-family: var(--font-body);
+  font-size: var(--text-body-sm-size);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  color: var(--color-ink-primary);
+  cursor: pointer;
+  transition:
+    background-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.ds-time-picker__option:hover {
+  background-color: var(--color-surface-muted);
+  color: var(--color-primary);
+}
+
+.ds-time-picker__option:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -1px;
+}
+
+.ds-time-picker__option--active,
+.ds-time-picker__option--active:hover {
+  background-color: var(--color-primary);
+  color: var(--color-ink-inverse);
+  font-weight: 700;
 }
 
 .ds-alert {
@@ -2591,8 +2732,21 @@ main {
 }
 
 .mhs-basket-modal__textarea {
-  resize: vertical;
-  min-height: 80px;
+  resize: none;
+  min-height: 104px;
+}
+
+.mhs-basket-modal__counter {
+  font-size: var(--text-caption-size);
+  line-height: var(--text-caption-lh);
+  color: var(--color-ink-muted);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.mhs-basket-modal__counter--limit {
+  color: var(--color-danger);
+  font-weight: 600;
 }
 
 .mhs-basket-modal__actions {

@@ -11,6 +11,8 @@ import {
   type LoanItemId,
 } from '../data/peminjamanBarang';
 
+export const MAX_BASKET_NOTES_LENGTH = 500;
+
 function getTodayIsoDate(): string {
   const now = new Date();
   const year = now.getFullYear();
@@ -217,7 +219,13 @@ export function useLoanBasket() {
     field: K,
     value: BasketDetailValues[K],
   ) {
-    setDetailValues((previous) => ({ ...previous, [field]: value }));
+    const nextValue = (
+      field === 'notes' && typeof value === 'string'
+        ? value.slice(0, MAX_BASKET_NOTES_LENGTH)
+        : value
+    ) as BasketDetailValues[K];
+
+    setDetailValues((previous) => ({ ...previous, [field]: nextValue }));
     setErrors((previous) => {
       if (!previous[field]) {
         return previous;
@@ -275,6 +283,10 @@ export function useLoanBasket() {
     ) {
       validationErrors.jamSelesai =
         'Jam selesai harus lebih akhir dari jam mulai.';
+    }
+
+    if (detailValues.notes.length > MAX_BASKET_NOTES_LENGTH) {
+      validationErrors.notes = `Catatan maksimal ${MAX_BASKET_NOTES_LENGTH} karakter.`;
     }
 
     if (Object.keys(validationErrors).length > 0) {

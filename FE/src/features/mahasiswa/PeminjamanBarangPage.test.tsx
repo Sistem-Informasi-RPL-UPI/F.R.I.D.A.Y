@@ -266,7 +266,7 @@ describe('PeminjamanBarangPage', () => {
       expect(screen.queryByText(/Hari yang sama/i)).toBeNull();
 
       const sendRequestButton = screen.getByRole('button', {
-        name: 'Kirim permintaan',
+        name: 'Kirim Permintaan',
       });
       expect(sendRequestButton.className).toContain('ds-btn--pill');
       fireEvent.click(sendRequestButton);
@@ -281,6 +281,29 @@ describe('PeminjamanBarangPage', () => {
       fireEvent.change(screen.getByLabelText('Ruangan Kuliah *'), {
         target: { value: 'Lab Multimedia (R.12)' },
       });
+
+      // Custom TimePicker menggantikan input time bawaan browser
+      const jamSelesaiTrigger = screen.getByLabelText('Jam Selesai *');
+      expect(jamSelesaiTrigger.tagName).toBe('BUTTON');
+      fireEvent.click(jamSelesaiTrigger);
+      const timeDialog = screen.getByRole('dialog', { name: 'Pilih waktu' });
+      fireEvent.click(within(timeDialog).getByRole('button', { name: '11' }));
+      fireEvent.click(within(timeDialog).getByRole('button', { name: '30' }));
+      fireEvent.click(jamSelesaiTrigger);
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(jamSelesaiTrigger.textContent).toContain('11:30');
+
+      // Field catatan tetap berukuran tetap dan maksimal 500 karakter
+      const notesField = screen.getByLabelText(
+        'Catatan Tambahan (Opsional)',
+      ) as HTMLTextAreaElement;
+      expect(notesField.maxLength).toBe(500);
+      expect(screen.getByText('0 / 500 karakter')).toBeTruthy();
+      fireEvent.change(notesField, {
+        target: { value: 'a'.repeat(550) },
+      });
+      expect(notesField.value).toHaveLength(500);
+      expect(screen.getByText('500 / 500 karakter')).toBeTruthy();
 
       fireEvent.click(screen.getByRole('button', { name: 'Kirim permintaan' }));
 

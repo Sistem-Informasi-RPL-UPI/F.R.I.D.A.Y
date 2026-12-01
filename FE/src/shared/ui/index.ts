@@ -9,6 +9,7 @@ export {
   type ButtonVariant,
 } from './Button';
 export { PillButton, type PillButtonProps } from './PillButton';
+export { TimePicker, type TimePickerProps } from './TimePicker';
 export { Card, type CardProps } from './Card';
 export {
   FormField,

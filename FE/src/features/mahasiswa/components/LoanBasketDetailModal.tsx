@@ -6,12 +6,14 @@ import {
   FormField,
   Input,
   PillButton,
+  TimePicker,
 } from '../../../shared/ui';
 import type { VerifiedBorrowerUser } from '../data/peminjamanBarang';
-import type {
-  BasketDetailErrors,
-  BasketDetailValues,
-  BasketLine,
+import {
+  MAX_BASKET_NOTES_LENGTH,
+  type BasketDetailErrors,
+  type BasketDetailValues,
+  type BasketLine,
 } from '../hooks/useLoanBasket';
 import { LoanItemIllustration } from './LoanItemIllustration';
 
@@ -102,14 +104,11 @@ export function LoanBasketDetailModal({
                 label="Jam Mulai *"
                 error={errors.jamMulai}
               >
-                <Input
+                <TimePicker
                   id="basket-jam-mulai"
-                  type="time"
                   value={values.jamMulai}
                   hasError={Boolean(errors.jamMulai)}
-                  onChange={(event) =>
-                    onUpdateField('jamMulai', event.target.value)
-                  }
+                  onChange={(value) => onUpdateField('jamMulai', value)}
                 />
               </FormField>
 
@@ -118,14 +117,11 @@ export function LoanBasketDetailModal({
                 label="Jam Selesai *"
                 error={errors.jamSelesai}
               >
-                <Input
+                <TimePicker
                   id="basket-jam-selesai"
-                  type="time"
                   value={values.jamSelesai}
                   hasError={Boolean(errors.jamSelesai)}
-                  onChange={(event) =>
-                    onUpdateField('jamSelesai', event.target.value)
-                  }
+                  onChange={(value) => onUpdateField('jamSelesai', value)}
                 />
               </FormField>
 
@@ -137,7 +133,8 @@ export function LoanBasketDetailModal({
                 >
                   <textarea
                     id="basket-notes"
-                    rows={3}
+                    rows={4}
+                    maxLength={MAX_BASKET_NOTES_LENGTH}
                     className="ds-input mhs-basket-modal__textarea"
                     placeholder="Contoh: Mohon sertakan tas penyimpanan dan kabel daya."
                     value={values.notes}
@@ -145,13 +142,22 @@ export function LoanBasketDetailModal({
                       onUpdateField('notes', event.target.value)
                     }
                   />
+                  <div
+                    className={`mhs-basket-modal__counter ${
+                      values.notes.length >= MAX_BASKET_NOTES_LENGTH
+                        ? 'mhs-basket-modal__counter--limit'
+                        : ''
+                    }`.trim()}
+                  >
+                    {values.notes.length} / {MAX_BASKET_NOTES_LENGTH} karakter
+                  </div>
                 </FormField>
               </div>
             </div>
 
             <div className="mhs-basket-modal__actions">
               <PillButton type="submit" variant="primary">
-                Kirim permintaan
+                Kirim Permintaan
               </PillButton>
             </div>
           </form>
