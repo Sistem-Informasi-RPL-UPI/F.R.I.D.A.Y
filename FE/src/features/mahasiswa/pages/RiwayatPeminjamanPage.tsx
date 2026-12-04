@@ -144,6 +144,7 @@ export function RiwayatPeminjamanPage() {
               <div>
                 <h2 id="item-history-title">Riwayat Peminjaman Barang</h2>
                 <p>
+                  <Users size={14} aria-hidden="true" />
                   {activeRole === 'pj_mahasiswa'
                     ? `PJ Mahasiswa · ${activeUser.prodi}`
                     : `Organisasi · ${organizationName}`}
@@ -314,6 +315,24 @@ function HistoryPagination({
 }) {
   if (pageCount <= 1) return null;
 
+  const pageNumbers = Array.from(
+    { length: pageCount },
+    (_, index) => index + 1,
+  );
+  const visiblePages = pageNumbers.filter(
+    (page) =>
+      page === 1 || page === pageCount || Math.abs(page - currentPage) <= 1,
+  );
+  const paginationItems: (number | 'ellipsis')[] = [];
+
+  visiblePages.forEach((page, index) => {
+    const previousPage = visiblePages[index - 1];
+    if (previousPage !== undefined && page - previousPage > 1) {
+      paginationItems.push('ellipsis');
+    }
+    paginationItems.push(page);
+  });
+
   return (
     <nav
       className="loan-history-pagination"
@@ -321,20 +340,61 @@ function HistoryPagination({
     >
       <button
         type="button"
-        onClick={() => onPageChange(currentPage - 1)}
+        className="loan-history-pagination__arrow"
+        onClick={() => onPageChange(1)}
         disabled={currentPage === 1}
+        aria-label="Halaman pertama"
       >
-        Sebelumnya
+        «
       </button>
-      <span>
-        Halaman {currentPage} dari {pageCount}
-      </span>
       <button
         type="button"
+        className="loan-history-pagination__arrow"
+        onClick={() => onPageChange(currentPage - 1)}
+        disabled={currentPage === 1}
+        aria-label="Halaman sebelumnya"
+      >
+        ‹
+      </button>
+      {paginationItems.map((item, index) =>
+        item === 'ellipsis' ? (
+          <span
+            className="loan-history-pagination__ellipsis"
+            key={`ellipsis-${index}`}
+            aria-hidden="true"
+          >
+            …
+          </span>
+        ) : (
+          <button
+            type="button"
+            key={item}
+            className="loan-history-pagination__page"
+            onClick={() => onPageChange(item)}
+            aria-label={`Halaman ${item}`}
+            aria-current={currentPage === item ? 'page' : undefined}
+          >
+            {item}
+          </button>
+        ),
+      )}
+      <button
+        type="button"
+        className="loan-history-pagination__arrow"
         onClick={() => onPageChange(currentPage + 1)}
         disabled={currentPage === pageCount}
+        aria-label="Halaman berikutnya"
       >
-        Berikutnya
+        ›
+      </button>
+      <button
+        type="button"
+        className="loan-history-pagination__arrow"
+        onClick={() => onPageChange(pageCount)}
+        disabled={currentPage === pageCount}
+        aria-label="Halaman terakhir"
+      >
+        »
       </button>
     </nav>
   );
