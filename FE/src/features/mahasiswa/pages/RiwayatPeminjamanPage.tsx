@@ -186,12 +186,9 @@ export function RiwayatPeminjamanPage() {
                               {record.jamMulai}–{record.jamSelesai}
                             </td>
                             <td>
-                              {record.prodi ?? 'PJ Mahasiswa'}
-                              {record.kelas ? ` · Kelas ${record.kelas}` : ''}
-                              {record.ruangan ? ` · ${record.ruangan}` : ''}
-                              {record.namaOrganisasi
-                                ? `${record.namaOrganisasi} · ${record.namaKegiatan ?? ''}`
-                                : ''}
+                              {activeRole === 'organisasi_mahasiswa'
+                                ? `${record.namaOrganisasi ?? organizationName ?? 'Organisasi'}${record.namaKegiatan ? ` · ${record.namaKegiatan}` : ''}`
+                                : `${record.prodi ?? 'PJ Mahasiswa'}${record.kelas ? ` · Kelas ${record.kelas}` : ''}${record.ruangan ? ` · ${record.ruangan}` : ''}`}
                             </td>
                             <td>
                               <Badge tone={status.tone}>{status.label}</Badge>
