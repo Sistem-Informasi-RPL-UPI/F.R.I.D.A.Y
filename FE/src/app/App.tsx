@@ -52,6 +52,7 @@ export function App() {
   // Portal Mahasiswa & Area Admin Jadwal menampilkan layout sidebar mandiri (light theme 1440w) tanpa Navbar ganda
   const isStandaloneSidebarRoute =
     location.pathname === '/' ||
+    location.pathname === '/login' ||
     location.pathname === '/peminjaman-barang' ||
     location.pathname === '/peminjaman-ruangan' ||
     location.pathname === '/riwayat-peminjaman' ||
@@ -188,14 +189,7 @@ export function App() {
           <Route path="/mind-mapping" element={<MindMappingPage />} />
         </Route>
 
-        <Route
-          path="/login"
-          element={
-            <main>
-              <LoginPage />
-            </main>
-          }
-        />
+        <Route path="/login" element={<LoginPage />} />
         <Route
           path="/register"
           element={

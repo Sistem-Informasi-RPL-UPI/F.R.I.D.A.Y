@@ -112,7 +112,7 @@ describe('Identity authentication, route guards, and auth pages', () => {
 
     await waitFor(() => {
       expect(
-        screen.getByRole('heading', { name: 'Masuk ke FRIDAY' }),
+        screen.getByRole('heading', { name: 'Login Akun UPI' }),
       ).toBeTruthy();
     });
   });
@@ -139,7 +139,7 @@ describe('Identity authentication, route guards, and auth pages', () => {
 
     await waitFor(() => {
       expect(
-        screen.getByRole('heading', { name: 'Masuk ke FRIDAY' }),
+        screen.getByRole('heading', { name: 'Login Akun UPI' }),
       ).toBeTruthy();
     });
   });
@@ -295,7 +295,7 @@ describe('Identity authentication, route guards, and auth pages', () => {
 
     await waitFor(() => {
       expect(
-        screen.getByRole('heading', { name: 'Masuk ke FRIDAY' }),
+        screen.getByRole('heading', { name: 'Login Akun UPI' }),
       ).toBeTruthy();
     });
     expect(queryClient.getQueryData(authQueryKey)).toBeUndefined();
