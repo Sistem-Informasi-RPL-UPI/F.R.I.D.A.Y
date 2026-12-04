@@ -13,6 +13,8 @@ import './RiwayatPeminjamanPage.css';
 
 type HistoryRole = 'pj_mahasiswa' | 'organisasi_mahasiswa';
 
+const HISTORY_PAGE_SIZE = 5;
+
 const HISTORY_ROLE_BY_PATH: Record<string, HistoryRole> = {
   '/riwayat-peminjaman/pj': 'pj_mahasiswa',
   '/riwayat-peminjaman/organisasi': 'organisasi_mahasiswa',
@@ -51,6 +53,8 @@ export function RiwayatPeminjamanPage() {
   const [roomHistoryLoading, setRoomHistoryLoading] = useState(
     shouldUseBackendApi(),
   );
+  const [itemPage, setItemPage] = useState(1);
+  const [roomPage, setRoomPage] = useState(1);
 
   useEffect(() => {
     if (!shouldUseBackendApi()) return;
@@ -93,6 +97,11 @@ export function RiwayatPeminjamanPage() {
       organizationName,
     ],
   );
+  const itemPageCount = Math.ceil(filteredItems.length / HISTORY_PAGE_SIZE);
+  const visibleItems = filteredItems.slice(
+    (itemPage - 1) * HISTORY_PAGE_SIZE,
+    itemPage * HISTORY_PAGE_SIZE,
+  );
   const filteredRooms = useMemo(
     () =>
       roomRecords
@@ -110,6 +119,11 @@ export function RiwayatPeminjamanPage() {
           `${b.date}T${b.startTime}`.localeCompare(`${a.date}T${a.startTime}`),
         ),
     [activeRole, activeUser.name, organizationName, roomRecords],
+  );
+  const roomPageCount = Math.ceil(filteredRooms.length / HISTORY_PAGE_SIZE);
+  const visibleRooms = filteredRooms.slice(
+    (roomPage - 1) * HISTORY_PAGE_SIZE,
+    roomPage * HISTORY_PAGE_SIZE,
   );
 
   return (
@@ -157,7 +171,7 @@ export function RiwayatPeminjamanPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {filteredItems.map((record) => {
+                      {visibleItems.map((record) => {
                         const status = getItemStatus(record.status);
                         return (
                           <tr key={record.id}>
@@ -188,6 +202,11 @@ export function RiwayatPeminjamanPage() {
                     </tbody>
                   </table>
                 </div>
+                <HistoryPagination
+                  currentPage={itemPage}
+                  pageCount={itemPageCount}
+                  onPageChange={setItemPage}
+                />
               </div>
             )}
           </Card>
@@ -234,7 +253,7 @@ export function RiwayatPeminjamanPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {filteredRooms.map((record) => (
+                      {visibleRooms.map((record) => (
                         <tr key={record.id}>
                           <td>{record.id}</td>
                           <td>
@@ -269,6 +288,11 @@ export function RiwayatPeminjamanPage() {
                     </tbody>
                   </table>
                 </div>
+                <HistoryPagination
+                  currentPage={roomPage}
+                  pageCount={roomPageCount}
+                  onPageChange={setRoomPage}
+                />
               </div>
             )}
           </Card>
@@ -279,6 +303,43 @@ export function RiwayatPeminjamanPage() {
         profil PJ dan organisasi pada aplikasi.
       </p>
     </main>
+  );
+}
+
+function HistoryPagination({
+  currentPage,
+  pageCount,
+  onPageChange,
+}: {
+  currentPage: number;
+  pageCount: number;
+  onPageChange: (page: number) => void;
+}) {
+  if (pageCount <= 1) return null;
+
+  return (
+    <nav
+      className="loan-history-pagination"
+      aria-label="Navigasi halaman riwayat"
+    >
+      <button
+        type="button"
+        onClick={() => onPageChange(currentPage - 1)}
+        disabled={currentPage === 1}
+      >
+        Sebelumnya
+      </button>
+      <span>
+        Halaman {currentPage} dari {pageCount}
+      </span>
+      <button
+        type="button"
+        onClick={() => onPageChange(currentPage + 1)}
+        disabled={currentPage === pageCount}
+      >
+        Berikutnya
+      </button>
+    </nav>
   );
 }
 
