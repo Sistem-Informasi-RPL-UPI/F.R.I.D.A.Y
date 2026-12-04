@@ -2,6 +2,8 @@ import {
   ALL_DAYS,
   buildDayTimeSlots,
   formatSemesterKelas,
+  getSegmentVisualSpan,
+  getTotalPosForDay,
   normalizeProdi,
   type DayName,
   type Dosen,
@@ -48,9 +50,18 @@ export function buildFullMatrixCsv(
 
     for (const seg of mk.segments) {
       const splitTag = seg.badgeLabel ? ` ${seg.badgeLabel}` : '';
-      const cellText = `${mk.prodi} ${mk.semester}${mk.kelas} - ${mk.kode} ${mk.nama} (${seg.len} SKS)${splitTag} [${d1}${d2}]`;
-      for (let p = seg.pos; p < seg.pos + seg.len; p++) {
-        slotMap.set(`${seg.day}|${seg.room}|${p}`, cellText);
+      const breakTag = seg.includeBreak ? ' [Tabrak Istirahat]' : '';
+      const cellText = `${mk.prodi} ${mk.semester}${mk.kelas} - ${mk.kode} ${mk.nama} (${seg.len} SKS)${splitTag}${breakTag} [${d1}${d2}]`;
+      const span = getSegmentVisualSpan(
+        seg.day,
+        seg.pos,
+        seg.len,
+        Boolean(seg.includeBreak),
+        settings,
+      );
+      for (const slotRow of span.occupiedSlots) {
+        const keyPos = slotRow.isBreak ? 'BREAK' : String(slotRow.pos);
+        slotMap.set(`${seg.day}|${seg.room}|${keyPos}`, cellText);
       }
     }
   }
@@ -60,14 +71,10 @@ export function buildFullMatrixCsv(
     slots.forEach((slot, idx) => {
       const dayCol = idx === 0 ? day : '';
       if (slot.isBreak) {
-        lines.push(
-          [
-            dayCol,
-            slot.label,
-            'ISTIRAHAT',
-            ...rooms.map(() => 'ISTIRAHAT'),
-          ].join(';'),
+        const breakCells = rooms.map((r) =>
+          csvEscape(slotMap.get(`${day}|${r.id}|BREAK`) ?? 'ISTIRAHAT'),
         );
+        lines.push([dayCol, slot.label, 'ISTIRAHAT', ...breakCells].join(';'));
       } else {
         const rowCells = rooms.map((r) =>
           csvEscape(slotMap.get(`${day}|${r.id}|${slot.pos}`) ?? ''),
@@ -289,6 +296,9 @@ export function exportMatrixImage(
     | {
         kind: 'banner';
         day: DayName;
+        totalPos: number;
+        startTime: string;
+        endTime: string;
         y: number;
         height: number;
       }
@@ -308,15 +318,18 @@ export function exportMatrixImage(
 
   days.forEach((day, dIdx) => {
     const isAltDay = dIdx % 2 === 1;
+    const slots = buildDayTimeSlots(day, settings);
     canvasRows.push({
       kind: 'banner',
       day,
+      totalPos: getTotalPosForDay(day),
+      startTime: slots[0]?.startTime ?? '07:00',
+      endTime: slots[slots.length - 1]?.endTime ?? '18:00',
       y: cursorY,
       height: dayBannerHeight,
     });
     cursorY += dayBannerHeight;
 
-    const slots = buildDayTimeSlots(day, settings);
     slots.forEach((slot, sIdx) => {
       canvasRows.push({
         kind: 'slot',
@@ -395,15 +408,17 @@ export function exportMatrixImage(
   // Lookup segments
   const segLookup = new Map<
     string,
-    { mk: MataKuliah; len: number; badge: string | null }
+    { mk: MataKuliah; len: number; badge: string | null; includeBreak: boolean }
   >();
   for (const mk of courses) {
     if (mk.statusAntrean !== 'ready') continue;
     for (const seg of mk.segments) {
-      segLookup.set(`${seg.day}|${seg.room}|${seg.pos}`, {
+      const posKey = seg.pos === 0 ? 'BREAK' : String(seg.pos);
+      segLookup.set(`${seg.day}|${seg.room}|${posKey}`, {
         mk,
         len: seg.len,
         badge: seg.badgeLabel,
+        includeBreak: Boolean(seg.includeBreak),
       });
     }
   }
@@ -421,7 +436,7 @@ export function exportMatrixImage(
       ctx.font = 'bold 11px sans-serif';
       ctx.fillText(`HARI ${row.day}`, 14, row.y + 21);
       ctx.fillText(
-        `HARI ${row.day} • Pos 1–12 (07:00 – 18:00)`,
+        `HARI ${row.day} • Pos 1–${row.totalPos} (${row.startTime} – ${row.endTime})`,
         leftColsWidth + 14,
         row.y + 21,
       );
@@ -494,11 +509,12 @@ export function exportMatrixImage(
 
   // Second pass: draw merged multi-SKS course cards on top of grid cells
   for (const row of canvasRows) {
-    if (row.kind !== 'slot' || row.slot.isBreak) continue;
+    if (row.kind !== 'slot') continue;
     const { y, height: rH, day, slot } = row;
+    const posKey = slot.isBreak ? 'BREAK' : String(slot.pos);
 
     rooms.forEach((room, cIdx) => {
-      const hit = segLookup.get(`${day}|${room.id}|${slot.pos}`);
+      const hit = segLookup.get(`${day}|${room.id}|${posKey}`);
       if (!hit) return;
 
       const x = leftColsWidth + cIdx * colWidth;
@@ -536,7 +552,8 @@ export function exportMatrixImage(
       ctx.font = 'bold 11px sans-serif';
       const semKelas = formatSemesterKelas(hit.mk.semester, hit.mk.kelas);
       const badgeSuffix = hit.badge ? ` ${hit.badge} Terpisah` : '';
-      const headerLine = `${hit.mk.kode} • ${semKelas} (${hit.len} SKS)${badgeSuffix}`;
+      const breakSuffix = hit.includeBreak ? ' • Tabrak Istirahat' : '';
+      const headerLine = `${hit.mk.kode} • ${semKelas} (${hit.len} SKS)${badgeSuffix}${breakSuffix}`;
       textY = drawWrappedCanvasText(
         ctx,
         headerLine,
@@ -698,6 +715,8 @@ function render() {
   const q = (document.getElementById('search-input').value || '').toLowerCase();
   const rooms = DATASET.rooms.filter(r => bFilter === 'ALL' || r.gedung === bFilter);
   const days = DATASET.days.filter(d => dayFilter === 'ALL' || d.day === dayFilter);
+  const daysByName = {};
+  DATASET.days.forEach(d => { daysByName[d.day] = d; });
   const slotMap = {};
   let scheduledCount = 0;
   DATASET.courses.forEach(mk => {
@@ -705,8 +724,15 @@ function render() {
     (mk.segments || []).forEach(seg => {
       const text = [mk.kode, mk.nama, mk.prodi, mk.kelas, mk.kodeDosen1, mk.kodeDosen2, mk.dosen1 && mk.dosen1.nama, mk.dosen2 && mk.dosen2.nama].join(' ').toLowerCase();
       if (q && !text.includes(q)) return;
-      for (let p = seg.pos; p < seg.pos + seg.len; p++) {
-        slotMap[seg.day + '|' + seg.room + '|' + p] = { mk, seg, isStart: p === seg.pos };
+      const dayObj = daysByName[seg.day];
+      if (!dayObj || !dayObj.slots) return;
+      const startIdx = dayObj.slots.findIndex(sl => seg.pos === 0 ? sl.isBreak : sl.pos === seg.pos);
+      if (startIdx < 0) return;
+      for (let i = 0; i < seg.len; i++) {
+        const sl = dayObj.slots[startIdx + i];
+        if (!sl) break;
+        const posKey = sl.isBreak ? 'BREAK' : String(sl.pos);
+        slotMap[seg.day + '|' + seg.room + '|' + posKey] = { mk, seg, isStart: i === 0 };
       }
     });
   });
@@ -716,10 +742,26 @@ function render() {
   html += '<tr><th></th><th></th><th></th>' + rooms.map(r => '<th>' + r.kode + '</th>').join('') + '</tr>';
   html += '<tr><th></th><th></th><th></th>' + rooms.map(r => '<th>' + r.urutan + '</th>').join('') + '</tr>';
   html += '</thead><tbody>';
+  function renderCardTd(hit) {
+    const d1 = hit.mk.dosen1 ? (hit.mk.dosen1.nama || hit.mk.dosen1.kode) : (hit.mk.kodeDosen1 || '-');
+    const d2 = hit.mk.dosen2 ? ' / ' + (hit.mk.dosen2.nama || hit.mk.dosen2.kode) : '';
+    const badge = hit.seg.badgeLabel ? ' ' + hit.seg.badgeLabel + ' Terpisah' : '';
+    const breakTag = hit.seg.includeBreak ? ' • Tabrak Istirahat' : '';
+    return '<td rowspan="' + hit.seg.len + '" style="padding:2px;text-align:left;"><div class="card card--' + prodiKey(hit.mk.prodi) + '" style="height:' + (hit.seg.len * 48 - 4) + 'px;min-height:' + (hit.seg.len * 48 - 4) + 'px;display:flex;flex-direction:column;justify-content:flex-start;gap:3px;"><div style="font-weight:800;">' + hit.mk.kode + ' • ' + hit.mk.semester + hit.mk.kelas + ' (' + hit.seg.len + ' SKS)' + badge + breakTag + '</div><div style="font-weight:600;">' + hit.mk.nama + '</div><div style="font-size:11px;color:#4B5563;">' + d1 + d2 + '</div></div></td>';
+  }
   days.forEach(d => {
     d.slots.forEach((s, idx) => {
       if (s.isBreak) {
-        html += '<tr class="break-row"><td>' + (idx === 0 ? d.day : '') + '</td><td>' + s.label + '</td><td>-</td><td colspan="' + rooms.length + '">JAM ISTIRAHAT (' + s.label + ')</td></tr>';
+        html += '<tr class="break-row"><td>' + (idx === 0 ? d.day : '') + '</td><td>' + s.label + '</td><td>-</td>';
+        rooms.forEach(r => {
+          const hit = slotMap[d.day + '|' + r.id + '|BREAK'];
+          if (!hit) {
+            html += '<td style="font-size:10px;opacity:0.75;">ISTIRAHAT</td>';
+          } else if (hit.isStart) {
+            html += renderCardTd(hit);
+          }
+        });
+        html += '</tr>';
       } else {
         html += '<tr><td><strong>' + (idx === 0 ? d.day : '') + '</strong></td><td>' + s.label + '</td><td>' + s.pos + '</td>';
         rooms.forEach(r => {
@@ -727,10 +769,7 @@ function render() {
           if (!hit) {
             html += '<td></td>';
           } else if (hit.isStart) {
-            const d1 = hit.mk.dosen1 ? (hit.mk.dosen1.nama || hit.mk.dosen1.kode) : (hit.mk.kodeDosen1 || '-');
-            const d2 = hit.mk.dosen2 ? ' / ' + (hit.mk.dosen2.nama || hit.mk.dosen2.kode) : '';
-            const badge = hit.seg.badgeLabel ? ' ' + hit.seg.badgeLabel + ' Terpisah' : '';
-            html += '<td rowspan="' + hit.seg.len + '" style="padding:2px;"><div class="card card--' + prodiKey(hit.mk.prodi) + '" style="height:' + (hit.seg.len * 48 - 4) + 'px;min-height:' + (hit.seg.len * 48 - 4) + 'px;display:flex;flex-direction:column;justify-content:flex-start;gap:3px;"><div style="font-weight:800;">' + hit.mk.kode + ' • ' + hit.mk.semester + hit.mk.kelas + ' (' + hit.seg.len + ' SKS)' + badge + '</div><div style="font-weight:600;">' + hit.mk.nama + '</div><div style="font-size:11px;color:#4B5563;">' + d1 + d2 + '</div></div></td>';
+            html += renderCardTd(hit);
           }
         });
         html += '</tr>';

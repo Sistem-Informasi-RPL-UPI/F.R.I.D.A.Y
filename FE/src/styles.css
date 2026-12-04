@@ -699,6 +699,36 @@ main {
   text-align: center;
 }
 
+.ds-matrix-break-row td.ds-matrix-break-cell {
+  vertical-align: middle;
+}
+
+.ds-matrix-break-label {
+  display: inline-block;
+  font-size: 0.7rem;
+  letter-spacing: 0.05em;
+  color: var(--color-warning);
+  opacity: 0.85;
+}
+
+.ds-matrix-break-row td.ds-matrix-slot--valid {
+  outline: 2px solid var(--color-success) !important;
+  outline-offset: -2px;
+  background-color: var(--color-success-soft) !important;
+}
+
+.ds-matrix-break-row td.ds-matrix-slot--invalid {
+  outline: 2px solid var(--color-danger) !important;
+  outline-offset: -2px;
+  background-color: var(--color-danger-soft) !important;
+}
+
+.ds-matrix-break-row td.ds-matrix-slot--split {
+  outline: 2px solid var(--color-warning) !important;
+  outline-offset: -2px;
+  background-color: var(--color-warning-soft) !important;
+}
+
 .ds-matrix-slot {
   width: 184px;
   min-width: 184px;
@@ -731,6 +761,7 @@ main {
 }
 
 .ds-course-card {
+  text-align: left;
   border-radius: 3px;
   padding: 6px 8px;
   border: 2px solid var(--color-primary);

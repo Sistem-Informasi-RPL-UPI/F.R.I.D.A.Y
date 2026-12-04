@@ -7,11 +7,17 @@ import {
   buildFullMatrixCsv,
   buildOfflineHtmlDocument,
   exportMatrixImage,
+  formatSegmentPosLabel,
   formatSemesterKelas,
+  getEffectiveDosenCodes,
+  getMorningMaxPos,
   getProdiCardClass,
-  TOTAL_POS,
+  getSegmentTimeRange,
+  getSegmentVisualSpan,
+  getTotalPosForDay,
   triggerBlobDownload,
   useJadwalStore,
+  type ActiveDosenMode,
   type CandidateSegmentInput,
   type DayName,
   type JadwalSegmen,
@@ -30,7 +36,12 @@ type BuildingFilter = 'ALL' | 'Gedung B' | 'Gedung E' | 'Smart Class & Lab';
 
 interface PendingSplitConfirmation {
   course: MataKuliah;
-  proposal: [CandidateSegmentInput, CandidateSegmentInput];
+  splitProposal: CandidateSegmentInput[];
+  splitValid: boolean;
+  splitReason: string | null;
+  crashProposal: [CandidateSegmentInput];
+  crashValid: boolean;
+  crashReason: string | null;
   message: string;
 }
 
@@ -50,7 +61,9 @@ export function JadwalMatriksPage() {
     setDedicatedLabRouting,
     validatePlacement,
     placeCourse,
+    relocateAndPlace,
     parkCourse,
+    setCourseActiveDosenMode,
     swapCourses,
     undoLastScheduleAction,
     generateSchedule,
@@ -97,7 +110,16 @@ export function JadwalMatriksPage() {
   const [floatingAlert, setFloatingAlert] = useState<string | null>(null);
   const [pendingSplit, setPendingSplit] =
     useState<PendingSplitConfirmation | null>(null);
-  const [detailCourse, setDetailCourse] = useState<MataKuliah | null>(null);
+  const [detailCourseId, setDetailCourseId] = useState<number | null>(null);
+  const detailCourse = useMemo(
+    () =>
+      detailCourseId === null
+        ? null
+        : (readyCourses.find((c) => c.id === detailCourseId) ?? null),
+    [detailCourseId, readyCourses],
+  );
+  const setDetailCourse = (mk: MataKuliah | null) =>
+    setDetailCourseId(mk ? mk.id : null);
   const [matrixMessage, setMatrixMessage] = useState<string | null>(null);
 
   // Quick placement inside detail modal (also enables keyboard/button placement)
@@ -186,8 +208,9 @@ export function JadwalMatriksPage() {
       setBuildingFilter('ALL');
     }
     window.setTimeout(() => {
+      const targetPosKey = seg.pos === 0 ? 'BREAK' : String(seg.pos);
       const cell = document.querySelector(
-        `[data-testid="slot-${seg.day}-${seg.room}-${seg.pos}"]`,
+        `[data-testid="slot-${seg.day}-${seg.room}-${targetPosKey}"]`,
       );
       if (cell && typeof cell.scrollIntoView === 'function') {
         cell.scrollIntoView({
@@ -199,7 +222,7 @@ export function JadwalMatriksPage() {
     }, 50);
   }
 
-  // Build occupancy map: day|room|pos -> { course, segment, isStart }
+  // Build occupancy map: day|room|(pos|'BREAK') -> { course, segment, isStart }
   const slotOccupancy = useMemo(() => {
     const map = new Map<
       string,
@@ -207,17 +230,25 @@ export function JadwalMatriksPage() {
     >();
     for (const mk of readyCourses) {
       for (const seg of mk.segments) {
-        for (let p = seg.pos; p < seg.pos + seg.len; p++) {
-          map.set(`${seg.day}|${seg.room}|${p}`, {
+        const span = getSegmentVisualSpan(
+          seg.day,
+          seg.pos,
+          seg.len,
+          Boolean(seg.includeBreak),
+          pengaturanWaktu,
+        );
+        span.occupiedSlots.forEach((slotRow, idx) => {
+          const posKey = slotRow.isBreak ? 'BREAK' : String(slotRow.pos);
+          map.set(`${seg.day}|${seg.room}|${posKey}`, {
             course: mk,
             segment: seg,
-            isStart: p === seg.pos,
+            isStart: idx === 0,
           });
-        }
+        });
       }
     }
     return map;
-  }, [readyCourses]);
+  }, [pengaturanWaktu, readyCourses]);
 
   function handleDragStart(e: DragEvent, courseId: number) {
     setDraggedCourseId(courseId);
@@ -246,7 +277,8 @@ export function JadwalMatriksPage() {
       };
     }
 
-    const existing = slotOccupancy.get(`${day}|${roomId}|${pos}`);
+    const occKey = `${day}|${roomId}|${pos === 0 ? 'BREAK' : pos}`;
+    const existing = slotOccupancy.get(occKey);
     if (existing && existing.course.id !== sourceCourseId) {
       // Evaluating a SWAP
       if (sourceCourse.isSplit || existing.course.isSplit) {
@@ -260,7 +292,19 @@ export function JadwalMatriksPage() {
       if (!sourceSeg) {
         return {
           mode: 'invalid' as const,
-          reason: `Slot ${day} Pos ${pos} di ${rooms.find((r) => r.id === roomId)?.kode ?? roomId} sudah terisi oleh MK ${existing.course.kode}.`,
+          reason: `Slot ${day} ${pos === 0 ? 'Jam Istirahat' : `Pos ${pos}`} di ${rooms.find((r) => r.id === roomId)?.kode ?? roomId} sudah terisi oleh MK ${existing.course.kode}.`,
+        };
+      }
+      if (
+        existing.segment.includeBreak ||
+        existing.segment.pos === 0 ||
+        sourceSeg.includeBreak ||
+        sourceSeg.pos === 0
+      ) {
+        return {
+          mode: 'invalid' as const,
+          reason:
+            'Swap langsung pada mata kuliah yang menabrak jam istirahat tidak diizinkan. Pindahkan salah satu kartu terlebih dahulu.',
         };
       }
       const checkA = validatePlacement(
@@ -308,11 +352,16 @@ export function JadwalMatriksPage() {
     if (check.valid) {
       return { mode: 'valid' as const, reason: null };
     }
-    if (check.requiresSplitConfirm && check.splitProposal) {
+    if (check.requiresSplitConfirm && check.crashProposal) {
       return {
         mode: 'split' as const,
         reason: check.reason,
-        splitProposal: check.splitProposal,
+        splitProposal: check.splitProposal ?? [],
+        splitValid: Boolean(check.splitValid),
+        splitReason: check.splitReason ?? null,
+        crashProposal: check.crashProposal,
+        crashValid: Boolean(check.crashValid),
+        crashReason: check.crashReason ?? null,
         splitMessage: check.splitMessage ?? check.reason ?? '',
       };
     }
@@ -339,7 +388,18 @@ export function JadwalMatriksPage() {
       occ.segment.len - 1,
       Math.max(0, Math.floor(relY / subRowHeight)),
     );
-    return basePos + offset;
+    const span = getSegmentVisualSpan(
+      occ.segment.day,
+      occ.segment.pos,
+      occ.segment.len,
+      Boolean(occ.segment.includeBreak),
+      pengaturanWaktu,
+    );
+    const targetSlot = span.occupiedSlots[offset];
+    if (!targetSlot) {
+      return basePos;
+    }
+    return targetSlot.isBreak ? 0 : (targetSlot.pos ?? basePos);
   }
 
   function handleSlotDragOver(
@@ -355,7 +415,7 @@ export function JadwalMatriksPage() {
     if (!activeId) return;
 
     const pos = getTargetPosFromDragEvent(e, basePos, occ);
-    const slotKey = `${day}|${roomId}|${pos}`;
+    const slotKey = `${day}|${roomId}|${pos === 0 ? 'BREAK' : pos}`;
     setHoveredSlotKey(slotKey);
 
     const evaluation = evaluateSlotTarget(activeId, day, roomId, pos);
@@ -404,10 +464,15 @@ export function JadwalMatriksPage() {
       return;
     }
 
-    if (evaluation.mode === 'split' && evaluation.splitProposal) {
+    if (evaluation.mode === 'split' && evaluation.crashProposal) {
       setPendingSplit({
         course: sourceCourse,
-        proposal: evaluation.splitProposal,
+        splitProposal: evaluation.splitProposal,
+        splitValid: evaluation.splitValid,
+        splitReason: evaluation.splitReason,
+        crashProposal: evaluation.crashProposal,
+        crashValid: evaluation.crashValid,
+        crashReason: evaluation.crashReason,
         message: evaluation.splitMessage,
       });
       setDetailCourse(null);
@@ -437,10 +502,10 @@ export function JadwalMatriksPage() {
   }
 
   function handleConfirmBreakSplit() {
-    if (!pendingSplit) return;
+    if (!pendingSplit || !pendingSplit.splitValid) return;
     const res = placeCourse(
       pendingSplit.course.id,
-      pendingSplit.proposal,
+      pendingSplit.splitProposal,
       true,
     );
     if (!res.valid) {
@@ -449,8 +514,99 @@ export function JadwalMatriksPage() {
       );
     } else {
       setFloatingAlert(null);
+      setMatrixMessage(
+        pendingSplit.splitProposal.length > 1
+          ? `MK ${pendingSplit.course.kode} dipecah sebelum & sesudah istirahat.`
+          : `MK ${pendingSplit.course.kode} dilompati dan ditempatkan setelah istirahat.`,
+      );
     }
     setPendingSplit(null);
+  }
+
+  function handleConfirmBreakCrash() {
+    if (!pendingSplit || !pendingSplit.crashValid) return;
+    const res = placeCourse(
+      pendingSplit.course.id,
+      pendingSplit.crashProposal,
+      true,
+    );
+    if (!res.valid) {
+      setFloatingAlert(
+        res.reason ?? 'Gagal menempatkan mata kuliah menabrak jam istirahat.',
+      );
+    } else {
+      setFloatingAlert(null);
+      setMatrixMessage(
+        `MK ${pendingSplit.course.kode} ditempatkan menabrak jam istirahat (istirahat dihitung 1 SKS).`,
+      );
+    }
+    setPendingSplit(null);
+  }
+
+  function renderMatrixCourseCard(occ: {
+    course: MataKuliah;
+    segment: JadwalSegmen;
+    isStart: boolean;
+  }) {
+    return (
+      <div
+        draggable
+        onDragStart={(e) => handleDragStart(e, occ.course.id)}
+        onDragEnd={handleDragEnd}
+        onClick={() => openCourseDetailModal(occ.course)}
+        className={`ds-course-card ${getProdiCardClass(occ.course.prodi)} ${
+          highlightedCourseId === occ.course.id ||
+          (normalizedMatrixQuery && matrixMatchedIds.has(occ.course.id))
+            ? 'ds-course-card--highlight'
+            : normalizedMatrixQuery
+              ? 'ds-course-card--dimmed'
+              : ''
+        }`}
+        style={{
+          height: '100%',
+          minHeight: `${occ.segment.len * 58 - 5}px`,
+        }}
+      >
+        <div className="ds-course-card__header">
+          {occ.course.kode} •{' '}
+          {formatSemesterKelas(occ.course.semester, occ.course.kelas)} (
+          {occ.segment.len} SKS)
+          {occ.segment.badgeLabel ? ` ${occ.segment.badgeLabel} Terpisah` : ''}
+          {occ.segment.includeBreak ? ' • Tabrak Istirahat' : ''}
+        </div>
+        <div
+          className="ds-course-card__title"
+          style={{
+            WebkitLineClamp: occ.segment.len >= 3 ? 3 : 2,
+          }}
+        >
+          {occ.course.nama}
+        </div>
+        <div
+          className="ds-course-card__lecturer"
+          style={{
+            WebkitLineClamp: occ.segment.len >= 3 ? 3 : 2,
+          }}
+        >
+          {occ.course.dosen1?.nama ??
+            occ.course.dosen1?.display ??
+            occ.course.kodeDosen1 ??
+            '-'}
+          {occ.course.dosen2
+            ? ` / ${occ.course.dosen2.nama || occ.course.dosen2.display}`
+            : ''}
+          {occ.course.kodeDosen2 &&
+          occ.course.activeDosenMode &&
+          occ.course.activeDosenMode !== 'both'
+            ? ` • Jadwal: ${
+                occ.course.activeDosenMode === 'dosen1'
+                  ? occ.course.kodeDosen1
+                  : occ.course.kodeDosen2
+              }`
+            : ''}
+        </div>
+      </div>
+    );
   }
 
   function handleDropToPark(e: DragEvent) {
@@ -494,6 +650,220 @@ export function JadwalMatriksPage() {
       'text/html;charset=utf-8;',
     );
   }
+
+  const placementHints = useMemo(() => {
+    if (
+      !detailCourse ||
+      detailCourse.segments.length > 0 ||
+      detailCourse.sks <= 0 ||
+      detailCourse.kebutuhanRuang === 'Online'
+    ) {
+      return [];
+    }
+
+    const len = detailCourse.sks;
+    type HintItem = {
+      kind: 'direct' | 'relocate' | 'replace';
+      day: DayName;
+      roomId: number;
+      roomKode: string;
+      roomLabel: string;
+      pos: number;
+      timeLabel: string;
+      displacedIds: number[];
+      displacedSummary: string | null;
+      relocateTarget?: {
+        courseId: number;
+        day: DayName;
+        roomId: number;
+        roomKode: string;
+        pos: number;
+        len: number;
+        timeLabel: string;
+      };
+    };
+
+    const directHints: HintItem[] = [];
+    const relocateHints: HintItem[] = [];
+    const replaceHints: HintItem[] = [];
+
+    const findFreeSlotForDisplaced = (
+      displaced: MataKuliah,
+      blockedDay: DayName,
+      blockedRoom: number,
+      blockedPos: number,
+      blockedLen: number,
+    ) => {
+      const dLen = Math.max(1, displaced.sks);
+      const blockedEnd = blockedPos + blockedLen - 1;
+      for (const rDay of ALL_DAYS) {
+        const rMorningMax = getMorningMaxPos(rDay, pengaturanWaktu);
+        const rTotalPos = getTotalPosForDay(rDay);
+        for (let rPos = 1; rPos <= rTotalPos; rPos++) {
+          const rEnd = rPos + dLen - 1;
+          if (rPos <= rMorningMax && rEnd > rMorningMax) continue;
+          if (rEnd > rTotalPos) continue;
+
+          for (const rRoom of rooms) {
+            if (
+              rDay === blockedDay &&
+              rRoom.id === blockedRoom &&
+              Math.max(rPos, blockedPos) <= Math.min(rEnd, blockedEnd)
+            ) {
+              continue;
+            }
+            let roomFull = false;
+            for (let p = rPos; p <= rEnd; p++) {
+              if (slotOccupancy.has(`${rDay}|${rRoom.id}|${p}`)) {
+                roomFull = true;
+                break;
+              }
+            }
+            if (roomFull) continue;
+
+            if (
+              rDay === blockedDay &&
+              Math.max(rPos, blockedPos) <= Math.min(rEnd, blockedEnd)
+            ) {
+              const sharesCohort = displaced.cohort === detailCourse.cohort;
+              const myCodes = getEffectiveDosenCodes(detailCourse);
+              const dispCodes = getEffectiveDosenCodes(displaced);
+              const sharesLecturer = myCodes.some((c) => dispCodes.includes(c));
+              if (sharesCohort || sharesLecturer) continue;
+            }
+
+            const rCheck = validatePlacement(
+              displaced.id,
+              [{ day: rDay, room: rRoom.id, pos: rPos, len: dLen }],
+              detailCourse.id,
+            );
+            if (!rCheck.valid) continue;
+
+            return {
+              courseId: displaced.id,
+              day: rDay,
+              roomId: rRoom.id,
+              roomKode: rRoom.kode,
+              pos: rPos,
+              len: dLen,
+              timeLabel: getSegmentTimeRange(rDay, rPos, dLen, pengaturanWaktu)
+                .label,
+            };
+          }
+        }
+      }
+      return undefined;
+    };
+
+    for (const day of ALL_DAYS) {
+      if (directHints.length >= 5) break;
+      const dayMorningMax = getMorningMaxPos(day, pengaturanWaktu);
+      const dayTotalPos = getTotalPosForDay(day);
+      for (let pos = 1; pos <= dayTotalPos; pos++) {
+        if (directHints.length >= 5) break;
+        const endPos = pos + len - 1;
+        if (pos <= dayMorningMax && endPos > dayMorningMax) continue;
+        if (endPos > dayTotalPos) continue;
+
+        const timeLabel = getSegmentTimeRange(
+          day,
+          pos,
+          len,
+          pengaturanWaktu,
+        ).label;
+
+        for (const room of rooms) {
+          if (directHints.length >= 5) break;
+
+          const blockerMap = new Map<number, MataKuliah>();
+          for (let p = pos; p <= endPos; p++) {
+            const occ = slotOccupancy.get(`${day}|${room.id}|${p}`);
+            if (occ && occ.course.id !== detailCourse.id) {
+              blockerMap.set(occ.course.id, occ.course);
+            }
+          }
+
+          if (blockerMap.size === 0) {
+            const directCheck = validatePlacement(detailCourse.id, [
+              { day, room: room.id, pos, len },
+            ]);
+            if (directCheck.valid) {
+              directHints.push({
+                kind: 'direct',
+                day,
+                roomId: room.id,
+                roomKode: room.kode,
+                roomLabel: room.label,
+                pos,
+                timeLabel,
+                displacedIds: [],
+                displacedSummary: null,
+              });
+            } else if (
+              directCheck.reason &&
+              (directCheck.reason.includes('Bentrok dosen') ||
+                directCheck.reason.includes('Bentrok kelompok mahasiswa') ||
+                directCheck.reason.includes('ketersediaan'))
+            ) {
+              // Slot has no room blocker yet failed on lecturer/cohort availability at this (day, pos):
+              // no need to check other rooms for the same (day, pos).
+              break;
+            }
+            continue;
+          }
+
+          if (
+            blockerMap.size === 1 &&
+            (relocateHints.length < 4 || replaceHints.length < 2)
+          ) {
+            const targetDisplace = Array.from(blockerMap.values())[0]!;
+            const replaceCheck = validatePlacement(
+              detailCourse.id,
+              [{ day, room: room.id, pos, len }],
+              [targetDisplace.id],
+            );
+            if (replaceCheck.valid) {
+              const freeForDisplaced = findFreeSlotForDisplaced(
+                targetDisplace,
+                day,
+                room.id,
+                pos,
+                len,
+              );
+              if (freeForDisplaced && relocateHints.length < 4) {
+                relocateHints.push({
+                  kind: 'relocate',
+                  day,
+                  roomId: room.id,
+                  roomKode: room.kode,
+                  roomLabel: room.label,
+                  pos,
+                  timeLabel,
+                  displacedIds: [targetDisplace.id],
+                  displacedSummary: `${targetDisplace.kode} (${formatSemesterKelas(targetDisplace.semester, targetDisplace.kelas)})`,
+                  relocateTarget: freeForDisplaced,
+                });
+              } else if (!freeForDisplaced && replaceHints.length < 2) {
+                replaceHints.push({
+                  kind: 'replace',
+                  day,
+                  roomId: room.id,
+                  roomKode: room.kode,
+                  roomLabel: room.label,
+                  pos,
+                  timeLabel,
+                  displacedIds: [targetDisplace.id],
+                  displacedSummary: `${targetDisplace.kode} (${formatSemesterKelas(targetDisplace.semester, targetDisplace.kelas)})`,
+                });
+              }
+            }
+          }
+        }
+      }
+    }
+
+    return [...directHints, ...relocateHints, ...replaceHints].slice(0, 5);
+  }, [detailCourse, pengaturanWaktu, rooms, slotOccupancy, validatePlacement]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
@@ -678,6 +1048,15 @@ export function JadwalMatriksPage() {
                     mk.kodeDosen1 ??
                     '-'}
                   {mk.dosen2 ? ` / ${mk.dosen2.nama || mk.dosen2.display}` : ''}
+                  {mk.kodeDosen2 &&
+                  mk.activeDosenMode &&
+                  mk.activeDosenMode !== 'both'
+                    ? ` • Jadwal: ${
+                        mk.activeDosenMode === 'dosen1'
+                          ? mk.kodeDosen1
+                          : mk.kodeDosen2
+                      }`
+                    : ''}
                 </div>
                 {mk.parkedReason && (
                   <div
@@ -688,6 +1067,18 @@ export function JadwalMatriksPage() {
                     }}
                   >
                     {mk.parkedReason}
+                  </div>
+                )}
+                {mk.sks > 0 && mk.kebutuhanRuang !== 'Online' && (
+                  <div
+                    style={{
+                      fontSize: '0.66rem',
+                      color: 'var(--color-primary)',
+                      fontWeight: 700,
+                      marginTop: '2px',
+                    }}
+                  >
+                    Klik untuk lihat saran slot →
                   </div>
                 )}
               </div>
@@ -917,10 +1308,47 @@ export function JadwalMatriksPage() {
                     HARI {day}
                   </td>
                   <td colSpan={visibleRooms.length}>
-                    <strong>HARI {day}</strong> • Pos 1–12 (07:00 – 18:00)
+                    <strong>HARI {day}</strong> • Pos 1–
+                    {getTotalPosForDay(day)} ({slots[0]?.startTime ?? '07:00'} –{' '}
+                    {slots[slots.length - 1]?.endTime ?? '18:00'})
                   </td>
                 </tr>,
                 ...slots.map((slot, sIdx) => {
+                  const getHoverClass = (
+                    slotKey: string,
+                    occ:
+                      | {
+                          course: MataKuliah;
+                          segment: JadwalSegmen;
+                          isStart: boolean;
+                        }
+                      | undefined,
+                  ) => {
+                    const isHovered = occ
+                      ? getSegmentVisualSpan(
+                          occ.segment.day,
+                          occ.segment.pos,
+                          occ.segment.len,
+                          Boolean(occ.segment.includeBreak),
+                          pengaturanWaktu,
+                        )
+                          .occupiedSlots.map(
+                            (sr) =>
+                              `${day}|${occ.segment.room}|${sr.isBreak ? 'BREAK' : sr.pos}`,
+                          )
+                          .includes(hoveredSlotKey ?? '')
+                      : hoveredSlotKey === slotKey;
+                    if (!isHovered) return '';
+                    if (hoveredState === 'valid')
+                      return 'ds-matrix-slot--valid';
+                    if (hoveredState === 'invalid') {
+                      return 'ds-matrix-slot--invalid';
+                    }
+                    if (hoveredState === 'split')
+                      return 'ds-matrix-slot--split';
+                    return '';
+                  };
+
                   if (slot.isBreak) {
                     return (
                       <tr key={`${day}-break`} className="ds-matrix-break-row">
@@ -929,9 +1357,36 @@ export function JadwalMatriksPage() {
                         </td>
                         <td className="ds-matrix-sticky-col-2">{slot.label}</td>
                         <td className="ds-matrix-sticky-col-3">-</td>
-                        <td colSpan={visibleRooms.length}>
-                          JAM ISTIRAHAT ({slot.label})
-                        </td>
+                        {visibleRooms.map((room) => {
+                          const slotKey = `${day}|${room.id}|BREAK`;
+                          const occ = slotOccupancy.get(slotKey);
+                          if (occ && !occ.isStart) {
+                            return null;
+                          }
+                          const hoverClass = getHoverClass(slotKey, occ);
+                          return (
+                            <td
+                              key={slotKey}
+                              rowSpan={occ ? occ.segment.len : undefined}
+                              data-testid={`slot-${day}-${room.id}-BREAK`}
+                              className={`ds-matrix-slot ds-matrix-break-cell ${hoverClass}`.trim()}
+                              onDragOver={(e) =>
+                                handleSlotDragOver(e, day, room.id, 0, occ)
+                              }
+                              onDrop={(e) =>
+                                handleSlotDrop(e, day, room.id, 0, occ)
+                              }
+                            >
+                              {occ ? (
+                                renderMatrixCourseCard(occ)
+                              ) : (
+                                <span className="ds-matrix-break-label">
+                                  ISTIRAHAT
+                                </span>
+                              )}
+                            </td>
+                          );
+                        })}
                       </tr>
                     );
                   }
@@ -969,20 +1424,7 @@ export function JadwalMatriksPage() {
                         if (occ && !occ.isStart) {
                           return null;
                         }
-                        const isHovered = occ
-                          ? Array.from(
-                              { length: occ.segment.len },
-                              (_, i) => `${day}|${room.id}|${pos + i}`,
-                            ).includes(hoveredSlotKey ?? '')
-                          : hoveredSlotKey === slotKey;
-                        const hoverClass =
-                          isHovered && hoveredState === 'valid'
-                            ? 'ds-matrix-slot--valid'
-                            : isHovered && hoveredState === 'invalid'
-                              ? 'ds-matrix-slot--invalid'
-                              : isHovered && hoveredState === 'split'
-                                ? 'ds-matrix-slot--split'
-                                : '';
+                        const hoverClass = getHoverClass(slotKey, occ);
 
                         return (
                           <td
@@ -997,69 +1439,7 @@ export function JadwalMatriksPage() {
                               handleSlotDrop(e, day, room.id, pos, occ)
                             }
                           >
-                            {occ ? (
-                              <div
-                                draggable
-                                onDragStart={(e) =>
-                                  handleDragStart(e, occ.course.id)
-                                }
-                                onDragEnd={handleDragEnd}
-                                onClick={() =>
-                                  openCourseDetailModal(occ.course)
-                                }
-                                className={`ds-course-card ${getProdiCardClass(
-                                  occ.course.prodi,
-                                )} ${
-                                  highlightedCourseId === occ.course.id ||
-                                  (normalizedMatrixQuery &&
-                                    matrixMatchedIds.has(occ.course.id))
-                                    ? 'ds-course-card--highlight'
-                                    : normalizedMatrixQuery
-                                      ? 'ds-course-card--dimmed'
-                                      : ''
-                                }`}
-                                style={{
-                                  height: '100%',
-                                  minHeight: `${occ.segment.len * 58 - 5}px`,
-                                }}
-                              >
-                                <div className="ds-course-card__header">
-                                  {occ.course.kode} •{' '}
-                                  {formatSemesterKelas(
-                                    occ.course.semester,
-                                    occ.course.kelas,
-                                  )}{' '}
-                                  ({occ.segment.len} SKS)
-                                  {occ.segment.badgeLabel
-                                    ? ` ${occ.segment.badgeLabel} Terpisah`
-                                    : ''}
-                                </div>
-                                <div
-                                  className="ds-course-card__title"
-                                  style={{
-                                    WebkitLineClamp:
-                                      occ.segment.len >= 3 ? 3 : 2,
-                                  }}
-                                >
-                                  {occ.course.nama}
-                                </div>
-                                <div
-                                  className="ds-course-card__lecturer"
-                                  style={{
-                                    WebkitLineClamp:
-                                      occ.segment.len >= 3 ? 3 : 2,
-                                  }}
-                                >
-                                  {occ.course.dosen1?.nama ??
-                                    occ.course.dosen1?.display ??
-                                    occ.course.kodeDosen1 ??
-                                    '-'}
-                                  {occ.course.dosen2
-                                    ? ` / ${occ.course.dosen2.nama || occ.course.dosen2.display}`
-                                    : ''}
-                                </div>
-                              </div>
-                            ) : null}
+                            {occ ? renderMatrixCourseCard(occ) : null}
                           </td>
                         );
                       })}
@@ -1106,42 +1486,123 @@ export function JadwalMatriksPage() {
         </div>
       )}
 
-      {/* FR-S1..FR-S6: Dialog Konfirmasi Pemecahan MK di Jam Istirahat */}
+      {/* FR-S1..FR-S6: Dialog 2 Pilihan Penanganan Jam Istirahat */}
       {pendingSplit && (
         <div className="ds-modal-backdrop" role="dialog" aria-modal="true">
           <div className="ds-modal">
             <Badge tone="accent">
-              Konfirmasi Pemecahan Jam Istirahat (6.6)
+              Konfirmasi Jam Istirahat (Tabrak vs Pecah)
             </Badge>
             <h5 style={{ marginTop: '0.5rem' }}>
-              Pecah Mata Kuliah di Jam Istirahat?
+              Pilih Penanganan Jam Istirahat
             </h5>
             <p>{pendingSplit.message}</p>
             <div
               style={{
-                padding: '0.75rem',
-                borderRadius: 'var(--radius-sm)',
-                backgroundColor: 'var(--color-surface-muted)',
-                border: '1px solid var(--color-border)',
-                fontSize: 'var(--text-body-sm-size)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.75rem',
                 marginBottom: '1rem',
               }}
             >
-              <div>
-                <strong>Segmen (1/2):</strong> {pendingSplit.proposal[0].day} •
-                Pos {pendingSplit.proposal[0].pos}–
-                {pendingSplit.proposal[0].pos +
-                  pendingSplit.proposal[0].len -
-                  1}{' '}
-                ({pendingSplit.proposal[0].len} SKS sebelum istirahat)
+              <div
+                style={{
+                  padding: '0.75rem',
+                  borderRadius: 'var(--radius-sm)',
+                  backgroundColor: 'var(--color-surface-muted)',
+                  border: '1px solid var(--color-border)',
+                  fontSize: 'var(--text-body-sm-size)',
+                  opacity: pendingSplit.splitValid ? 1 : 0.7,
+                }}
+              >
+                <div style={{ fontWeight: 700, marginBottom: '0.25rem' }}>
+                  Opsi 1 — Dipecah / Lompat Setelah Istirahat
+                </div>
+                {pendingSplit.splitProposal.map((seg, idx) => (
+                  <div key={`split-opt-${idx}`}>
+                    •{' '}
+                    {pendingSplit.splitProposal.length > 1
+                      ? `Segmen (${idx + 1}/2)`
+                      : 'Lompat'}
+                    : {seg.day} •{' '}
+                    {formatSegmentPosLabel(
+                      seg.day,
+                      seg.pos,
+                      seg.len,
+                      false,
+                      pengaturanWaktu,
+                    )}{' '}
+                    (
+                    {
+                      getSegmentTimeRange(
+                        seg.day,
+                        seg.pos,
+                        seg.len,
+                        pengaturanWaktu,
+                        false,
+                      ).label
+                    }
+                    )
+                  </div>
+                ))}
+                {!pendingSplit.splitValid && pendingSplit.splitReason && (
+                  <div
+                    style={{
+                      marginTop: '0.35rem',
+                      color: 'var(--color-danger)',
+                      fontWeight: 600,
+                    }}
+                  >
+                    Tidak tersedia: {pendingSplit.splitReason}
+                  </div>
+                )}
               </div>
-              <div>
-                <strong>Segmen (2/2):</strong> {pendingSplit.proposal[1].day} •
-                Pos {pendingSplit.proposal[1].pos}–
-                {pendingSplit.proposal[1].pos +
-                  pendingSplit.proposal[1].len -
-                  1}{' '}
-                ({pendingSplit.proposal[1].len} SKS sesudah istirahat)
+
+              <div
+                style={{
+                  padding: '0.75rem',
+                  borderRadius: 'var(--radius-sm)',
+                  backgroundColor: '#FFFBEB',
+                  border: '1px solid #FCD34D',
+                  fontSize: 'var(--text-body-sm-size)',
+                  opacity: pendingSplit.crashValid ? 1 : 0.7,
+                }}
+              >
+                <div style={{ fontWeight: 700, marginBottom: '0.25rem' }}>
+                  Opsi 2 — Ditabrak (Jam Istirahat = 1 SKS)
+                </div>
+                <div>
+                  • {pendingSplit.crashProposal[0].day} •{' '}
+                  {formatSegmentPosLabel(
+                    pendingSplit.crashProposal[0].day,
+                    pendingSplit.crashProposal[0].pos,
+                    pendingSplit.crashProposal[0].len,
+                    true,
+                    pengaturanWaktu,
+                  )}{' '}
+                  (
+                  {
+                    getSegmentTimeRange(
+                      pendingSplit.crashProposal[0].day,
+                      pendingSplit.crashProposal[0].pos,
+                      pendingSplit.crashProposal[0].len,
+                      pengaturanWaktu,
+                      true,
+                    ).label
+                  }
+                  )
+                </div>
+                {!pendingSplit.crashValid && pendingSplit.crashReason && (
+                  <div
+                    style={{
+                      marginTop: '0.35rem',
+                      color: 'var(--color-danger)',
+                      fontWeight: 600,
+                    }}
+                  >
+                    Tidak tersedia: {pendingSplit.crashReason}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -1149,14 +1610,28 @@ export function JadwalMatriksPage() {
               style={{
                 display: 'flex',
                 justifyContent: 'flex-end',
+                flexWrap: 'wrap',
                 gap: '0.75rem',
               }}
             >
               <Button variant="outline" onClick={() => setPendingSplit(null)}>
                 Batal
               </Button>
-              <Button variant="primary" onClick={handleConfirmBreakSplit}>
-                Ya, pecah
+              <Button
+                variant="secondary"
+                disabled={!pendingSplit.crashValid}
+                onClick={handleConfirmBreakCrash}
+              >
+                Tabrak istirahat (1 SKS)
+              </Button>
+              <Button
+                variant="primary"
+                disabled={!pendingSplit.splitValid}
+                onClick={handleConfirmBreakSplit}
+              >
+                {pendingSplit.splitProposal.length > 1
+                  ? 'Ya, pecah'
+                  : 'Lompat setelah istirahat'}
               </Button>
             </div>
           </div>
@@ -1222,14 +1697,78 @@ export function JadwalMatriksPage() {
                   {detailCourse.dosen2.nama} ({detailCourse.dosen2.status})
                 </div>
               )}
+              {detailCourse.kodeDosen1 && detailCourse.kodeDosen2 && (
+                <div
+                  style={{
+                    marginTop: '10px',
+                    paddingTop: '8px',
+                    borderTop: '1px dashed var(--color-border-strong)',
+                  }}
+                >
+                  <div
+                    style={{
+                      fontWeight: 700,
+                      fontSize: '0.78rem',
+                      marginBottom: '6px',
+                    }}
+                  >
+                    Jadwal Pengampu Aktif (Tim 2 Dosen):
+                  </div>
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      gap: '0.4rem',
+                    }}
+                  >
+                    {(
+                      [
+                        { mode: 'both', label: 'Keduanya (Tim)' },
+                        {
+                          mode: 'dosen1',
+                          label: `Dosen 1 (${detailCourse.kodeDosen1})`,
+                        },
+                        {
+                          mode: 'dosen2',
+                          label: `Dosen 2 (${detailCourse.kodeDosen2})`,
+                        },
+                      ] as Array<{ mode: ActiveDosenMode; label: string }>
+                    ).map((opt) => {
+                      const currentMode =
+                        detailCourse.activeDosenMode ?? 'both';
+                      return (
+                        <Button
+                          key={opt.mode}
+                          size="sm"
+                          variant={
+                            currentMode === opt.mode ? 'primary' : 'outline'
+                          }
+                          onClick={() =>
+                            setCourseActiveDosenMode(detailCourse.id, opt.mode)
+                          }
+                        >
+                          {opt.label}
+                        </Button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
               {detailCourse.segments.length > 0 && (
                 <div style={{ marginTop: '8px' }}>
                   <strong>Segmen Jadwal Aktif:</strong>
                   {detailCourse.segments.map((seg) => (
                     <div key={seg.segmenKe}>
                       • {seg.badgeLabel ?? 'Segmen 1'}: {seg.day}, Ruang{' '}
-                      {seg.roomKode} (#{seg.room}), Pos {seg.pos}–
-                      {seg.pos + seg.len - 1} ({seg.timeDisplay})
+                      {seg.roomKode} (#{seg.room}),{' '}
+                      {formatSegmentPosLabel(
+                        seg.day,
+                        seg.pos,
+                        seg.len,
+                        Boolean(seg.includeBreak),
+                        pengaturanWaktu,
+                      )}{' '}
+                      ({seg.timeDisplay})
                     </div>
                   ))}
                 </div>
@@ -1244,6 +1783,187 @@ export function JadwalMatriksPage() {
             />
 
             <h6>Pindahkan / Tempatkan ke Slot Matriks</h6>
+            {detailCourse.segments.length === 0 &&
+              detailCourse.sks > 0 &&
+              detailCourse.kebutuhanRuang !== 'Online' && (
+                <div
+                  style={{
+                    marginBottom: '1rem',
+                    padding: '0.75rem',
+                    borderRadius: 'var(--radius-sm)',
+                    backgroundColor: '#f0fdf4',
+                    border: '1px solid #bbf7d0',
+                  }}
+                >
+                  <div
+                    style={{
+                      fontWeight: 700,
+                      fontSize: '0.82rem',
+                      color: '#14532d',
+                      marginBottom: '0.45rem',
+                    }}
+                  >
+                    Saran &amp; Hint Slot yang Tersedia ({placementHints.length}
+                    )
+                  </div>
+                  {placementHints.length === 0 ? (
+                    <div style={{ fontSize: '0.78rem', color: '#475569' }}>
+                      Tidak ditemukan slot bebas bentrok di seluruh 37 ruangan
+                      (Senin–Sabtu). Kemungkinan jadwal dosen dan kelas
+                      mahasiswa tidak memiliki irisan waktu kosong sebesar{' '}
+                      {detailCourse.sks} Pos berurutan — coba pecah di jam
+                      istirahat (Pos 6→7) atau cek ketersediaan hari dosen.
+                    </div>
+                  ) : (
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '0.4rem',
+                      }}
+                    >
+                      {placementHints.map((hint, idx) => (
+                        <div
+                          key={`${hint.day}-${hint.roomId}-${hint.pos}-${idx}`}
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: '0.5rem',
+                            padding: '0.45rem 0.6rem',
+                            borderRadius: '6px',
+                            backgroundColor: '#ffffff',
+                            border:
+                              hint.kind === 'direct'
+                                ? '1px solid #86efac'
+                                : hint.kind === 'relocate'
+                                  ? '1px solid #93c5fd'
+                                  : '1px solid #fcd34d',
+                            fontSize: '0.78rem',
+                          }}
+                        >
+                          <div>
+                            <strong>
+                              {hint.day} • {hint.roomKode} (#{hint.roomId}) •
+                              Pos {hint.pos}
+                              {detailCourse.sks > 1
+                                ? `–${hint.pos + detailCourse.sks - 1}`
+                                : ''}
+                            </strong>{' '}
+                            <span style={{ color: '#475569' }}>
+                              ({hint.timeLabel})
+                            </span>
+                            {hint.kind === 'relocate' && hint.relocateTarget ? (
+                              <div
+                                style={{
+                                  fontSize: '0.72rem',
+                                  color: '#1d4ed8',
+                                  fontWeight: 600,
+                                }}
+                              >
+                                Relokasi lanjutan: pindahkan{' '}
+                                {hint.displacedSummary} →{' '}
+                                {hint.relocateTarget.day} •{' '}
+                                {hint.relocateTarget.roomKode} (#
+                                {hint.relocateTarget.roomId}) • Pos{' '}
+                                {hint.relocateTarget.pos}
+                                {hint.relocateTarget.len > 1
+                                  ? `–${hint.relocateTarget.pos + hint.relocateTarget.len - 1}`
+                                  : ''}{' '}
+                                ({hint.relocateTarget.timeLabel})
+                              </div>
+                            ) : hint.displacedSummary ? (
+                              <div
+                                style={{
+                                  fontSize: '0.72rem',
+                                  color: '#b45309',
+                                  fontWeight: 600,
+                                }}
+                              >
+                                Menggeser {hint.displacedSummary} ke Panel
+                                Parkir (belum ada slot kosong langsung untuknya)
+                              </div>
+                            ) : (
+                              <div
+                                style={{
+                                  fontSize: '0.72rem',
+                                  color: '#15803d',
+                                  fontWeight: 600,
+                                }}
+                              >
+                                Slot kosong langsung bebas bentrok
+                              </div>
+                            )}
+                          </div>
+                          <Button
+                            size="sm"
+                            variant={
+                              hint.kind === 'direct' || hint.kind === 'relocate'
+                                ? 'primary'
+                                : 'outline'
+                            }
+                            onClick={() => {
+                              const res =
+                                hint.kind === 'relocate' && hint.relocateTarget
+                                  ? relocateAndPlace(
+                                      detailCourse.id,
+                                      [
+                                        {
+                                          day: hint.day,
+                                          room: hint.roomId,
+                                          pos: hint.pos,
+                                          len: Math.max(1, detailCourse.sks),
+                                        },
+                                      ],
+                                      hint.relocateTarget.courseId,
+                                      [
+                                        {
+                                          day: hint.relocateTarget.day,
+                                          room: hint.relocateTarget.roomId,
+                                          pos: hint.relocateTarget.pos,
+                                          len: hint.relocateTarget.len,
+                                        },
+                                      ],
+                                    )
+                                  : placeCourse(
+                                      detailCourse.id,
+                                      [
+                                        {
+                                          day: hint.day,
+                                          room: hint.roomId,
+                                          pos: hint.pos,
+                                          len: Math.max(1, detailCourse.sks),
+                                        },
+                                      ],
+                                      false,
+                                      hint.displacedIds,
+                                    );
+                              if (res.valid) {
+                                setDetailCourse(null);
+                                setFloatingAlert(null);
+                                setMatrixMessage(
+                                  hint.kind === 'relocate' &&
+                                    hint.relocateTarget
+                                    ? `Relokasi berhasil: ${detailCourse.kode} masuk ke ${hint.day} ${hint.roomKode} Pos ${hint.pos}, dan ${hint.displacedSummary} pindah ke ${hint.relocateTarget.day} ${hint.relocateTarget.roomKode} Pos ${hint.relocateTarget.pos}.`
+                                    : `MK ${detailCourse.kode} ditempatkan di ${hint.day} ${hint.roomKode} Pos ${hint.pos}.`,
+                                );
+                              } else {
+                                setFloatingAlert(
+                                  res.reason ?? 'Gagal menempatkan slot.',
+                                );
+                              }
+                            }}
+                          >
+                            {hint.kind === 'relocate'
+                              ? 'Terapkan Relokasi'
+                              : 'Pilih Slot Ini'}
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             <div className="ds-grid" style={{ marginBottom: '1rem' }}>
               <div className="ds-col-4">
                 <FormField id="q-day" label="Hari">
@@ -1251,7 +1971,13 @@ export function JadwalMatriksPage() {
                     id="q-day"
                     className="ds-select"
                     value={quickDay}
-                    onChange={(e) => setQuickDay(e.target.value as DayName)}
+                    onChange={(e) => {
+                      const nextDay = e.target.value as DayName;
+                      setQuickDay(nextDay);
+                      setQuickPos((prev) =>
+                        Math.min(prev, getTotalPosForDay(nextDay)),
+                      );
+                    }}
                   >
                     {ALL_DAYS.map((d) => (
                       <option key={d} value={d}>
@@ -1278,20 +2004,44 @@ export function JadwalMatriksPage() {
                 </FormField>
               </div>
               <div className="ds-col-4">
-                <FormField id="q-pos" label={`Pos Awal (1–${TOTAL_POS})`}>
+                <FormField
+                  id="q-pos"
+                  label={`Pos Awal (1–${getTotalPosForDay(quickDay)})`}
+                >
                   <select
                     id="q-pos"
                     className="ds-select"
                     value={quickPos}
                     onChange={(e) => setQuickPos(Number(e.target.value))}
                   >
-                    {Array.from({ length: TOTAL_POS }, (_, i) => i + 1).map(
-                      (p) => (
-                        <option key={p} value={p}>
-                          Pos {p}
-                        </option>
-                      ),
-                    )}
+                    {(() => {
+                      const morningMax = getMorningMaxPos(
+                        quickDay,
+                        pengaturanWaktu,
+                      );
+                      const totalPos = getTotalPosForDay(quickDay);
+                      const options = [];
+                      for (let p = 1; p <= morningMax; p++) {
+                        options.push(
+                          <option key={p} value={p}>
+                            Pos {p}
+                          </option>,
+                        );
+                      }
+                      options.push(
+                        <option key="break" value={0}>
+                          Istirahat (1 SKS)
+                        </option>,
+                      );
+                      for (let p = morningMax + 1; p <= totalPos; p++) {
+                        options.push(
+                          <option key={p} value={p}>
+                            Pos {p}
+                          </option>,
+                        );
+                      }
+                      return options;
+                    })()}
                   </select>
                 </FormField>
               </div>

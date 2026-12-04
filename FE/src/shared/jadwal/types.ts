@@ -39,12 +39,29 @@ export const KEBUTUHAN_RUANG_OPTIONS: readonly KebutuhanRuang[] = [
   'Online',
 ] as const;
 
+export interface DailyTimeWindow {
+  startTime: string;
+  endTime: string;
+}
+
 export interface KetersediaanDosen {
   kodeDosen: string;
   hari: DayName[];
   startTime: string;
   endTime: string;
+  jamPerHari?: Partial<Record<DayName, DailyTimeWindow>>;
   isCustom: boolean;
+}
+
+export function getDosenDayTimeWindow(
+  k: KetersediaanDosen | undefined,
+  day: DayName,
+): DailyTimeWindow {
+  const custom = k?.jamPerHari?.[day];
+  return {
+    startTime: custom?.startTime || k?.startTime || '07:00',
+    endTime: custom?.endTime || k?.endTime || '18:00',
+  };
 }
 
 export interface DosenCourseSummary {
@@ -86,6 +103,7 @@ export interface JadwalSegmen {
   gedung: string;
   pos: number;
   len: number;
+  includeBreak?: boolean;
   startTime: string;
   endTime: string;
   timeDisplay: string;
@@ -93,6 +111,26 @@ export interface JadwalSegmen {
 
 export type CourseScheduleStatus =
   'Terjadwal' | 'Diparkir' | 'Online' | 'Terpisah' | 'Dosen Belum Terdaftar';
+
+export type ActiveDosenMode = 'both' | 'dosen1' | 'dosen2';
+
+export function getEffectiveDosenCodes(course: {
+  kodeDosen1: string | null;
+  kodeDosen2: string | null;
+  activeDosenMode?: ActiveDosenMode;
+}): string[] {
+  if (course.activeDosenMode === 'dosen1') {
+    return course.kodeDosen1 ? [course.kodeDosen1] : [];
+  }
+  if (course.activeDosenMode === 'dosen2') {
+    return course.kodeDosen2
+      ? [course.kodeDosen2]
+      : course.kodeDosen1
+        ? [course.kodeDosen1]
+        : [];
+  }
+  return [course.kodeDosen1, course.kodeDosen2].filter(Boolean) as string[];
+}
 
 export interface MataKuliah {
   id: number;
@@ -106,6 +144,7 @@ export interface MataKuliah {
   cohort: string;
   kodeDosen1: string | null;
   kodeDosen2: string | null;
+  activeDosenMode?: ActiveDosenMode;
   rawDosen1: string | null;
   rawDosen2: string | null;
   dosen1: {
@@ -147,6 +186,9 @@ export interface PengaturanWaktu {
   istirahat: number;
   mulaiPagiJumat: string;
   mulaiSiangJumat: string;
+  istirahatMulai?: string;
+  istirahatSelesai?: string;
+  istirahatMulaiJumat?: string;
 }
 
 export interface LecturerAuditMetric {
@@ -189,6 +231,11 @@ export interface UploadedFileChip {
 
 export const MORNING_MAX_POS = 6;
 export const TOTAL_POS = 12;
+export const FRIDAY_TOTAL_POS = 11;
+
+export function getTotalPosForDay(day: DayName): number {
+  return day === 'JUMAT' ? FRIDAY_TOTAL_POS : TOTAL_POS;
+}
 
 /**
  * Exact 37 rooms from PRD Lampiran A and MAP JADWAL GANJIL 2023-2024_kosong.xlsx.
@@ -594,6 +641,29 @@ export function minutesToTime(totalMinutes: number): string {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
+export function getMorningMaxPos(
+  day: DayName,
+  settings: PengaturanWaktu,
+): number {
+  const durasi = Math.max(15, Math.min(120, Math.round(settings.durasiSks)));
+  const isFriday = day === 'JUMAT';
+  const rawBreakStart = isFriday
+    ? settings.istirahatMulaiJumat
+    : settings.istirahatMulai;
+  if (!rawBreakStart) {
+    return MORNING_MAX_POS;
+  }
+  const morningStart = timeToMinutes(
+    isFriday ? settings.mulaiPagiJumat : settings.mulaiPagi,
+  );
+  const breakStartMin = timeToMinutes(rawBreakStart);
+  const span = breakStartMin - morningStart;
+  return Math.max(
+    1,
+    Math.min(getTotalPosForDay(day) - 1, Math.floor(span / durasi)),
+  );
+}
+
 export function buildDayTimeSlots(
   day: DayName,
   settings: PengaturanWaktu,
@@ -603,11 +673,13 @@ export function buildDayTimeSlots(
   const morningStart = timeToMinutes(
     isFriday ? settings.mulaiPagiJumat : settings.mulaiPagi,
   );
+  const morningMax = getMorningMaxPos(day, settings);
+  const totalPos = getTotalPosForDay(day);
 
   const slots: TimeSlotRow[] = [];
   let cursor = morningStart;
 
-  for (let pos = 1; pos <= MORNING_MAX_POS; pos++) {
+  for (let pos = 1; pos <= morningMax; pos++) {
     const startTime = minutesToTime(cursor);
     const endTime = minutesToTime(cursor + durasi);
     slots.push({
@@ -621,12 +693,27 @@ export function buildDayTimeSlots(
     cursor += durasi;
   }
 
-  const afternoonStart = isFriday
-    ? Math.max(cursor, timeToMinutes(settings.mulaiSiangJumat))
-    : cursor + Math.max(15, Math.round(settings.istirahat));
+  let breakStartMin: number;
+  let breakEndMin: number;
+  if (isFriday) {
+    breakStartMin = settings.istirahatMulaiJumat
+      ? Math.max(cursor, timeToMinutes(settings.istirahatMulaiJumat))
+      : cursor;
+    breakEndMin = Math.max(
+      breakStartMin,
+      timeToMinutes(settings.mulaiSiangJumat),
+    );
+  } else {
+    breakStartMin = settings.istirahatMulai
+      ? Math.max(cursor, timeToMinutes(settings.istirahatMulai))
+      : cursor;
+    breakEndMin = settings.istirahatSelesai
+      ? Math.max(breakStartMin, timeToMinutes(settings.istirahatSelesai))
+      : breakStartMin + Math.max(15, Math.round(settings.istirahat));
+  }
 
-  const breakStart = minutesToTime(cursor);
-  const breakEnd = minutesToTime(afternoonStart);
+  const breakStart = minutesToTime(breakStartMin);
+  const breakEnd = minutesToTime(breakEndMin);
   slots.push({
     pos: null,
     isBreak: true,
@@ -636,8 +723,8 @@ export function buildDayTimeSlots(
     session: 'istirahat',
   });
 
-  cursor = afternoonStart;
-  for (let pos = MORNING_MAX_POS + 1; pos <= TOTAL_POS; pos++) {
+  cursor = breakEndMin;
+  for (let pos = morningMax + 1; pos <= totalPos; pos++) {
     const startTime = minutesToTime(cursor);
     const endTime = minutesToTime(cursor + durasi);
     slots.push({
@@ -654,12 +741,75 @@ export function buildDayTimeSlots(
   return slots;
 }
 
+export interface SegmentVisualSpan {
+  slots: TimeSlotRow[];
+  morningMax: number;
+  startIdx: number;
+  endIdx: number;
+  valid: boolean;
+  occupiedSlots: TimeSlotRow[];
+}
+
+export function getSegmentVisualSpan(
+  day: DayName,
+  pos: number,
+  len: number,
+  includeBreak: boolean,
+  settings: PengaturanWaktu,
+): SegmentVisualSpan {
+  const slots = buildDayTimeSlots(day, settings);
+  const morningMax = getMorningMaxPos(day, settings);
+  const totalPos = getTotalPosForDay(day);
+  const safeLen = Math.max(1, len);
+
+  let startIdx = -1;
+  if (pos === 0) {
+    startIdx = morningMax;
+  } else if (pos >= 1 && pos <= morningMax) {
+    startIdx = pos - 1;
+  } else if (pos > morningMax && pos <= totalPos) {
+    startIdx = pos;
+  }
+
+  const endIdx = startIdx >= 0 ? startIdx + safeLen - 1 : -1;
+  const touchesBreak = startIdx <= morningMax && endIdx >= morningMax;
+  const inBounds = startIdx >= 0 && len >= 1 && endIdx < slots.length;
+  const valid = inBounds && (includeBreak || !touchesBreak);
+  const occupiedSlots = valid ? slots.slice(startIdx, endIdx + 1) : [];
+
+  return {
+    slots,
+    morningMax,
+    startIdx,
+    endIdx,
+    valid,
+    occupiedSlots,
+  };
+}
+
 export function getSegmentTimeRange(
   day: DayName,
   pos: number,
   len: number,
   settings: PengaturanWaktu,
+  includeBreak = false,
 ): { startTime: string; endTime: string; label: string } {
+  if (includeBreak || pos === 0) {
+    const span = getSegmentVisualSpan(day, pos, len, true, settings);
+    if (span.startIdx >= 0 && span.startIdx < span.slots.length) {
+      const first = span.slots[span.startIdx];
+      const last =
+        span.slots[Math.min(span.slots.length - 1, span.endIdx)] ?? first;
+      const startTime = first?.startTime ?? '07:00';
+      const endTime = last?.endTime ?? '08:40';
+      return {
+        startTime,
+        endTime,
+        label: `${startTime} - ${endTime}`,
+      };
+    }
+  }
+
   const slots = buildDayTimeSlots(day, settings).filter((s) => !s.isBreak);
   const first = slots.find((s) => s.pos === pos);
   const lastPos = pos + Math.max(1, len) - 1;
@@ -671,6 +821,44 @@ export function getSegmentTimeRange(
     endTime,
     label: `${startTime} - ${endTime}`,
   };
+}
+
+export function formatSegmentPosLabel(
+  day: DayName,
+  pos: number,
+  len: number,
+  includeBreak: boolean,
+  settings: PengaturanWaktu,
+): string {
+  const span = getSegmentVisualSpan(day, pos, len, includeBreak, settings);
+  if (!span.valid || span.occupiedSlots.length === 0) {
+    if (pos === 0) return 'Istirahat (1 SKS)';
+    return len > 1 ? `Pos ${pos}–${pos + len - 1}` : `Pos ${pos}`;
+  }
+
+  const morningPos = span.occupiedSlots
+    .filter((s) => !s.isBreak && s.pos !== null && s.pos <= span.morningMax)
+    .map((s) => s.pos as number);
+  const hasBreak = span.occupiedSlots.some((s) => s.isBreak);
+  const afternoonPos = span.occupiedSlots
+    .filter((s) => !s.isBreak && s.pos !== null && s.pos > span.morningMax)
+    .map((s) => s.pos as number);
+
+  const parts: string[] = [];
+  if (morningPos.length > 0) {
+    const first = morningPos[0]!;
+    const last = morningPos[morningPos.length - 1]!;
+    parts.push(first === last ? `Pos ${first}` : `Pos ${first}–${last}`);
+  }
+  if (hasBreak) {
+    parts.push('Istirahat (1 SKS)');
+  }
+  if (afternoonPos.length > 0) {
+    const first = afternoonPos[0]!;
+    const last = afternoonPos[afternoonPos.length - 1]!;
+    parts.push(first === last ? `Pos ${first}` : `Pos ${first}–${last}`);
+  }
+  return parts.join(' + ');
 }
 
 export function formatSemesterKelas(semester: string, kelas: string): string {
