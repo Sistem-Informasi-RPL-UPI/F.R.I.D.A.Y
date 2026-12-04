@@ -115,9 +115,27 @@ export function LoanBasketDetailModal({
                 )}
               </div>
 
-              <FormField id="basket-nim" label="NIM">
-                <Input id="basket-nim" value={activeUser.nim} readOnly />
-              </FormField>
+              {isPjMahasiswa ? (
+                <FormField id="basket-nim" label="NIM">
+                  <Input id="basket-nim" value={activeUser.nim} readOnly />
+                </FormField>
+              ) : (
+                <FormField
+                  id="basket-nim"
+                  label="NIM *"
+                  error={errors.nimPenanggungJawab}
+                >
+                  <Input
+                    id="basket-nim"
+                    placeholder="Contoh: 2201089"
+                    value={values.nimPenanggungJawab}
+                    hasError={Boolean(errors.nimPenanggungJawab)}
+                    onChange={(event) =>
+                      onUpdateField('nimPenanggungJawab', event.target.value)
+                    }
+                  />
+                </FormField>
+              )}
 
               {isPjMahasiswa ? (
                 <FormField id="basket-prodi" label="Program Studi">
@@ -309,7 +327,7 @@ export function LoanBasketDetailModal({
                       <input
                         id="basket-dokumen-surat"
                         type="file"
-                        accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
+                        accept=".pdf,application/pdf"
                         className="mhs-basket-upload__input"
                         onChange={(event) => {
                           const file = event.target.files?.[0] ?? null;
@@ -374,7 +392,7 @@ export function LoanBasketDetailModal({
                             Unggah dokumen surat peminjaman
                           </span>
                           <span className="mhs-basket-upload__hint">
-                            PDF, DOC, DOCX, JPG, atau PNG (maks. 5 MB)
+                            Format PDF (maks. 5 MB)
                           </span>
                         </label>
                       )}
@@ -468,7 +486,9 @@ export function LoanBasketDetailModal({
                 {isPjMahasiswa
                   ? `${activeUser.name} (${activeUser.nim})`
                   : values.penanggungJawab.trim()
-                    ? `${values.penanggungJawab.trim()} (${activeUser.nim})`
+                    ? values.nimPenanggungJawab.trim()
+                      ? `${values.penanggungJawab.trim()} (${values.nimPenanggungJawab.trim()})`
+                      : values.penanggungJawab.trim()
                     : 'Belum diisi'}
               </dd>
             </div>

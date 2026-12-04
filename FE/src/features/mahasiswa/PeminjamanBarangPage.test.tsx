@@ -456,14 +456,14 @@ describe('PeminjamanBarangPage', () => {
       const penanggungJawabInput = screen.getByLabelText(
         'Nama Penanggung Jawab *',
       ) as HTMLInputElement;
-      const nimInput = screen.getByLabelText('NIM') as HTMLInputElement;
+      const nimInput = screen.getByLabelText('NIM *') as HTMLInputElement;
       const organisasiInput = screen.getByLabelText(
         'Nama Organisasi',
       ) as HTMLInputElement;
       expect(penanggungJawabInput.value).toBe('');
       expect(penanggungJawabInput.readOnly).toBe(false);
-      expect(nimInput.value).toBe('2201089');
-      expect(nimInput.readOnly).toBe(true);
+      expect(nimInput.value).toBe('');
+      expect(nimInput.readOnly).toBe(false);
       expect(organisasiInput.value).toBe('HIMARPL');
       expect(organisasiInput.readOnly).toBe(true);
       expect(screen.queryByLabelText('Program Studi')).toBeNull();
@@ -489,6 +489,7 @@ describe('PeminjamanBarangPage', () => {
       expect(
         screen.getByText('Nama penanggung jawab wajib diisi.'),
       ).toBeTruthy();
+      expect(screen.getByText('NIM wajib diisi.')).toBeTruthy();
       expect(screen.getByText('Nomor HP / WhatsApp wajib diisi.')).toBeTruthy();
       expect(screen.getByText('Nama kegiatan wajib diisi.')).toBeTruthy();
       expect(screen.getByText('Lokasi kegiatan wajib diisi.')).toBeTruthy();
@@ -510,6 +511,11 @@ describe('PeminjamanBarangPage', () => {
       });
       expect(penanggungJawabInput.value).toBe('Rizky Pratama');
 
+      fireEvent.change(nimInput, {
+        target: { value: '2301099' },
+      });
+      expect(nimInput.value).toBe('2301099');
+
       fireEvent.change(screen.getByLabelText('No. HP / WhatsApp *'), {
         target: { value: '081999888777' },
       });
@@ -529,6 +535,18 @@ describe('PeminjamanBarangPage', () => {
       const dokumenInput = screen.getByLabelText(
         'Dokumen Surat Peminjaman *',
       ) as HTMLInputElement;
+      expect(dokumenInput.accept).toBe('.pdf,application/pdf');
+      const invalidDoc = new File(['image'], 'surat-foto.png', {
+        type: 'image/png',
+      });
+      fireEvent.change(dokumenInput, {
+        target: { files: [invalidDoc] },
+      });
+      expect(
+        screen.getByText('Dokumen surat peminjaman harus berformat PDF.'),
+      ).toBeTruthy();
+      expect(screen.queryByText('surat-foto.png')).toBeNull();
+
       const mockDocument = new File(['isi surat'], 'surat-peminjaman.pdf', {
         type: 'application/pdf',
       });
