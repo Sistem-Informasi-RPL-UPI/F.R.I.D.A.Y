@@ -12,7 +12,7 @@ export function MahasiswaLayout() {
     '/peminjaman-barang/organisasi': 'Peminjaman Barang Kegiatan',
     '/peminjaman-ruangan': 'Peminjaman Ruangan',
     '/riwayat-peminjaman': 'Riwayat Peminjaman',
-    '/notifikasi': 'Notifikasi & Log Aktivitas',
+    '/log-aktivitas': 'Log Aktivitas',
     '/pengaturan-akun': 'Pengaturan Akun',
   };
 
@@ -41,17 +41,6 @@ export function MahasiswaLayout() {
               <span className="mhs-header__admin-badge">Area Admin Jadwal</span>
             </Link>
 
-            {/* Notification bell button */}
-            <button
-              type="button"
-              className="mhs-header__icon-btn"
-              aria-label="Notifikasi"
-              onClick={() => alert('Tidak ada notifikasi baru.')}
-            >
-              <i className="bi bi-bell" />
-              <span className="mhs-header__icon-dot" />
-            </button>
-
             {/* User Profile Pill */}
             <div className="mhs-header__profile">
               <div className="mhs-header__avatar" aria-hidden="true">
@@ -63,7 +52,6 @@ export function MahasiswaLayout() {
                   Mahasiswa - 2201024
                 </span>
               </div>
-              <i className="bi bi-chevron-right mhs-header__chevron" />
             </div>
           </div>
         </header>
@@ -72,19 +60,6 @@ export function MahasiswaLayout() {
         <main className="mhs-content">
           <Outlet />
         </main>
-
-        {/* Bottom Floating Action Shortcut */}
-        {!isBasketWorkspace ? (
-          <button
-            type="button"
-            className="mhs-floating-btn"
-            aria-label="Kembali atau Shortcut"
-            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-            title="Scroll ke atas"
-          >
-            <i className="bi bi-box-arrow-in-right" />
-          </button>
-        ) : null}
       </div>
     </div>
   );

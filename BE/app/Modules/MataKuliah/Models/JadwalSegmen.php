@@ -16,6 +16,7 @@ class JadwalSegmen extends Model
         'ruangan_id',
         'pos_awal',
         'panjang',
+        'include_break',
     ];
 
     protected function casts(): array
@@ -26,6 +27,7 @@ class JadwalSegmen extends Model
             'ruangan_id' => 'integer',
             'pos_awal' => 'integer',
             'panjang' => 'integer',
+            'include_break' => 'boolean',
         ];
     }
 

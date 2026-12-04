@@ -16,8 +16,8 @@ class PrdScheduleEngine
     /**
      * Validates candidate segment(s) for a course against all active courses in the schedule.
      *
-     * @param  array<int, array{day: string, room: int, pos: int, len: int}>  $candidateSegments
-     * @return array{valid: bool, reason: string|null, requiresSplitConfirm?: bool, splitProposal?: array<int, array{day: string, room: int, pos: int, len: int}>}
+     * @param  array<int, array{day: string, room: int, pos: int, len: int, includeBreak?: bool}>  $candidateSegments
+     * @return array<string, mixed>
      */
     public function validateCoursePlacement(
         MataKuliah $course,
@@ -34,49 +34,78 @@ class PrdScheduleEngine
             return ['valid' => true, 'reason' => null];
         }
 
-        // Check if a single segment crosses the break (Pos 6 -> Pos 7)
+        // Check if a single segment touches or crosses the break
         if (count($candidateSegments) === 1) {
             $seg = $candidateSegments[0];
+            $segDay = mb_strtoupper(trim((string) $seg['day']));
             $pos = (int) $seg['pos'];
             $len = (int) $seg['len'];
+            $includeBreak = (bool) ($seg['includeBreak'] ?? false);
             $endPos = $pos + $len - 1;
+            $morningMax = TimeSlotCalculator::getMorningMaxPos($segDay, $settings);
+            $touchesBreak = $pos === 0 || ($pos >= 1 && $pos <= $morningMax && $endPos > $morningMax);
 
-            if ($pos <= TimeSlotCalculator::MORNING_MAX_POS && $endPos > TimeSlotCalculator::MORNING_MAX_POS) {
-                $len1 = TimeSlotCalculator::MORNING_MAX_POS - $pos + 1;
+            if (! $includeBreak && $touchesBreak) {
+                $len1 = $morningMax - $pos + 1;
                 $len2 = $len - $len1;
-                $proposal = [
-                    ['day' => mb_strtoupper($seg['day']), 'room' => (int) $seg['room'], 'pos' => $pos, 'len' => $len1],
-                    ['day' => mb_strtoupper($seg['day']), 'room' => (int) $seg['room'], 'pos' => TimeSlotCalculator::MORNING_MAX_POS + 1, 'len' => $len2],
+                $splitProposal = $pos === 0
+                    ? [
+                        ['day' => $segDay, 'room' => (int) $seg['room'], 'pos' => $morningMax + 1, 'len' => $len, 'includeBreak' => false],
+                    ]
+                    : [
+                        ['day' => $segDay, 'room' => (int) $seg['room'], 'pos' => $pos, 'len' => $len1, 'includeBreak' => false],
+                        ['day' => $segDay, 'room' => (int) $seg['room'], 'pos' => $morningMax + 1, 'len' => $len2, 'includeBreak' => false],
+                    ];
+                $crashProposal = [
+                    ['day' => $segDay, 'room' => (int) $seg['room'], 'pos' => $pos, 'len' => $len, 'includeBreak' => true],
                 ];
 
-                $splitCheck = $this->validateCoursePlacement($course, $proposal, $strictConflict, $ignoreCourseId, $settings);
-                if (! $splitCheck['valid']) {
-                    return $splitCheck;
+                $splitCheck = $this->validateCoursePlacement($course, $splitProposal, $strictConflict, $ignoreCourseId, $settings);
+                $crashCheck = $this->validateCoursePlacement($course, $crashProposal, $strictConflict, $ignoreCourseId, $settings);
+
+                if (! $splitCheck['valid'] && ! $crashCheck['valid']) {
+                    return [
+                        'valid' => false,
+                        'reason' => $splitCheck['reason'] ?? $crashCheck['reason'],
+                    ];
                 }
+
+                $reason = $pos === 0
+                    ? "Mata kuliah ini ({$len} SKS) diletakkan pada jam istirahat. Pilih tabrak jam istirahat (istirahat dihitung 1 SKS) atau lompat dilanjutkan setelah istirahat?"
+                    : "Mata kuliah ini ({$len} SKS) akan menabrak jam istirahat. Pecah menjadi {$len1} SKS sebelum istirahat dan {$len2} SKS sesudah istirahat?";
 
                 return [
                     'valid' => false,
                     'requiresSplitConfirm' => true,
-                    'splitProposal' => $proposal,
-                    'reason' => "Mata kuliah ini ({$len} SKS) akan menabrak jam istirahat. Pecah menjadi {$len1} SKS sebelum istirahat dan {$len2} SKS sesudah istirahat?",
+                    'splitProposal' => $splitProposal,
+                    'splitValid' => (bool) $splitCheck['valid'],
+                    'splitReason' => $splitCheck['reason'],
+                    'crashProposal' => $crashProposal,
+                    'crashValid' => (bool) $crashCheck['valid'],
+                    'crashReason' => $crashCheck['reason'],
+                    'reason' => $reason,
                 ];
             }
         }
 
-        // Rule: if 2 segments (split across break), must be on the same day and room, seg 1 ends at Pos 6 and seg 2 starts at Pos 7
+        // Rule: if 2 segments (split across break), must be on the same day and room, seg 1 ends at morningMax and seg 2 starts at morningMax+1
         if (count($candidateSegments) === 2) {
             $s1 = $candidateSegments[0];
             $s2 = $candidateSegments[1];
-            if (mb_strtoupper($s1['day']) !== mb_strtoupper($s2['day']) || (int) $s1['room'] !== (int) $s2['room']) {
+            $splitDay = mb_strtoupper(trim((string) $s1['day']));
+            $morningMax = TimeSlotCalculator::getMorningMaxPos($splitDay, $settings);
+            if ($splitDay !== mb_strtoupper(trim((string) $s2['day'])) || (int) $s1['room'] !== (int) $s2['room']) {
                 return [
                     'valid' => false,
                     'reason' => 'Kedua segmen mata kuliah terpecah harus berada pada hari dan ruangan yang sama.',
                 ];
             }
-            if (((int) $s1['pos'] + (int) $s1['len'] - 1) !== TimeSlotCalculator::MORNING_MAX_POS || (int) $s2['pos'] !== TimeSlotCalculator::MORNING_MAX_POS + 1) {
+            if (((int) $s1['pos'] + (int) $s1['len'] - 1) !== $morningMax || (int) $s2['pos'] !== $morningMax + 1) {
+                $afterBreakPos = $morningMax + 1;
+
                 return [
                     'valid' => false,
-                    'reason' => 'Pemecahan mata kuliah hanya diizinkan tepat mengapit jam istirahat (berakhir di Pos 6 dan lanjut di Pos 7).',
+                    'reason' => "Pemecahan mata kuliah hanya diizinkan tepat mengapit jam istirahat (berakhir di Pos {$morningMax} dan lanjut di Pos {$afterBreakPos}).",
                 ];
             }
         }
@@ -93,7 +122,7 @@ class PrdScheduleEngine
             $roomId = (int) $seg['room'];
             $pos = (int) $seg['pos'];
             $len = (int) $seg['len'];
-            $endPos = $pos + $len - 1;
+            $includeBreak = (bool) ($seg['includeBreak'] ?? false);
 
             if (! in_array($day, TimeSlotCalculator::DAYS, true)) {
                 return ['valid' => false, 'reason' => "Hari {$day} tidak valid."];
@@ -103,35 +132,31 @@ class PrdScheduleEngine
                 return ['valid' => false, 'reason' => "Nomor ruangan {$roomId} di luar rentang 1–37."];
             }
 
-            if ($pos < 1 || $len < 1 || $endPos > TimeSlotCalculator::TOTAL_POS) {
+            $dayTotalPos = TimeSlotCalculator::getTotalPosForDay($day);
+            $span = TimeSlotCalculator::getSegmentVisualSpan($day, $pos, $len, $includeBreak, $settings);
+            if (! $span['valid']) {
                 return [
                     'valid' => false,
-                    'reason' => "Sisa slot waktu pada sesi siang tidak cukup untuk {$len} SKS (melebihi Pos ".TimeSlotCalculator::TOTAL_POS.').',
-                ];
-            }
-
-            if ($pos <= TimeSlotCalculator::MORNING_MAX_POS && $endPos > TimeSlotCalculator::MORNING_MAX_POS) {
-                return [
-                    'valid' => false,
-                    'reason' => 'Rentang SKS menabrak jam istirahat tanpa konfirmasi pemecahan segmen.',
+                    'reason' => "Sisa slot waktu pada sesi siang tidak cukup untuk {$len} SKS (melebihi Pos {$dayTotalPos} untuk hari {$day}).",
                 ];
             }
 
             // Check lecturer availability window (day & time)
             if ($strictConflict) {
-                $timeRange = TimeSlotCalculator::getSegmentTimeRange($day, $pos, $len, $settings);
+                $timeRange = TimeSlotCalculator::getSegmentTimeRange($day, $pos, $len, $settings, $includeBreak);
                 $segStartMin = TimeSlotCalculator::timeToMinutes($timeRange['startTime']);
                 $segEndMin = TimeSlotCalculator::timeToMinutes($timeRange['endTime']);
 
-                foreach ([$course->kode_dosen_1, $course->kode_dosen_2] as $kodeDosen) {
-                    if ($kodeDosen === null || $kodeDosen === '') {
-                        continue;
-                    }
+                foreach ($course->getEffectiveDosenCodes() as $kodeDosen) {
                     $dosen = $lecturers->get($kodeDosen);
                     $k = $dosen?->ketersediaan;
                     $allowedDays = $k?->hari ?? KetersediaanDosen::DEFAULT_DAYS;
-                    $allowedStart = TimeSlotCalculator::timeToMinutes($k?->start_time ?? KetersediaanDosen::DEFAULT_START_TIME);
-                    $allowedEnd = TimeSlotCalculator::timeToMinutes($k?->end_time ?? KetersediaanDosen::DEFAULT_END_TIME);
+                    $dayWin = $k?->getDayWindow($day) ?? [
+                        'startTime' => KetersediaanDosen::DEFAULT_START_TIME,
+                        'endTime' => KetersediaanDosen::DEFAULT_END_TIME,
+                    ];
+                    $allowedStart = TimeSlotCalculator::timeToMinutes($dayWin['startTime']);
+                    $allowedEnd = TimeSlotCalculator::timeToMinutes($dayWin['endTime']);
 
                     if (! in_array($day, $allowedDays, true)) {
                         $nama = $dosen?->nama ?? $kodeDosen;
@@ -144,11 +169,11 @@ class PrdScheduleEngine
 
                     if ($segStartMin < $allowedStart || $segEndMin > $allowedEnd) {
                         $nama = $dosen?->nama ?? $kodeDosen;
-                        $jamDosen = ($k?->start_time ?? '07:00').'–'.($k?->end_time ?? '18:00');
+                        $jamDosen = "{$dayWin['startTime']}–{$dayWin['endTime']}";
 
                         return [
                             'valid' => false,
-                            'reason' => "Jam slot ({$timeRange['label']}) berada di luar jam ketersediaan Dosen {$kodeDosen} ({$nama}: {$jamDosen}).",
+                            'reason' => "Jam slot ({$timeRange['label']}) berada di luar jam ketersediaan Dosen {$kodeDosen} ({$nama} pada hari {$day}: {$jamDosen}).",
                         ];
                     }
                 }
@@ -161,15 +186,26 @@ class PrdScheduleEngine
                         continue;
                     }
 
-                    $otherStart = (int) $otherSeg->pos_awal;
-                    $otherEnd = $otherStart + (int) $otherSeg->panjang - 1;
-                    $overlapsPos = max($pos, $otherStart) <= min($endPos, $otherEnd);
+                    $otherSpan = TimeSlotCalculator::getSegmentVisualSpan(
+                        $day,
+                        (int) $otherSeg->pos_awal,
+                        (int) $otherSeg->panjang,
+                        (bool) $otherSeg->include_break,
+                        $settings
+                    );
+                    if (! $otherSpan['valid']) {
+                        continue;
+                    }
+
+                    $overlapsPos = max($span['startIdx'], $otherSpan['startIdx']) <= min($span['endIdx'], $otherSpan['endIdx']);
 
                     if (! $overlapsPos) {
                         continue;
                     }
 
-                    $overlapSlot = max($pos, $otherStart);
+                    $hitIdx = max($span['startIdx'], $otherSpan['startIdx']);
+                    $hitSlot = $span['slots'][$hitIdx] ?? null;
+                    $hitLabel = ! empty($hitSlot['isBreak']) ? 'Jam Istirahat' : 'Pos '.($hitSlot['pos'] ?? $pos);
 
                     // 1. Room conflict (always enforced)
                     if ((int) $otherSeg->ruangan_id === $roomId) {
@@ -177,7 +213,7 @@ class PrdScheduleEngine
 
                         return [
                             'valid' => false,
-                            'reason' => "Bentrok ruangan {$roomKode} pada hari {$day} Pos {$overlapSlot} dengan MK {$other->kode} ({$other->prodi} {$other->semester}{$other->kelas}).",
+                            'reason' => "Bentrok ruangan {$roomKode} pada hari {$day} {$hitLabel} dengan MK {$other->kode} ({$other->prodi} {$other->semester}{$other->kelas}).",
                         ];
                     }
 
@@ -186,8 +222,8 @@ class PrdScheduleEngine
                     }
 
                     // 2. Lecturer conflict
-                    $myLecturers = array_values(array_filter([$course->kode_dosen_1, $course->kode_dosen_2]));
-                    $otherLecturers = array_values(array_filter([$other->kode_dosen_1, $other->kode_dosen_2]));
+                    $myLecturers = $course->getEffectiveDosenCodes();
+                    $otherLecturers = $other->getEffectiveDosenCodes();
                     $sharedLecturers = array_values(array_intersect($myLecturers, $otherLecturers));
 
                     if ($sharedLecturers !== []) {
@@ -197,7 +233,7 @@ class PrdScheduleEngine
 
                         return [
                             'valid' => false,
-                            'reason' => "Bentrok dosen {$conflictCode} ({$conflictName}) pada hari {$day} Pos {$overlapSlot} dengan MK {$other->kode} di {$otherRoomKode}.",
+                            'reason' => "Bentrok dosen {$conflictCode} ({$conflictName}) pada hari {$day} {$hitLabel} dengan MK {$other->kode} di {$otherRoomKode}.",
                         ];
                     }
 
@@ -210,7 +246,7 @@ class PrdScheduleEngine
 
                         return [
                             'valid' => false,
-                            'reason' => "Bentrok kelompok mahasiswa ({$course->prodi} Semester {$course->semester} Kelas {$course->kelas}) pada hari {$day} Pos {$overlapSlot} dengan MK {$other->kode} di {$otherRoomKode}.",
+                            'reason' => "Bentrok kelompok mahasiswa ({$course->prodi} Semester {$course->semester} Kelas {$course->kelas}) pada hari {$day} {$hitLabel} dengan MK {$other->kode} di {$otherRoomKode}.",
                         ];
                     }
                 }
@@ -225,7 +261,7 @@ class PrdScheduleEngine
      *
      * @return array<string, mixed>
      */
-    public function generate(): array
+    public function generate(bool $dedicatedLabRouting = true): array
     {
         Ruangan::ensureSeeded();
         $settings = PengaturanWaktu::current();
@@ -234,19 +270,6 @@ class PrdScheduleEngine
         $allCourses = MataKuliah::query()
             ->where('status_antrean', 'ready')
             ->get();
-
-        // Total SKS per lecturer for FR-G3 priority sorting
-        $lecturerTotalSks = [];
-        foreach ($allCourses as $mk) {
-            if ($mk->kebutuhan_ruang === 'Online' || (int) $mk->sks === 0) {
-                continue;
-            }
-            foreach ([$mk->kode_dosen_1, $mk->kode_dosen_2] as $code) {
-                if ($code !== null && $code !== '') {
-                    $lecturerTotalSks[$code] = ($lecturerTotalSks[$code] ?? 0) + (int) $mk->sks;
-                }
-            }
-        }
 
         // Precompute start/end minutes for each day and pos
         $daySlotTimes = [];
@@ -258,6 +281,60 @@ class PrdScheduleEngine
                         'end' => TimeSlotCalculator::timeToMinutes($slot['endTime']),
                     ];
                 }
+            }
+        }
+
+        // Opsi B + Opsi 1: Auto-split non-intersecting 2-lecturer groups with N >= 2 classes:
+        // ceil(N/2) -> 'dosen1', floor(N/2) -> 'dosen2'. N = 1 stays 'both' (parked).
+        $resolvedModes = [];
+        $nonIntersectingGroups = [];
+
+        foreach ($allCourses as $mk) {
+            $existingMode = $mk->active_dosen_mode ?: 'both';
+            $resolvedModes[$mk->id] = $existingMode;
+
+            if ($mk->kebutuhan_ruang === 'Online' || (int) $mk->sks === 0) {
+                continue;
+            }
+            if (
+                $existingMode !== 'both' ||
+                $mk->kode_dosen_1 === null || $mk->kode_dosen_1 === '' ||
+                $mk->kode_dosen_2 === null || $mk->kode_dosen_2 === '' ||
+                $mk->kode_dosen_1 === $mk->kode_dosen_2
+            ) {
+                continue;
+            }
+
+            $pairWindows = $this->getAllowedDayWindowsIntersection([$mk->kode_dosen_1, $mk->kode_dosen_2], $lecturers);
+            if (! $this->hasUsableSlotForSks((int) $mk->sks, $pairWindows, $daySlotTimes, $settings)) {
+                $groupKey = mb_strtoupper(trim((string) $mk->prodi)).'|'
+                    .mb_strtoupper(trim((string) $mk->kode)).'|'
+                    .mb_strtoupper(trim((string) $mk->nama)).'|'
+                    .mb_strtoupper(trim((string) $mk->semester)).'|'
+                    .$mk->kode_dosen_1.'|'.$mk->kode_dosen_2;
+                $nonIntersectingGroups[$groupKey][] = $mk;
+            }
+        }
+
+        foreach ($nonIntersectingGroups as $group) {
+            if (count($group) < 2) {
+                continue;
+            }
+            usort($group, fn (MataKuliah $a, MataKuliah $b): int => strnatcasecmp((string) $a->kelas, (string) $b->kelas) ?: ($a->id <=> $b->id));
+            $firstHalf = (int) ceil(count($group) / 2);
+            foreach (array_values($group) as $idx => $mk) {
+                $resolvedModes[$mk->id] = $idx < $firstHalf ? 'dosen1' : 'dosen2';
+            }
+        }
+
+        // Total SKS per lecturer for FR-G3 priority sorting
+        $lecturerTotalSks = [];
+        foreach ($allCourses as $mk) {
+            if ($mk->kebutuhan_ruang === 'Online' || (int) $mk->sks === 0) {
+                continue;
+            }
+            foreach ($mk->getEffectiveDosenCodes($resolvedModes[$mk->id] ?? null) as $code) {
+                $lecturerTotalSks[$code] = ($lecturerTotalSks[$code] ?? 0) + (int) $mk->sks;
             }
         }
 
@@ -285,10 +362,13 @@ class PrdScheduleEngine
             }
         }
 
-        $prioritySorter = function (MataKuliah $a, MataKuliah $b) use ($lecturers, $lecturerTotalSks): int {
+        $prioritySorter = function (MataKuliah $a, MataKuliah $b) use ($lecturers, $lecturerTotalSks, $resolvedModes): int {
+            $aCodes = $a->getEffectiveDosenCodes($resolvedModes[$a->id] ?? null);
+            $bCodes = $b->getEffectiveDosenCodes($resolvedModes[$b->id] ?? null);
+
             // 1. Dosen jadwal khusus first
-            $aCustom = $this->hasCustomSchedule($a, $lecturers) ? 1 : 0;
-            $bCustom = $this->hasCustomSchedule($b, $lecturers) ? 1 : 0;
+            $aCustom = $this->hasCustomSchedule($aCodes, $lecturers) ? 1 : 0;
+            $bCustom = $this->hasCustomSchedule($bCodes, $lecturers) ? 1 : 0;
             if ($aCustom !== $bCustom) {
                 return $bCustom <=> $aCustom;
             }
@@ -299,15 +379,15 @@ class PrdScheduleEngine
             }
 
             // 3. Total SKS dosen terbanyak
-            $aLecSks = ($lecturerTotalSks[$a->kode_dosen_1 ?? ''] ?? 0) + ($lecturerTotalSks[$a->kode_dosen_2 ?? ''] ?? 0);
-            $bLecSks = ($lecturerTotalSks[$b->kode_dosen_1 ?? ''] ?? 0) + ($lecturerTotalSks[$b->kode_dosen_2 ?? ''] ?? 0);
+            $aLecSks = array_sum(array_map(fn (string $c): int => (int) ($lecturerTotalSks[$c] ?? 0), $aCodes));
+            $bLecSks = array_sum(array_map(fn (string $c): int => (int) ($lecturerTotalSks[$c] ?? 0), $bCodes));
             if ($aLecSks !== $bLecSks) {
                 return $bLecSks <=> $aLecSks;
             }
 
             // 4. Team Teaching first
-            $aTeam = $a->kode_dosen_2 !== null ? 1 : 0;
-            $bTeam = $b->kode_dosen_2 !== null ? 1 : 0;
+            $aTeam = count($aCodes) > 1 ? 1 : 0;
+            $bTeam = count($bCodes) > 1 ? 1 : 0;
             if ($aTeam !== $bTeam) {
                 return $bTeam <=> $aTeam;
             }
@@ -323,8 +403,9 @@ class PrdScheduleEngine
         $lecturerBusy = []; // [$code][$day][$pos] = true
         $cohortBusy = [];   // [$cohort][$day][$pos] = true
 
-        // Soft constraint trackers (FR-G7, FR-G8, FR-G9)
+        // Soft constraint trackers (FR-G7, FR-G8, FR-G9, plus morning/afternoon session balance)
         $lecturerDailySks = []; // [$code][$day] = int
+        $lecturerSessionSks = []; // [$code]['pagi'|'siang'] = int
         $lecturerRoomUses = []; // [$code][$room] = int
         $matrixDailySks = [
             'SENIN' => 0,
@@ -334,6 +415,7 @@ class PrdScheduleEngine
             'JUMAT' => 0,
             'SABTU' => 0,
         ];
+        $matrixSessionSks = ['pagi' => 0, 'siang' => 0];
 
         $placements = []; // [$mkId => ['day' => ..., 'room' => ..., 'pos' => ..., 'len' => ...]]
         $parkedReasons = [];
@@ -347,20 +429,16 @@ class PrdScheduleEngine
             }
         }
 
-        // Candidate start positions that never cross break (Pos 1..6 and Pos 7..12)
-        $maxAutoPos = 12;
-
         foreach (array_merge($stage1, $stage2) as $mk) {
             $sks = (int) $mk->sks;
             $cohort = "{$mk->prodi}|{$mk->semester}|{$mk->kelas}";
-            $codes = array_values(array_filter([$mk->kode_dosen_1, $mk->kode_dosen_2]));
+            $codes = $mk->getEffectiveDosenCodes($resolvedModes[$mk->id] ?? null);
 
-            // Allowed days intersection for lecturer 1 & 2
-            $allowedDays = $this->getAllowedDaysIntersection($codes, $lecturers);
-            $timeWindow = $this->getAllowedTimeIntersection($codes, $lecturers);
+            // Allowed day + time intersection per day for active lecturer(s)
+            $dayWindows = $this->getAllowedDayWindowsIntersection($codes, $lecturers);
 
-            if ($allowedDays === [] || $timeWindow['start'] >= $timeWindow['end']) {
-                $parkedReasons[$mk->id] = 'Irisan hari/jam mengajar Dosen 1 dan Dosen 2 kosong.';
+            if ($dayWindows === []) {
+                $parkedReasons[$mk->id] = 'Irisan hari/jam ketersediaan Dosen 1 dan Dosen 2 kosong. Klik kartu untuk memilih jadwal Dosen 1 atau Dosen 2.';
                 $overflowCount++;
 
                 continue;
@@ -369,12 +447,14 @@ class PrdScheduleEngine
             $bestCandidate = null;
             $bestScore = null;
 
-            foreach ($allowedDays as $day) {
+            foreach ($dayWindows as $day => $timeWindow) {
+                $morningMax = TimeSlotCalculator::getMorningMaxPos($day, $settings);
+                $maxAutoPos = TimeSlotCalculator::getTotalPosForDay($day);
                 for ($pos = 1; $pos <= $maxAutoPos; $pos++) {
                     $endPos = $pos + $sks - 1;
 
-                    // FR-G4: Never split across break (Pos 1..6 or Pos 7..12)
-                    if ($pos <= TimeSlotCalculator::MORNING_MAX_POS && $endPos > TimeSlotCalculator::MORNING_MAX_POS) {
+                    // FR-G4: Never split across break (morning vs afternoon session)
+                    if ($pos <= $morningMax && $endPos > $morningMax) {
                         continue;
                     }
                     if ($endPos > $maxAutoPos) {
@@ -407,8 +487,25 @@ class PrdScheduleEngine
                         continue;
                     }
 
-                    // FR-G2: Rooms 1..22 only (Rooms 23..37 are left empty)
-                    for ($room = 1; $room <= 22; $room++) {
+                    // FR-G2 + Dedicated Lab Routing (with fallback to Rooms 1..22 if dedicated labs are full):
+                    // - RPL + Laboratorium Praktikum -> Room 24 (E2.005 LABKOM RPL) first, fallback 1..22
+                    // - Teknik Komputer + Laboratorium Praktikum -> Rooms 27 (LAB ROBOTIKA), 25 (LABKOM PGSD), 35 (LAB. Inovasi Teknologi & Media) first, fallback 1..22
+                    // - PMM + Teori/Praktikum -> Rooms 26 (LABKOM MULTIMEDIA), 35 (LAB. Inovasi Teknologi & Media) first, fallback 1..22
+                    // - Others -> Rooms 1..22
+                    $normProdi = mb_strtoupper(trim((string) $mk->prodi));
+                    $isLab = $mk->kebutuhan_ruang === 'Laboratorium Praktikum';
+                    $regularRooms = range(1, 22);
+                    if ($dedicatedLabRouting && $isLab && $normProdi === 'RPL') {
+                        $targetRooms = array_merge([24], $regularRooms);
+                    } elseif ($dedicatedLabRouting && $isLab && in_array($normProdi, ['TEKNIK KOMPUTER', 'TEKKOM', 'TEKOM'], true)) {
+                        $targetRooms = array_merge([27, 25, 35], $regularRooms);
+                    } elseif ($dedicatedLabRouting && in_array($normProdi, ['PMM', 'PENDIDIKAN MULTIMEDIA'], true)) {
+                        $targetRooms = array_merge([26, 35], $regularRooms);
+                    } else {
+                        $targetRooms = $regularRooms;
+                    }
+
+                    foreach ($targetRooms as $rIdx => $room) {
                         $roomOccupied = false;
                         for ($p = $pos; $p <= $endPos; $p++) {
                             if (! empty($roomBusy[$day][$room][$p])) {
@@ -421,24 +518,30 @@ class PrdScheduleEngine
                             continue;
                         }
 
+                        $sessionKey = $pos <= $morningMax ? 'pagi' : 'siang';
+
                         // Compute soft-constraint score tuple (lower is better):
                         // 1. FR-G8: Max daily SKS of assigned lecturer(s) on this day BEFORE adding this course
+                        // 2. Balance morning (Pos 1-6) vs afternoon (Pos 7-12) teaching load per lecturer
                         $lecDaySks = 0;
+                        $lecSessionSks = 0;
                         foreach ($codes as $code) {
                             $lecDaySks = max($lecDaySks, $lecturerDailySks[$code][$day] ?? 0);
+                            $lecSessionSks = max($lecSessionSks, $lecturerSessionSks[$code][$sessionKey] ?? 0);
                         }
 
-                        // 2. FR-G9: Total SKS of the entire matrix on this day
+                        // 3. FR-G9: Total SKS of the entire matrix on this day & session
                         $matDaySks = $matrixDailySks[$day] ?? 0;
+                        $matSessionSks = $matrixSessionSks[$sessionKey] ?? 0;
 
-                        // 3. FR-G7: How many times assigned lecturer(s) have already used this room (0 is best!)
+                        // 4. FR-G7: How many times assigned lecturer(s) have already used this room (0 is best!)
                         $roomUseCount = 0;
                         foreach ($codes as $code) {
                             $roomUseCount += ($lecturerRoomUses[$code][$room] ?? 0);
                         }
 
-                        // 4. FR-G10: Earliest Pos, then room number
-                        $scoreTuple = [$lecDaySks, $matDaySks, $roomUseCount, $pos, $room];
+                        // 5. FR-G10: Earliest Pos within the balanced session, then preferred room order
+                        $scoreTuple = [$lecDaySks, $lecSessionSks, $matDaySks, $matSessionSks, $roomUseCount, $pos, (int) $rIdx];
 
                         if ($bestScore === null || $this->compareTuples($scoreTuple, $bestScore) < 0) {
                             $bestScore = $scoreTuple;
@@ -454,7 +557,7 @@ class PrdScheduleEngine
             }
 
             if ($bestCandidate === null) {
-                $parkedReasons[$mk->id] = 'Tidak ada slot Ruang 1–22 yang bebas bentrok pada jam ketersediaan dosen.';
+                $parkedReasons[$mk->id] = 'Tidak ada slot ruang yang bebas bentrok pada jam ketersediaan dosen & kelompok mahasiswa.';
                 $overflowCount++;
 
                 continue;
@@ -474,21 +577,28 @@ class PrdScheduleEngine
                 }
             }
 
+            $chosenSession = $bPos <= TimeSlotCalculator::getMorningMaxPos($bDay, $settings) ? 'pagi' : 'siang';
             $matrixDailySks[$bDay] = ($matrixDailySks[$bDay] ?? 0) + $sks;
+            $matrixSessionSks[$chosenSession] = ($matrixSessionSks[$chosenSession] ?? 0) + $sks;
             foreach ($codes as $code) {
                 $lecturerDailySks[$code][$bDay] = ($lecturerDailySks[$code][$bDay] ?? 0) + $sks;
+                $lecturerSessionSks[$code][$chosenSession] = ($lecturerSessionSks[$code][$chosenSession] ?? 0) + $sks;
                 $lecturerRoomUses[$code][$bRoom] = ($lecturerRoomUses[$code][$bRoom] ?? 0) + 1;
             }
         }
 
         // Persist inside a DB transaction
-        DB::transaction(function () use ($allCourses, $placements, $parkedReasons): void {
+        DB::transaction(function () use ($allCourses, $placements, $parkedReasons, $resolvedModes): void {
             JadwalSegmen::query()->delete();
 
             foreach ($allCourses as $mk) {
+                $activeMode = $resolvedModes[$mk->id] ?? ($mk->active_dosen_mode ?: 'both');
                 if (isset($placements[$mk->id])) {
                     $pl = $placements[$mk->id];
-                    $mk->update(['parked_reason' => null]);
+                    $mk->update([
+                        'active_dosen_mode' => $activeMode,
+                        'parked_reason' => null,
+                    ]);
                     JadwalSegmen::query()->create([
                         'mata_kuliah_id' => $mk->id,
                         'segmen_ke' => 1,
@@ -499,6 +609,7 @@ class PrdScheduleEngine
                     ]);
                 } else {
                     $mk->update([
+                        'active_dosen_mode' => $activeMode,
                         'parked_reason' => $parkedReasons[$mk->id] ?? 'Belum terjadwal',
                     ]);
                 }
@@ -553,25 +664,29 @@ class PrdScheduleEngine
                 $dailyValues[$d] = (int) ($byDay[$d] ?? 0);
             }
 
-            $maxSks = $dailyValues !== [] ? max($dailyValues) : 0;
-            $minSks = $dailyValues !== [] ? min($dailyValues) : 0;
-            $diff = $maxSks - $minSks;
-            $maxDiffOverall = max($maxDiffOverall, $diff);
-
             $roomUses = $lecturerRoomUses[$code] ?? [];
             $totalClasses = array_sum($roomUses);
             $distinctRooms = count($roomUses);
+
+            $activeValues = array_values(array_filter($dailyValues, fn (int $v): bool => $v > 0));
+            $stackedWhenEmptyDayAvailable = $totalClasses > count($activeValues) && count($activeValues) < count($allowedDays);
+            $comparisonValues = ($stackedWhenEmptyDayAvailable || $activeValues === []) ? array_values($dailyValues) : $activeValues;
+
+            $maxSks = $comparisonValues !== [] ? max($comparisonValues) : 0;
+            $minSks = $comparisonValues !== [] ? min($comparisonValues) : 0;
+            $diff = $maxSks - $minSks;
+            $maxDiffOverall = max($maxDiffOverall, $diff);
 
             if ($totalClasses >= 2 && $distinctRooms === 1) {
                 $singleRoomLecturersCount++;
             }
 
             $note = null;
-            if ($diff > 2) {
+            if ($totalClasses >= 2 && $diff > 3) {
                 if (count($allowedDays) <= 1) {
                     $note = 'Dosen hanya mengizinkan 1 hari mengajar.';
                 } else {
-                    $note = 'Dipengaruhi ukuran SKS mata kuliah atau keterbatasan slot bebas bentrok cohort.';
+                    $note = 'Beban SKS menumpuk di hari tertentu karena keterbatasan slot bebas bentrok cohort.';
                 }
                 $balancingNotes[] = [
                     'kodeDosen' => $code,
@@ -612,12 +727,13 @@ class PrdScheduleEngine
     }
 
     /**
+     * @param  array<int, string>  $codes
      * @param  Collection<string, Dosen>  $lecturers
      */
-    private function hasCustomSchedule(MataKuliah $mk, Collection $lecturers): bool
+    private function hasCustomSchedule(array $codes, Collection $lecturers): bool
     {
-        foreach ([$mk->kode_dosen_1, $mk->kode_dosen_2] as $code) {
-            if ($code !== null && $lecturers->get($code)?->ketersediaan?->is_custom) {
+        foreach ($codes as $code) {
+            if ($lecturers->get($code)?->ketersediaan?->is_custom) {
                 return true;
             }
         }
@@ -626,11 +742,45 @@ class PrdScheduleEngine
     }
 
     /**
+     * @param  array<string, array{start: int, end: int}>  $dayWindows
+     * @param  array<string, array<int, array{start: int, end: int}>>  $daySlotTimes
+     */
+    private function hasUsableSlotForSks(
+        int $sks,
+        array $dayWindows,
+        array $daySlotTimes,
+        PengaturanWaktu $settings
+    ): bool {
+        foreach ($dayWindows as $day => $timeWindow) {
+            $morningMax = TimeSlotCalculator::getMorningMaxPos($day, $settings);
+            $maxAutoPos = TimeSlotCalculator::getTotalPosForDay($day);
+            for ($pos = 1; $pos <= $maxAutoPos; $pos++) {
+                $endPos = $pos + $sks - 1;
+                if ($pos <= $morningMax && $endPos > $morningMax) {
+                    continue;
+                }
+                if ($endPos > $maxAutoPos) {
+                    continue;
+                }
+                $slotStart = $daySlotTimes[$day][$pos]['start'] ?? 0;
+                $slotEnd = $daySlotTimes[$day][$endPos]['end'] ?? 9999;
+                if ($slotStart >= $timeWindow['start'] && $slotEnd <= $timeWindow['end']) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Computes per-day allowed teaching windows across assigned lecturer codes.
+     *
      * @param  array<int, string>  $codes
      * @param  Collection<string, Dosen>  $lecturers
-     * @return array<int, string>
+     * @return array<string, array{start: int, end: int}>
      */
-    private function getAllowedDaysIntersection(array $codes, Collection $lecturers): array
+    private function getAllowedDayWindowsIntersection(array $codes, Collection $lecturers): array
     {
         $days = KetersediaanDosen::DEFAULT_DAYS;
         $first = true;
@@ -646,28 +796,27 @@ class PrdScheduleEngine
             }
         }
 
-        return $days;
-    }
+        $dayWindows = [];
+        foreach ($days as $day) {
+            $start = TimeSlotCalculator::timeToMinutes(KetersediaanDosen::DEFAULT_START_TIME);
+            $end = TimeSlotCalculator::timeToMinutes(KetersediaanDosen::DEFAULT_END_TIME);
 
-    /**
-     * @param  array<int, string>  $codes
-     * @param  Collection<string, Dosen>  $lecturers
-     * @return array{start: int, end: int}
-     */
-    private function getAllowedTimeIntersection(array $codes, Collection $lecturers): array
-    {
-        $start = TimeSlotCalculator::timeToMinutes(KetersediaanDosen::DEFAULT_START_TIME);
-        $end = TimeSlotCalculator::timeToMinutes(KetersediaanDosen::DEFAULT_END_TIME);
+            foreach ($codes as $code) {
+                $k = $lecturers->get($code)?->ketersediaan;
+                $dayWin = $k?->getDayWindow($day) ?? [
+                    'startTime' => KetersediaanDosen::DEFAULT_START_TIME,
+                    'endTime' => KetersediaanDosen::DEFAULT_END_TIME,
+                ];
+                $start = max($start, TimeSlotCalculator::timeToMinutes($dayWin['startTime']));
+                $end = min($end, TimeSlotCalculator::timeToMinutes($dayWin['endTime']));
+            }
 
-        foreach ($codes as $code) {
-            $k = $lecturers->get($code)?->ketersediaan;
-            $s = TimeSlotCalculator::timeToMinutes($k?->start_time ?? KetersediaanDosen::DEFAULT_START_TIME);
-            $e = TimeSlotCalculator::timeToMinutes($k?->end_time ?? KetersediaanDosen::DEFAULT_END_TIME);
-            $start = max($start, $s);
-            $end = min($end, $e);
+            if ($start < $end) {
+                $dayWindows[$day] = ['start' => $start, 'end' => $end];
+            }
         }
 
-        return ['start' => $start, 'end' => $end];
+        return $dayWindows;
     }
 
     /**

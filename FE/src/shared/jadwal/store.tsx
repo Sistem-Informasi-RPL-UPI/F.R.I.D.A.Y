@@ -12,9 +12,13 @@ import {
   ALL_DAYS,
   buildDayTimeSlots,
   DEFAULT_RUANGAN,
+  getDosenDayTimeWindow,
+  getEffectiveDosenCodes,
+  getMorningMaxPos,
   getSegmentTimeRange,
+  getSegmentVisualSpan,
+  getTotalPosForDay,
   matchDosenByCodeOrName,
-  MORNING_MAX_POS,
   normalizeDecimalText,
   normalizeKebutuhanRuang,
   normalizeKodeDosen,
@@ -22,10 +26,11 @@ import {
   normalizeSks,
   splitCombinedClasses,
   timeToMinutes,
-  TOTAL_POS,
   WORK_DAYS,
+  type ActiveDosenMode,
   type AuditReport,
   type CourseScheduleStatus,
+  type DailyTimeWindow,
   type DayName,
   type Dosen,
   type DosenStatus,
@@ -45,13 +50,19 @@ export interface CandidateSegmentInput {
   room: number;
   pos: number;
   len: number;
+  includeBreak?: boolean;
 }
 
 export interface PlacementValidationResult {
   valid: boolean;
   reason: string | null;
   requiresSplitConfirm?: boolean;
-  splitProposal?: [CandidateSegmentInput, CandidateSegmentInput];
+  splitProposal?: CandidateSegmentInput[];
+  splitValid?: boolean;
+  splitReason?: string | null;
+  crashProposal?: [CandidateSegmentInput];
+  crashValid?: boolean;
+  crashReason?: string | null;
   splitMessage?: string;
 }
 
@@ -65,6 +76,7 @@ interface RawCourseRecord {
   kelas: string;
   kodeDosen1: string | null;
   kodeDosen2: string | null;
+  activeDosenMode?: ActiveDosenMode;
   rawDosen1: string | null;
   rawDosen2: string | null;
   kebutuhanRuang: KebutuhanRuang;
@@ -98,9 +110,11 @@ export interface JadwalStoreContextValue {
   lastAudit: AuditReport | null;
   uploadedFiles: UploadedFileChip[];
   strictConflictValidation: boolean;
+  dedicatedLabRouting: boolean;
   canUndo: boolean;
   lastUndoMessage: string | null;
   setStrictConflictValidation: (enabled: boolean) => void;
+  setDedicatedLabRouting: (enabled: boolean) => void;
   addDosen: (input: { kode: string; nama: string; status: DosenStatus }) => {
     ok: boolean;
     error?: string;
@@ -125,6 +139,7 @@ export interface JadwalStoreContextValue {
       hari?: DayName[];
       startTime?: string;
       endTime?: string;
+      jamPerHari?: Partial<Record<DayName, DailyTimeWindow>>;
       reset?: boolean;
     },
   ) => { ok: boolean; error?: string };
@@ -133,6 +148,7 @@ export interface JadwalStoreContextValue {
     fileName?: string,
   ) => {
     acceptedCount: number;
+    autoRegisteredDosenCount: number;
     pendingDosenCount: number;
     rejectedCount: number;
     rejectedReasons: string[];
@@ -152,20 +168,32 @@ export interface JadwalStoreContextValue {
     courseId: number,
     input: { kodeDosen1: string; kodeDosen2?: string | null },
   ) => { ok: boolean; error?: string };
+  autoRegisterAllPendingLecturers: () => {
+    registeredLecturersCount: number;
+    resolvedCoursesCount: number;
+  };
   deleteCourse: (courseId: number) => void;
   clearAllCourses: () => void;
   generateSchedule: () => AuditReport;
   validatePlacement: (
     courseId: number,
     candidateSegments: CandidateSegmentInput[],
-    ignoreCourseId?: number,
+    ignoreCourseIds?: number | number[],
   ) => PlacementValidationResult;
   placeCourse: (
     courseId: number,
     candidateSegments: CandidateSegmentInput[],
     confirmSplit?: boolean,
+    displacedCourseIds?: number[],
+  ) => PlacementValidationResult;
+  relocateAndPlace: (
+    courseId: number,
+    candidateSegments: CandidateSegmentInput[],
+    relocateCourseId: number,
+    relocateSegments: CandidateSegmentInput[],
   ) => PlacementValidationResult;
   parkCourse: (courseId: number, reason?: string) => void;
+  setCourseActiveDosenMode: (courseId: number, mode: ActiveDosenMode) => void;
   swapCourses: (
     courseIdA: number,
     courseIdB: number,
@@ -185,6 +213,9 @@ const DEFAULT_SETTINGS: PengaturanWaktu = {
   istirahat: 60,
   mulaiPagiJumat: '07:00',
   mulaiSiangJumat: '13:00',
+  istirahatMulai: '12:00',
+  istirahatSelesai: '13:00',
+  istirahatMulaiJumat: '12:00',
 };
 
 const INITIAL_DOSEN: RawDosenRecord[] = [
@@ -196,7 +227,7 @@ const INITIAL_DOSEN: RawDosenRecord[] = [
       kodeDosen: 'DSN001',
       hari: [...WORK_DAYS],
       startTime: '07:00',
-      endTime: '18:00',
+      endTime: '17:00',
       isCustom: false,
     },
   },
@@ -220,7 +251,7 @@ const INITIAL_DOSEN: RawDosenRecord[] = [
       kodeDosen: 'DSN003',
       hari: [...WORK_DAYS],
       startTime: '07:00',
-      endTime: '18:00',
+      endTime: '17:00',
       isCustom: false,
     },
   },
@@ -329,7 +360,14 @@ function hydrateCourse(
   const totalSegs = raw.segments.length;
 
   const formattedSegments: JadwalSegmen[] = raw.segments.map((seg, idx) => {
-    const tr = getSegmentTimeRange(seg.day, seg.pos, seg.len, settings);
+    const includeBreak = Boolean(seg.includeBreak);
+    const tr = getSegmentTimeRange(
+      seg.day,
+      seg.pos,
+      seg.len,
+      settings,
+      includeBreak,
+    );
     const roomObj = roomsMap.get(seg.room);
     return {
       segmenKe: idx + 1,
@@ -341,6 +379,7 @@ function hydrateCourse(
       gedung: roomObj?.gedung ?? 'Gedung B',
       pos: seg.pos,
       len: seg.len,
+      includeBreak,
       startTime: tr.startTime,
       endTime: tr.endTime,
       timeDisplay: tr.label,
@@ -397,6 +436,7 @@ function hydrateCourse(
     cohort: `${raw.prodi}|${raw.semester}|${raw.kelas}`,
     kodeDosen1: raw.kodeDosen1,
     kodeDosen2: raw.kodeDosen2,
+    activeDosenMode: raw.activeDosenMode ?? 'both',
     rawDosen1: raw.rawDosen1,
     rawDosen2: raw.rawDosen2,
     dosen1: d1
@@ -436,46 +476,112 @@ function evaluatePlacementAgainstList(
   dosenMap: Map<string, RawDosenRecord>,
   roomsMap: Map<number, Ruangan>,
   pengaturanWaktu: PengaturanWaktu,
-  ignoreCourseId?: number,
+  ignoreCourseIds?: number | number[],
 ): PlacementValidationResult {
+  const ignoreSet = new Set<number>(
+    Array.isArray(ignoreCourseIds)
+      ? ignoreCourseIds
+      : ignoreCourseIds !== undefined
+        ? [ignoreCourseIds]
+        : [],
+  );
   if (candidateSegments.length === 0) {
     return { valid: true, reason: null };
   }
 
-  // Single segment crossing break row (Pos 6 -> Pos 7)
+  // Single segment touching or crossing break row: offer two choices (split/jump vs crash as 1 SKS)
   if (candidateSegments.length === 1) {
     const seg = candidateSegments[0]!;
+    const includeBreak = Boolean(seg.includeBreak);
+    const morningMax = getMorningMaxPos(seg.day, pengaturanWaktu);
     const endPos = seg.pos + seg.len - 1;
-    if (seg.pos <= MORNING_MAX_POS && endPos > MORNING_MAX_POS) {
-      const len1 = MORNING_MAX_POS - seg.pos + 1;
-      const len2 = seg.len - len1;
-      const proposal: [CandidateSegmentInput, CandidateSegmentInput] = [
-        { day: seg.day, room: seg.room, pos: seg.pos, len: len1 },
+    const touchesBreak =
+      seg.pos === 0 ||
+      (seg.pos >= 1 && seg.pos <= morningMax && endPos > morningMax);
+
+    if (!includeBreak && touchesBreak) {
+      const splitProposal: CandidateSegmentInput[] =
+        seg.pos === 0
+          ? [
+              {
+                day: seg.day,
+                room: seg.room,
+                pos: morningMax + 1,
+                len: seg.len,
+                includeBreak: false,
+              },
+            ]
+          : [
+              {
+                day: seg.day,
+                room: seg.room,
+                pos: seg.pos,
+                len: morningMax - seg.pos + 1,
+                includeBreak: false,
+              },
+              {
+                day: seg.day,
+                room: seg.room,
+                pos: morningMax + 1,
+                len: seg.len - (morningMax - seg.pos + 1),
+                includeBreak: false,
+              },
+            ];
+
+      const crashProposal: [CandidateSegmentInput] = [
         {
           day: seg.day,
           room: seg.room,
-          pos: MORNING_MAX_POS + 1,
-          len: len2,
+          pos: seg.pos,
+          len: seg.len,
+          includeBreak: true,
         },
       ];
+
       const splitValidation = evaluatePlacementAgainstList(
         targetCourse,
-        proposal,
+        splitProposal,
         allCoursesList,
         strict,
         dosenMap,
         roomsMap,
         pengaturanWaktu,
-        ignoreCourseId,
+        ignoreCourseIds,
       );
-      if (!splitValidation.valid) {
-        return splitValidation;
+      const crashValidation = evaluatePlacementAgainstList(
+        targetCourse,
+        crashProposal,
+        allCoursesList,
+        strict,
+        dosenMap,
+        roomsMap,
+        pengaturanWaktu,
+        ignoreCourseIds,
+      );
+
+      if (!splitValidation.valid && !crashValidation.valid) {
+        return {
+          valid: false,
+          reason: splitValidation.reason ?? crashValidation.reason,
+        };
       }
-      const msg = `Mata kuliah ini (${seg.len} SKS) akan menabrak jam istirahat. Pecah menjadi ${len1} SKS sebelum istirahat dan ${len2} SKS sesudah istirahat?`;
+
+      const len1 = morningMax - seg.pos + 1;
+      const len2 = seg.len - len1;
+      const msg =
+        seg.pos === 0
+          ? `Mata kuliah ini (${seg.len} SKS) diletakkan pada jam istirahat. Pilih tabrak jam istirahat (istirahat dihitung 1 SKS) atau lompat dilanjutkan setelah istirahat?`
+          : `Mata kuliah ini (${seg.len} SKS) akan menabrak jam istirahat. Pecah menjadi ${len1} SKS sebelum istirahat dan ${len2} SKS sesudah istirahat?`;
+
       return {
         valid: false,
         requiresSplitConfirm: true,
-        splitProposal: proposal,
+        splitProposal,
+        splitValid: splitValidation.valid,
+        splitReason: splitValidation.reason,
+        crashProposal,
+        crashValid: crashValidation.valid,
+        crashReason: crashValidation.reason,
         splitMessage: msg,
         reason: msg,
       };
@@ -497,17 +603,25 @@ function evaluatePlacementAgainstList(
   }
 
   for (const seg of candidateSegments) {
-    const endPos = seg.pos + seg.len - 1;
+    const includeBreak = Boolean(seg.includeBreak);
+    const dayTotalPos = getTotalPosForDay(seg.day);
     if (seg.room < 1 || seg.room > 37) {
       return {
         valid: false,
         reason: `Nomor ruangan ${seg.room} tidak valid (harus 1–37).`,
       };
     }
-    if (seg.pos < 1 || seg.len < 1 || endPos > TOTAL_POS) {
+    const span = getSegmentVisualSpan(
+      seg.day,
+      seg.pos,
+      seg.len,
+      includeBreak,
+      pengaturanWaktu,
+    );
+    if (!span.valid) {
       return {
         valid: false,
-        reason: `Sisa slot waktu pada sesi siang tidak cukup untuk ${seg.len} SKS (melebihi Pos ${TOTAL_POS}).`,
+        reason: `Sisa slot waktu pada sesi siang tidak cukup untuk ${seg.len} SKS (melebihi Pos ${dayTotalPos} untuk hari ${seg.day}).`,
       };
     }
 
@@ -517,12 +631,12 @@ function evaluatePlacementAgainstList(
         seg.pos,
         seg.len,
         pengaturanWaktu,
+        includeBreak,
       );
       const segStart = timeToMinutes(tr.startTime);
       const segEnd = timeToMinutes(tr.endTime);
 
-      for (const code of [targetCourse.kodeDosen1, targetCourse.kodeDosen2]) {
-        if (!code) continue;
+      for (const code of getEffectiveDosenCodes(targetCourse)) {
         const d = dosenMap.get(code);
         if (!d) continue;
         const k = d.ketersediaan;
@@ -532,48 +646,58 @@ function evaluatePlacementAgainstList(
             reason: `Dosen ${d.kode} (${d.nama}) tidak mengajar pada hari ${seg.day}.`,
           };
         }
-        const allowStart = timeToMinutes(k.startTime);
-        const allowEnd = timeToMinutes(k.endTime);
+        const dayWin = getDosenDayTimeWindow(k, seg.day);
+        const allowStart = timeToMinutes(dayWin.startTime);
+        // Allow 10-minute grace for 17:00 default end time so Pos 11 (16:20-17:10 at 50m/SKS) remains valid
+        const rawEnd = timeToMinutes(dayWin.endTime);
+        const allowEnd = dayWin.endTime === '17:00' ? rawEnd + 10 : rawEnd;
         if (segStart < allowStart || segEnd > allowEnd) {
           return {
             valid: false,
-            reason: `Jam slot (${tr.label}) berada di luar jam ketersediaan Dosen ${d.kode} (${d.nama}: ${k.startTime}–${k.endTime}).`,
+            reason: `Jam slot (${tr.label}) berada di luar jam ketersediaan Dosen ${d.kode} (${d.nama} pada hari ${seg.day}: ${dayWin.startTime}–${dayWin.endTime}).`,
           };
         }
       }
     }
 
     for (const other of allCoursesList) {
-      if (other.id === targetCourse.id || other.id === ignoreCourseId) {
+      if (other.id === targetCourse.id || ignoreSet.has(other.id)) {
         continue;
       }
       for (const otherSeg of other.segments) {
         if (otherSeg.day !== seg.day) continue;
-        const otherEnd = otherSeg.pos + otherSeg.len - 1;
+        const otherSpan = getSegmentVisualSpan(
+          otherSeg.day,
+          otherSeg.pos,
+          otherSeg.len,
+          Boolean(otherSeg.includeBreak),
+          pengaturanWaktu,
+        );
+        if (!otherSpan.valid) continue;
         const overlaps =
-          Math.max(seg.pos, otherSeg.pos) <= Math.min(endPos, otherEnd);
+          Math.max(span.startIdx, otherSpan.startIdx) <=
+          Math.min(span.endIdx, otherSpan.endIdx);
         if (!overlaps) continue;
-        const hitPos = Math.max(seg.pos, otherSeg.pos);
+        const hitIdx = Math.max(span.startIdx, otherSpan.startIdx);
+        const hitSlot = span.slots[hitIdx];
+        const hitLabel = hitSlot?.isBreak
+          ? 'Jam Istirahat'
+          : `Pos ${hitSlot?.pos ?? seg.pos}`;
 
         // 1. Room conflict
         if (otherSeg.room === seg.room) {
           const roomKode = roomsMap.get(seg.room)?.kode ?? `Ruang ${seg.room}`;
           return {
             valid: false,
-            reason: `Bentrok ruangan ${roomKode} pada hari ${seg.day} Pos ${hitPos} dengan MK ${other.kode} (${other.prodi} ${other.semester}${other.kelas}).`,
+            reason: `Bentrok ruangan ${roomKode} pada hari ${seg.day} ${hitLabel} dengan MK ${other.kode} (${other.prodi} ${other.semester}${other.kelas}).`,
           };
         }
 
         if (!strict) continue;
 
         // 2. Lecturer conflict
-        const myCodes = [
-          targetCourse.kodeDosen1,
-          targetCourse.kodeDosen2,
-        ].filter(Boolean) as string[];
-        const otherCodes = [other.kodeDosen1, other.kodeDosen2].filter(
-          Boolean,
-        ) as string[];
+        const myCodes = getEffectiveDosenCodes(targetCourse);
+        const otherCodes = getEffectiveDosenCodes(other);
         const sharedCode = myCodes.find((c) => otherCodes.includes(c));
         if (sharedCode) {
           const d = dosenMap.get(sharedCode);
@@ -581,7 +705,7 @@ function evaluatePlacementAgainstList(
             roomsMap.get(otherSeg.room)?.kode ?? `Ruang ${otherSeg.room}`;
           return {
             valid: false,
-            reason: `Bentrok dosen ${sharedCode} (${d?.nama ?? sharedCode}) pada hari ${seg.day} Pos ${hitPos} dengan MK ${other.kode} di ${otherRoomKode}.`,
+            reason: `Bentrok dosen ${sharedCode} (${d?.nama ?? sharedCode}) pada hari ${seg.day} ${hitLabel} dengan MK ${other.kode} di ${otherRoomKode}.`,
           };
         }
 
@@ -593,7 +717,7 @@ function evaluatePlacementAgainstList(
             roomsMap.get(otherSeg.room)?.kode ?? `Ruang ${otherSeg.room}`;
           return {
             valid: false,
-            reason: `Bentrok kelompok mahasiswa (${targetCourse.prodi} Semester ${targetCourse.semester} Kelas ${targetCourse.kelas}) pada hari ${seg.day} Pos ${hitPos} dengan MK ${other.kode} di ${otherRoomKode}.`,
+            reason: `Bentrok kelompok mahasiswa (${targetCourse.prodi} Semester ${targetCourse.semester} Kelas ${targetCourse.kelas}) pada hari ${seg.day} ${hitLabel} dengan MK ${other.kode} di ${otherRoomKode}.`,
           };
         }
       }
@@ -603,68 +727,178 @@ function evaluatePlacementAgainstList(
   return { valid: true, reason: null };
 }
 
+function buildCourseUniqueKey(
+  prodi: string,
+  kode: string,
+  nama: string,
+  semester: string,
+  kelas: string,
+): string {
+  const normKode = kode.trim().toUpperCase();
+  const isPlaceholder =
+    normKode === '' || normKode === '-' || normKode.includes('BELUM TERSEDIA');
+  // When course code is not available yet ([Data Belum Tersedia]), include course name so distinct courses are not treated as duplicates
+  return isPlaceholder
+    ? `${prodi}|${normKode}|${nama.trim()}|${semester}|${kelas}`.toUpperCase()
+    : `${prodi}|${normKode}|${semester}|${kelas}`.toUpperCase();
+}
+
 const JadwalStoreContext = createContext<JadwalStoreContextValue | null>(null);
 
+function loadInitialState(): {
+  dosen: RawDosenRecord[];
+  courses: RawCourseRecord[];
+  pengaturanWaktu: PengaturanWaktu;
+} {
+  let dosen: RawDosenRecord[] = INITIAL_DOSEN;
+  let courses: RawCourseRecord[] = INITIAL_COURSES;
+  let pengaturanWaktu: PengaturanWaktu = DEFAULT_SETTINGS;
+
+  if (typeof window !== 'undefined') {
+    try {
+      const saved = window.localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved) as {
+          dosen?: RawDosenRecord[];
+          courses?: RawCourseRecord[];
+          pengaturanWaktu?: PengaturanWaktu;
+        };
+        if (Array.isArray(parsed.dosen) && parsed.dosen.length > 0) {
+          dosen = parsed.dosen.map((d) => ({
+            ...d,
+            ketersediaan: {
+              ...d.ketersediaan,
+              endTime:
+                !d.ketersediaan.isCustom && d.ketersediaan.endTime === '17:00'
+                  ? '18:00'
+                  : d.ketersediaan.endTime,
+            },
+          }));
+        }
+        if (parsed.pengaturanWaktu) {
+          pengaturanWaktu = {
+            ...DEFAULT_SETTINGS,
+            ...parsed.pengaturanWaktu,
+          };
+        }
+        if (Array.isArray(parsed.courses)) {
+          courses = parsed.courses.map((c) => {
+            const validSegs = (c.segments ?? []).every(
+              (s) =>
+                getSegmentVisualSpan(
+                  s.day,
+                  s.pos,
+                  s.len,
+                  Boolean(s.includeBreak),
+                  pengaturanWaktu,
+                ).valid,
+            );
+            return validSegs
+              ? c
+              : {
+                  ...c,
+                  segments: [],
+                  parkedReason:
+                    'Dikembalikan ke parkir karena penyesuaian batas jam sore (07:00–17:00)',
+                };
+          });
+        }
+      }
+    } catch {
+      // Fallback to initial seed
+    }
+  }
+
+  // Auto-migrate any pending_dosen rows so their lecturers are automatically added to Kelola Dosen
+  if (courses.some((c) => c.statusAntrean === 'pending_dosen')) {
+    const nextDosen = [...dosen];
+    const usedCodes = new Set(nextDosen.map((d) => d.kode.toUpperCase()));
+    let seq = nextDosen.length + 1;
+
+    const registerIfMissing = (rawText: string | null): string | null => {
+      const clean = (rawText ?? '').trim();
+      if (
+        !clean ||
+        clean === '-' ||
+        clean === 'Dosen 1 kosong' ||
+        clean === 'Dosen kosong (dihapus)'
+      ) {
+        return null;
+      }
+      const existing = matchDosenByCodeOrName(clean, nextDosen);
+      if (existing) return existing.kode;
+
+      const codePrefixMatch = /^([A-Z]{1,6}\d{1,5})\s*[-–:]\s*(.+)$/i.exec(
+        clean,
+      );
+      let kode = codePrefixMatch?.[1]?.toUpperCase() ?? '';
+      const nama = codePrefixMatch?.[2]?.trim() || clean;
+
+      if (!kode || usedCodes.has(kode)) {
+        do {
+          kode = `DSN${String(seq++).padStart(3, '0')}`;
+        } while (usedCodes.has(kode));
+      }
+
+      usedCodes.add(kode);
+      nextDosen.push({
+        kode,
+        nama,
+        status: 'Dosen Tetap',
+        ketersediaan: {
+          kodeDosen: kode,
+          hari: [...WORK_DAYS],
+          startTime: '07:00',
+          endTime: '18:00',
+          isCustom: false,
+        },
+      });
+      return kode;
+    };
+
+    courses = courses.map((mk) => {
+      if (mk.statusAntrean !== 'pending_dosen') return mk;
+      const k1 =
+        mk.kodeDosen1 ??
+        registerIfMissing(mk.rawDosen1) ??
+        nextDosen[0]?.kode ??
+        null;
+      const k2 =
+        mk.kodeDosen2 ??
+        (mk.rawDosen2 ? registerIfMissing(mk.rawDosen2) : null);
+      if (!k1) return mk;
+      return {
+        ...mk,
+        kodeDosen1: k1,
+        kodeDosen2: k2 && k2 !== k1 ? k2 : null,
+        rawDosen1: null,
+        rawDosen2: null,
+        statusAntrean: 'ready' as const,
+      };
+    });
+    dosen = nextDosen;
+  }
+
+  return { dosen, courses, pengaturanWaktu };
+}
+
 export function JadwalProvider({ children }: { children: ReactNode }) {
-  const [rawDosen, setRawDosen] = useState<RawDosenRecord[]>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const saved = window.localStorage.getItem(STORAGE_KEY);
-        if (saved) {
-          const parsed = JSON.parse(saved) as { dosen?: RawDosenRecord[] };
-          if (Array.isArray(parsed.dosen) && parsed.dosen.length > 0) {
-            return parsed.dosen;
-          }
-        }
-      } catch {
-        // Fallback to initial seed
-      }
-    }
-    return INITIAL_DOSEN;
-  });
-
-  const [rawCourses, setRawCourses] = useState<RawCourseRecord[]>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const saved = window.localStorage.getItem(STORAGE_KEY);
-        if (saved) {
-          const parsed = JSON.parse(saved) as { courses?: RawCourseRecord[] };
-          if (Array.isArray(parsed.courses)) {
-            return parsed.courses;
-          }
-        }
-      } catch {
-        // Fallback to initial seed
-      }
-    }
-    return INITIAL_COURSES;
-  });
-
+  const [initialState] = useState(loadInitialState);
+  const [rawDosen, setRawDosen] = useState<RawDosenRecord[]>(
+    initialState.dosen,
+  );
+  const [rawCourses, setRawCourses] = useState<RawCourseRecord[]>(
+    initialState.courses,
+  );
   const [pengaturanWaktu, setPengaturanWaktu] = useState<PengaturanWaktu>(
-    () => {
-      if (typeof window !== 'undefined') {
-        try {
-          const saved = window.localStorage.getItem(STORAGE_KEY);
-          if (saved) {
-            const parsed = JSON.parse(saved) as {
-              pengaturanWaktu?: PengaturanWaktu;
-            };
-            if (parsed.pengaturanWaktu) {
-              return parsed.pengaturanWaktu;
-            }
-          }
-        } catch {
-          // Fallback
-        }
-      }
-      return DEFAULT_SETTINGS;
-    },
+    initialState.pengaturanWaktu,
   );
 
   const [lastAudit, setLastAudit] = useState<AuditReport | null>(null);
   const [uploadedFiles, setUploadedFiles] = useState<UploadedFileChip[]>([]);
   const [strictConflictValidation, setStrictConflictValidation] =
     useState<boolean>(true);
+  const [dedicatedLabRouting, setDedicatedLabRouting] = useState<boolean>(true);
   const [undoStack, setUndoStack] = useState<UndoEntry[]>([]);
   const [lastUndoMessage, setLastUndoMessage] = useState<string | null>(null);
 
@@ -997,6 +1231,7 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
         hari?: DayName[];
         startTime?: string;
         endTime?: string;
+        jamPerHari?: Partial<Record<DayName, DailyTimeWindow>>;
         reset?: boolean;
       },
     ) => {
@@ -1018,30 +1253,65 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
               : d,
           ),
         );
+        if (shouldSyncWithBackend()) {
+          void apiRequest(
+            `/api/v1/dosen/${encodeURIComponent(target)}/ketersediaan`,
+            {
+              method: 'PUT',
+              body: JSON.stringify({ reset: true }),
+            },
+          ).catch(() => {});
+        }
         return { ok: true };
       }
 
-      const hari = input.hari ?? [...WORK_DAYS];
+      const rawHari = input.hari ?? [...WORK_DAYS];
+      const hari = ALL_DAYS.filter((d) => rawHari.includes(d));
       if (hari.length === 0) {
         return {
           ok: false,
           error: 'Pilih minimal satu hari mengajar yang diizinkan.',
         };
       }
-      const startTime = input.startTime ?? '07:00';
-      const endTime = input.endTime ?? '18:00';
-      if (timeToMinutes(startTime) >= timeToMinutes(endTime)) {
-        return {
-          ok: false,
-          error: 'Jam mulai mengajar harus lebih awal daripada jam selesai.',
-        };
+
+      const fallbackStart = input.startTime ?? '07:00';
+      const fallbackEnd = input.endTime ?? '18:00';
+      const jamPerHari: Partial<Record<DayName, DailyTimeWindow>> = {};
+      let minStartMin = 24 * 60;
+      let maxEndMin = 0;
+      let summaryStart = fallbackStart;
+      let summaryEnd = fallbackEnd;
+
+      for (const day of hari) {
+        const custom = input.jamPerHari?.[day];
+        const dayStart = custom?.startTime || fallbackStart;
+        const dayEnd = custom?.endTime || fallbackEnd;
+        const sMin = timeToMinutes(dayStart);
+        const eMin = timeToMinutes(dayEnd);
+        if (sMin >= eMin) {
+          return {
+            ok: false,
+            error: `Jam mulai mengajar hari ${day} harus lebih awal daripada jam selesai.`,
+          };
+        }
+        jamPerHari[day] = { startTime: dayStart, endTime: dayEnd };
+        if (sMin < minStartMin) {
+          minStartMin = sMin;
+          summaryStart = dayStart;
+        }
+        if (eMin > maxEndMin) {
+          maxEndMin = eMin;
+          summaryEnd = dayEnd;
+        }
       }
 
       const isDefault =
         hari.length === WORK_DAYS.length &&
         WORK_DAYS.every((wd) => hari.includes(wd)) &&
-        startTime === '07:00' &&
-        endTime === '18:00';
+        hari.every((wd) => {
+          const dw = jamPerHari[wd];
+          return dw?.startTime === '07:00' && dw?.endTime === '18:00';
+        });
 
       setRawDosen((prev) =>
         prev.map((d) =>
@@ -1051,8 +1321,9 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
                 ketersediaan: {
                   kodeDosen: target,
                   hari,
-                  startTime,
-                  endTime,
+                  startTime: summaryStart,
+                  endTime: summaryEnd,
+                  jamPerHari,
                   isCustom: !isDefault,
                 },
               }
@@ -1065,7 +1336,12 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
           `/api/v1/dosen/${encodeURIComponent(target)}/ketersediaan`,
           {
             method: 'PUT',
-            body: JSON.stringify({ hari, startTime, endTime }),
+            body: JSON.stringify({
+              hari,
+              startTime: summaryStart,
+              endTime: summaryEnd,
+              jamPerHari,
+            }),
           },
         ).catch(() => {});
       }
@@ -1080,13 +1356,108 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
       let nextId = rawCourses.reduce((max, c) => Math.max(max, c.id), 0) + 1;
       const existingKeys = new Set(
         rawCourses.map((c) =>
-          `${c.prodi}|${c.kode}|${c.semester}|${c.kelas}`.toUpperCase(),
+          buildCourseUniqueKey(c.prodi, c.kode, c.nama, c.semester, c.kelas),
         ),
       );
 
+      const nextDosenList = [...rawDosen];
+      const usedDosenCodes = new Set(
+        nextDosenList.map((d) => d.kode.toUpperCase()),
+      );
+      let dosenSeq = nextDosenList.length + 1;
+      let autoRegisteredDosenCount = 0;
+
+      function resolveOrAutoCreateDosen(
+        rawNameOrCode: string,
+        explicitCode?: string,
+      ): string | null {
+        const cleanCode = (explicitCode ?? '').trim().toUpperCase();
+        const cleanName = rawNameOrCode.trim();
+        if (
+          (!cleanCode || cleanCode === '-') &&
+          (!cleanName || cleanName === '-')
+        ) {
+          return null;
+        }
+
+        // 1. If explicit code is provided (from Kode Dosen 1 / Kode Dosen 2 column)
+        if (cleanCode && cleanCode !== '-') {
+          const existingByCode = nextDosenList.find(
+            (d) => d.kode.toUpperCase() === cleanCode,
+          );
+          if (existingByCode) {
+            // If existing lecturer only had a placeholder name equal to its code and now we have a full name, enrich it
+            if (
+              cleanName &&
+              cleanName !== '-' &&
+              existingByCode.nama.toUpperCase() === existingByCode.kode
+            ) {
+              existingByCode.nama = cleanName;
+            }
+            return existingByCode.kode;
+          }
+
+          const nama = cleanName && cleanName !== '-' ? cleanName : cleanCode;
+          usedDosenCodes.add(cleanCode);
+          autoRegisteredDosenCount++;
+          nextDosenList.push({
+            kode: cleanCode,
+            nama,
+            status: 'Dosen Tetap',
+            ketersediaan: {
+              kodeDosen: cleanCode,
+              hari: [...WORK_DAYS],
+              startTime: '07:00',
+              endTime: '18:00',
+              isCustom: false,
+            },
+          });
+          return cleanCode;
+        }
+
+        // 2. Otherwise match by code or name from single cell (9-column backward compatibility)
+        const matched = matchDosenByCodeOrName(cleanName, nextDosenList);
+        if (matched) return matched.kode;
+
+        const codePrefixMatch = /^([A-Z]{1,6}\d{1,5})\s*[-–:]\s*(.+)$/i.exec(
+          cleanName,
+        );
+        let kode = codePrefixMatch?.[1]?.toUpperCase() ?? '';
+        const nama = codePrefixMatch?.[2]?.trim() || cleanName;
+
+        if (!kode || usedDosenCodes.has(kode)) {
+          if (
+            /^[A-Z]{2,6}\d{1,5}$/i.test(cleanName) &&
+            !usedDosenCodes.has(cleanName.toUpperCase())
+          ) {
+            kode = cleanName.toUpperCase();
+          } else {
+            do {
+              kode = `DSN${String(dosenSeq++).padStart(3, '0')}`;
+            } while (usedDosenCodes.has(kode));
+          }
+        }
+
+        usedDosenCodes.add(kode);
+        autoRegisteredDosenCount++;
+        nextDosenList.push({
+          kode,
+          nama,
+          status: 'Dosen Tetap',
+          ketersediaan: {
+            kodeDosen: kode,
+            hari: [...WORK_DAYS],
+            startTime: '07:00',
+            endTime: '18:00',
+            isCustom: false,
+          },
+        });
+        return kode;
+      }
+
       const newRecords: RawCourseRecord[] = [];
       let acceptedCount = 0;
-      let pendingDosenCount = 0;
+      const pendingDosenCount = 0;
       const rejectedReasons: string[] = [];
 
       for (const row of rows) {
@@ -1104,19 +1475,25 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
           continue;
         }
 
-        const matched1 = matchDosenByCodeOrName(row.dosen1, rawDosen);
-        const matched2 = row.dosen2
-          ? matchDosenByCodeOrName(row.dosen2, rawDosen)
-          : null;
-
-        const d1Missing = !row.dosen1.trim() || !matched1;
-        const d2Missing = Boolean(row.dosen2.trim()) && !matched2;
-        const isPending = d1Missing || d2Missing;
+        const kodeDosen1 =
+          resolveOrAutoCreateDosen(row.dosen1, row.kodeDosen1) ??
+          resolveOrAutoCreateDosen('Dosen Pengampu');
+        const rawCode2 =
+          row.dosen2 || row.kodeDosen2
+            ? resolveOrAutoCreateDosen(row.dosen2, row.kodeDosen2)
+            : null;
+        const kodeDosen2 =
+          rawCode2 && rawCode2 !== kodeDosen1 ? rawCode2 : null;
 
         const splitClasses = splitCombinedClasses(row.kelas);
         for (const kelas of splitClasses) {
-          const uniqueKey =
-            `${prodi}|${kode}|${semester}|${kelas}`.toUpperCase();
+          const uniqueKey = buildCourseUniqueKey(
+            prodi,
+            kode,
+            nama,
+            semester,
+            kelas,
+          );
           if (existingKeys.has(uniqueKey)) {
             rejectedReasons.push(
               `Duplikat MK: ${prodi} • ${kode} • Sem ${semester} • Kelas ${kelas}`,
@@ -1140,23 +1517,23 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
             sks,
             semester,
             kelas,
-            kodeDosen1: matched1?.kode ?? null,
-            kodeDosen2: matched2?.kode ?? null,
-            rawDosen1: d1Missing ? row.dosen1 || 'Dosen 1 kosong' : null,
-            rawDosen2: d2Missing ? row.dosen2 : null,
+            kodeDosen1,
+            kodeDosen2,
+            rawDosen1: null,
+            rawDosen2: null,
             kebutuhanRuang,
-            statusAntrean: isPending ? 'pending_dosen' : 'ready',
+            statusAntrean: 'ready',
             segments: [],
             parkedReason,
             sourceFile: row.sourceFile || fileName,
           });
 
-          if (isPending) {
-            pendingDosenCount++;
-          } else {
-            acceptedCount++;
-          }
+          acceptedCount++;
         }
+      }
+
+      if (autoRegisteredDosenCount > 0) {
+        setRawDosen(nextDosenList);
       }
 
       if (newRecords.length > 0) {
@@ -1176,6 +1553,7 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
 
       return {
         acceptedCount,
+        autoRegisteredDosenCount,
         pendingDosenCount,
         rejectedCount: rejectedReasons.length,
         rejectedReasons,
@@ -1327,6 +1705,84 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
     [rawDosen],
   );
 
+  const autoRegisterAllPendingLecturers = useCallback(() => {
+    const nextDosen = [...rawDosen];
+    const usedCodes = new Set(nextDosen.map((d) => d.kode.toUpperCase()));
+    let seq = nextDosen.length + 1;
+    let registeredLecturersCount = 0;
+
+    function ensureLecturerRegistered(rawText: string | null): string | null {
+      const clean = (rawText ?? '').trim();
+      if (!clean || clean === '-' || clean === 'Dosen 1 kosong') return null;
+
+      const existing = matchDosenByCodeOrName(clean, nextDosen);
+      if (existing) return existing.kode;
+
+      // Check if rawText starts with a code like "DSN015 - Nama" or "D015 Nama"
+      const codePrefixMatch = /^([A-Z]{1,6}\d{1,5})\s*[-–:]?\s*(.+)$/i.exec(
+        clean,
+      );
+      let kode = codePrefixMatch?.[1]?.toUpperCase() ?? '';
+      const nama = codePrefixMatch?.[2]?.trim() || clean;
+
+      if (!kode || usedCodes.has(kode)) {
+        do {
+          kode = `DSN${String(seq++).padStart(3, '0')}`;
+        } while (usedCodes.has(kode));
+      }
+
+      usedCodes.add(kode);
+      registeredLecturersCount++;
+      nextDosen.push({
+        kode,
+        nama,
+        status: 'Dosen Tetap',
+        ketersediaan: {
+          kodeDosen: kode,
+          hari: [...WORK_DAYS],
+          startTime: '07:00',
+          endTime: '18:00',
+          isCustom: false,
+        },
+      });
+      return kode;
+    }
+
+    let resolvedCoursesCount = 0;
+    const nextCourses = rawCourses.map((mk) => {
+      if (mk.statusAntrean !== 'pending_dosen') return mk;
+      const kode1 =
+        mk.kodeDosen1 ??
+        ensureLecturerRegistered(mk.rawDosen1) ??
+        nextDosen[0]?.kode ??
+        null;
+      const kode2 =
+        mk.kodeDosen2 ??
+        (mk.rawDosen2 ? ensureLecturerRegistered(mk.rawDosen2) : null);
+
+      if (kode1) {
+        resolvedCoursesCount++;
+        return {
+          ...mk,
+          kodeDosen1: kode1,
+          kodeDosen2: kode2 && kode2 !== kode1 ? kode2 : null,
+          rawDosen1: null,
+          rawDosen2: null,
+          statusAntrean: 'ready' as const,
+        };
+      }
+      return mk;
+    });
+
+    setRawDosen(nextDosen);
+    setRawCourses(nextCourses);
+
+    return {
+      registeredLecturersCount,
+      resolvedCoursesCount,
+    };
+  }, [rawCourses, rawDosen]);
+
   const deleteCourse = useCallback((courseId: number) => {
     setRawCourses((prev) => prev.filter((c) => c.id !== courseId));
   }, []);
@@ -1343,7 +1799,7 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
       candidateSegments: CandidateSegmentInput[],
       allCoursesList: RawCourseRecord[],
       strict: boolean,
-      ignoreCourseId?: number,
+      ignoreCourseIds?: number | number[],
     ): PlacementValidationResult => {
       return evaluatePlacementAgainstList(
         targetCourse,
@@ -1353,7 +1809,7 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
         dosenMap,
         roomsMap,
         pengaturanWaktu,
-        ignoreCourseId,
+        ignoreCourseIds,
       );
     },
     [dosenMap, pengaturanWaktu, roomsMap],
@@ -1363,7 +1819,7 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
     (
       courseId: number,
       candidateSegments: CandidateSegmentInput[],
-      ignoreCourseId?: number,
+      ignoreCourseIds?: number | number[],
     ): PlacementValidationResult => {
       const target = rawCourses.find((c) => c.id === courseId);
       if (!target) {
@@ -1374,7 +1830,7 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
         candidateSegments,
         rawCourses,
         strictConflictValidation,
-        ignoreCourseId,
+        ignoreCourseIds,
       );
     },
     [rawCourses, strictConflictValidation, validatePlacementAgainstList],
@@ -1402,6 +1858,7 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
       courseId: number,
       candidateSegments: CandidateSegmentInput[],
       confirmSplit = false,
+      displacedCourseIds: number[] = [],
     ): PlacementValidationResult => {
       const target = rawCourses.find((c) => c.id === courseId);
       if (!target) {
@@ -1413,37 +1870,157 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
         candidateSegments,
         rawCourses,
         strictConflictValidation,
+        displacedCourseIds,
       );
 
       let finalSegments = candidateSegments;
       if (!check.valid) {
-        if (check.requiresSplitConfirm && confirmSplit && check.splitProposal) {
+        if (
+          check.requiresSplitConfirm &&
+          confirmSplit &&
+          check.splitValid &&
+          check.splitProposal
+        ) {
           finalSegments = check.splitProposal;
         } else {
           return check;
         }
       }
 
+      const displacedSet = new Set(displacedCourseIds);
       pushUndo(`Memindahkan MK ${target.kode} (${target.kelas})`, rawCourses);
       setRawCourses((prev) =>
-        prev.map((c) =>
-          c.id === courseId
-            ? {
-                ...c,
-                segments: finalSegments.map((s) => ({ ...s })),
-                parkedReason: null,
-              }
-            : c,
-        ),
+        prev.map((c) => {
+          if (c.id === courseId) {
+            return {
+              ...c,
+              segments: finalSegments.map((s) => ({ ...s })),
+              parkedReason: null,
+            };
+          }
+          if (displacedSet.has(c.id)) {
+            return {
+              ...c,
+              segments: [],
+              parkedReason: `Digantikan oleh MK ${target.kode} (${target.kelas})`,
+            };
+          }
+          return c;
+        }),
       );
 
       if (shouldSyncWithBackend()) {
+        for (const dId of displacedCourseIds) {
+          void apiRequest(`/api/v1/mata-kuliah/${dId}/jadwal`, {
+            method: 'PUT',
+            body: JSON.stringify({
+              segments: [],
+              parkedReason: `Digantikan oleh MK ${target.kode} (${target.kelas})`,
+            }),
+          }).catch(() => {});
+        }
         void apiRequest(`/api/v1/mata-kuliah/${courseId}/jadwal`, {
           method: 'PUT',
           body: JSON.stringify({
             segments: finalSegments,
             strictConflict: strictConflictValidation,
             confirmSplit,
+          }),
+        }).catch(() => {});
+      }
+
+      return { valid: true, reason: null };
+    },
+    [
+      pushUndo,
+      rawCourses,
+      strictConflictValidation,
+      validatePlacementAgainstList,
+    ],
+  );
+
+  const relocateAndPlace = useCallback(
+    (
+      courseId: number,
+      candidateSegments: CandidateSegmentInput[],
+      relocateCourseId: number,
+      relocateSegments: CandidateSegmentInput[],
+    ): PlacementValidationResult => {
+      const target = rawCourses.find((c) => c.id === courseId);
+      const relocateTarget = rawCourses.find((c) => c.id === relocateCourseId);
+      if (!target || !relocateTarget) {
+        return { valid: false, reason: 'Mata kuliah tidak ditemukan.' };
+      }
+
+      const checkPrimary = validatePlacementAgainstList(
+        target,
+        candidateSegments,
+        rawCourses,
+        strictConflictValidation,
+        [relocateCourseId],
+      );
+      if (!checkPrimary.valid) {
+        return checkPrimary;
+      }
+
+      const simulatedList = rawCourses.map((c) =>
+        c.id === courseId
+          ? {
+              ...c,
+              segments: candidateSegments.map((s) => ({ ...s })),
+              parkedReason: null,
+            }
+          : c,
+      );
+      const checkRelocate = validatePlacementAgainstList(
+        relocateTarget,
+        relocateSegments,
+        simulatedList,
+        strictConflictValidation,
+      );
+      if (!checkRelocate.valid) {
+        return checkRelocate;
+      }
+
+      pushUndo(
+        `Relokasi MK ${relocateTarget.kode} & tempatkan MK ${target.kode}`,
+        rawCourses,
+      );
+      setRawCourses((prev) =>
+        prev.map((c) => {
+          if (c.id === courseId) {
+            return {
+              ...c,
+              segments: candidateSegments.map((s) => ({ ...s })),
+              parkedReason: null,
+            };
+          }
+          if (c.id === relocateCourseId) {
+            return {
+              ...c,
+              segments: relocateSegments.map((s) => ({ ...s })),
+              parkedReason: null,
+            };
+          }
+          return c;
+        }),
+      );
+
+      if (shouldSyncWithBackend()) {
+        void apiRequest(`/api/v1/mata-kuliah/${relocateCourseId}/jadwal`, {
+          method: 'PUT',
+          body: JSON.stringify({
+            segments: relocateSegments,
+            strictConflict: strictConflictValidation,
+            confirmSplit: false,
+          }),
+        }).catch(() => {});
+        void apiRequest(`/api/v1/mata-kuliah/${courseId}/jadwal`, {
+          method: 'PUT',
+          body: JSON.stringify({
+            segments: candidateSegments,
+            strictConflict: strictConflictValidation,
+            confirmSplit: false,
           }),
         }).catch(() => {});
       }
@@ -1509,6 +2086,18 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
           valid: false,
           reason:
             'Kedua mata kuliah harus berada di matriks ruangan untuk ditukar.',
+        };
+      }
+      if (
+        segA.pos === 0 ||
+        segB.pos === 0 ||
+        segA.includeBreak ||
+        segB.includeBreak
+      ) {
+        return {
+          valid: false,
+          reason:
+            'Swap langsung pada mata kuliah yang menabrak jam istirahat tidak diizinkan. Pindahkan salah satu kartu terlebih dahulu.',
         };
       }
 
@@ -1604,6 +2193,35 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
     return true;
   }, [undoStack]);
 
+  const setCourseActiveDosenMode = useCallback(
+    (courseId: number, mode: ActiveDosenMode) => {
+      setRawCourses((prev) =>
+        prev.map((c) => {
+          if (c.id !== courseId) return c;
+          const nextReason =
+            mode !== 'both' &&
+            c.segments.length === 0 &&
+            c.parkedReason?.includes('Irisan hari/jam')
+              ? 'Belum terjadwal'
+              : c.parkedReason;
+          return {
+            ...c,
+            activeDosenMode: mode,
+            parkedReason: nextReason,
+          };
+        }),
+      );
+
+      if (shouldSyncWithBackend()) {
+        void apiRequest(`/api/v1/mata-kuliah/${courseId}/jadwal`, {
+          method: 'PUT',
+          body: JSON.stringify({ activeDosenMode: mode }),
+        }).catch(() => {});
+      }
+    },
+    [],
+  );
+
   /**
    * PRD Section 6.4 (FR-G1..FR-G11):
    * Stage 1: Ruang Kelas Biasa -> Rooms 1..22
@@ -1615,16 +2233,6 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
     pushUndo('Menjalankan Generator Jadwal Otomatis', rawCourses);
 
     const readyList = rawCourses.filter((c) => c.statusAntrean === 'ready');
-    const lecturerTotalSks: Record<string, number> = {};
-
-    for (const mk of readyList) {
-      if (mk.kebutuhanRuang === 'Online' || mk.sks === 0) continue;
-      for (const code of [mk.kodeDosen1, mk.kodeDosen2]) {
-        if (code) {
-          lecturerTotalSks[code] = (lecturerTotalSks[code] ?? 0) + mk.sks;
-        }
-      }
-    }
 
     const slotTimesByDay: Record<
       DayName,
@@ -1646,6 +2254,129 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
             end: timeToMinutes(s.endTime),
           };
         }
+      }
+    }
+
+    const computeDayWindowsForCodes = (codes: string[]) => {
+      let candidateDays: DayName[] = [...WORK_DAYS];
+      codes.forEach((code, idx) => {
+        const k = dosenMap.get(code)?.ketersediaan;
+        const dDays = k?.hari ?? [...WORK_DAYS];
+        if (idx === 0) {
+          candidateDays = [...dDays];
+        } else {
+          candidateDays = candidateDays.filter((d) => dDays.includes(d));
+        }
+      });
+
+      const dayWindows: Partial<
+        Record<DayName, { start: number; end: number }>
+      > = {};
+      const validDays: DayName[] = [];
+
+      for (const day of candidateDays) {
+        let winStart = timeToMinutes('07:00');
+        let winEnd = timeToMinutes('18:00');
+        for (const code of codes) {
+          const k = dosenMap.get(code)?.ketersediaan;
+          const dw = getDosenDayTimeWindow(k, day);
+          winStart = Math.max(winStart, timeToMinutes(dw.startTime));
+          winEnd = Math.min(winEnd, timeToMinutes(dw.endTime));
+        }
+        if (winStart < winEnd) {
+          dayWindows[day] = { start: winStart, end: winEnd };
+          validDays.push(day);
+        }
+      }
+
+      return { allowedDays: validDays, dayWindows };
+    };
+
+    const hasUsableSlotForSks = (
+      sks: number,
+      allowedDays: DayName[],
+      dayWindows: Partial<Record<DayName, { start: number; end: number }>>,
+    ): boolean => {
+      for (const day of allowedDays) {
+        const dayWin = dayWindows[day];
+        if (!dayWin) continue;
+        const morningMax = getMorningMaxPos(day, pengaturanWaktu);
+        const maxAutoPos = getTotalPosForDay(day);
+        for (let pos = 1; pos <= maxAutoPos; pos++) {
+          const endPos = pos + sks - 1;
+          if (pos <= morningMax && endPos > morningMax) continue;
+          if (endPos > maxAutoPos) continue;
+          const sTime = slotTimesByDay[day][pos]?.start ?? 0;
+          const eTime = slotTimesByDay[day][endPos]?.end ?? 9999;
+          if (sTime >= dayWin.start && eTime <= dayWin.end) {
+            return true;
+          }
+        }
+      }
+      return false;
+    };
+
+    // Opsi B + Opsi 1: Auto-split non-intersecting 2-lecturer groups with N >= 2 classes:
+    // ceil(N/2) -> 'dosen1', floor(N/2) -> 'dosen2'. N = 1 stays 'both' (parked).
+    const resolvedModeByCourseId = new Map<number, ActiveDosenMode>();
+    const nonIntersectingGroups = new Map<string, RawCourseRecord[]>();
+
+    for (const mk of readyList) {
+      const existingMode = mk.activeDosenMode ?? 'both';
+      resolvedModeByCourseId.set(mk.id, existingMode);
+      if (mk.kebutuhanRuang === 'Online' || mk.sks === 0) continue;
+      if (
+        existingMode !== 'both' ||
+        !mk.kodeDosen1 ||
+        !mk.kodeDosen2 ||
+        mk.kodeDosen1 === mk.kodeDosen2
+      ) {
+        continue;
+      }
+
+      const pairWin = computeDayWindowsForCodes([mk.kodeDosen1, mk.kodeDosen2]);
+      if (
+        !hasUsableSlotForSks(mk.sks, pairWin.allowedDays, pairWin.dayWindows)
+      ) {
+        const groupKey = `${normalizeProdi(mk.prodi).toUpperCase()}|${mk.kode.trim().toUpperCase()}|${mk.nama.trim().toUpperCase()}|${mk.semester.trim().toUpperCase()}|${mk.kodeDosen1}|${mk.kodeDosen2}`;
+        const bucket = nonIntersectingGroups.get(groupKey) ?? [];
+        bucket.push(mk);
+        nonIntersectingGroups.set(groupKey, bucket);
+      }
+    }
+
+    for (const group of nonIntersectingGroups.values()) {
+      if (group.length < 2) continue;
+      const sorted = [...group].sort(
+        (a, b) =>
+          a.kelas.localeCompare(b.kelas, 'id', {
+            numeric: true,
+            sensitivity: 'base',
+          }) || a.id - b.id,
+      );
+      const firstHalf = Math.ceil(sorted.length / 2);
+      sorted.forEach((mk, idx) => {
+        resolvedModeByCourseId.set(
+          mk.id,
+          idx < firstHalf ? 'dosen1' : 'dosen2',
+        );
+      });
+    }
+
+    const getCourseEffectiveCodes = (mk: RawCourseRecord): string[] =>
+      getEffectiveDosenCodes({
+        kodeDosen1: mk.kodeDosen1,
+        kodeDosen2: mk.kodeDosen2,
+        activeDosenMode:
+          resolvedModeByCourseId.get(mk.id) ?? mk.activeDosenMode ?? 'both',
+      });
+
+    const lecturerTotalSks: Record<string, number> = {};
+
+    for (const mk of readyList) {
+      if (mk.kebutuhanRuang === 'Online' || mk.sks === 0) continue;
+      for (const code of getCourseEffectiveCodes(mk)) {
+        lecturerTotalSks[code] = (lecturerTotalSks[code] ?? 0) + mk.sks;
       }
     }
 
@@ -1672,8 +2403,8 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
     }
 
     const hasCustom = (mk: RawCourseRecord): number => {
-      for (const code of [mk.kodeDosen1, mk.kodeDosen2]) {
-        if (code && dosenMap.get(code)?.ketersediaan.isCustom) return 1;
+      for (const code of getCourseEffectiveCodes(mk)) {
+        if (dosenMap.get(code)?.ketersediaan.isCustom) return 1;
       }
       return 0;
     };
@@ -1682,15 +2413,19 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
       const cDiff = hasCustom(b) - hasCustom(a);
       if (cDiff !== 0) return cDiff;
       if (b.sks !== a.sks) return b.sks - a.sks;
-      const aTot =
-        (lecturerTotalSks[a.kodeDosen1 ?? ''] ?? 0) +
-        (lecturerTotalSks[a.kodeDosen2 ?? ''] ?? 0);
-      const bTot =
-        (lecturerTotalSks[b.kodeDosen1 ?? ''] ?? 0) +
-        (lecturerTotalSks[b.kodeDosen2 ?? ''] ?? 0);
+      const aCodes = getCourseEffectiveCodes(a);
+      const bCodes = getCourseEffectiveCodes(b);
+      const aTot = aCodes.reduce(
+        (sum, code) => sum + (lecturerTotalSks[code] ?? 0),
+        0,
+      );
+      const bTot = bCodes.reduce(
+        (sum, code) => sum + (lecturerTotalSks[code] ?? 0),
+        0,
+      );
       if (bTot !== aTot) return bTot - aTot;
-      const aTeam = a.kodeDosen2 ? 1 : 0;
-      const bTeam = b.kodeDosen2 ? 1 : 0;
+      const aTeam = aCodes.length > 1 ? 1 : 0;
+      const bTeam = bCodes.length > 1 ? 1 : 0;
       if (bTeam !== aTeam) return bTeam - aTeam;
       return a.id - b.id;
     };
@@ -1698,11 +2433,17 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
     stage1.sort(sorter);
     stage2.sort(sorter);
 
-    const roomBusy = new Set<string>();
-    const lecturerBusy = new Set<string>();
-    const cohortBusy = new Set<string>();
+    const roomBusy = new Map<string, number>();
+    const lecturerBusy = new Map<string, number>();
+    const cohortBusy = new Map<string, number>();
+    const courseById = new Map<number, RawCourseRecord>(
+      readyList.map((c) => [c.id, c]),
+    );
+    const overflowCourses: RawCourseRecord[] = [];
 
     const lecturerDailySks: Record<string, Record<DayName, number>> = {};
+    const lecturerSessionSks: Record<string, { pagi: number; siang: number }> =
+      {};
     const lecturerRoomUses: Record<string, Record<number, number>> = {};
     const matrixDailySks: Record<DayName, number> = {
       SENIN: 0,
@@ -1712,6 +2453,7 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
       JUMAT: 0,
       SABTU: 0,
     };
+    const matrixSessionSks = { pagi: 0, siang: 0 };
 
     const placements = new Map<number, CandidateSegmentInput>();
     const parkedReasons = new Map<number, string>();
@@ -1724,50 +2466,140 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
       }
     }
 
-    const maxAutoPos = 12;
+    const getCourseWindow = (mk: RawCourseRecord) => {
+      const codes = getCourseEffectiveCodes(mk);
+      const { allowedDays, dayWindows } = computeDayWindowsForCodes(codes);
+      return { codes, allowedDays, dayWindows };
+    };
 
-    for (const mk of [...stage1, ...stage2]) {
-      const codes = [mk.kodeDosen1, mk.kodeDosen2].filter(Boolean) as string[];
-      const cohort = `${mk.prodi}|${mk.semester}|${mk.kelas}`;
-
-      let allowedDays: DayName[] = [...WORK_DAYS];
-      let winStart = timeToMinutes('07:00');
-      let winEnd = timeToMinutes('18:00');
-
-      codes.forEach((code, idx) => {
-        const k = dosenMap.get(code)?.ketersediaan;
-        const dDays = k?.hari ?? [...WORK_DAYS];
-        if (idx === 0) {
-          allowedDays = [...dDays];
-        } else {
-          allowedDays = allowedDays.filter((d) => dDays.includes(d));
-        }
-        winStart = Math.max(winStart, timeToMinutes(k?.startTime ?? '07:00'));
-        winEnd = Math.min(winEnd, timeToMinutes(k?.endTime ?? '18:00'));
-      });
-
-      if (allowedDays.length === 0 || winStart >= winEnd) {
-        parkedReasons.set(
-          mk.id,
-          'Irisan hari/jam ketersediaan Dosen 1 dan Dosen 2 kosong.',
-        );
-        overflowCount++;
-        continue;
+    const getCourseTargetRooms = (mk: RawCourseRecord): number[] => {
+      const normCourseProdi = normalizeProdi(mk.prodi).toUpperCase();
+      const regularRooms = Array.from({ length: 22 }, (_, i) => i + 1);
+      if (
+        dedicatedLabRouting &&
+        mk.kebutuhanRuang === 'Laboratorium Praktikum' &&
+        normCourseProdi === 'RPL'
+      ) {
+        return [24, ...regularRooms];
       }
+      if (
+        dedicatedLabRouting &&
+        mk.kebutuhanRuang === 'Laboratorium Praktikum' &&
+        normCourseProdi === 'TEKNIK KOMPUTER'
+      ) {
+        return [27, 25, 35, ...regularRooms];
+      }
+      if (dedicatedLabRouting && normCourseProdi === 'PMM') {
+        return [26, 35, ...regularRooms];
+      }
+      return regularRooms;
+    };
+
+    const commitPlacement = (
+      mk: RawCourseRecord,
+      cand: CandidateSegmentInput,
+    ) => {
+      const codes = getCourseEffectiveCodes(mk);
+      const cohort = `${mk.prodi}|${mk.semester}|${mk.kelas}`;
+      placements.set(mk.id, cand);
+      for (let p = cand.pos; p < cand.pos + mk.sks; p++) {
+        roomBusy.set(`${cand.day}|${cand.room}|${p}`, mk.id);
+        cohortBusy.set(`${cohort}|${cand.day}|${p}`, mk.id);
+        for (const code of codes) {
+          lecturerBusy.set(`${code}|${cand.day}|${p}`, mk.id);
+        }
+      }
+      const morningMax = getMorningMaxPos(cand.day, pengaturanWaktu);
+      const chosenSession = cand.pos <= morningMax ? 'pagi' : 'siang';
+      matrixDailySks[cand.day] += mk.sks;
+      matrixSessionSks[chosenSession] += mk.sks;
+      for (const code of codes) {
+        lecturerDailySks[code] ??= {
+          SENIN: 0,
+          SELASA: 0,
+          RABU: 0,
+          KAMIS: 0,
+          JUMAT: 0,
+          SABTU: 0,
+        };
+        lecturerDailySks[code][cand.day] += mk.sks;
+        lecturerSessionSks[code] ??= { pagi: 0, siang: 0 };
+        lecturerSessionSks[code][chosenSession] += mk.sks;
+        lecturerRoomUses[code] ??= {};
+        lecturerRoomUses[code][cand.room] =
+          (lecturerRoomUses[code][cand.room] ?? 0) + 1;
+      }
+    };
+
+    const uncommitPlacement = (
+      mk: RawCourseRecord,
+      cand: CandidateSegmentInput,
+    ) => {
+      const codes = getCourseEffectiveCodes(mk);
+      const cohort = `${mk.prodi}|${mk.semester}|${mk.kelas}`;
+      placements.delete(mk.id);
+      for (let p = cand.pos; p < cand.pos + mk.sks; p++) {
+        roomBusy.delete(`${cand.day}|${cand.room}|${p}`);
+        cohortBusy.delete(`${cohort}|${cand.day}|${p}`);
+        for (const code of codes) {
+          lecturerBusy.delete(`${code}|${cand.day}|${p}`);
+        }
+      }
+      const morningMax = getMorningMaxPos(cand.day, pengaturanWaktu);
+      const chosenSession = cand.pos <= morningMax ? 'pagi' : 'siang';
+      matrixDailySks[cand.day] = Math.max(0, matrixDailySks[cand.day] - mk.sks);
+      matrixSessionSks[chosenSession] = Math.max(
+        0,
+        matrixSessionSks[chosenSession] - mk.sks,
+      );
+      for (const code of codes) {
+        if (lecturerDailySks[code]) {
+          lecturerDailySks[code][cand.day] = Math.max(
+            0,
+            (lecturerDailySks[code][cand.day] ?? 0) - mk.sks,
+          );
+        }
+        if (lecturerSessionSks[code]) {
+          lecturerSessionSks[code][chosenSession] = Math.max(
+            0,
+            lecturerSessionSks[code][chosenSession] - mk.sks,
+          );
+        }
+        if (lecturerRoomUses[code]) {
+          const nextUse = (lecturerRoomUses[code][cand.room] ?? 1) - 1;
+          if (nextUse <= 0) {
+            delete lecturerRoomUses[code][cand.room];
+          } else {
+            lecturerRoomUses[code][cand.room] = nextUse;
+          }
+        }
+      }
+    };
+
+    const findBestSlotForCourse = (
+      mk: RawCourseRecord,
+    ): CandidateSegmentInput | null => {
+      const { codes, allowedDays, dayWindows } = getCourseWindow(mk);
+      if (allowedDays.length === 0) return null;
+      const cohort = `${mk.prodi}|${mk.semester}|${mk.kelas}`;
+      const targetRooms = getCourseTargetRooms(mk);
 
       let bestCandidate: CandidateSegmentInput | null = null;
-      let bestTuple: [number, number, number, number, number] | null = null;
+      let bestTuple: number[] | null = null;
 
       for (const day of allowedDays) {
+        const dayWin = dayWindows[day];
+        if (!dayWin) continue;
+        const morningMax = getMorningMaxPos(day, pengaturanWaktu);
+        const maxAutoPos = getTotalPosForDay(day);
         for (let pos = 1; pos <= maxAutoPos; pos++) {
           const endPos = pos + mk.sks - 1;
-          // FR-G4: Generator never splits across break
-          if (pos <= MORNING_MAX_POS && endPos > MORNING_MAX_POS) continue;
+          if (pos <= morningMax && endPos > morningMax) continue;
           if (endPos > maxAutoPos) continue;
 
           const sTime = slotTimesByDay[day][pos]?.start ?? 0;
           const eTime = slotTimesByDay[day][endPos]?.end ?? 9999;
-          if (sTime < winStart || eTime > winEnd) continue;
+          if (sTime < dayWin.start || eTime > dayWin.end) continue;
 
           let conflict = false;
           for (let p = pos; p <= endPos; p++) {
@@ -1785,8 +2617,8 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
           }
           if (conflict) continue;
 
-          // FR-G2: Rooms 1..22 only
-          for (let room = 1; room <= 22; room++) {
+          for (let rIdx = 0; rIdx < targetRooms.length; rIdx++) {
+            const room = targetRooms[rIdx]!;
             let roomTaken = false;
             for (let p = pos; p <= endPos; p++) {
               if (roomBusy.has(`${day}|${room}|${p}`)) {
@@ -1796,33 +2628,37 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
             }
             if (roomTaken) continue;
 
-            // FR-G8: Daily SKS of lecturer on this day
+            const sessionKey = pos <= morningMax ? 'pagi' : 'siang';
             let lecDayLoad = 0;
+            let lecSessionLoad = 0;
             for (const code of codes) {
               lecDayLoad = Math.max(
                 lecDayLoad,
                 lecturerDailySks[code]?.[day] ?? 0,
               );
+              lecSessionLoad = Math.max(
+                lecSessionLoad,
+                lecturerSessionSks[code]?.[sessionKey] ?? 0,
+              );
             }
-
-            // FR-G9: Overall matrix SKS on this day
             const matDayLoad = matrixDailySks[day] ?? 0;
-
-            // FR-G7: Room variety per lecturer (0 prior uses in this room is best)
+            const matSessionLoad = matrixSessionSks[sessionKey];
             let roomUses = 0;
             for (const code of codes) {
               roomUses += lecturerRoomUses[code]?.[room] ?? 0;
             }
 
-            const tuple: [number, number, number, number, number] = [
+            const tuple = [
               lecDayLoad,
+              lecSessionLoad,
               matDayLoad,
+              matSessionLoad,
               roomUses,
               pos,
-              room,
+              rIdx,
             ];
 
-            if (!bestTuple || compareTuple5(tuple, bestTuple) < 0) {
+            if (!bestTuple || compareTuple(tuple, bestTuple) < 0) {
               bestTuple = tuple;
               bestCandidate = { day, room, pos, len: mk.sks };
             }
@@ -1830,50 +2666,121 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      if (!bestCandidate) {
+      return bestCandidate;
+    };
+
+    for (const mk of [...stage1, ...stage2]) {
+      const { allowedDays } = getCourseWindow(mk);
+      if (allowedDays.length === 0) {
         parkedReasons.set(
           mk.id,
-          'Tidak mendapat slot Ruang 1–22 bebas bentrok pada jam dosen.',
+          'Irisan hari/jam ketersediaan Dosen 1 dan Dosen 2 kosong. Klik kartu untuk memilih jadwal Dosen 1 atau Dosen 2.',
         );
         overflowCount++;
         continue;
       }
 
-      placements.set(mk.id, bestCandidate);
-      for (let p = bestCandidate.pos; p < bestCandidate.pos + mk.sks; p++) {
-        roomBusy.add(`${bestCandidate.day}|${bestCandidate.room}|${p}`);
-        cohortBusy.add(`${cohort}|${bestCandidate.day}|${p}`);
-        for (const code of codes) {
-          lecturerBusy.add(`${code}|${bestCandidate.day}|${p}`);
-        }
+      const bestCandidate = findBestSlotForCourse(mk);
+      if (!bestCandidate) {
+        parkedReasons.set(
+          mk.id,
+          'Tidak mendapat slot ruang yang bebas bentrok pada jam dosen & kelompok mahasiswa.',
+        );
+        overflowCount++;
+        overflowCourses.push(mk);
+        continue;
       }
 
-      matrixDailySks[bestCandidate.day] += mk.sks;
-      for (const code of codes) {
-        lecturerDailySks[code] ??= {
-          SENIN: 0,
-          SELASA: 0,
-          RABU: 0,
-          KAMIS: 0,
-          JUMAT: 0,
-          SABTU: 0,
-        };
-        lecturerDailySks[code][bestCandidate.day] += mk.sks;
-        lecturerRoomUses[code] ??= {};
-        lecturerRoomUses[code][bestCandidate.room] =
-          (lecturerRoomUses[code][bestCandidate.room] ?? 0) + 1;
+      commitPlacement(mk, bestCandidate);
+    }
+
+    // Pass 2: Auto-Relokasi (1-hop Swap/Repair) untuk MK yang sempat terpental ke overflow
+    for (const mk of overflowCourses) {
+      const { codes, allowedDays, dayWindows } = getCourseWindow(mk);
+      if (allowedDays.length === 0) continue;
+      const cohort = `${mk.prodi}|${mk.semester}|${mk.kelas}`;
+      const targetRooms = getCourseTargetRooms(mk);
+
+      let repaired = false;
+      for (const day of allowedDays) {
+        if (repaired) break;
+        const dayWin = dayWindows[day];
+        if (!dayWin) continue;
+        const morningMax = getMorningMaxPos(day, pengaturanWaktu);
+        const maxAutoPos = getTotalPosForDay(day);
+        for (let pos = 1; pos <= maxAutoPos; pos++) {
+          if (repaired) break;
+          const endPos = pos + mk.sks - 1;
+          if (pos <= morningMax && endPos > morningMax) continue;
+          if (endPos > maxAutoPos) continue;
+
+          const sTime = slotTimesByDay[day][pos]?.start ?? 0;
+          const eTime = slotTimesByDay[day][endPos]?.end ?? 9999;
+          if (sTime < dayWin.start || eTime > dayWin.end) continue;
+
+          for (const room of targetRooms) {
+            const blockerIds = new Set<number>();
+            for (let p = pos; p <= endPos; p++) {
+              const rOwner = roomBusy.get(`${day}|${room}|${p}`);
+              if (rOwner !== undefined) blockerIds.add(rOwner);
+              const cOwner = cohortBusy.get(`${cohort}|${day}|${p}`);
+              if (cOwner !== undefined) blockerIds.add(cOwner);
+              for (const code of codes) {
+                const lOwner = lecturerBusy.get(`${code}|${day}|${p}`);
+                if (lOwner !== undefined) blockerIds.add(lOwner);
+              }
+            }
+
+            if (blockerIds.size !== 1) continue;
+            const blockerId = Array.from(blockerIds)[0]!;
+            const blockerCourse = courseById.get(blockerId);
+            const blockerPlacement = placements.get(blockerId);
+            if (!blockerCourse || !blockerPlacement) continue;
+
+            // Temporarily displace blocker and place mk
+            uncommitPlacement(blockerCourse, blockerPlacement);
+            const candidateForMk: CandidateSegmentInput = {
+              day,
+              room,
+              pos,
+              len: mk.sks,
+            };
+            commitPlacement(mk, candidateForMk);
+
+            const altForBlocker = findBestSlotForCourse(blockerCourse);
+            if (altForBlocker) {
+              commitPlacement(blockerCourse, altForBlocker);
+              parkedReasons.delete(mk.id);
+              overflowCount = Math.max(0, overflowCount - 1);
+              repaired = true;
+              break;
+            }
+
+            // Rollback if blocker cannot be relocated cleanly
+            uncommitPlacement(mk, candidateForMk);
+            commitPlacement(blockerCourse, blockerPlacement);
+          }
+        }
       }
     }
 
     setRawCourses((prev) =>
       prev.map((c) => {
         if (c.statusAntrean !== 'ready') return c;
+        const nextMode =
+          resolvedModeByCourseId.get(c.id) ?? c.activeDosenMode ?? 'both';
         const pl = placements.get(c.id);
         if (pl) {
-          return { ...c, segments: [pl], parkedReason: null };
+          return {
+            ...c,
+            activeDosenMode: nextMode,
+            segments: [pl],
+            parkedReason: null,
+          };
         }
         return {
           ...c,
+          activeDosenMode: nextMode,
           segments: [],
           parkedReason: parkedReasons.get(c.id) ?? 'Belum terjadwal',
         };
@@ -1888,11 +2795,8 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
     for (const [code, byDay] of Object.entries(lecturerDailySks)) {
       const d = dosenMap.get(code);
       const allowed = d?.ketersediaan.hari ?? [...WORK_DAYS];
-      const vals = allowed.map((day) => byDay[day] ?? 0);
-      const maxSks = vals.length > 0 ? Math.max(...vals) : 0;
-      const minSks = vals.length > 0 ? Math.min(...vals) : 0;
-      const diff = maxSks - minSks;
-      maxDailyDiff = Math.max(maxDailyDiff, diff);
+      const allVals = allowed.map((day) => byDay[day] ?? 0);
+      const activeVals = allVals.filter((v) => v > 0);
 
       const roomMap = lecturerRoomUses[code] ?? {};
       const totalClasses = Object.values(roomMap).reduce((a, b) => a + b, 0);
@@ -1901,12 +2805,29 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
         singleRoomLecturersCount++;
       }
 
+      // Compare across active teaching days when lecturer teaches fewer classes than available days,
+      // or across all allowed days if classes were stacked onto fewer days than available.
+      const stackedWhenEmptyDayAvailable =
+        totalClasses > activeVals.length && activeVals.length < allowed.length;
+      const comparisonVals =
+        stackedWhenEmptyDayAvailable || activeVals.length === 0
+          ? allVals
+          : activeVals;
+
+      const maxSks =
+        comparisonVals.length > 0 ? Math.max(...comparisonVals) : 0;
+      const minSks =
+        comparisonVals.length > 0 ? Math.min(...comparisonVals) : 0;
+      const diff = maxSks - minSks;
+      maxDailyDiff = Math.max(maxDailyDiff, diff);
+
       let catatan: string | null = null;
-      if (diff > 2) {
+      // Only report a balancing warning when a lecturer has >= 2 classes and an actual imbalance (> 3 SKS or stacked days)
+      if (totalClasses >= 2 && diff > 3) {
         catatan =
           allowed.length <= 1
             ? 'Dosen hanya mengizinkan 1 hari mengajar.'
-            : 'Dipengaruhi bobot SKS mata kuliah atau slot bebas bentrok cohort.';
+            : 'Beban SKS menumpuk di hari tertentu karena keterbatasan slot bebas bentrok cohort.';
         balancingNotes.push({
           kodeDosen: code,
           namaDosen: d?.nama ?? code,
@@ -1947,13 +2868,14 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
     setLastAudit(audit);
 
     if (shouldSyncWithBackend()) {
-      void apiRequest('/api/v1/jadwal/generate', { method: 'POST' }).catch(
-        () => {},
-      );
+      void apiRequest('/api/v1/jadwal/generate', {
+        method: 'POST',
+        body: JSON.stringify({ dedicatedLabRouting }),
+      }).catch(() => {});
     }
 
     return audit;
-  }, [dosenMap, pengaturanWaktu, pushUndo, rawCourses]);
+  }, [dedicatedLabRouting, dosenMap, pengaturanWaktu, pushUndo, rawCourses]);
 
   const updatePengaturanWaktu = useCallback(
     (next: Partial<PengaturanWaktu>) => {
@@ -1967,12 +2889,60 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
           error: 'Durasi per SKS harus berada di antara 15 sampai 120 menit.',
         };
       }
-      if (merged.istirahat < 15 || merged.istirahat > 180) {
+      if (merged.istirahatMulai && merged.istirahatSelesai) {
+        const startMin = timeToMinutes(merged.mulaiPagi);
+        const bStart = timeToMinutes(merged.istirahatMulai);
+        const bEnd = timeToMinutes(merged.istirahatSelesai);
+        if (bStart < startMin + merged.durasiSks) {
+          return {
+            ok: false,
+            error:
+              'Jam mulai istirahat harus memberi ruang minimal 1 SKS setelah jam mulai pagi.',
+          };
+        }
+        if (bEnd <= bStart) {
+          return {
+            ok: false,
+            error:
+              'Jam selesai istirahat harus lebih akhir dari jam mulai istirahat.',
+          };
+        }
+        const breakMins = bEnd - bStart;
+        if (breakMins < 15 || breakMins > 240) {
+          return {
+            ok: false,
+            error:
+              'Durasi istirahat harus berada di antara 15 sampai 240 menit.',
+          };
+        }
+        merged.istirahat = breakMins;
+      } else if (merged.istirahat < 15 || merged.istirahat > 240) {
         return {
           ok: false,
-          error: 'Durasi istirahat harus berada di antara 15 sampai 180 menit.',
+          error: 'Durasi istirahat harus berada di antara 15 sampai 240 menit.',
         };
       }
+
+      if (merged.istirahatMulaiJumat && merged.mulaiSiangJumat) {
+        const fStart = timeToMinutes(merged.mulaiPagiJumat);
+        const fbStart = timeToMinutes(merged.istirahatMulaiJumat);
+        const fbEnd = timeToMinutes(merged.mulaiSiangJumat);
+        if (fbStart < fStart + merged.durasiSks) {
+          return {
+            ok: false,
+            error:
+              'Jam mulai istirahat Jumat harus memberi ruang minimal 1 SKS setelah jam mulai pagi Jumat.',
+          };
+        }
+        if (fbEnd <= fbStart || fbEnd - fbStart < 15 || fbEnd - fbStart > 240) {
+          return {
+            ok: false,
+            error:
+              'Rentang jam istirahat Jumat harus valid dengan durasi 15 sampai 240 menit.',
+          };
+        }
+      }
+
       setPengaturanWaktu(merged);
 
       if (shouldSyncWithBackend()) {
@@ -1999,9 +2969,11 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
     lastAudit,
     uploadedFiles,
     strictConflictValidation,
+    dedicatedLabRouting,
     canUndo: undoStack.length > 0,
     lastUndoMessage,
     setStrictConflictValidation,
+    setDedicatedLabRouting,
     addDosen,
     updateDosen,
     deleteDosen,
@@ -2010,12 +2982,15 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
     importCourseRows,
     addManualCourse,
     mapPendingCourseLecturers,
+    autoRegisterAllPendingLecturers,
     deleteCourse,
     clearAllCourses,
     generateSchedule,
     validatePlacement,
     placeCourse,
+    relocateAndPlace,
     parkCourse,
+    setCourseActiveDosenMode,
     swapCourses,
     undoLastScheduleAction,
     updatePengaturanWaktu,
@@ -2028,11 +3003,9 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
   );
 }
 
-function compareTuple5(
-  a: [number, number, number, number, number],
-  b: [number, number, number, number, number],
-): number {
-  for (let i = 0; i < 5; i++) {
+function compareTuple(a: readonly number[], b: readonly number[]): number {
+  const len = Math.min(a.length, b.length);
+  for (let i = 0; i < len; i++) {
     if (a[i] !== b[i]) return (a[i] ?? 0) - (b[i] ?? 0);
   }
   return 0;

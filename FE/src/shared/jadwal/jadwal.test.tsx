@@ -1,14 +1,22 @@
+import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   buildDayTimeSlots,
   buildKaprodiTemplateXlsx,
   buildOfflineHtmlDocument,
   DEFAULT_RUANGAN,
+  formatSegmentPosLabel,
+  getMorningMaxPos,
+  getSegmentTimeRange,
+  getSegmentVisualSpan,
+  getTotalPosForDay,
+  JadwalProvider,
   matchDosenByCodeOrName,
   normalizeDecimalText,
   normalizeSks,
   parseXlsxRowsByCoordinate,
   splitCombinedClasses,
+  useJadwalStore,
 } from './index';
 
 describe('PRD Mind Mapping Jadwal 2023/2024 (v1.3) shared utilities', () => {
@@ -52,6 +60,70 @@ describe('PRD Mind Mapping Jadwal 2023/2024 (v1.3) shared utilities', () => {
     expect(parsedRows).toEqual([]);
   });
 
+  it('decompresses large (>50KB) deflate-raw worksheet without stream backpressure deadlock', async () => {
+    // Build a large worksheet XML (>55KB, 100 rows) compressed with deflate-raw (method 8) like openpyxl
+    const rowsXml: string[] = [
+      '<row r="1"><c r="A1" t="inlineStr"><is><t>Program Studi</t></is></c><c r="B1" t="inlineStr"><is><t>Kode Mata Kuliah</t></is></c><c r="C1" t="inlineStr"><is><t>Nama Mata Kuliah</t></is></c></row>',
+    ];
+    for (let r = 2; r <= 101; r++) {
+      rowsXml.push(
+        `<row r="${r}"><c r="A${r}" t="inlineStr"><is><t>Rekayasa Perangkat Lunak</t></is></c><c r="B${r}" t="inlineStr"><is><t>RL${100 + r}</t></is></c><c r="C${r}" t="inlineStr"><is><t>Mata Kuliah Pengujian Perangkat Lunak Ke-${r} Dengan Nama Panjang</t></is></c><c r="D${r}"><v>3</v></c><c r="E${r}"><v>5</v></c><c r="F${r}" t="inlineStr"><is><t>5A</t></is></c><c r="G${r}" t="inlineStr"><is><t>DSN001</t></is></c><c r="I${r}" t="inlineStr"><is><t>Ruang Kelas Biasa</t></is></c></row>`,
+      );
+    }
+    const bigSheetXml = `<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${rowsXml.join('')}</sheetData></worksheet>`;
+    const rawBytes = new TextEncoder().encode(bigSheetXml);
+    expect(rawBytes.byteLength).toBeGreaterThan(35000);
+
+    // Compress using CompressionStream('deflate-raw')
+    const cs = new CompressionStream('deflate-raw');
+    const writer = cs.writable.getWriter();
+    const reader = cs.readable.getReader();
+    const writePromise = (async () => {
+      await writer.write(rawBytes as unknown as BufferSource);
+      await writer.close();
+    })();
+    const chunks: Uint8Array[] = [];
+    let compTotal = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        chunks.push(value);
+        compTotal += value.length;
+      }
+    }
+    await writePromise;
+    const compBytes = new Uint8Array(compTotal);
+    let off = 0;
+    for (const c of chunks) {
+      compBytes.set(c, off);
+      off += c.length;
+    }
+
+    // Wrap into a single-entry method-8 ZIP buffer for xl/worksheets/sheet1.xml
+    const nameBytes = new TextEncoder().encode('xl/worksheets/sheet1.xml');
+    const localHeader = new Uint8Array(30 + nameBytes.length);
+    const lv = new DataView(localHeader.buffer);
+    lv.setUint32(0, 0x04034b50, true);
+    lv.setUint16(4, 20, true);
+    lv.setUint16(8, 8, true); // method 8 = deflate-raw
+    lv.setUint32(18, compBytes.length, true);
+    lv.setUint32(22, rawBytes.length, true);
+    lv.setUint16(26, nameBytes.length, true);
+    localHeader.set(nameBytes, 30);
+
+    const zipBuf = new Uint8Array(localHeader.length + compBytes.length);
+    zipBuf.set(localHeader, 0);
+    zipBuf.set(compBytes, localHeader.length);
+
+    const parsed = await parseXlsxRowsByCoordinate(
+      zipBuf.buffer as ArrayBuffer,
+    );
+    expect(parsed).toHaveLength(100);
+    expect(parsed[0]?.B).toBe('RL102');
+    expect(parsed[99]?.B).toBe('RL201');
+  });
+
   it('recalculates time slots for regular days and Friday prayer break (FR-T1..FR-T3)', () => {
     const mondaySlots = buildDayTimeSlots('SENIN', {
       durasiSks: 45,
@@ -68,6 +140,70 @@ describe('PRD Mind Mapping Jadwal 2023/2024 (v1.3) shared utilities', () => {
     expect(pos7?.label).toBe('12:30 - 13:15');
   });
 
+  it('recalculates morning Pos count and break window when start time, SKS duration, and break range are customized', () => {
+    const customSettings = {
+      durasiSks: 50,
+      mulaiPagi: '08:00',
+      istirahat: 90,
+      istirahatMulai: '12:00',
+      istirahatSelesai: '13:30',
+      mulaiPagiJumat: '07:30',
+      istirahatMulaiJumat: '11:30',
+      mulaiSiangJumat: '13:15',
+    };
+
+    expect(getMorningMaxPos('SENIN', customSettings)).toBe(4);
+    const mondaySlots = buildDayTimeSlots('SENIN', customSettings);
+    const mondayBreakIdx = mondaySlots.findIndex((s) => s.isBreak);
+    expect(mondayBreakIdx).toBe(4);
+    expect(mondaySlots[0]?.label).toBe('08:00 - 08:50');
+    expect(mondaySlots[3]?.pos).toBe(4);
+    expect(mondaySlots[3]?.label).toBe('10:30 - 11:20');
+    expect(mondaySlots[mondayBreakIdx]?.label).toBe('12:00 - 13:30');
+    const pos5 = mondaySlots.find((s) => s.pos === 5);
+    expect(pos5?.label).toBe('13:30 - 14:20');
+
+    expect(getMorningMaxPos('JUMAT', customSettings)).toBe(4);
+    const fridaySlots = buildDayTimeSlots('JUMAT', customSettings);
+    const fridayBreak = fridaySlots.find((s) => s.isBreak);
+    expect(fridayBreak?.label).toBe('11:30 - 13:15');
+    const fridayPos5 = fridaySlots.find((s) => s.pos === 5);
+    expect(fridayPos5?.label).toBe('13:15 - 14:05');
+  });
+
+  it('caps Friday slots at Pos 11 so schedule finishes at 18:00 while regular days retain Pos 12', () => {
+    expect(getTotalPosForDay('SENIN')).toBe(12);
+    expect(getTotalPosForDay('JUMAT')).toBe(11);
+
+    const settings = {
+      durasiSks: 50,
+      mulaiPagi: '07:00',
+      istirahat: 60,
+      istirahatMulai: '12:00',
+      istirahatSelesai: '13:00',
+      mulaiPagiJumat: '07:00',
+      istirahatMulaiJumat: '11:30',
+      mulaiSiangJumat: '13:00',
+    };
+
+    const fridaySlots = buildDayTimeSlots('JUMAT', settings);
+    const fridayPosList = fridaySlots.filter((s) => !s.isBreak);
+    expect(fridayPosList).toHaveLength(11);
+    expect(fridayPosList.find((s) => s.pos === 12)).toBeUndefined();
+    expect(fridayPosList.find((s) => s.pos === 5)?.label).toBe('10:20 - 11:10');
+    expect(fridaySlots.find((s) => s.isBreak)?.label).toBe('11:30 - 13:00');
+    expect(fridayPosList.find((s) => s.pos === 6)?.label).toBe('13:00 - 13:50');
+    expect(fridayPosList.find((s) => s.pos === 11)?.label).toBe(
+      '17:10 - 18:00',
+    );
+
+    const mondayPosList = buildDayTimeSlots('SENIN', settings).filter(
+      (s) => !s.isBreak,
+    );
+    expect(mondayPosList).toHaveLength(12);
+    expect(mondayPosList.find((s) => s.pos === 12)).toBeDefined();
+  });
+
   it('builds self-contained offline HTML without external URLs (FR-E3)', () => {
     const html = buildOfflineHtmlDocument(DEFAULT_RUANGAN, [], [], {
       durasiSks: 50,
@@ -79,5 +215,458 @@ describe('PRD Mind Mapping Jadwal 2023/2024 (v1.3) shared utilities', () => {
     expect(html).toContain('Mind Mapping Jadwal Perkuliahan 2023/2024');
     expect(html).not.toContain('https://');
     expect(html).not.toContain('http://');
+  });
+
+  it('balances lecturer teaching sessions across morning (Pos 1-6) and afternoon (Pos 7-12)', () => {
+    const { result } = renderHook(() => useJadwalStore(), {
+      wrapper: ({ children }) => <JadwalProvider>{children}</JadwalProvider>,
+    });
+
+    act(() => {
+      result.current.clearAllCourses();
+      result.current.addManualCourse({
+        prodi: 'RPL',
+        kode: 'RL801',
+        nama: 'Mata Kuliah Pagi/Siang 1',
+        sks: 3,
+        semester: '1',
+        kelas: '1A',
+        kodeDosen1: 'DSN001',
+        kebutuhanRuang: 'Ruang Kelas Biasa',
+      });
+    });
+    act(() => {
+      result.current.addManualCourse({
+        prodi: 'RPL',
+        kode: 'RL802',
+        nama: 'Mata Kuliah Pagi/Siang 2',
+        sks: 3,
+        semester: '3',
+        kelas: '3A',
+        kodeDosen1: 'DSN001',
+        kebutuhanRuang: 'Ruang Kelas Biasa',
+      });
+    });
+
+    act(() => {
+      result.current.generateSchedule();
+    });
+
+    const dsn1Courses = result.current.scheduledCourses.filter(
+      (c) => c.kodeDosen1 === 'DSN001',
+    );
+    expect(dsn1Courses).toHaveLength(2);
+    const hasMorning = dsn1Courses.some((c) => (c.segments[0]?.pos ?? 0) <= 6);
+    const hasAfternoon = dsn1Courses.some(
+      (c) => (c.segments[0]?.pos ?? 0) >= 7,
+    );
+    expect(hasMorning).toBe(true);
+    expect(hasAfternoon).toBe(true);
+  });
+
+  it('supports two-choice break handling: crash (break = 1 SKS) vs split/jump after break', () => {
+    const defaultSettings = {
+      durasiSks: 50,
+      mulaiPagi: '07:00',
+      istirahat: 60,
+      istirahatMulai: '12:00',
+      istirahatSelesai: '13:00',
+      mulaiPagiJumat: '07:00',
+      istirahatMulaiJumat: '12:00',
+      mulaiSiangJumat: '13:00',
+    };
+
+    const crash5Span = getSegmentVisualSpan(
+      'SENIN',
+      4,
+      5,
+      true,
+      defaultSettings,
+    );
+    expect(crash5Span.valid).toBe(true);
+    expect(
+      crash5Span.occupiedSlots.map((s) => (s.isBreak ? 'BREAK' : s.pos)),
+    ).toEqual([4, 5, 6, 'BREAK', 7]);
+    expect(
+      getSegmentTimeRange('SENIN', 4, 5, defaultSettings, true).label,
+    ).toBe('09:30 - 13:50');
+    expect(formatSegmentPosLabel('SENIN', 4, 5, true, defaultSettings)).toBe(
+      'Pos 4–6 + Istirahat (1 SKS) + Pos 7',
+    );
+
+    const crash3Span = getSegmentVisualSpan(
+      'SENIN',
+      5,
+      3,
+      true,
+      defaultSettings,
+    );
+    expect(crash3Span.valid).toBe(true);
+    expect(
+      crash3Span.occupiedSlots.map((s) => (s.isBreak ? 'BREAK' : s.pos)),
+    ).toEqual([5, 6, 'BREAK']);
+    expect(
+      getSegmentTimeRange('SENIN', 5, 3, defaultSettings, true).label,
+    ).toBe('10:20 - 13:00');
+
+    const startOnBreakSpan = getSegmentVisualSpan(
+      'SENIN',
+      0,
+      3,
+      true,
+      defaultSettings,
+    );
+    expect(startOnBreakSpan.valid).toBe(true);
+    expect(
+      startOnBreakSpan.occupiedSlots.map((s) => (s.isBreak ? 'BREAK' : s.pos)),
+    ).toEqual(['BREAK', 7, 8]);
+    expect(
+      getSegmentTimeRange('SENIN', 0, 3, defaultSettings, true).label,
+    ).toBe('12:00 - 14:40');
+
+    const { result } = renderHook(() => useJadwalStore(), {
+      wrapper: ({ children }) => <JadwalProvider>{children}</JadwalProvider>,
+    });
+
+    act(() => {
+      result.current.clearAllCourses();
+      result.current.addManualCourse({
+        prodi: 'RPL',
+        kode: 'RL901',
+        nama: 'MK 5 SKS Tabrak',
+        sks: 5,
+        semester: '1',
+        kelas: '1A',
+        kodeDosen1: 'DSN001',
+        kebutuhanRuang: 'Ruang Kelas Biasa',
+      });
+    });
+    act(() => {
+      result.current.addManualCourse({
+        prodi: 'PGSD',
+        kode: 'GD902',
+        nama: 'MK 3 SKS Uji Bentrok',
+        sks: 3,
+        semester: '1',
+        kelas: '1B',
+        kodeDosen1: 'DSN003',
+        kebutuhanRuang: 'Ruang Kelas Biasa',
+      });
+    });
+
+    const mk5Id = result.current.readyCourses.find(
+      (c) => c.kode === 'RL901',
+    )!.id;
+    const mk3Id = result.current.readyCourses.find(
+      (c) => c.kode === 'GD902',
+    )!.id;
+
+    const confirm5 = result.current.validatePlacement(mk5Id, [
+      { day: 'SENIN', room: 1, pos: 4, len: 5 },
+    ]);
+    expect(confirm5.requiresSplitConfirm).toBe(true);
+    expect(confirm5.splitValid).toBe(true);
+    expect(confirm5.crashValid).toBe(true);
+    expect(confirm5.crashProposal).toEqual([
+      { day: 'SENIN', room: 1, pos: 4, len: 5, includeBreak: true },
+    ]);
+
+    act(() => {
+      const res = result.current.placeCourse(
+        mk5Id,
+        confirm5.crashProposal!,
+        true,
+      );
+      expect(res.valid).toBe(true);
+    });
+
+    // Pos 7 and Break in room 1 on SENIN are now occupied, while Pos 8 is free
+    const collideBreak = result.current.validatePlacement(mk3Id, [
+      { day: 'SENIN', room: 1, pos: 0, len: 3, includeBreak: true },
+    ]);
+    expect(collideBreak.valid).toBe(false);
+    expect(collideBreak.reason).toContain('Jam Istirahat');
+
+    const collidePos7 = result.current.validatePlacement(mk3Id, [
+      { day: 'SENIN', room: 1, pos: 7, len: 2 },
+    ]);
+    expect(collidePos7.valid).toBe(false);
+
+    const freeAtPos8 = result.current.validatePlacement(mk3Id, [
+      { day: 'SENIN', room: 1, pos: 8, len: 2 },
+    ]);
+    expect(freeAtPos8.valid).toBe(true);
+
+    // Dropping 3 SKS on break row in room 2 offers both crash (12:00-14:40) and jump (Pos 7-9, 13:00-15:30)
+    const confirmOnBreak = result.current.validatePlacement(mk3Id, [
+      { day: 'SENIN', room: 2, pos: 0, len: 3 },
+    ]);
+    expect(confirmOnBreak.requiresSplitConfirm).toBe(true);
+    expect(confirmOnBreak.crashValid).toBe(true);
+    expect(confirmOnBreak.splitValid).toBe(true);
+    expect(confirmOnBreak.splitProposal).toEqual([
+      { day: 'SENIN', room: 2, pos: 7, len: 3, includeBreak: false },
+    ]);
+  });
+
+  it('enforces per-day lecturer teaching windows in validation and schedule generation', () => {
+    const { result } = renderHook(() => useJadwalStore(), {
+      wrapper: ({ children }) => <JadwalProvider>{children}</JadwalProvider>,
+    });
+
+    // Rejects invalid per-day range with clear day name
+    act(() => {
+      const invalidRes = result.current.updateKetersediaanDosen('DSN001', {
+        hari: ['SENIN', 'RABU'],
+        jamPerHari: {
+          SENIN: { startTime: '07:00', endTime: '12:00' },
+          RABU: { startTime: '15:00', endTime: '13:00' },
+        },
+      });
+      expect(invalidRes.ok).toBe(false);
+      expect(invalidRes.error).toContain('RABU');
+    });
+
+    // Save distinct per-day hours for DSN001 & DSN002 (intersecting only on RABU 13:00-18:00)
+    act(() => {
+      const ok1 = result.current.updateKetersediaanDosen('DSN001', {
+        hari: ['SENIN', 'RABU'],
+        jamPerHari: {
+          SENIN: { startTime: '07:00', endTime: '12:00' },
+          RABU: { startTime: '13:00', endTime: '18:00' },
+        },
+      });
+      expect(ok1.ok).toBe(true);
+
+      const ok2 = result.current.updateKetersediaanDosen('DSN002', {
+        hari: ['SENIN', 'RABU'],
+        jamPerHari: {
+          SENIN: { startTime: '13:00', endTime: '18:00' },
+          RABU: { startTime: '13:00', endTime: '18:00' },
+        },
+      });
+      expect(ok2.ok).toBe(true);
+
+      result.current.clearAllCourses();
+      result.current.addManualCourse({
+        prodi: 'RPL',
+        kode: 'RL910',
+        nama: 'MK Tunggal Per-Hari',
+        sks: 3,
+        semester: '1',
+        kelas: '1A',
+        kodeDosen1: 'DSN001',
+        kebutuhanRuang: 'Ruang Kelas Biasa',
+      });
+    });
+
+    act(() => {
+      result.current.addManualCourse({
+        prodi: 'RPL',
+        kode: 'RL911',
+        nama: 'MK Team Per-Hari',
+        sks: 3,
+        semester: '3',
+        kelas: '3A',
+        kodeDosen1: 'DSN001',
+        kodeDosen2: 'DSN002',
+        kebutuhanRuang: 'Ruang Kelas Biasa',
+      });
+    });
+
+    const singleId = result.current.readyCourses.find(
+      (c) => c.kode === 'RL910',
+    )!.id;
+
+    // DSN001: SENIN allows morning (Pos 1), rejects afternoon (Pos 7); RABU rejects morning (Pos 1), allows afternoon (Pos 7)
+    expect(
+      result.current.validatePlacement(singleId, [
+        { day: 'SENIN', room: 1, pos: 1, len: 3 },
+      ]).valid,
+    ).toBe(true);
+    expect(
+      result.current.validatePlacement(singleId, [
+        { day: 'SENIN', room: 1, pos: 7, len: 3 },
+      ]).valid,
+    ).toBe(false);
+    expect(
+      result.current.validatePlacement(singleId, [
+        { day: 'RABU', room: 1, pos: 1, len: 3 },
+      ]).valid,
+    ).toBe(false);
+    expect(
+      result.current.validatePlacement(singleId, [
+        { day: 'RABU', room: 1, pos: 7, len: 3 },
+      ]).valid,
+    ).toBe(true);
+
+    // Generator places team course on RABU afternoon (only intersecting day + window)
+    act(() => {
+      result.current.generateSchedule();
+    });
+
+    const teamCourse = result.current.scheduledCourses.find(
+      (c) => c.kode === 'RL911',
+    );
+    expect(teamCourse?.segments).toHaveLength(1);
+    expect(teamCourse?.segments[0]?.day).toBe('RABU');
+    expect(teamCourse?.segments[0]?.pos).toBeGreaterThanOrEqual(7);
+  });
+
+  it('splits non-intersecting 2-lecturer classes (6->3+3, 5->3+2), parks N=1, and allows manual active lecturer selection', () => {
+    const { result } = renderHook(() => useJadwalStore(), {
+      wrapper: ({ children }) => <JadwalProvider>{children}</JadwalProvider>,
+    });
+
+    // DSN001: SENIN & SELASA; DSN002: RABU & KAMIS (zero intersection)
+    act(() => {
+      result.current.updateKetersediaanDosen('DSN001', {
+        hari: ['SENIN', 'SELASA'],
+        startTime: '07:00',
+        endTime: '18:00',
+      });
+      result.current.updateKetersediaanDosen('DSN002', {
+        hari: ['RABU', 'KAMIS'],
+        startTime: '07:00',
+        endTime: '18:00',
+      });
+      result.current.clearAllCourses();
+    });
+
+    // Group A: 6 classes (1A..1F)
+    act(() => {
+      result.current.addManualCourse({
+        prodi: 'PGSD',
+        kode: 'GD600',
+        nama: 'Pendidikan Dasar 6 Kelas',
+        sks: 2,
+        semester: '1',
+        kelas: 'A, B, C, D, E, F',
+        kodeDosen1: 'DSN001',
+        kodeDosen2: 'DSN002',
+        kebutuhanRuang: 'Ruang Kelas Biasa',
+      });
+    });
+
+    // Group B: 5 classes (2A..2E)
+    act(() => {
+      result.current.addManualCourse({
+        prodi: 'PGSD',
+        kode: 'GD500',
+        nama: 'Pendidikan Dasar 5 Kelas',
+        sks: 2,
+        semester: '2',
+        kelas: 'A, B, C, D, E',
+        kodeDosen1: 'DSN001',
+        kodeDosen2: 'DSN002',
+        kebutuhanRuang: 'Ruang Kelas Biasa',
+      });
+    });
+
+    // Group C: 1 class (3A) -> should stay parked
+    act(() => {
+      result.current.addManualCourse({
+        prodi: 'PGSD',
+        kode: 'GD100',
+        nama: 'Pendidikan Dasar 1 Kelas',
+        sks: 2,
+        semester: '3',
+        kelas: 'A',
+        kodeDosen1: 'DSN001',
+        kodeDosen2: 'DSN002',
+        kebutuhanRuang: 'Ruang Kelas Biasa',
+      });
+    });
+
+    act(() => {
+      result.current.generateSchedule();
+    });
+
+    // 6-class group -> 3 dosen1 (A, B, C on SENIN/SELASA) + 3 dosen2 (D, E, F on RABU/KAMIS)
+    const group6 = result.current.readyCourses.filter(
+      (c) => c.kode === 'GD600',
+    );
+    expect(group6).toHaveLength(6);
+    for (const c of group6) {
+      // Opsi B: both lecturers preserved on master record
+      expect(c.kodeDosen1).toBe('DSN001');
+      expect(c.kodeDosen2).toBe('DSN002');
+      expect(c.segments).toHaveLength(1);
+    }
+    const g6D1 = group6.filter((c) => c.activeDosenMode === 'dosen1');
+    const g6D2 = group6.filter((c) => c.activeDosenMode === 'dosen2');
+    expect(g6D1.map((c) => c.kelas).sort()).toEqual(['A', 'B', 'C']);
+    expect(g6D2.map((c) => c.kelas).sort()).toEqual(['D', 'E', 'F']);
+    expect(
+      g6D1.every((c) => ['SENIN', 'SELASA'].includes(c.segments[0]!.day)),
+    ).toBe(true);
+    expect(
+      g6D2.every((c) => ['RABU', 'KAMIS'].includes(c.segments[0]!.day)),
+    ).toBe(true);
+
+    // 5-class group -> 3 dosen1 (A, B, C) + 2 dosen2 (D, E)
+    const group5 = result.current.readyCourses.filter(
+      (c) => c.kode === 'GD500',
+    );
+    expect(group5).toHaveLength(5);
+    expect(group5.every((c) => c.segments.length === 1)).toBe(true);
+    expect(
+      group5
+        .filter((c) => c.activeDosenMode === 'dosen1')
+        .map((c) => c.kelas)
+        .sort(),
+    ).toEqual(['A', 'B', 'C']);
+    expect(
+      group5
+        .filter((c) => c.activeDosenMode === 'dosen2')
+        .map((c) => c.kelas)
+        .sort(),
+    ).toEqual(['D', 'E']);
+
+    // 1-class group -> remains parked with activeDosenMode === 'both'
+    const singleCourse = result.current.readyCourses.find(
+      (c) => c.kode === 'GD100',
+    )!;
+    expect(singleCourse.segments).toHaveLength(0);
+    expect(singleCourse.activeDosenMode).toBe('both');
+
+    // Pick a SENIN slot not occupied by DSN001's already-scheduled classes
+    const busyMondayPos = new Set<number>();
+    for (const c of result.current.scheduledCourses) {
+      if (c.activeDosenMode === 'dosen1') {
+        for (const s of c.segments) {
+          if (s.day === 'SENIN') {
+            for (let p = s.pos; p < s.pos + s.len; p++) busyMondayPos.add(p);
+          }
+        }
+      }
+    }
+    const freeMondayPos = [1, 3, 5, 7, 9, 11].find(
+      (p) => !busyMondayPos.has(p) && !busyMondayPos.has(p + 1),
+    )!;
+    expect(freeMondayPos).toBeDefined();
+
+    // Before selecting active lecturer, Monday placement is rejected (DSN002 doesn't teach Monday)
+    const beforePick = result.current.validatePlacement(singleCourse.id, [
+      { day: 'SENIN', room: 10, pos: freeMondayPos, len: 2 },
+    ]);
+    expect(beforePick.valid).toBe(false);
+    expect(beforePick.reason).toContain('DSN002');
+
+    // Selecting Dosen 1 makes that exact Monday slot valid (keeping both lecturers intact)
+    act(() => {
+      result.current.setCourseActiveDosenMode(singleCourse.id, 'dosen1');
+    });
+    const updatedSingle = result.current.readyCourses.find(
+      (c) => c.id === singleCourse.id,
+    )!;
+    expect(updatedSingle.kodeDosen1).toBe('DSN001');
+    expect(updatedSingle.kodeDosen2).toBe('DSN002');
+    expect(updatedSingle.activeDosenMode).toBe('dosen1');
+    expect(
+      result.current.validatePlacement(singleCourse.id, [
+        { day: 'SENIN', room: 10, pos: freeMondayPos, len: 2 },
+      ]).valid,
+    ).toBe(true);
   });
 });

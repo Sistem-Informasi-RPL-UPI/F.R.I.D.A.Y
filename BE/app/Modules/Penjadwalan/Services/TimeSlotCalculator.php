@@ -15,7 +15,14 @@ class TimeSlotCalculator
 
     public const MORNING_MAX_POS = 6;
 
-    public const TOTAL_POS = 14;
+    public const TOTAL_POS = 12;
+
+    public const FRIDAY_TOTAL_POS = 11;
+
+    public static function getTotalPosForDay(string $day): int
+    {
+        return mb_strtoupper(trim($day)) === 'JUMAT' ? self::FRIDAY_TOTAL_POS : self::TOTAL_POS;
+    }
 
     public static function timeToMinutes(string $hhmm): int
     {
@@ -36,7 +43,28 @@ class TimeSlotCalculator
     }
 
     /**
-     * Builds all slot rows (Pos 1..6, Break row, Pos 7..14) for a given day.
+     * Computes how many morning Pos fit before break for a given day.
+     */
+    public static function getMorningMaxPos(string $day, PengaturanWaktu $settings): int
+    {
+        $dayUpper = mb_strtoupper(trim($day));
+        $durasi = max(15, min(120, (int) $settings->durasi_sks));
+        $isFriday = $dayUpper === 'JUMAT';
+        $rawBreakStart = trim((string) ($isFriday ? $settings->istirahat_mulai_jumat : $settings->istirahat_mulai));
+
+        if ($rawBreakStart === '') {
+            return self::MORNING_MAX_POS;
+        }
+
+        $morningStart = self::timeToMinutes($isFriday ? $settings->mulai_pagi_jumat : $settings->mulai_pagi);
+        $breakStartMin = self::timeToMinutes($rawBreakStart);
+        $span = $breakStartMin - $morningStart;
+
+        return max(1, min(self::getTotalPosForDay($dayUpper) - 1, (int) floor($span / $durasi)));
+    }
+
+    /**
+     * Builds all slot rows (Pos 1..morningMax, Break row, Pos morningMax+1..totalPos) for a given day.
      *
      * @return array<int, array{pos: int|null, isBreak: bool, startTime: string, endTime: string, label: string, session: string}>
      */
@@ -47,10 +75,12 @@ class TimeSlotCalculator
         $isFriday = $dayUpper === 'JUMAT';
 
         $morningStart = self::timeToMinutes($isFriday ? $settings->mulai_pagi_jumat : $settings->mulai_pagi);
+        $morningMax = self::getMorningMaxPos($dayUpper, $settings);
+        $totalPos = self::getTotalPosForDay($dayUpper);
         $slots = [];
 
         $cursor = $morningStart;
-        for ($pos = 1; $pos <= self::MORNING_MAX_POS; $pos++) {
+        for ($pos = 1; $pos <= $morningMax; $pos++) {
             $start = self::minutesToTime($cursor);
             $end = self::minutesToTime($cursor + $durasi);
             $slots[] = [
@@ -65,13 +95,24 @@ class TimeSlotCalculator
         }
 
         if ($isFriday) {
-            $afternoonStart = max($cursor, self::timeToMinutes($settings->mulai_siang_jumat));
+            $rawFriBreak = trim((string) ($settings->istirahat_mulai_jumat ?? ''));
+            $breakStartMin = $rawFriBreak !== ''
+                ? max($cursor, self::timeToMinutes($rawFriBreak))
+                : $cursor;
+            $breakEndMin = max($breakStartMin, self::timeToMinutes($settings->mulai_siang_jumat));
         } else {
-            $afternoonStart = $cursor + max(15, (int) $settings->istirahat);
+            $rawBreakStart = trim((string) ($settings->istirahat_mulai ?? ''));
+            $rawBreakEnd = trim((string) ($settings->istirahat_selesai ?? ''));
+            $breakStartMin = $rawBreakStart !== ''
+                ? max($cursor, self::timeToMinutes($rawBreakStart))
+                : $cursor;
+            $breakEndMin = $rawBreakEnd !== ''
+                ? max($breakStartMin, self::timeToMinutes($rawBreakEnd))
+                : ($breakStartMin + max(15, (int) $settings->istirahat));
         }
 
-        $breakStart = self::minutesToTime($cursor);
-        $breakEnd = self::minutesToTime($afternoonStart);
+        $breakStart = self::minutesToTime($breakStartMin);
+        $breakEnd = self::minutesToTime($breakEndMin);
         $slots[] = [
             'pos' => null,
             'isBreak' => true,
@@ -81,8 +122,8 @@ class TimeSlotCalculator
             'session' => 'istirahat',
         ];
 
-        $cursor = $afternoonStart;
-        for ($pos = self::MORNING_MAX_POS + 1; $pos <= self::TOTAL_POS; $pos++) {
+        $cursor = $breakEndMin;
+        for ($pos = $morningMax + 1; $pos <= $totalPos; $pos++) {
             $start = self::minutesToTime($cursor);
             $end = self::minutesToTime($cursor + $durasi);
             $slots[] = [
@@ -100,10 +141,75 @@ class TimeSlotCalculator
     }
 
     /**
+     * Resolves visual row span of a segment (supporting Pos 0 = Break row and includeBreak segments).
+     *
+     * @return array{slots: array<int, array<string, mixed>>, morningMax: int, startIdx: int, endIdx: int, valid: bool, occupiedSlots: array<int, array<string, mixed>>}
+     */
+    public static function getSegmentVisualSpan(
+        string $day,
+        int $posAwal,
+        int $panjang,
+        bool $includeBreak,
+        PengaturanWaktu $settings
+    ): array {
+        $dayUpper = mb_strtoupper(trim($day));
+        $slots = self::buildDaySlots($dayUpper, $settings);
+        $morningMax = self::getMorningMaxPos($dayUpper, $settings);
+        $totalPos = self::getTotalPosForDay($dayUpper);
+        $safeLen = max(1, $panjang);
+
+        $startIdx = -1;
+        if ($posAwal === 0) {
+            $startIdx = $morningMax;
+        } elseif ($posAwal >= 1 && $posAwal <= $morningMax) {
+            $startIdx = $posAwal - 1;
+        } elseif ($posAwal > $morningMax && $posAwal <= $totalPos) {
+            $startIdx = $posAwal;
+        }
+
+        $endIdx = $startIdx >= 0 ? ($startIdx + $safeLen - 1) : -1;
+        $touchesBreak = $startIdx <= $morningMax && $endIdx >= $morningMax;
+        $inBounds = $startIdx >= 0 && $panjang >= 1 && $endIdx < count($slots);
+        $valid = $inBounds && ($includeBreak || ! $touchesBreak);
+        $occupiedSlots = $valid ? array_slice($slots, $startIdx, $safeLen) : [];
+
+        return [
+            'slots' => $slots,
+            'morningMax' => $morningMax,
+            'startIdx' => $startIdx,
+            'endIdx' => $endIdx,
+            'valid' => $valid,
+            'occupiedSlots' => $occupiedSlots,
+        ];
+    }
+
+    /**
      * @return array{startTime: string, endTime: string, label: string}
      */
-    public static function getSegmentTimeRange(string $day, int $posAwal, int $panjang, PengaturanWaktu $settings): array
-    {
+    public static function getSegmentTimeRange(
+        string $day,
+        int $posAwal,
+        int $panjang,
+        PengaturanWaktu $settings,
+        bool $includeBreak = false
+    ): array {
+        if ($includeBreak || $posAwal === 0) {
+            $span = self::getSegmentVisualSpan($day, $posAwal, $panjang, true, $settings);
+            if ($span['startIdx'] >= 0 && $span['startIdx'] < count($span['slots'])) {
+                $first = $span['slots'][$span['startIdx']] ?? null;
+                $lastIdx = min(count($span['slots']) - 1, $span['endIdx']);
+                $last = $span['slots'][$lastIdx] ?? $first;
+                $start = $first['startTime'] ?? '07:00';
+                $end = $last['endTime'] ?? '08:40';
+
+                return [
+                    'startTime' => $start,
+                    'endTime' => $end,
+                    'label' => "{$start} - {$end}",
+                ];
+            }
+        }
+
         $daySlots = collect(self::buildDaySlots($day, $settings))
             ->where('isBreak', false)
             ->keyBy('pos');
@@ -138,7 +244,8 @@ class TimeSlotCalculator
         $totalSegs = $segs->count();
 
         $formattedSegments = $segs->map(function (JadwalSegmen $seg, int $idx) use ($rooms, $settings, $isSplit, $totalSegs): array {
-            $timeRange = self::getSegmentTimeRange($seg->hari, $seg->pos_awal, $seg->panjang, $settings);
+            $includeBreak = (bool) $seg->include_break;
+            $timeRange = self::getSegmentTimeRange($seg->hari, $seg->pos_awal, $seg->panjang, $settings, $includeBreak);
             $room = $rooms->get($seg->ruangan_id);
 
             return [
@@ -152,6 +259,7 @@ class TimeSlotCalculator
                 'gedung' => $room?->gedung ?? 'Gedung B',
                 'pos' => $seg->pos_awal,
                 'len' => $seg->panjang,
+                'includeBreak' => $includeBreak,
                 'startTime' => $timeRange['startTime'],
                 'endTime' => $timeRange['endTime'],
                 'timeDisplay' => $timeRange['label'],
@@ -207,6 +315,7 @@ class TimeSlotCalculator
             'cohort' => "{$mk->prodi}|{$mk->semester}|{$mk->kelas}",
             'kodeDosen1' => $mk->kode_dosen_1,
             'kodeDosen2' => $mk->kode_dosen_2,
+            'activeDosenMode' => $mk->active_dosen_mode ?: 'both',
             'rawDosen1' => $mk->raw_dosen_1,
             'rawDosen2' => $mk->raw_dosen_2,
             'dosen1' => $d1 ? [

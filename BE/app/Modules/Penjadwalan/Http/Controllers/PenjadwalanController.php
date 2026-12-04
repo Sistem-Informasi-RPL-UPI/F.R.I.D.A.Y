@@ -27,9 +27,10 @@ class PenjadwalanController extends Controller
         ]);
     }
 
-    public function generate(): JsonResponse
+    public function generate(Request $request): JsonResponse
     {
-        $audit = $this->engine->generate();
+        $dedicatedLabRouting = $request->boolean('dedicatedLabRouting', true);
+        $audit = $this->engine->generate($dedicatedLabRouting);
 
         return response()->json([
             'data' => [
@@ -53,6 +54,33 @@ class PenjadwalanController extends Controller
 
         $strictConflict = $request->boolean('strictConflict', true);
         $confirmSplit = $request->boolean('confirmSplit', false);
+        $confirmBreakMode = $request->input('confirmBreakMode'); // 'split' | 'crash' | null
+
+        $requestedMode = $request->input('activeDosenMode');
+        if (is_string($requestedMode) && in_array($requestedMode, ['both', 'dosen1', 'dosen2'], true)) {
+            $updates = ['active_dosen_mode' => $requestedMode];
+            if (
+                $requestedMode !== 'both' &&
+                $course->segments->isEmpty() &&
+                is_string($course->parked_reason) &&
+                str_contains($course->parked_reason, 'Irisan hari/jam')
+            ) {
+                $updates['parked_reason'] = 'Belum terjadwal';
+            }
+            $course->update($updates);
+            $course->refresh();
+
+            $hasPlacementInput = $request->has('segments')
+                || $request->has('day')
+                || $request->has('room')
+                || $request->has('pos')
+                || $request->boolean('parked');
+            if (! $hasPlacementInput) {
+                return response()->json([
+                    'data' => $this->buildJadwalState(),
+                ]);
+            }
+        }
 
         // Move back to parking
         if ($request->boolean('parked') || $request->input('segments') === []) {
@@ -74,15 +102,18 @@ class PenjadwalanController extends Controller
             $room = (int) $request->input('room', 1);
             $pos = (int) $request->input('pos', 1);
             $len = (int) ($request->input('len') ?? max(1, (int) $course->sks));
+            $includeBreak = $request->boolean('includeBreak', false);
             $rawSegments = [
-                ['day' => $day, 'room' => $room, 'pos' => $pos, 'len' => $len],
+                ['day' => $day, 'room' => $room, 'pos' => $pos, 'len' => $len, 'includeBreak' => $includeBreak],
             ];
         }
 
         $validation = $this->engine->validateCoursePlacement($course, $rawSegments, $strictConflict);
 
         if (! $validation['valid']) {
-            if (! empty($validation['requiresSplitConfirm']) && $confirmSplit && ! empty($validation['splitProposal'])) {
+            if ($confirmBreakMode === 'crash' && ! empty($validation['requiresSplitConfirm']) && ! empty($validation['crashValid']) && ! empty($validation['crashProposal'])) {
+                $rawSegments = $validation['crashProposal'];
+            } elseif (($confirmSplit || $confirmBreakMode === 'split') && ! empty($validation['requiresSplitConfirm']) && ! empty($validation['splitValid']) && ! empty($validation['splitProposal'])) {
                 $rawSegments = $validation['splitProposal'];
             } else {
                 return response()->json([
@@ -90,6 +121,11 @@ class PenjadwalanController extends Controller
                     'code' => ! empty($validation['requiresSplitConfirm']) ? 'BREAK_SPLIT_CONFIRMATION_REQUIRED' : 'SCHEDULE_CONFLICT',
                     'requires_split_confirm' => (bool) ($validation['requiresSplitConfirm'] ?? false),
                     'split_proposal' => $validation['splitProposal'] ?? null,
+                    'split_valid' => (bool) ($validation['splitValid'] ?? false),
+                    'split_reason' => $validation['splitReason'] ?? null,
+                    'crash_proposal' => $validation['crashProposal'] ?? null,
+                    'crash_valid' => (bool) ($validation['crashValid'] ?? false),
+                    'crash_reason' => $validation['crashReason'] ?? null,
                 ], 422);
             }
         }
@@ -106,6 +142,7 @@ class PenjadwalanController extends Controller
                     'ruangan_id' => (int) $seg['room'],
                     'pos_awal' => (int) $seg['pos'],
                     'panjang' => (int) $seg['len'],
+                    'include_break' => (bool) ($seg['includeBreak'] ?? false),
                 ]);
             }
         });
@@ -156,6 +193,13 @@ class PenjadwalanController extends Controller
 
         $segA = $courseA->segments->first();
         $segB = $courseB->segments->first();
+
+        if ((int) $segA->pos_awal === 0 || (int) $segB->pos_awal === 0 || $segA->include_break || $segB->include_break) {
+            return response()->json([
+                'message' => 'Swap langsung pada mata kuliah yang menabrak jam istirahat tidak diizinkan. Pindahkan salah satu kartu terlebih dahulu.',
+                'code' => 'BREAK_CRASH_SWAP_FORBIDDEN',
+            ], 422);
+        }
 
         $targetForA = [[
             'day' => $segB->hari,
@@ -235,20 +279,77 @@ class PenjadwalanController extends Controller
             ], 422);
         }
 
+        $mulaiPagi = trim((string) $request->input('mulaiPagi', $s->mulai_pagi));
+        $mulaiPagiJumat = trim((string) $request->input('mulaiPagiJumat', $s->mulai_pagi_jumat));
+        $mulaiSiangJumat = trim((string) $request->input('mulaiSiangJumat', $s->mulai_siang_jumat));
+
+        $hasBreakStart = $request->filled('istirahatMulai');
+        $hasBreakEnd = $request->filled('istirahatSelesai');
+        $hasFriBreakStart = $request->filled('istirahatMulaiJumat');
+
         $istirahat = (int) $request->input('istirahat', $s->istirahat);
-        if ($istirahat < 15 || $istirahat > 180) {
+        $istirahatMulai = null;
+        $istirahatSelesai = null;
+        $istirahatMulaiJumat = null;
+
+        if ($hasBreakStart || $hasBreakEnd) {
+            $istirahatMulai = trim((string) $request->input('istirahatMulai', $s->istirahat_mulai ?? '12:00'));
+            $istirahatSelesai = trim((string) $request->input('istirahatSelesai', $s->istirahat_selesai ?? '13:00'));
+
+            $startMin = TimeSlotCalculator::timeToMinutes($mulaiPagi);
+            $bStart = TimeSlotCalculator::timeToMinutes($istirahatMulai);
+            $bEnd = TimeSlotCalculator::timeToMinutes($istirahatSelesai);
+
+            if ($bStart < ($startMin + $durasiSks)) {
+                return response()->json([
+                    'message' => 'Jam mulai istirahat harus memberi ruang minimal 1 SKS setelah jam mulai pagi.',
+                    'code' => 'VALIDATION_ERROR',
+                ], 422);
+            }
+            if ($bEnd <= $bStart) {
+                return response()->json([
+                    'message' => 'Jam selesai istirahat harus lebih akhir dari jam mulai istirahat.',
+                    'code' => 'VALIDATION_ERROR',
+                ], 422);
+            }
+            $istirahat = $bEnd - $bStart;
+        }
+
+        if ($istirahat < 15 || $istirahat > 240) {
             return response()->json([
-                'message' => 'Durasi istirahat harus berada di antara 15 sampai 180 menit.',
+                'message' => 'Durasi istirahat harus berada di antara 15 sampai 240 menit.',
                 'code' => 'VALIDATION_ERROR',
             ], 422);
         }
 
+        if ($hasFriBreakStart) {
+            $istirahatMulaiJumat = trim((string) $request->input('istirahatMulaiJumat'));
+            $fStart = TimeSlotCalculator::timeToMinutes($mulaiPagiJumat);
+            $fbStart = TimeSlotCalculator::timeToMinutes($istirahatMulaiJumat);
+            $fbEnd = TimeSlotCalculator::timeToMinutes($mulaiSiangJumat);
+            if ($fbStart < ($fStart + $durasiSks)) {
+                return response()->json([
+                    'message' => 'Jam mulai istirahat Jumat harus memberi ruang minimal 1 SKS setelah jam mulai pagi Jumat.',
+                    'code' => 'VALIDATION_ERROR',
+                ], 422);
+            }
+            if ($fbEnd <= $fbStart || ($fbEnd - $fbStart) < 15 || ($fbEnd - $fbStart) > 240) {
+                return response()->json([
+                    'message' => 'Rentang jam istirahat Jumat harus valid dengan durasi 15 sampai 240 menit.',
+                    'code' => 'VALIDATION_ERROR',
+                ], 422);
+            }
+        }
+
         $s->update([
             'durasi_sks' => $durasiSks,
-            'mulai_pagi' => trim((string) $request->input('mulaiPagi', $s->mulai_pagi)),
+            'mulai_pagi' => $mulaiPagi,
             'istirahat' => $istirahat,
-            'mulai_pagi_jumat' => trim((string) $request->input('mulaiPagiJumat', $s->mulai_pagi_jumat)),
-            'mulai_siang_jumat' => trim((string) $request->input('mulaiSiangJumat', $s->mulai_siang_jumat)),
+            'istirahat_mulai' => $istirahatMulai,
+            'istirahat_selesai' => $istirahatSelesai,
+            'mulai_pagi_jumat' => $mulaiPagiJumat,
+            'istirahat_mulai_jumat' => $istirahatMulaiJumat,
+            'mulai_siang_jumat' => $mulaiSiangJumat,
         ]);
 
         return response()->json([
@@ -273,7 +374,10 @@ class PenjadwalanController extends Controller
             'durasiSks' => (int) $s->durasi_sks,
             'mulaiPagi' => $s->mulai_pagi,
             'istirahat' => (int) $s->istirahat,
+            'istirahatMulai' => $s->istirahat_mulai,
+            'istirahatSelesai' => $s->istirahat_selesai,
             'mulaiPagiJumat' => $s->mulai_pagi_jumat,
+            'istirahatMulaiJumat' => $s->istirahat_mulai_jumat,
             'mulaiSiangJumat' => $s->mulai_siang_jumat,
             'slotsByDay' => $slotsByDay,
         ];
@@ -309,11 +413,13 @@ class PenjadwalanController extends Controller
         $matrixCells = [];
         foreach ($scheduledCourses as $course) {
             foreach ($course['segments'] as $seg) {
-                $key = "{$seg['day']}|{$seg['room']}|{$seg['pos']}";
+                $posKey = (int) $seg['pos'] === 0 ? 'BREAK' : $seg['pos'];
+                $key = "{$seg['day']}|{$seg['room']}|{$posKey}";
                 $matrixCells[$key] = [
                     'courseId' => $course['id'],
                     'segmenKe' => $seg['segmenKe'],
                     'badgeLabel' => $seg['badgeLabel'],
+                    'includeBreak' => (bool) ($seg['includeBreak'] ?? false),
                     'isSplit' => $course['isSplit'],
                     'prodi' => $course['prodi'],
                     'kode' => $course['kode'],

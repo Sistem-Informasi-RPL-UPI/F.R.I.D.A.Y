@@ -16,8 +16,6 @@ import {
   Input,
 } from '../../../shared/ui';
 
-type GroupByMode = 'NONE' | 'SEMESTER' | 'PRODI' | 'RUANGAN';
-
 export function DaftarMataKuliahPage() {
   const navigate = useNavigate();
   const { rooms, readyCourses } = useJadwalStore();
@@ -26,10 +24,6 @@ export function DaftarMataKuliahPage() {
   const [prodiFilter, setProdiFilter] = useState<string>('ALL');
   const [roomFilter, setRoomFilter] = useState<string>('ALL');
   const [search, setSearch] = useState<string>('');
-  const [groupBy, setGroupBy] = useState<GroupByMode>('NONE');
-  const [collapsedGroups, setCollapsedGroups] = useState<
-    Record<string, boolean>
-  >({});
 
   // FR-L1: Filter bersifat AND (Semester, Prodi, Ruangan, Pencarian)
   const filteredCourses = useMemo(() => {
@@ -71,49 +65,6 @@ export function DaftarMataKuliahPage() {
     () => filteredCourses.reduce((acc, c) => acc + c.sks, 0),
     [filteredCourses],
   );
-
-  // FR-L2: Pengelompokan per Semester, Prodi, Ruangan, atau Tanpa Kelompok
-  const groupedCourses = useMemo(() => {
-    if (groupBy === 'NONE') {
-      return [
-        {
-          key: 'ALL',
-          title: 'Seluruh Mata Kuliah Hasil Filter',
-          items: filteredCourses,
-          totalSks: totalFilteredSks,
-        },
-      ];
-    }
-
-    const map = new Map<string, MataKuliah[]>();
-    for (const mk of filteredCourses) {
-      let groupKey = 'Lainnya';
-      if (groupBy === 'SEMESTER') {
-        groupKey = `Semester ${mk.semester}`;
-      } else if (groupBy === 'PRODI') {
-        groupKey = mk.prodi;
-      } else if (groupBy === 'RUANGAN') {
-        groupKey =
-          mk.ruangDisplay !== '-'
-            ? `Ruang ${mk.ruangDisplay}`
-            : 'Belum Dapat Ruang';
-      }
-      const list = map.get(groupKey) ?? [];
-      list.push(mk);
-      map.set(groupKey, list);
-    }
-
-    return Array.from(map.entries()).map(([key, items]) => ({
-      key,
-      title: key,
-      items,
-      totalSks: items.reduce((acc, c) => acc + c.sks, 0),
-    }));
-  }, [filteredCourses, groupBy, totalFilteredSks]);
-
-  function toggleGroup(key: string) {
-    setCollapsedGroups((prev) => ({ ...prev, [key]: !prev[key] }));
-  }
 
   function handleDownloadFilteredCsv() {
     const csv = buildFilteredCoursesCsv(filteredCourses);
@@ -203,7 +154,7 @@ export function DaftarMataKuliahPage() {
         </div>
 
         <div className="ds-grid">
-          <div className="ds-col-3">
+          <div className="ds-col-4">
             <FormField id="f-semester" label="Filter Semester">
               <select
                 id="f-semester"
@@ -221,7 +172,7 @@ export function DaftarMataKuliahPage() {
             </FormField>
           </div>
 
-          <div className="ds-col-3">
+          <div className="ds-col-4">
             <FormField id="f-ruangan" label="Filter Ruangan">
               <select
                 id="f-ruangan"
@@ -263,23 +214,7 @@ export function DaftarMataKuliahPage() {
             </FormField>
           </div>
 
-          <div className="ds-col-3">
-            <FormField id="f-group" label="Pengelompokan">
-              <select
-                id="f-group"
-                className="ds-select"
-                value={groupBy}
-                onChange={(e) => setGroupBy(e.target.value as GroupByMode)}
-              >
-                <option value="NONE">Tanpa Kelompok</option>
-                <option value="SEMESTER">Per Semester</option>
-                <option value="PRODI">Per Program Studi</option>
-                <option value="RUANGAN">Per Ruangan</option>
-              </select>
-            </FormField>
-          </div>
-
-          <div className="ds-col-3">
+          <div className="ds-col-4">
             <FormField id="f-search" label="Pencarian">
               <Input
                 id="f-search"
@@ -312,115 +247,114 @@ export function DaftarMataKuliahPage() {
         </div>
       </div>
 
-      {/* FR-L2 & FR-L3: Tabel Daftar Mata Kuliah */}
-      {groupedCourses.map((group) => {
-        const isCollapsed = Boolean(collapsedGroups[group.key]);
-        return (
-          <Card key={group.key}>
-            {groupBy !== 'NONE' && (
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  marginBottom: isCollapsed ? 0 : '0.75rem',
-                  cursor: 'pointer',
-                }}
-                onClick={() => toggleGroup(group.key)}
-              >
-                <h6 style={{ margin: 0 }}>
-                  {isCollapsed ? '▶' : '▼'} {group.title}
-                </h6>
-                <Badge tone="primary">
-                  {group.items.length} MK • {group.totalSks} SKS
-                </Badge>
-              </div>
-            )}
-
-            {!isCollapsed && (
-              <div className="ds-table-wrap">
-                <table className="ds-table">
-                  <thead>
-                    <tr>
-                      <th>Kode</th>
-                      <th>Nama</th>
-                      <th>Prodi</th>
-                      <th>Semester</th>
-                      <th>Kelas</th>
-                      <th>SKS</th>
-                      <th>Dosen 1</th>
-                      <th>Dosen 2</th>
-                      <th>Hari</th>
-                      <th>Jam</th>
-                      <th>Ruang</th>
-                      <th>Status</th>
-                      <th>Aksi</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {group.items.length === 0 ? (
-                      <tr>
-                        <td
-                          colSpan={13}
+      {/* FR-L3: Tabel Daftar Mata Kuliah */}
+      <Card>
+        <div className="ds-table-wrap">
+          <table className="ds-table">
+            <thead>
+              <tr>
+                <th>Kode</th>
+                <th>Nama</th>
+                <th>Prodi</th>
+                <th>Semester</th>
+                <th>Kelas</th>
+                <th>SKS</th>
+                <th>Dosen 1</th>
+                <th>Dosen 2</th>
+                <th>Hari</th>
+                <th>Jam</th>
+                <th>Ruang</th>
+                <th>Status</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredCourses.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={13}
+                    style={{
+                      textAlign: 'center',
+                      color: 'var(--color-ink-muted)',
+                      padding: '1.5rem',
+                    }}
+                  >
+                    Tidak ada mata kuliah yang sesuai dengan filter.
+                  </td>
+                </tr>
+              ) : (
+                filteredCourses.map((mk) => (
+                  <tr key={mk.id}>
+                    <td>
+                      <strong>{mk.kode}</strong>
+                    </td>
+                    <td>{mk.nama}</td>
+                    <td>{mk.prodi}</td>
+                    <td>{mk.semester}</td>
+                    <td>{mk.kelas}</td>
+                    <td>
+                      <strong>{mk.sksDisplay}</strong>
+                    </td>
+                    <td>
+                      {mk.dosen1?.display ?? mk.kodeDosen1 ?? '-'}
+                      {mk.kodeDosen2 && mk.activeDosenMode === 'dosen1' && (
+                        <span
                           style={{
-                            textAlign: 'center',
-                            color: 'var(--color-ink-muted)',
-                            padding: '1.5rem',
+                            marginLeft: '6px',
+                            fontSize: '0.72rem',
+                            fontWeight: 700,
+                            color: 'var(--color-primary)',
                           }}
                         >
-                          Tidak ada mata kuliah yang sesuai dengan filter.
-                        </td>
-                      </tr>
-                    ) : (
-                      group.items.map((mk) => (
-                        <tr key={mk.id}>
-                          <td>
-                            <strong>{mk.kode}</strong>
-                          </td>
-                          <td>{mk.nama}</td>
-                          <td>{mk.prodi}</td>
-                          <td>{mk.semester}</td>
-                          <td>{mk.kelas}</td>
-                          <td>
-                            <strong>{mk.sksDisplay}</strong>
-                          </td>
-                          <td>{mk.dosen1?.display ?? mk.kodeDosen1 ?? '-'}</td>
-                          <td>{mk.dosen2?.display ?? mk.kodeDosen2 ?? '-'}</td>
-                          <td>{mk.hariDisplay}</td>
-                          <td>{mk.timeDisplay}</td>
-                          <td>{mk.ruangDisplay}</td>
-                          <td>
-                            {mk.status === 'Online' ? (
-                              <span className="ds-badge ds-badge--teal">
-                                Online
-                              </span>
-                            ) : mk.status === 'Terpisah' ? (
-                              <Badge tone="accent">Terpisah</Badge>
-                            ) : mk.status === 'Terjadwal' ? (
-                              <Badge tone="success">Terjadwal</Badge>
-                            ) : (
-                              <Badge tone="secondary">Diparkir</Badge>
-                            )}
-                          </td>
-                          <td>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => handleViewInMatrix(mk)}
-                            >
-                              Lihat di Matriks
-                            </Button>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </Card>
-        );
-      })}
+                          (Jadwal Aktif)
+                        </span>
+                      )}
+                    </td>
+                    <td>
+                      {mk.dosen2?.display ?? mk.kodeDosen2 ?? '-'}
+                      {mk.kodeDosen2 && mk.activeDosenMode === 'dosen2' && (
+                        <span
+                          style={{
+                            marginLeft: '6px',
+                            fontSize: '0.72rem',
+                            fontWeight: 700,
+                            color: 'var(--color-primary)',
+                          }}
+                        >
+                          (Jadwal Aktif)
+                        </span>
+                      )}
+                    </td>
+                    <td>{mk.hariDisplay}</td>
+                    <td>{mk.timeDisplay}</td>
+                    <td>{mk.ruangDisplay}</td>
+                    <td>
+                      {mk.status === 'Online' ? (
+                        <span className="ds-badge ds-badge--teal">Online</span>
+                      ) : mk.status === 'Terpisah' ? (
+                        <Badge tone="accent">Terpisah</Badge>
+                      ) : mk.status === 'Terjadwal' ? (
+                        <Badge tone="success">Terjadwal</Badge>
+                      ) : (
+                        <Badge tone="secondary">Diparkir</Badge>
+                      )}
+                    </td>
+                    <td>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => handleViewInMatrix(mk)}
+                      >
+                        Lihat di Matriks
+                      </Button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </Card>
     </div>
   );
 }

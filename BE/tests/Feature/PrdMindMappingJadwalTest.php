@@ -119,9 +119,10 @@ it('imports courses with combined classes, zero SKS fallback, and holds unregist
         ],
     ])->assertOk();
 
-    // 3A & B splits into 2 accepted courses + RL999 (1 accepted with 0 SKS) = 3 accepted, 1 pending lecturer
-    expect($importRes->json('data.accepted_count'))->toBe(3);
-    expect($importRes->json('data.pending_lecturer_count'))->toBe(1);
+    // 3A & B splits into 2 accepted courses + RL999 (1 accepted with 0 SKS) + MM202 (1 accepted with auto-registered lecturer) = 4 accepted
+    expect($importRes->json('data.accepted_count'))->toBe(4);
+    expect($importRes->json('data.auto_registered_lecturer_count'))->toBe(1);
+    expect($importRes->json('data.pending_lecturer_count'))->toBe(0);
 
     $list = $this->getJson('/api/v1/mata-kuliah')->assertOk()->json('data');
     $rl999 = collect($list)->firstWhere('kode', 'RL999');
@@ -130,14 +131,8 @@ it('imports courses with combined classes, zero SKS fallback, and holds unregist
     expect($rl999['status'])->toBe('Diparkir');
 
     $mm202 = collect($list)->firstWhere('kode', 'MM202');
-    expect($mm202['statusAntrean'])->toBe('pending_dosen');
-
-    // Map pending lecturer to DSN201 so it enters the ready queue
-    $this->putJson("/api/v1/mata-kuliah/{$mm202['id']}", [
-        'kodeDosen1' => 'DSN201',
-    ])
-        ->assertOk()
-        ->assertJsonPath('data.statusAntrean', 'ready');
+    expect($mm202['statusAntrean'])->toBe('ready');
+    expect($mm202['dosen1']['nama'])->toBe('Dosen Belum Ada');
 });
 
 it('generates conflict-free schedule, enforces hard constraints, splits across break on confirmation, and recalculates time settings', function (): void {
@@ -178,6 +173,12 @@ it('generates conflict-free schedule, enforces hard constraints, splits across b
         ->assertOk()
         ->assertJsonPath('data.audit.conflicts_count', 0)
         ->assertJsonPath('data.audit.scheduled_count', 2);
+
+    // RPL + Laboratorium Praktikum (mk2Id) is routed directly to Room 24 (E2.005 LABKOM RPL)
+    $genCourses = collect($gen->json('data.jadwal.courses'));
+    $mk2Generated = $genCourses->firstWhere('id', $mk2Id);
+    expect($mk2Generated['segments'][0]['room'])->toBe(24);
+    expect($mk2Generated['segments'][0]['roomKode'])->toBe('E2.005');
 
     // Criterion 2: Dropping 5 SKS course at Pos 4 requires break split confirmation (3 SKS Pos 4-6 + 2 SKS Pos 7-8)
     $this->putJson("/api/v1/mata-kuliah/{$mk1Id}/jadwal", [

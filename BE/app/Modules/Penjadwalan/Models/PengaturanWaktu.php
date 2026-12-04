@@ -12,7 +12,10 @@ class PengaturanWaktu extends Model
         'durasi_sks',
         'mulai_pagi',
         'istirahat',
+        'istirahat_mulai',
+        'istirahat_selesai',
         'mulai_pagi_jumat',
+        'istirahat_mulai_jumat',
         'mulai_siang_jumat',
         'last_audit',
     ];
@@ -37,7 +40,10 @@ class PengaturanWaktu extends Model
             'durasi_sks' => 50,
             'mulai_pagi' => '07:00',
             'istirahat' => 60,
+            'istirahat_mulai' => '12:00',
+            'istirahat_selesai' => '13:00',
             'mulai_pagi_jumat' => '07:00',
+            'istirahat_mulai_jumat' => '12:00',
             'mulai_siang_jumat' => '13:00',
         ]);
     }
