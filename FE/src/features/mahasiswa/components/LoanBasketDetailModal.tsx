@@ -1,4 +1,5 @@
 import type { FormEvent } from 'react';
+import { FileText, Upload, X } from 'lucide-react';
 import {
   Alert,
   Badge,
@@ -20,6 +21,16 @@ import {
   type BasketLine,
 } from '../hooks/useLoanBasket';
 import { LoanItemIllustration } from './LoanItemIllustration';
+
+function formatDocumentSize(bytes: number): string {
+  if (bytes < 1024) {
+    return `${bytes} B`;
+  }
+  if (bytes < 1024 * 1024) {
+    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  }
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
 
 export interface LoanBasketDetailModalProps {
   verifiedRole: BorrowerType;
@@ -81,9 +92,27 @@ export function LoanBasketDetailModal({
           <form onSubmit={onSubmit} noValidate>
             <div className="mhs-basket-modal__grid">
               <div className="mhs-basket-modal__span-2">
-                <FormField id="basket-nama" label="Nama Lengkap">
-                  <Input id="basket-nama" value={activeUser.name} readOnly />
-                </FormField>
+                {isPjMahasiswa ? (
+                  <FormField id="basket-nama" label="Nama Lengkap">
+                    <Input id="basket-nama" value={activeUser.name} readOnly />
+                  </FormField>
+                ) : (
+                  <FormField
+                    id="basket-penanggung-jawab"
+                    label="Nama Penanggung Jawab *"
+                    error={errors.penanggungJawab}
+                  >
+                    <Input
+                      id="basket-penanggung-jawab"
+                      placeholder="Contoh: Naufal Pratama"
+                      value={values.penanggungJawab}
+                      hasError={Boolean(errors.penanggungJawab)}
+                      onChange={(event) =>
+                        onUpdateField('penanggungJawab', event.target.value)
+                      }
+                    />
+                  </FormField>
+                )}
               </div>
 
               <FormField id="basket-nim" label="NIM">
@@ -269,6 +298,91 @@ export function LoanBasketDetailModal({
                 />
               </FormField>
 
+              {!isPjMahasiswa ? (
+                <div className="mhs-basket-modal__span-2">
+                  <FormField
+                    id="basket-dokumen-surat"
+                    label="Dokumen Surat Peminjaman *"
+                    error={errors.dokumenSurat}
+                  >
+                    <div className="mhs-basket-upload">
+                      <input
+                        id="basket-dokumen-surat"
+                        type="file"
+                        accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
+                        className="mhs-basket-upload__input"
+                        onChange={(event) => {
+                          const file = event.target.files?.[0] ?? null;
+                          onUpdateField('dokumenSurat', file);
+                          event.target.value = '';
+                        }}
+                      />
+
+                      {values.dokumenSurat ? (
+                        <div className="mhs-basket-upload__file">
+                          <div className="mhs-basket-upload__file-info">
+                            <span
+                              className="mhs-basket-upload__icon"
+                              aria-hidden="true"
+                            >
+                              <FileText size={18} strokeWidth={1.9} />
+                            </span>
+                            <div>
+                              <span className="mhs-basket-upload__file-name">
+                                {values.dokumenSurat.name}
+                              </span>
+                              <span className="mhs-basket-upload__file-size">
+                                {formatDocumentSize(values.dokumenSurat.size)}
+                              </span>
+                            </div>
+                          </div>
+                          <div className="mhs-basket-upload__file-actions">
+                            <label
+                              htmlFor="basket-dokumen-surat"
+                              className="mhs-basket-upload__change"
+                            >
+                              Ganti
+                            </label>
+                            <button
+                              type="button"
+                              className="mhs-basket-upload__remove"
+                              aria-label="Hapus dokumen surat peminjaman"
+                              onClick={() =>
+                                onUpdateField('dokumenSurat', null)
+                              }
+                            >
+                              <X size={16} strokeWidth={2} aria-hidden="true" />
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <label
+                          htmlFor="basket-dokumen-surat"
+                          className={`mhs-basket-upload__dropzone ${
+                            errors.dokumenSurat
+                              ? 'mhs-basket-upload__dropzone--error'
+                              : ''
+                          }`.trim()}
+                        >
+                          <span
+                            className="mhs-basket-upload__icon"
+                            aria-hidden="true"
+                          >
+                            <Upload size={18} strokeWidth={1.9} />
+                          </span>
+                          <span className="mhs-basket-upload__text">
+                            Unggah dokumen surat peminjaman
+                          </span>
+                          <span className="mhs-basket-upload__hint">
+                            PDF, DOC, DOCX, JPG, atau PNG (maks. 5 MB)
+                          </span>
+                        </label>
+                      )}
+                    </div>
+                  </FormField>
+                </div>
+              ) : null}
+
               <div className="mhs-basket-modal__span-2">
                 <FormField
                   id="basket-notes"
@@ -349,9 +463,13 @@ export function LoanBasketDetailModal({
               <dd>{periodeLabel}</dd>
             </div>
             <div>
-              <dt>Peminjam</dt>
+              <dt>{isPjMahasiswa ? 'Peminjam' : 'Penanggung Jawab'}</dt>
               <dd>
-                {activeUser.name} ({activeUser.nim})
+                {isPjMahasiswa
+                  ? `${activeUser.name} (${activeUser.nim})`
+                  : values.penanggungJawab.trim()
+                    ? `${values.penanggungJawab.trim()} (${activeUser.nim})`
+                    : 'Belum diisi'}
               </dd>
             </div>
             <div>

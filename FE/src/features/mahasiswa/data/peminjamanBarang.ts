@@ -50,6 +50,7 @@ export interface ItemLoanRecord {
   namaKegiatan?: string;
   lokasiKegiatan?: string;
   nomorSurat?: string;
+  dokumenSuratName?: string;
   tanggalPinjam: string;
   jamMulai: string;
   tanggalKembali: string;

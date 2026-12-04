@@ -452,15 +452,16 @@ describe('PeminjamanBarangPage', () => {
           .getAttribute('aria-current'),
       ).toBe('step');
 
-      const namaInput = screen.getByLabelText(
-        'Nama Lengkap',
+      expect(screen.queryByLabelText('Nama Lengkap')).toBeNull();
+      const penanggungJawabInput = screen.getByLabelText(
+        'Nama Penanggung Jawab *',
       ) as HTMLInputElement;
       const nimInput = screen.getByLabelText('NIM') as HTMLInputElement;
       const organisasiInput = screen.getByLabelText(
         'Nama Organisasi',
       ) as HTMLInputElement;
-      expect(namaInput.value).toBe('Naufal Pratama');
-      expect(namaInput.readOnly).toBe(true);
+      expect(penanggungJawabInput.value).toBe('');
+      expect(penanggungJawabInput.readOnly).toBe(false);
       expect(nimInput.value).toBe('2201089');
       expect(nimInput.readOnly).toBe(true);
       expect(organisasiInput.value).toBe('HIMARPL');
@@ -485,6 +486,9 @@ describe('PeminjamanBarangPage', () => {
 
       fireEvent.click(screen.getByRole('button', { name: 'Kirim Permintaan' }));
       expect(screen.queryByRole('dialog')).toBeNull();
+      expect(
+        screen.getByText('Nama penanggung jawab wajib diisi.'),
+      ).toBeTruthy();
       expect(screen.getByText('Nomor HP / WhatsApp wajib diisi.')).toBeTruthy();
       expect(screen.getByText('Nama kegiatan wajib diisi.')).toBeTruthy();
       expect(screen.getByText('Lokasi kegiatan wajib diisi.')).toBeTruthy();
@@ -492,11 +496,19 @@ describe('PeminjamanBarangPage', () => {
         screen.getByText('Nomor surat / proposal kegiatan wajib diisi.'),
       ).toBeTruthy();
       expect(
+        screen.getByText('Dokumen surat peminjaman wajib diunggah.'),
+      ).toBeTruthy();
+      expect(
         screen.getByText('Tanggal mulai kegiatan wajib dipilih.'),
       ).toBeTruthy();
       expect(
         screen.getByText('Tanggal pengembalian wajib dipilih.'),
       ).toBeTruthy();
+
+      fireEvent.change(penanggungJawabInput, {
+        target: { value: 'Rizky Pratama' },
+      });
+      expect(penanggungJawabInput.value).toBe('Rizky Pratama');
 
       fireEvent.change(screen.getByLabelText('No. HP / WhatsApp *'), {
         target: { value: '081999888777' },
@@ -513,6 +525,17 @@ describe('PeminjamanBarangPage', () => {
           target: { value: '088/HIMARPL/VI/2025' },
         },
       );
+
+      const dokumenInput = screen.getByLabelText(
+        'Dokumen Surat Peminjaman *',
+      ) as HTMLInputElement;
+      const mockDocument = new File(['isi surat'], 'surat-peminjaman.pdf', {
+        type: 'application/pdf',
+      });
+      fireEvent.change(dokumenInput, {
+        target: { files: [mockDocument] },
+      });
+      expect(screen.getByText('surat-peminjaman.pdf')).toBeTruthy();
 
       // Pilih rentang tanggal (hari ini s/d bulan berikutnya) via DatePicker kustom
       const targetStart = new Date();

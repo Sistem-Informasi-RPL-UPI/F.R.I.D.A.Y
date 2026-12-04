@@ -14,6 +14,7 @@ import {
 } from '../data/peminjamanBarang';
 
 export const MAX_BASKET_NOTES_LENGTH = 500;
+export const MAX_LOAN_DOCUMENT_SIZE_BYTES = 5 * 1024 * 1024;
 
 function getTodayIsoDate(): string {
   const now = new Date();
@@ -38,10 +39,12 @@ export interface BasketLine {
 export interface BasketDetailValues {
   kelas: string;
   ruangan: string;
+  penanggungJawab: string;
   contactPhone: string;
   namaKegiatan: string;
   lokasiKegiatan: string;
   nomorSurat: string;
+  dokumenSurat: File | null;
   tanggalPinjam: string;
   tanggalKembali: string;
   jamMulai: string;
@@ -68,10 +71,12 @@ function createInitialDetailValues(
   return {
     kelas: '',
     ruangan: '',
+    penanggungJawab: '',
     contactPhone: '',
     namaKegiatan: '',
     lokasiKegiatan: '',
     nomorSurat: '',
+    dokumenSurat: null,
     tanggalPinjam: verifiedRole === 'pj_mahasiswa' ? todayDate : '',
     tanggalKembali: verifiedRole === 'pj_mahasiswa' ? todayDate : '',
     jamMulai: '08:00',
@@ -259,6 +264,19 @@ export function useLoanBasket(verifiedRole: BorrowerType = 'pj_mahasiswa') {
     field: K,
     value: BasketDetailValues[K],
   ) {
+    if (
+      field === 'dokumenSurat' &&
+      value instanceof File &&
+      value.size > MAX_LOAN_DOCUMENT_SIZE_BYTES
+    ) {
+      setErrors((previous) => ({
+        ...previous,
+        dokumenSurat: 'Ukuran dokumen maksimal 5 MB.',
+      }));
+      setModalError(null);
+      return;
+    }
+
     const nextValue = (
       field === 'notes' && typeof value === 'string'
         ? value.slice(0, MAX_BASKET_NOTES_LENGTH)
@@ -323,6 +341,10 @@ export function useLoanBasket(verifiedRole: BorrowerType = 'pj_mahasiswa') {
         validationErrors.ruangan = 'Ruangan kuliah wajib diisi.';
       }
     } else {
+      if (!detailValues.penanggungJawab.trim()) {
+        validationErrors.penanggungJawab = 'Nama penanggung jawab wajib diisi.';
+      }
+
       if (!detailValues.contactPhone.trim()) {
         validationErrors.contactPhone = 'Nomor HP / WhatsApp wajib diisi.';
       }
@@ -338,6 +360,11 @@ export function useLoanBasket(verifiedRole: BorrowerType = 'pj_mahasiswa') {
       if (!detailValues.nomorSurat.trim()) {
         validationErrors.nomorSurat =
           'Nomor surat / proposal kegiatan wajib diisi.';
+      }
+
+      if (!detailValues.dokumenSurat) {
+        validationErrors.dokumenSurat =
+          'Dokumen surat peminjaman wajib diunggah.';
       }
 
       if (!detailValues.tanggalPinjam) {
@@ -391,6 +418,7 @@ export function useLoanBasket(verifiedRole: BorrowerType = 'pj_mahasiswa') {
     const purposeCategory = getPurposeCategory(verifiedRole);
     const trimmedKelas = detailValues.kelas.trim();
     const trimmedRuangan = detailValues.ruangan.trim();
+    const trimmedPenanggungJawab = detailValues.penanggungJawab.trim();
     const trimmedContactPhone = detailValues.contactPhone.trim();
     const trimmedNamaKegiatan = detailValues.namaKegiatan.trim();
     const trimmedLokasiKegiatan = detailValues.lokasiKegiatan.trim();
@@ -406,7 +434,10 @@ export function useLoanBasket(verifiedRole: BorrowerType = 'pj_mahasiswa') {
       itemCode: line.item.code,
       itemName: line.item.name,
       quantity: line.quantity,
-      borrowerName: activeUser.name,
+      borrowerName:
+        verifiedRole === 'organisasi_mahasiswa'
+          ? trimmedPenanggungJawab
+          : activeUser.name,
       borrowerNim: activeUser.nim,
       contactPhone:
         verifiedRole === 'organisasi_mahasiswa' ? trimmedContactPhone : '',
@@ -421,6 +452,7 @@ export function useLoanBasket(verifiedRole: BorrowerType = 'pj_mahasiswa') {
             namaKegiatan: trimmedNamaKegiatan,
             lokasiKegiatan: trimmedLokasiKegiatan,
             nomorSurat: trimmedNomorSurat,
+            dokumenSuratName: detailValues.dokumenSurat?.name,
           }),
       tanggalPinjam,
       jamMulai: detailValues.jamMulai,
