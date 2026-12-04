@@ -49,10 +49,18 @@ import { Button, Navbar } from '../shared/ui';
 export function App() {
   const location = useLocation();
 
-  // Portal Mahasiswa & Area Admin Jadwal menampilkan layout sidebar mandiri (light theme 1440w) tanpa Navbar ganda
+  // Portal Mahasiswa, Area Admin Jadwal, dan halaman autentikasi memakai layout mandiri tanpa Navbar ganda
+  const isAuthRoute =
+    location.pathname === '/login' ||
+    location.pathname === '/register' ||
+    location.pathname === '/verify-email' ||
+    location.pathname === '/forgot-password' ||
+    location.pathname === '/reset-password' ||
+    location.pathname === '/unauthorized';
+
   const isStandaloneSidebarRoute =
     location.pathname === '/' ||
-    location.pathname === '/login' ||
+    isAuthRoute ||
     location.pathname === '/peminjaman-barang' ||
     location.pathname === '/peminjaman-ruangan' ||
     location.pathname === '/riwayat-peminjaman' ||
@@ -190,38 +198,10 @@ export function App() {
         </Route>
 
         <Route path="/login" element={<LoginPage />} />
-        <Route
-          path="/register"
-          element={
-            <main>
-              <RegisterPage />
-            </main>
-          }
-        />
-        <Route
-          path="/verify-email"
-          element={
-            <main>
-              <EmailVerificationPage />
-            </main>
-          }
-        />
-        <Route
-          path="/forgot-password"
-          element={
-            <main>
-              <ForgotPasswordPage />
-            </main>
-          }
-        />
-        <Route
-          path="/reset-password"
-          element={
-            <main>
-              <ResetPasswordPage />
-            </main>
-          }
-        />
+        <Route path="/register" element={<RegisterPage />} />
+        <Route path="/verify-email" element={<EmailVerificationPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/unauthorized" element={<UnauthorizedPage />} />
         <Route
           path="/design-system"

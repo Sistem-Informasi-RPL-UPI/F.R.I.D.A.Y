@@ -2780,7 +2780,6 @@ main {
   background-image: url('/images/upicibiru.webp');
   background-size: cover;
   background-position: center;
-  overflow: hidden;
 }
 
 .login-shell__scrim {
@@ -2946,6 +2945,53 @@ main {
   font-size: 0.875rem;
 }
 
+.login-card .ds-field {
+  gap: 0.4rem;
+}
+
+.login-card .ds-field__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.login-card .ds-input {
+  padding: 0.9rem var(--space-4);
+  font-size: 0.9375rem;
+  border: 1px solid #d8e2f0;
+  border-radius: 0.75rem;
+  box-shadow: inset 0 1px 2px rgba(11, 34, 57, 0.04);
+  transition:
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.login-card .ds-input::placeholder {
+  color: #94a3b8;
+}
+
+.login-card .ds-input:focus {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 4px rgba(1, 1, 183, 0.12);
+}
+
+.login-card .ds-input:disabled {
+  background-color: var(--color-surface-muted);
+  cursor: not-allowed;
+}
+
+.login-card .ds-field__error {
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
 .login-form {
   display: flex;
   flex-direction: column;
@@ -3068,6 +3114,11 @@ main {
   box-shadow: 0 12px 26px rgba(4, 31, 82, 0.28);
   font-size: 0.9375rem;
   letter-spacing: 0.01em;
+  text-decoration: none;
+}
+
+.login-submit:hover {
+  text-decoration: none;
 }
 
 .login-submit:hover:not(:disabled) {

@@ -4,8 +4,9 @@ import { useForm } from 'react-hook-form';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { z } from 'zod';
 import { ApiError } from '../../../shared/api/client';
-import { Alert, Button, Card, FormField, Input } from '../../../shared/ui';
+import { Alert, Button, FormField, Input } from '../../../shared/ui';
 import { resetPassword } from '../api/authApi';
+import { AuthLayout } from '../components/AuthLayout';
 
 const passwordSchema = z
   .object({
@@ -42,63 +43,76 @@ export function ResetPasswordPage() {
   });
 
   return (
-    <main style={{ maxWidth: '32rem', margin: '3rem auto', padding: '1rem' }}>
-      <Card>
-        <h1>Atur ulang kata sandi</h1>
-        {!token || !email ? (
-          <Alert tone="warning">
-            Tautan pengaturan ulang tidak lengkap. Minta tautan baru.
-          </Alert>
-        ) : null}
-        {mutation.isError ? (
-          <Alert tone="danger" role="alert">
-            {mutation.error instanceof ApiError
-              ? mutation.error.message
-              : 'Kata sandi tidak dapat diatur ulang.'}
-          </Alert>
-        ) : null}
-        <form
-          onSubmit={form.handleSubmit((values) => mutation.mutate(values))}
-          noValidate
-          style={{ display: 'grid', gap: '1rem' }}
+    <AuthLayout
+      heroTitle={
+        <>
+          Atur Ulang
+          <br />
+          Kata Sandi
+        </>
+      }
+      cardTitle="Atur ulang kata sandi"
+      cardSubtitle="Buat kata sandi baru untuk akun UPI Anda."
+    >
+      {!token || !email ? (
+        <Alert tone="warning" className="login-card__alert">
+          Tautan pengaturan ulang tidak lengkap. Minta tautan baru.
+        </Alert>
+      ) : null}
+      {mutation.isError ? (
+        <Alert tone="danger" role="alert" className="login-card__alert">
+          {mutation.error instanceof ApiError
+            ? mutation.error.message
+            : 'Kata sandi tidak dapat diatur ulang.'}
+        </Alert>
+      ) : null}
+      <form
+        className="login-form"
+        onSubmit={form.handleSubmit((values) => mutation.mutate(values))}
+        noValidate
+      >
+        <FormField
+          id="reset-password"
+          label="Kata sandi baru"
+          error={form.formState.errors.password?.message}
         >
-          <FormField
+          <Input
             id="reset-password"
-            label="Kata sandi baru"
-            error={form.formState.errors.password?.message}
-          >
-            <Input
-              id="reset-password"
-              type="password"
-              autoComplete="new-password"
-              disabled={mutation.isPending || !token || !email}
-              {...form.register('password')}
-            />
-          </FormField>
-          <FormField
-            id="reset-confirmation"
-            label="Konfirmasi kata sandi"
-            error={form.formState.errors.password_confirmation?.message}
-          >
-            <Input
-              id="reset-confirmation"
-              type="password"
-              autoComplete="new-password"
-              disabled={mutation.isPending || !token || !email}
-              {...form.register('password_confirmation')}
-            />
-          </FormField>
-          <Button
-            type="submit"
+            type="password"
+            placeholder="Kata sandi baru (min. 8 karakter)"
+            autoComplete="new-password"
             disabled={mutation.isPending || !token || !email}
-          >
-            {mutation.isPending ? 'Menyimpan…' : 'Simpan kata sandi baru'}
-          </Button>
-        </form>
-        <p>
-          <Link to="/forgot-password">Minta tautan baru</Link>
-        </p>
-      </Card>
-    </main>
+            {...form.register('password')}
+          />
+        </FormField>
+        <FormField
+          id="reset-confirmation"
+          label="Konfirmasi kata sandi"
+          error={form.formState.errors.password_confirmation?.message}
+        >
+          <Input
+            id="reset-confirmation"
+            type="password"
+            placeholder="Konfirmasi kata sandi baru"
+            autoComplete="new-password"
+            disabled={mutation.isPending || !token || !email}
+            {...form.register('password_confirmation')}
+          />
+        </FormField>
+        <Button
+          type="submit"
+          size="lg"
+          className="login-submit"
+          disabled={mutation.isPending || !token || !email}
+        >
+          {mutation.isPending ? 'Menyimpan…' : 'Simpan kata sandi baru'}
+        </Button>
+      </form>
+      <nav className="login-links" aria-label="Navigasi atur ulang kata sandi">
+        <Link to="/forgot-password">Minta tautan baru</Link>
+        <span className="login-links__dot" aria-hidden="true" />
+        <Link to="/login">Kembali ke halaman masuk</Link>
+      </nav>
+    </AuthLayout>
   );
 }
