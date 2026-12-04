@@ -295,8 +295,36 @@ export function DaftarMataKuliahPage() {
                     <td>
                       <strong>{mk.sksDisplay}</strong>
                     </td>
-                    <td>{mk.dosen1?.display ?? mk.kodeDosen1 ?? '-'}</td>
-                    <td>{mk.dosen2?.display ?? mk.kodeDosen2 ?? '-'}</td>
+                    <td>
+                      {mk.dosen1?.display ?? mk.kodeDosen1 ?? '-'}
+                      {mk.kodeDosen2 && mk.activeDosenMode === 'dosen1' && (
+                        <span
+                          style={{
+                            marginLeft: '6px',
+                            fontSize: '0.72rem',
+                            fontWeight: 700,
+                            color: 'var(--color-primary)',
+                          }}
+                        >
+                          (Jadwal Aktif)
+                        </span>
+                      )}
+                    </td>
+                    <td>
+                      {mk.dosen2?.display ?? mk.kodeDosen2 ?? '-'}
+                      {mk.kodeDosen2 && mk.activeDosenMode === 'dosen2' && (
+                        <span
+                          style={{
+                            marginLeft: '6px',
+                            fontSize: '0.72rem',
+                            fontWeight: 700,
+                            color: 'var(--color-primary)',
+                          }}
+                        >
+                          (Jadwal Aktif)
+                        </span>
+                      )}
+                    </td>
                     <td>{mk.hariDisplay}</td>
                     <td>{mk.timeDisplay}</td>
                     <td>{mk.ruangDisplay}</td>
