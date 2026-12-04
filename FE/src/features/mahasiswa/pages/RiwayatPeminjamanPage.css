@@ -1,0 +1,195 @@
+.loan-history-page {
+  padding: var(--space-3) 0 var(--space-6);
+}
+
+.loan-history-header {
+  margin-bottom: var(--space-6);
+}
+
+.loan-history-eyebrow {
+  color: var(--color-primary);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.loan-history-header h1 {
+  margin: var(--space-1) 0;
+  color: var(--color-ink-primary);
+  font-size: 1.5rem;
+}
+
+.loan-history-header p,
+.loan-history-card__header p {
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: 0.85rem;
+}
+
+.loan-history-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--space-5);
+}
+
+.loan-history-card {
+  min-width: 0;
+  padding: var(--space-5);
+}
+
+.loan-history-card__header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.loan-history-card__header > div:nth-child(2) {
+  min-width: 0;
+  flex: 1;
+}
+
+.loan-history-card__header h2 {
+  margin: 0 0 4px;
+  color: var(--color-ink-primary);
+  font-size: 1rem;
+}
+
+.loan-history-card__header p {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.loan-history-card__header .ds-badge {
+  flex-shrink: 0;
+}
+
+.loan-history-card__icon {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  place-items: center;
+  border-radius: var(--radius-md);
+}
+
+.loan-history-card__icon--item {
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+
+.loan-history-card__icon--room {
+  color: #087f8c;
+  background: #e6f7f7;
+}
+
+.loan-history-list {
+  display: grid;
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+}
+
+.loan-history-entry {
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.loan-history-entry__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.loan-history-entry__top > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.loan-history-entry__top strong {
+  color: var(--color-ink-primary);
+  font-size: 0.88rem;
+}
+
+.loan-history-entry__top span:not(.ds-badge) {
+  color: var(--color-ink-muted);
+  font-size: 0.72rem;
+  overflow-wrap: anywhere;
+}
+
+.loan-history-entry__details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-top: var(--space-3);
+  color: var(--color-ink-secondary);
+  font-size: 0.76rem;
+}
+
+.loan-history-entry__details span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.loan-history-entry__context {
+  margin: var(--space-2) 0 0;
+  color: var(--color-ink-muted);
+  font-size: 0.76rem;
+}
+
+.loan-history-empty {
+  display: grid;
+  min-height: 180px;
+  align-content: center;
+  justify-items: center;
+  gap: var(--space-2);
+  padding: var(--space-5);
+  color: var(--color-ink-muted);
+  text-align: center;
+}
+
+.loan-history-empty p {
+  max-width: 290px;
+  margin: 0;
+  font-size: 0.84rem;
+}
+
+.loan-history-note {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: var(--space-4) 0 0;
+  color: var(--color-ink-muted);
+  font-size: 0.75rem;
+}
+
+@media (max-width: 900px) {
+  .loan-history-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 520px) {
+  .loan-history-card {
+    padding: var(--space-3);
+  }
+
+  .loan-history-card__header {
+    flex-wrap: wrap;
+  }
+
+  .loan-history-card__header .ds-badge {
+    margin-left: 54px;
+  }
+
+  .loan-history-entry__top {
+    flex-direction: column;
+  }
+}

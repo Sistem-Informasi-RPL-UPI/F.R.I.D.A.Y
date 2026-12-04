@@ -42,7 +42,7 @@ export function App() {
     location.pathname === '/' ||
     location.pathname.startsWith('/peminjaman-barang') ||
     location.pathname === '/peminjaman-ruangan' ||
-    location.pathname === '/riwayat-peminjaman' ||
+    location.pathname.startsWith('/riwayat-peminjaman') ||
     location.pathname === '/log-aktivitas' ||
     location.pathname === '/pengaturan-akun' ||
     location.pathname.startsWith('/admin');
@@ -112,6 +112,14 @@ export function App() {
           />
           <Route
             path="riwayat-peminjaman"
+            element={<Navigate to="/riwayat-peminjaman/pj" replace />}
+          />
+          <Route
+            path="riwayat-peminjaman/pj"
+            element={<RiwayatPeminjamanPage />}
+          />
+          <Route
+            path="riwayat-peminjaman/organisasi"
             element={<RiwayatPeminjamanPage />}
           />
           <Route path="log-aktivitas" element={<ActivityLogPage />} />
