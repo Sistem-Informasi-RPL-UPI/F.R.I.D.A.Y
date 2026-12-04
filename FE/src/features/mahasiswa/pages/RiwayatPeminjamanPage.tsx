@@ -1,4 +1,4 @@
-import { Archive, Building2, CalendarDays, Package, Users } from 'lucide-react';
+import { Archive, Building2, Package, Users } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router';
 import { Badge, Card } from '../../../shared/ui';
@@ -144,36 +144,50 @@ export function RiwayatPeminjamanPage() {
               />
             ) : (
               <div className="loan-history-list">
-                {filteredItems.map((record) => {
-                  const status = getItemStatus(record.status);
-                  return (
-                    <article className="loan-history-entry" key={record.id}>
-                      <div className="loan-history-entry__top">
-                        <div>
-                          <strong>{record.itemName}</strong>
-                          <span>{record.referenceNo}</span>
-                        </div>
-                        <Badge tone={status.tone}>{status.label}</Badge>
-                      </div>
-                      <div className="loan-history-entry__details">
-                        <span>
-                          <Package size={14} aria-hidden="true" />
-                          {record.quantity} unit
-                        </span>
-                        <span>
-                          <CalendarDays size={14} aria-hidden="true" />
-                          {formatDate(record.tanggalPinjam)} · {record.jamMulai}
-                          –{record.jamSelesai}
-                        </span>
-                      </div>
-                      <p className="loan-history-entry__context">
-                        {record.prodi ?? 'PJ Mahasiswa'}
-                        {record.kelas ? ` · Kelas ${record.kelas}` : ''}
-                        {record.ruangan ? ` · ${record.ruangan}` : ''}
-                      </p>
-                    </article>
-                  );
-                })}
+                <div className="loan-history-table-wrap">
+                  <table className="loan-history-table">
+                    <thead>
+                      <tr>
+                        <th>No. Referensi</th>
+                        <th>Barang</th>
+                        <th>Jumlah</th>
+                        <th>Tanggal &amp; Jam</th>
+                        <th>Keperluan</th>
+                        <th>Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredItems.map((record) => {
+                        const status = getItemStatus(record.status);
+                        return (
+                          <tr key={record.id}>
+                            <td>{record.referenceNo}</td>
+                            <td>
+                              <strong>{record.itemName}</strong>
+                            </td>
+                            <td>{record.quantity} unit</td>
+                            <td>
+                              {formatDate(record.tanggalPinjam)}
+                              <br />
+                              {record.jamMulai}–{record.jamSelesai}
+                            </td>
+                            <td>
+                              {record.prodi ?? 'PJ Mahasiswa'}
+                              {record.kelas ? ` · Kelas ${record.kelas}` : ''}
+                              {record.ruangan ? ` · ${record.ruangan}` : ''}
+                              {record.namaOrganisasi
+                                ? `${record.namaOrganisasi} · ${record.namaKegiatan ?? ''}`
+                                : ''}
+                            </td>
+                            <td>
+                              <Badge tone={status.tone}>{status.label}</Badge>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
           </Card>
@@ -207,45 +221,54 @@ export function RiwayatPeminjamanPage() {
               />
             ) : (
               <div className="loan-history-list">
-                {filteredRooms.map((record) => (
-                  <article className="loan-history-entry" key={record.id}>
-                    <div className="loan-history-entry__top">
-                      <div>
-                        <strong>{record.roomName}</strong>
-                        <span>
-                          {record.roomCode} · Gedung {record.buildingId}, Lantai{' '}
-                          {record.floor}
-                        </span>
-                      </div>
-                      <Badge
-                        tone={
-                          record.status === 'Disetujui'
-                            ? 'success'
-                            : record.status === 'Ditolak' ||
-                                record.status === 'Dibatalkan'
-                              ? 'danger'
-                              : 'accent'
-                        }
-                      >
-                        {record.status}
-                      </Badge>
-                    </div>
-                    <div className="loan-history-entry__details">
-                      <span>
-                        <CalendarDays size={14} aria-hidden="true" />
-                        {formatDate(record.date)} · {record.startTime}–
-                        {record.endTime}
-                      </span>
-                      <span>
-                        <Users size={14} aria-hidden="true" />
-                        {record.attendeeCount} peserta
-                      </span>
-                    </div>
-                    <p className="loan-history-entry__context">
-                      {record.purpose}
-                    </p>
-                  </article>
-                ))}
+                <div className="loan-history-table-wrap">
+                  <table className="loan-history-table">
+                    <thead>
+                      <tr>
+                        <th>No. Referensi</th>
+                        <th>Ruangan</th>
+                        <th>Hari &amp; Jam</th>
+                        <th>Keperluan</th>
+                        <th>Peserta</th>
+                        <th>Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredRooms.map((record) => (
+                        <tr key={record.id}>
+                          <td>{record.id}</td>
+                          <td>
+                            <strong>{record.roomCode}</strong>
+                            <br />
+                            {record.roomName} · Gedung {record.buildingId}, Lt.{' '}
+                            {record.floor}
+                          </td>
+                          <td>
+                            {formatDate(record.date)}
+                            <br />
+                            {record.startTime}–{record.endTime}
+                          </td>
+                          <td>{record.purpose}</td>
+                          <td>{record.attendeeCount} peserta</td>
+                          <td>
+                            <Badge
+                              tone={
+                                record.status === 'Disetujui'
+                                  ? 'success'
+                                  : record.status === 'Ditolak' ||
+                                      record.status === 'Dibatalkan'
+                                    ? 'danger'
+                                    : 'accent'
+                              }
+                            >
+                              {record.status}
+                            </Badge>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
           </Card>
