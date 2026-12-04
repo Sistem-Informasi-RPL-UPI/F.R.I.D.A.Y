@@ -1,8 +1,17 @@
+import {
+  ChevronRight,
+  Home,
+  Minus,
+  Plus,
+  ShoppingBasket,
+  Trash2,
+} from 'lucide-react';
 import { Badge, Card, PillButton } from '../../../shared/ui';
 import type { BorrowerType } from '../data/peminjamanBarang';
 import { useLoanBasket } from '../hooks/useLoanBasket';
 import { LoanBasketDetailModal } from './LoanBasketDetailModal';
 import { LoanBasketSuccessModal } from './LoanBasketSuccessModal';
+import { LoanItemIcon } from './LoanItemIcon';
 import { LoanItemIllustration } from './LoanItemIllustration';
 
 export interface LoanBasketViewProps {
@@ -68,7 +77,7 @@ export function LoanBasketView({
             className="mhs-basket-crumb__item mhs-basket-crumb__btn"
             onClick={closeDetail}
           >
-            <i className="bi bi-house-door" aria-hidden="true" />
+            <Home size={14} strokeWidth={2} aria-hidden="true" />
             <span>Katalog Inventaris</span>
           </button>
         ) : (
@@ -78,13 +87,15 @@ export function LoanBasketView({
             }`}
             aria-current={isStep1Active ? 'step' : undefined}
           >
-            <i className="bi bi-house-door" aria-hidden="true" />
+            <Home size={14} strokeWidth={2} aria-hidden="true" />
             <span>Katalog Inventaris</span>
           </span>
         )}
 
-        <i
-          className="bi bi-chevron-right mhs-basket-crumb__sep"
+        <ChevronRight
+          size={14}
+          strokeWidth={2}
+          className="mhs-basket-crumb__sep"
           aria-hidden="true"
         />
 
@@ -107,8 +118,10 @@ export function LoanBasketView({
           <span className="mhs-basket-crumb__item">Detail Peminjaman</span>
         )}
 
-        <i
-          className="bi bi-chevron-right mhs-basket-crumb__sep"
+        <ChevronRight
+          size={14}
+          strokeWidth={2}
+          className="mhs-basket-crumb__sep"
           aria-hidden="true"
         />
 
@@ -159,7 +172,11 @@ export function LoanBasketView({
                 {isBasketEmpty ? (
                   <Card className="mhs-basket-empty">
                     <div className="mhs-basket-empty__icon" aria-hidden="true">
-                      <i className="bi bi-basket3" />
+                      <ShoppingBasket
+                        size={24}
+                        strokeWidth={1.9}
+                        aria-hidden="true"
+                      />
                     </div>
                     <h3>Keranjang masih kosong</h3>
                     <p>
@@ -202,7 +219,7 @@ export function LoanBasketView({
                                 className="mhs-loan-item-card__icon"
                                 aria-hidden="true"
                               >
-                                <i className={item.iconClass} />
+                                <LoanItemIcon itemId={item.id} />
                               </div>
                               <Badge tone={stockTone}>{stockLabel}</Badge>
                             </div>
@@ -267,8 +284,9 @@ export function LoanBasketView({
                                     updateQuantity(item.id, quantity - 1)
                                   }
                                 >
-                                  <i
-                                    className="bi bi-dash-lg"
+                                  <Minus
+                                    size={14}
+                                    strokeWidth={2.2}
                                     aria-hidden="true"
                                   />
                                 </button>
@@ -287,8 +305,9 @@ export function LoanBasketView({
                                     updateQuantity(item.id, quantity + 1)
                                   }
                                 >
-                                  <i
-                                    className="bi bi-plus-lg"
+                                  <Plus
+                                    size={14}
+                                    strokeWidth={2.2}
                                     aria-hidden="true"
                                   />
                                 </button>
@@ -302,7 +321,6 @@ export function LoanBasketView({
                                 onClick={() => updateQuantity(item.id, 1)}
                               >
                                 <span>Pinjam Barang Tersebut</span>
-                                <i aria-hidden="true" />
                               </PillButton>
                             )}
                           </article>
@@ -354,8 +372,9 @@ export function LoanBasketView({
                                 aria-label={`Hapus ${line.item.name} dari keranjang`}
                                 onClick={() => updateQuantity(line.item.id, 0)}
                               >
-                                <i
-                                  className="bi bi-trash3"
+                                <Trash2
+                                  size={16}
+                                  strokeWidth={1.9}
                                   aria-hidden="true"
                                 />
                               </button>

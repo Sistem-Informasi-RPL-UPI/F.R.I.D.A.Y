@@ -1,3 +1,4 @@
+import { ChevronDown, Clock } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 const HOURS = Array.from({ length: 24 }, (_, index) =>
@@ -84,13 +85,20 @@ export function TimePicker({
         aria-expanded={isOpen}
         onClick={() => setIsOpen((previous) => !previous)}
       >
-        <i className="bi bi-clock ds-time-picker__icon" aria-hidden="true" />
+        <Clock
+          size={16}
+          strokeWidth={1.9}
+          className="ds-time-picker__icon"
+          aria-hidden="true"
+        />
         <span className="ds-time-picker__value">
           {selectedHour}:{selectedMinute}
         </span>
         <span className="ds-time-picker__suffix">WIB</span>
-        <i
-          className="bi bi-chevron-down ds-time-picker__chevron"
+        <ChevronDown
+          size={14}
+          strokeWidth={2}
+          className="ds-time-picker__chevron"
           aria-hidden="true"
         />
       </button>

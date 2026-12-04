@@ -1,3 +1,4 @@
+import { Check } from 'lucide-react';
 import { Badge, PillButton } from '../../../shared/ui';
 import type { BasketSubmissionSuccess } from '../hooks/useLoanBasket';
 
@@ -22,7 +23,7 @@ export function LoanBasketSuccessModal({
         onClick={(event) => event.stopPropagation()}
       >
         <div className="mhs-basket-success__icon" aria-hidden="true">
-          <i className="bi bi-check-lg" />
+          <Check size={28} strokeWidth={2.5} aria-hidden="true" />
         </div>
 
         <h2 id="basket-success-title" className="mhs-basket-success__title">

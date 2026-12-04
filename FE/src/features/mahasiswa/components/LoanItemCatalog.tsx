@@ -1,3 +1,4 @@
+import { ArrowRight } from 'lucide-react';
 import { Badge, Card, PillButton } from '../../../shared/ui';
 import {
   getBorrowerLabel,
@@ -5,6 +6,7 @@ import {
   type LoanItem,
   type LoanItemId,
 } from '../data/peminjamanBarang';
+import { LoanItemIcon } from './LoanItemIcon';
 
 export interface LoanItemCatalogProps {
   items: readonly LoanItem[];
@@ -67,7 +69,7 @@ export function LoanItemCatalog({
                       className="mhs-loan-item-card__icon"
                       aria-hidden="true"
                     >
-                      <i className={item.iconClass} />
+                      <LoanItemIcon itemId={item.id} />
                     </div>
                     <Badge tone={stockTone}>{stockLabel}</Badge>
                   </div>
@@ -122,7 +124,11 @@ export function LoanItemCatalog({
                         : 'Pinjam Barang Tersebut'}
                     </span>
                     {!isOutOfStock ? (
-                      <i className="bi bi-arrow-right" aria-hidden="true" />
+                      <ArrowRight
+                        size={16}
+                        strokeWidth={2}
+                        aria-hidden="true"
+                      />
                     ) : null}
                   </PillButton>
                 </Card>

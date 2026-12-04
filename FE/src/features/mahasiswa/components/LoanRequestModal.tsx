@@ -1,4 +1,5 @@
 import type { FormEvent } from 'react';
+import { X } from 'lucide-react';
 import { Alert, Badge, FormField, Input, PillButton } from '../../../shared/ui';
 import {
   getBorrowerLabel,
@@ -11,6 +12,7 @@ import {
 } from '../data/peminjamanBarang';
 import { LoanFormFieldsKegiatan } from './LoanFormFieldsKegiatan';
 import { LoanFormFieldsKuliah } from './LoanFormFieldsKuliah';
+import { LoanItemIcon } from './LoanItemIcon';
 
 export interface LoanRequestModalProps {
   items: readonly LoanItem[];
@@ -57,7 +59,7 @@ export function LoanRequestModal({
         <div className="mhs-loan-modal__header">
           <div className="mhs-loan-modal__title-wrap">
             <div className="mhs-loan-modal__icon" aria-hidden="true">
-              <i className={selectedItem.iconClass} />
+              <LoanItemIcon itemId={selectedItem.id} size={20} />
             </div>
             <div className="mhs-loan-modal__header-meta">
               <h4 id="loan-modal-title" className="mhs-loan-modal__title">
@@ -75,7 +77,7 @@ export function LoanRequestModal({
             aria-label="Tutup formulir"
             onClick={onClose}
           >
-            <i className="bi bi-x-lg" aria-hidden="true" />
+            <X size={16} strokeWidth={2} aria-hidden="true" />
           </button>
         </div>
 

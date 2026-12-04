@@ -1,3 +1,4 @@
+import { Calendar, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 const WEEKDAYS = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'] as const;
@@ -160,8 +161,10 @@ export function DatePicker({
         aria-expanded={isOpen}
         onClick={handleToggleOpen}
       >
-        <i
-          className="bi bi-calendar3 ds-date-picker__icon"
+        <Calendar
+          size={16}
+          strokeWidth={1.9}
+          className="ds-date-picker__icon"
           aria-hidden="true"
         />
         <span
@@ -173,8 +176,10 @@ export function DatePicker({
         >
           {displayValue || placeholder}
         </span>
-        <i
-          className="bi bi-chevron-down ds-date-picker__chevron"
+        <ChevronDown
+          size={14}
+          strokeWidth={2}
+          className="ds-date-picker__chevron"
           aria-hidden="true"
         />
       </button>
@@ -192,7 +197,7 @@ export function DatePicker({
               aria-label="Bulan sebelumnya"
               onClick={handlePrevMonth}
             >
-              <i className="bi bi-chevron-left" aria-hidden="true" />
+              <ChevronLeft size={16} strokeWidth={2} aria-hidden="true" />
             </button>
             <span className="ds-date-picker__month">
               {formatMonthTitle(viewMonth.year, viewMonth.month)}
@@ -203,7 +208,7 @@ export function DatePicker({
               aria-label="Bulan berikutnya"
               onClick={handleNextMonth}
             >
-              <i className="bi bi-chevron-right" aria-hidden="true" />
+              <ChevronRight size={16} strokeWidth={2} aria-hidden="true" />
             </button>
           </div>
 
