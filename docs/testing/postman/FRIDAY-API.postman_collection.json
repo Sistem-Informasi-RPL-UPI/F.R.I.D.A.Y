@@ -1,0 +1,606 @@
+{
+  "info": {
+    "name": "F.R.I.D.A.Y UPI Kampus Cibiru REST API",
+    "_postman_id": "b7f2c9a1-4d3e-4a8b-9f12-000000000002",
+    "description": "Automated API test collection for F.R.I.D.A.Y Laravel 13 + Sanctum SPA backend (Health, Identity/Auth, Facilities & Loans, Dosen, and Mind Mapping Jadwal).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "01 - Health & CSRF",
+      "item": [
+        {
+          "name": "Health Check (/up)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": "{{base_url}}/up"
+          }
+        },
+        {
+          "name": "Fetch Sanctum CSRF Cookie",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 204 No Content', function () {",
+                  "    pm.response.to.have.status(204);",
+                  "});",
+                  "const rawXsrf = pm.cookies.get('XSRF-TOKEN');",
+                  "pm.test('XSRF-TOKEN cookie is set', function () {",
+                  "    pm.expect(rawXsrf).to.be.a('string').and.not.empty;",
+                  "});",
+                  "if (rawXsrf) {",
+                  "    pm.environment.set('xsrf_token', decodeURIComponent(rawXsrf));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Origin", "value": "{{spa_origin}}" },
+              { "key": "Referer", "value": "{{spa_origin}}/" }
+            ],
+            "url": "{{base_url}}/sanctum/csrf-cookie"
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 - Auth & Security (Identity)",
+      "item": [
+        {
+          "name": "Login Negative - Tanpa Origin Header (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Rejects request outside SPA origin with 400', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});",
+                  "pm.test('Error code is invalid_request_context', function () {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.code).to.eql('invalid_request_context');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{admin_email}}\",\n  \"password\": \"{{admin_password}}\"\n}"
+            },
+            "url": "{{base_url}}/api/v1/auth/login"
+          }
+        },
+        {
+          "name": "Login Negative - Format Email Invalid (422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 422 Unprocessable Entity', function () {",
+                  "    pm.response.to.have.status(422);",
+                  "});",
+                  "pm.test('Error code is validation_failed', function () {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.code).to.eql('validation_failed');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Origin", "value": "{{spa_origin}}" },
+              { "key": "Referer", "value": "{{spa_origin}}/" },
+              { "key": "X-XSRF-TOKEN", "value": "{{xsrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"not-an-email\",\n  \"password\": \"secret123\"\n}"
+            },
+            "url": "{{base_url}}/api/v1/auth/login"
+          }
+        },
+        {
+          "name": "Register Negative - Domain Non-Kampus Ditolak (422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Rejects non-university email domain with 422', function () {",
+                  "    pm.response.to.have.status(422);",
+                  "});",
+                  "pm.test('Error code is validation_failed', function () {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.code).to.eql('validation_failed');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Origin", "value": "{{spa_origin}}" },
+              { "key": "Referer", "value": "{{spa_origin}}/" },
+              { "key": "X-XSRF-TOKEN", "value": "{{xsrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Outside User\",\n  \"email\": \"outside@gmail.com\",\n  \"password\": \"secret1234\",\n  \"password_confirmation\": \"secret1234\"\n}"
+            },
+            "url": "{{base_url}}/api/v1/auth/register"
+          }
+        },
+        {
+          "name": "Login Positive - Super Admin (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Cache-Control enforces no-store', function () {",
+                  "    pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store');",
+                  "});",
+                  "pm.test('Authenticated user role is super_admin', function () {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.data.role).to.eql('super_admin');",
+                  "});",
+                  "const refreshedXsrf = pm.cookies.get('XSRF-TOKEN');",
+                  "if (refreshedXsrf) {",
+                  "    pm.environment.set('xsrf_token', decodeURIComponent(refreshedXsrf));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Origin", "value": "{{spa_origin}}" },
+              { "key": "Referer", "value": "{{spa_origin}}/" },
+              { "key": "X-XSRF-TOKEN", "value": "{{xsrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{admin_email}}\",\n  \"password\": \"{{admin_password}}\"\n}"
+            },
+            "url": "{{base_url}}/api/v1/auth/login"
+          }
+        },
+        {
+          "name": "Get Current User (/auth/me)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Returns matching authenticated email', function () {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.data.email).to.eql(pm.environment.get('admin_email'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Origin", "value": "{{spa_origin}}" },
+              { "key": "Referer", "value": "{{spa_origin}}/" }
+            ],
+            "url": "{{base_url}}/api/v1/auth/me"
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 - Facilities & Loans",
+      "item": [
+        {
+          "name": "List Buildings",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Data is an array', function () {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.data).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Origin", "value": "{{spa_origin}}" },
+              { "key": "Referer", "value": "{{spa_origin}}/" }
+            ],
+            "url": "{{base_url}}/api/v1/facilities/buildings"
+          }
+        },
+        {
+          "name": "List Rooms",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Data is an array and saves sample_room_id if present', function () {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.data).to.be.an('array');",
+                  "    if (json.data.length > 0 && json.data[0].id) {",
+                  "        pm.environment.set('sample_room_id', String(json.data[0].id));",
+                  "    }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Origin", "value": "{{spa_origin}}" },
+              { "key": "Referer", "value": "{{spa_origin}}/" }
+            ],
+            "url": "{{base_url}}/api/v1/facilities/rooms"
+          }
+        },
+        {
+          "name": "List Room Loans",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Origin", "value": "{{spa_origin}}" },
+              { "key": "Referer", "value": "{{spa_origin}}/" }
+            ],
+            "url": "{{base_url}}/api/v1/loans/rooms"
+          }
+        },
+        {
+          "name": "Create Room Loan Negative - Super Admin Ditolak (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Rejects non-borrower role with 403 Forbidden', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Origin", "value": "{{spa_origin}}" },
+              { "key": "Referer", "value": "{{spa_origin}}/" },
+              { "key": "X-XSRF-TOKEN", "value": "{{xsrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"room_id\": {{sample_room_id}},\n  \"purpose\": \"Uji RBAC Peminjaman\",\n  \"start_at\": \"2026-12-20 09:00:00\",\n  \"end_at\": \"2026-12-20 11:00:00\",\n  \"attendee_count\": 20\n}"
+            },
+            "url": "{{base_url}}/api/v1/loans/rooms"
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 - Dosen, Mata Kuliah & Mind Mapping Jadwal",
+      "item": [
+        {
+          "name": "List 37 Ruangan Referensi",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Returns 37 reference rooms', function () {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.data).to.be.an('array').with.lengthOf(37);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Origin", "value": "{{spa_origin}}" },
+              { "key": "Referer", "value": "{{spa_origin}}/" }
+            ],
+            "url": "{{base_url}}/api/v1/ruangan"
+          }
+        },
+        {
+          "name": "List Dosen",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Origin", "value": "{{spa_origin}}" },
+              { "key": "Referer", "value": "{{spa_origin}}/" }
+            ],
+            "url": "{{base_url}}/api/v1/dosen"
+          }
+        },
+        {
+          "name": "Create Dosen Positive (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201 Created', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "pm.test('Lecturer code is normalized to DSN901', function () {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.data.kode).to.eql('DSN901');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Origin", "value": "{{spa_origin}}" },
+              { "key": "Referer", "value": "{{spa_origin}}/" },
+              { "key": "X-XSRF-TOKEN", "value": "{{xsrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"kode\": \" dsn901 \",\n  \"nama\": \"Dr. Penguji Otomatis\",\n  \"status\": \"Dosen Tetap\"\n}"
+            },
+            "url": "{{base_url}}/api/v1/dosen"
+          }
+        },
+        {
+          "name": "Create Dosen Negative - Duplikat Kode (422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Rejects duplicate lecturer code with 422', function () {",
+                  "    pm.response.to.have.status(422);",
+                  "});",
+                  "pm.test('Error code is DUPLICATE_LECTURER_CODE', function () {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.code).to.eql('DUPLICATE_LECTURER_CODE');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Origin", "value": "{{spa_origin}}" },
+              { "key": "Referer", "value": "{{spa_origin}}/" },
+              { "key": "X-XSRF-TOKEN", "value": "{{xsrf_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"kode\": \"dsn901\",\n  \"nama\": \"Dosen Duplikat\",\n  \"status\": \"Dosen Luar\"\n}"
+            },
+            "url": "{{base_url}}/api/v1/dosen"
+          }
+        },
+        {
+          "name": "Delete Dosen Uji Cleanup (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Origin", "value": "{{spa_origin}}" },
+              { "key": "Referer", "value": "{{spa_origin}}/" },
+              { "key": "X-XSRF-TOKEN", "value": "{{xsrf_token}}" }
+            ],
+            "url": "{{base_url}}/api/v1/dosen/{{created_dosen_code}}?force=1"
+          }
+        },
+        {
+          "name": "Get Jadwal Overview",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Origin", "value": "{{spa_origin}}" },
+              { "key": "Referer", "value": "{{spa_origin}}/" }
+            ],
+            "url": "{{base_url}}/api/v1/jadwal"
+          }
+        },
+        {
+          "name": "Get Mind Mapping Jadwal",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Origin", "value": "{{spa_origin}}" },
+              { "key": "Referer", "value": "{{spa_origin}}/" }
+            ],
+            "url": "{{base_url}}/api/v1/scheduling/mind-mapping"
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 - Session Cleanup",
+      "item": [
+        {
+          "name": "Logout (204)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 204 No Content', function () {",
+                  "    pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Origin", "value": "{{spa_origin}}" },
+              { "key": "Referer", "value": "{{spa_origin}}/" },
+              { "key": "X-XSRF-TOKEN", "value": "{{xsrf_token}}" }
+            ],
+            "url": "{{base_url}}/api/v1/auth/logout"
+          }
+        }
+      ]
+    }
+  ]
+}

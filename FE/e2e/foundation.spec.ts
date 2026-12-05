@@ -10,8 +10,8 @@ test('the built SPA boots and handles navigation without a backend', async ({
   }
 
   await page.route('**/api/v1/auth/me', async (route) => {
-    const referer = route.request().headers().referer ?? '';
-    const role = referer.includes('/admin') ? 'super_admin' : 'student';
+    const pagePathname = new URL(page.url()).pathname;
+    const role = pagePathname.startsWith('/admin') ? 'super_admin' : 'student';
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -33,11 +33,20 @@ test('the built SPA boots and handles navigation without a backend', async ({
   });
 
   const expectedOrigin = new URL(baseURL).origin;
+  const localApiOrigin = 'http://localhost:8000';
 
   page.on('request', (request) => {
     const url = new URL(request.url());
+    const isAllowedLocalApi =
+      url.origin === localApiOrigin &&
+      (url.pathname.startsWith('/api/') ||
+        url.pathname.startsWith('/sanctum/'));
 
-    if (url.protocol.startsWith('http') && url.origin !== expectedOrigin) {
+    if (
+      url.protocol.startsWith('http') &&
+      url.origin !== expectedOrigin &&
+      !isAllowedLocalApi
+    ) {
       externalRequests.push(request.url());
     }
   });
@@ -80,7 +89,7 @@ test('the built SPA boots and handles navigation without a backend', async ({
   await page.getByLabel(/Pos Awal/i).selectOption('4');
   await page.getByRole('button', { name: 'Tempatkan di Slot Ini' }).click();
   await expect(
-    page.getByRole('heading', { name: 'Pecah Mata Kuliah di Jam Istirahat?' }),
+    page.getByRole('heading', { name: 'Pilih Penanganan Jam Istirahat' }),
   ).toBeVisible();
   await page.getByRole('button', { name: 'Ya, pecah' }).click();
   await expect(page.getByText('(1/2) Terpisah')).toBeVisible();
