@@ -88,6 +88,7 @@ class AuthController extends Controller
         $credentials = [
             ...$data,
             'email' => strtolower($data['email']),
+            'password_confirmation' => $request->input('password_confirmation'),
         ];
         $status = Password::reset($credentials, function (User $user, string $password) use ($resetPassword, $credentials): void {
             $resetPassword->reset($user, [...$credentials, 'password' => $password]);
