@@ -7,8 +7,10 @@ use App\Modules\Facilities\Models\Item;
 use App\Modules\Facilities\Models\Room;
 use App\Modules\Identity\Models\UniversityDomain;
 use Database\Seeders\AdminUserSeeder;
+use Database\Seeders\UserSeeder;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 
 uses(DatabaseTransactions::class);
@@ -285,4 +287,37 @@ it('seeds default local super_admin and upi.edu allowlist idempotently via Admin
     $domain = UniversityDomain::query()->where('domain', 'upi.edu')->firstOrFail();
     expect($domain->is_active)->toBeTrue();
     expect(User::query()->where('email', 'admin@upi.edu')->count())->toBe(1);
+});
+
+it('seeds default local sarpras, student, and organization accounts idempotently via UserSeeder', function (): void {
+    $this->seed(UserSeeder::class);
+    $this->seed(UserSeeder::class);
+
+    $expectedAccounts = [
+        'sarpras@upi.edu' => 'sarpras',
+        'mahasiswa@upi.edu' => 'student',
+        'ormawa@upi.edu' => 'organization',
+    ];
+
+    foreach ($expectedAccounts as $email => $role) {
+        $user = User::query()->where('email', $email)->firstOrFail();
+        expect($user->role)->toBe($role);
+        expect($user->is_active)->toBeTrue();
+        expect($user->canUseAccount())->toBeTrue();
+        expect(Hash::check('password123', $user->password))->toBeTrue();
+        expect(User::query()->where('email', $email)->count())->toBe(1);
+
+        $this->assertDatabaseHas('audit_logs', [
+            'subject_id' => $user->id,
+            'action' => 'account.seeded',
+        ]);
+    }
+
+    $ormawa = User::query()->with('organization')->where('email', 'ormawa@upi.edu')->firstOrFail();
+    expect($ormawa->organization)->not->toBeNull();
+    expect($ormawa->organization->code)->toBe('HIMARPL');
+    expect($ormawa->organization->name)->toBe('HIMA RPL');
+
+    $domain = UniversityDomain::query()->where('domain', 'upi.edu')->firstOrFail();
+    expect($domain->is_active)->toBeTrue();
 });
