@@ -1,4 +1,5 @@
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router';
+import { useAuth } from '../features/auth';
 import {
   AdminDashboardPage,
   AdminNotifikasiPage,
@@ -45,6 +46,16 @@ import {
 import { SchedulingPage } from '../features/scheduling';
 import { JadwalProvider } from '../shared/jadwal';
 import { Button, Navbar } from '../shared/ui';
+
+function PeminjamanBarangRoute() {
+  const auth = useAuth();
+  const route =
+    auth.data?.role === 'organization'
+      ? '/peminjaman-barang/organisasi'
+      : '/peminjaman-barang/pj';
+
+  return <Navigate to={route} replace />;
+}
 
 export function App() {
   const location = useLocation();
@@ -115,7 +126,7 @@ export function App() {
             <Route index element={<MahasiswaDashboardPage />} />
             <Route
               path="peminjaman-barang"
-              element={<Navigate to="/peminjaman-barang/pj" replace />}
+              element={<PeminjamanBarangRoute />}
             />
             <Route
               path="peminjaman-barang/pj"

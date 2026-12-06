@@ -209,7 +209,7 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
   });
 
   it('routes /peminjaman-barang/pj to the PJ Mahasiswa basket and /peminjaman-barang/organisasi to the Organisasi Mahasiswa catalog', () => {
-    const pjRender = renderApp('/peminjaman-barang');
+    const pjRender = renderApp('/peminjaman-barang', 'student');
 
     expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).toBeNull();
     expect(
@@ -235,7 +235,7 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
     expect(screen.queryByRole('heading', { name: 'Speaker' })).toBeNull();
     pjRender.unmount();
 
-    renderApp('/peminjaman-barang/organisasi', 'organization');
+    const organizationRender = renderApp('/peminjaman-barang', 'organization');
 
     expect(
       screen.getByRole('heading', {
@@ -247,5 +247,12 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
       screen.getByRole('heading', { name: 'Proyektor Epson EB-X06' }),
     ).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Speaker' })).toBeTruthy();
+    organizationRender.unmount();
+
+    renderApp('/peminjaman-barang/pj', 'organization');
+
+    expect(
+      screen.getByRole('heading', { name: 'Peminjaman Barang Kuliah' }),
+    ).toBeTruthy();
   });
 });
