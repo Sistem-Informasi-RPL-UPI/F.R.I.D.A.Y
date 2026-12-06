@@ -208,6 +208,25 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
     expect(screen.getByText('Ormawa • HIMA RPL')).toBeTruthy();
   });
 
+  it('routes generic item-loan and history paths according to the authenticated account role', () => {
+    const studentRender = renderApp('/riwayat-peminjaman', 'student');
+
+    expect(
+      screen.getByRole('heading', { name: 'Riwayat Peminjaman' }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('heading', { name: 'Riwayat Peminjaman Barang' }),
+    ).toBeTruthy();
+    studentRender.unmount();
+
+    renderApp('/riwayat-peminjaman', 'organization');
+
+    expect(
+      screen.getByRole('heading', { name: 'Riwayat Peminjaman Barang' }),
+    ).toBeTruthy();
+    expect(screen.getAllByText('Organisasi · HIMARPL')).toHaveLength(2);
+  });
+
   it('routes /peminjaman-barang/pj to the PJ Mahasiswa basket and /peminjaman-barang/organisasi to the Organisasi Mahasiswa catalog', () => {
     const pjRender = renderApp('/peminjaman-barang', 'student');
 

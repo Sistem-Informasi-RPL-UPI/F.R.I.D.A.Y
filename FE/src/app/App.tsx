@@ -57,6 +57,16 @@ function PeminjamanBarangRoute() {
   return <Navigate to={route} replace />;
 }
 
+function RiwayatPeminjamanRoute() {
+  const auth = useAuth();
+  const route =
+    auth.data?.role === 'organization'
+      ? '/riwayat-peminjaman/organisasi'
+      : '/riwayat-peminjaman/pj';
+
+  return <Navigate to={route} replace />;
+}
+
 export function App() {
   const location = useLocation();
 
@@ -149,7 +159,7 @@ export function App() {
             />
             <Route
               path="riwayat-peminjaman"
-              element={<Navigate to="/riwayat-peminjaman/pj" replace />}
+              element={<RiwayatPeminjamanRoute />}
             />
             <Route
               path="riwayat-peminjaman/pj"
