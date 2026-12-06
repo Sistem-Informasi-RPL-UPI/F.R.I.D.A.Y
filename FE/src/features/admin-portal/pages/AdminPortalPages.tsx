@@ -419,6 +419,7 @@ export function AdminPeminjamanBarangPage() {
       qty: '1 Unit',
       tanggal: '19 Jun 2025 • 08:40–11:10',
       keperluan: 'Seminar Proposal Tugas Akhir',
+      borrowerType: 'pj_mahasiswa' as const,
       status: 'Menunggu Persetujuan',
     },
     {
@@ -428,6 +429,7 @@ export function AdminPeminjamanBarangPage() {
       qty: '2 Set',
       tanggal: '20 Jun 2025 • 13:00–15:30',
       keperluan: 'Praktikum Sistem Tertanam',
+      borrowerType: 'pj_mahasiswa' as const,
       status: 'Disetujui',
     },
     {
@@ -437,6 +439,7 @@ export function AdminPeminjamanBarangPage() {
       qty: '1 Unit',
       tanggal: '02 Jun 2025 • 07:50–12:00',
       keperluan: 'Dokumentasi Pameran Inovasi Digital',
+      borrowerType: 'organisasi_mahasiswa' as const,
       status: 'Dikembalikan',
     },
   ]);
@@ -446,6 +449,12 @@ export function AdminPeminjamanBarangPage() {
       !search.trim() ||
       i.mahasiswa.toLowerCase().includes(search.toLowerCase()) ||
       i.barang.toLowerCase().includes(search.toLowerCase()),
+  );
+  const pjLoans = filtered.filter(
+    (item) => item.borrowerType === 'pj_mahasiswa',
+  );
+  const organizationLoans = filtered.filter(
+    (item) => item.borrowerType === 'organisasi_mahasiswa',
   );
 
   return (
@@ -479,105 +488,117 @@ export function AdminPeminjamanBarangPage() {
         </div>
       </header>
 
-      <Card>
-        <div className="ds-table-wrap">
-          <table className="ds-table">
-            <thead>
-              <tr>
-                <th>No. Referensi</th>
-                <th>Mahasiswa Peminjam</th>
-                <th>Barang &amp; Jumlah</th>
-                <th>Waktu Peminjaman</th>
-                <th>Keperluan</th>
-                <th>Status</th>
-                <th>Aksi Admin</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((item) => (
-                <tr key={item.id}>
-                  <td>
-                    <strong>{item.id}</strong>
-                  </td>
-                  <td>{item.mahasiswa}</td>
-                  <td>
-                    <strong>{item.barang}</strong> ({item.qty})
-                  </td>
-                  <td>{item.tanggal}</td>
-                  <td>{item.keperluan}</td>
-                  <td>
-                    <Badge
-                      tone={
-                        item.status === 'Disetujui'
-                          ? 'success'
-                          : item.status === 'Menunggu Persetujuan'
-                            ? 'accent'
-                            : 'secondary'
-                      }
-                    >
-                      {item.status}
-                    </Badge>
-                  </td>
-                  <td>
-                    {item.status === 'Menunggu Persetujuan' ? (
-                      <div style={{ display: 'flex', gap: '0.4rem' }}>
-                        <Button
-                          size="sm"
-                          variant="primary"
-                          onClick={() =>
-                            setItems((prev) =>
-                              prev.map((x) =>
-                                x.id === item.id
-                                  ? { ...x, status: 'Disetujui' }
-                                  : x,
-                              ),
-                            )
+      {[
+        { title: 'Peminjaman dari PJ Mahasiswa', loans: pjLoans },
+        { title: 'Peminjaman dari Organisasi', loans: organizationLoans },
+      ].map(({ title, loans }) => (
+        <Card key={title}>
+          <h5 style={{ marginTop: 0 }}>{title}</h5>
+          {loans.length === 0 ? (
+            <p style={{ color: 'var(--color-ink-secondary)', marginBottom: 0 }}>
+              Tidak ada pengajuan peminjaman.
+            </p>
+          ) : (
+            <div className="ds-table-wrap">
+              <table className="ds-table">
+                <thead>
+                  <tr>
+                    <th>No. Referensi</th>
+                    <th>Peminjam</th>
+                    <th>Barang &amp; Jumlah</th>
+                    <th>Waktu Peminjaman</th>
+                    <th>Keperluan</th>
+                    <th>Status</th>
+                    <th>Aksi Admin</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {loans.map((item) => (
+                    <tr key={item.id}>
+                      <td>
+                        <strong>{item.id}</strong>
+                      </td>
+                      <td>{item.mahasiswa}</td>
+                      <td>
+                        <strong>{item.barang}</strong> ({item.qty})
+                      </td>
+                      <td>{item.tanggal}</td>
+                      <td>{item.keperluan}</td>
+                      <td>
+                        <Badge
+                          tone={
+                            item.status === 'Disetujui'
+                              ? 'success'
+                              : item.status === 'Menunggu Persetujuan'
+                                ? 'accent'
+                                : 'secondary'
                           }
                         >
-                          Setujui
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="danger"
-                          onClick={() =>
-                            setItems((prev) =>
-                              prev.map((x) =>
-                                x.id === item.id
-                                  ? { ...x, status: 'Ditolak' }
-                                  : x,
-                              ),
-                            )
-                          }
-                        >
-                          Tolak
-                        </Button>
-                      </div>
-                    ) : item.status === 'Disetujui' ? (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() =>
-                          setItems((prev) =>
-                            prev.map((x) =>
-                              x.id === item.id
-                                ? { ...x, status: 'Dikembalikan' }
-                                : x,
-                            ),
-                          )
-                        }
-                      >
-                        Tandai Dikembalikan
-                      </Button>
-                    ) : (
-                      <span>Selesai</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Card>
+                          {item.status}
+                        </Badge>
+                      </td>
+                      <td>
+                        {item.status === 'Menunggu Persetujuan' ? (
+                          <div style={{ display: 'flex', gap: '0.4rem' }}>
+                            <Button
+                              size="sm"
+                              variant="primary"
+                              onClick={() =>
+                                setItems((prev) =>
+                                  prev.map((x) =>
+                                    x.id === item.id
+                                      ? { ...x, status: 'Disetujui' }
+                                      : x,
+                                  ),
+                                )
+                              }
+                            >
+                              Setujui
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="danger"
+                              onClick={() =>
+                                setItems((prev) =>
+                                  prev.map((x) =>
+                                    x.id === item.id
+                                      ? { ...x, status: 'Ditolak' }
+                                      : x,
+                                  ),
+                                )
+                              }
+                            >
+                              Tolak
+                            </Button>
+                          </div>
+                        ) : item.status === 'Disetujui' ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              setItems((prev) =>
+                                prev.map((x) =>
+                                  x.id === item.id
+                                    ? { ...x, status: 'Dikembalikan' }
+                                    : x,
+                                ),
+                              )
+                            }
+                          >
+                            Tandai Dikembalikan
+                          </Button>
+                        ) : (
+                          <span>Selesai</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+      ))}
     </div>
   );
 }
