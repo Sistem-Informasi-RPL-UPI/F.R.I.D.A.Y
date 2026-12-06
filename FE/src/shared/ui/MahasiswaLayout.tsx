@@ -18,6 +18,8 @@ export function MahasiswaLayout({
   const pageTitles: Record<string, string> = {
     '/': 'Dashboard',
     '/peminjaman-barang': 'Peminjaman Barang',
+    '/peminjaman-barang/pj': 'Peminjaman Barang Kuliah',
+    '/peminjaman-barang/organisasi': 'Peminjaman Barang Kegiatan',
     '/peminjaman-ruangan': 'Peminjaman Ruangan',
     '/riwayat-peminjaman': 'Riwayat Peminjaman',
     '/log-aktivitas': 'Log Aktivitas',
@@ -25,9 +27,14 @@ export function MahasiswaLayout({
   };
 
   const currentTitle = pageTitles[location.pathname] ?? 'Portal Mahasiswa';
+  const isBasketWorkspace = location.pathname.startsWith('/peminjaman-barang');
 
   return (
-    <div className="mhs-container">
+    <div
+      className={`mhs-container ${
+        isBasketWorkspace ? 'mhs-container--workspace' : ''
+      }`}
+    >
       <MahasiswaSidebar onLogout={onLogout} />
 
       <div className="mhs-main-area">

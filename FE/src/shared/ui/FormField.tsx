@@ -8,10 +8,19 @@ export interface FormFieldProps {
 }
 
 export function FormField({ id, label, error, children }: FormFieldProps) {
+  const hasRequiredMarker = label.endsWith(' *');
+  const labelText = hasRequiredMarker ? label.slice(0, -2) : label;
+
   return (
     <div className="ds-field">
       <label className="ds-field__label" htmlFor={id}>
-        {label}
+        {labelText}
+        {hasRequiredMarker ? (
+          <>
+            {' '}
+            <span className="ds-field__required">*</span>
+          </>
+        ) : null}
       </label>
       {children}
       {error ? (

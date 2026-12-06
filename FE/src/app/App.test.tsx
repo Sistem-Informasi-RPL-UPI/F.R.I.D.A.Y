@@ -207,4 +207,45 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
 
     expect(screen.getByText('Ormawa • HIMA RPL')).toBeTruthy();
   });
+
+  it('routes /peminjaman-barang/pj to the PJ Mahasiswa basket and /peminjaman-barang/organisasi to the Organisasi Mahasiswa catalog', () => {
+    const pjRender = renderApp('/peminjaman-barang');
+
+    expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).toBeNull();
+    expect(
+      screen.getByRole('heading', {
+        name: 'Peminjaman Barang Kuliah',
+      }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('link', { name: 'Area Admin Jadwal' }),
+    ).toBeTruthy();
+    expect(screen.getByText('Test User')).toBeTruthy();
+    expect(screen.getByText('Mahasiswa')).toBeTruthy();
+    expect(
+      screen.getByRole('heading', { name: 'Katalog Inventaris' }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('heading', { name: 'Proyektor Epson EB-X06' }),
+    ).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Kabel HDMI' })).toBeTruthy();
+    expect(
+      screen.getByRole('heading', { name: 'Terminal Listrik' }),
+    ).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Speaker' })).toBeNull();
+    pjRender.unmount();
+
+    renderApp('/peminjaman-barang/organisasi', 'organization');
+
+    expect(
+      screen.getByRole('heading', {
+        name: 'Peminjaman Barang Kegiatan',
+      }),
+    ).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Kabel HDMI' })).toBeTruthy();
+    expect(
+      screen.getByRole('heading', { name: 'Proyektor Epson EB-X06' }),
+    ).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Speaker' })).toBeTruthy();
+  });
 });

@@ -61,9 +61,9 @@ export function App() {
   const isStandaloneSidebarRoute =
     location.pathname === '/' ||
     isAuthRoute ||
-    location.pathname === '/peminjaman-barang' ||
+    location.pathname.startsWith('/peminjaman-barang') ||
     location.pathname === '/peminjaman-ruangan' ||
-    location.pathname === '/riwayat-peminjaman' ||
+    location.pathname.startsWith('/riwayat-peminjaman') ||
     location.pathname === '/log-aktivitas' ||
     location.pathname === '/pengaturan-akun' ||
     location.pathname === '/ubah-kata-sandi' ||
@@ -115,7 +115,22 @@ export function App() {
             <Route index element={<MahasiswaDashboardPage />} />
             <Route
               path="peminjaman-barang"
-              element={<PeminjamanBarangPage />}
+              element={<Navigate to="/peminjaman-barang/pj" replace />}
+            />
+            <Route
+              path="peminjaman-barang/pj"
+              element={
+                <PeminjamanBarangPage key="pj" verifiedRole="pj_mahasiswa" />
+              }
+            />
+            <Route
+              path="peminjaman-barang/organisasi"
+              element={
+                <PeminjamanBarangPage
+                  key="organisasi"
+                  verifiedRole="organisasi_mahasiswa"
+                />
+              }
             />
             <Route
               path="peminjaman-ruangan"
@@ -123,6 +138,14 @@ export function App() {
             />
             <Route
               path="riwayat-peminjaman"
+              element={<Navigate to="/riwayat-peminjaman/pj" replace />}
+            />
+            <Route
+              path="riwayat-peminjaman/pj"
+              element={<RiwayatPeminjamanPage />}
+            />
+            <Route
+              path="riwayat-peminjaman/organisasi"
               element={<RiwayatPeminjamanPage />}
             />
             <Route path="log-aktivitas" element={<ActivityLogPage />} />
