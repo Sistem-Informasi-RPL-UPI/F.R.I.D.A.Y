@@ -24,3 +24,4 @@ export {
   type MahasiswaSidebarProps,
 } from './MahasiswaSidebar';
 export { Navbar, type NavbarProps } from './Navbar';
+export { Pagination, type PaginationProps } from './Pagination';

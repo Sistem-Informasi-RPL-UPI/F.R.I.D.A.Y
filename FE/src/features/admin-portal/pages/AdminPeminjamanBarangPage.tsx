@@ -1,6 +1,6 @@
 import { Check, Eye, FileText, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Badge, Card, Input } from '../../../shared/ui';
+import { Badge, Card, Input, Pagination } from '../../../shared/ui';
 import {
   getBorrowerLabel,
   getPurposeLabel,
@@ -56,6 +56,8 @@ function formatScheduleRange(record: ItemLoanRecord): string {
   return `${startLabel} – ${endLabel} · ${record.jamMulai}–${record.jamSelesai}`;
 }
 
+const ITEMS_PER_PAGE = 5;
+
 export function AdminPeminjamanBarangPage() {
   const [initialState] = useState(() => loadLoanState());
   const [items, setItems] = useState<LoanItem[]>(initialState.items);
@@ -63,6 +65,8 @@ export function AdminPeminjamanBarangPage() {
     initialState.records,
   );
   const [search, setSearch] = useState('');
+  const [pjPage, setPjPage] = useState(1);
+  const [orgPage, setOrgPage] = useState(1);
   const [selectedLoanId, setSelectedLoanId] = useState<string | null>(null);
 
   const selectedRecord = selectedLoanId
@@ -142,11 +146,15 @@ export function AdminPeminjamanBarangPage() {
     title: string;
     role: BorrowerType;
     loans: readonly ItemLoanRecord[];
+    page: number;
+    setPage: (page: number) => void;
   }[] = [
     {
       title: 'Peminjaman dari PJ Mahasiswa',
       role: 'pj_mahasiswa',
       loans: filtered.filter((item) => item.borrowerType === 'pj_mahasiswa'),
+      page: pjPage,
+      setPage: setPjPage,
     },
     {
       title: 'Peminjaman dari Organisasi',
@@ -154,6 +162,8 @@ export function AdminPeminjamanBarangPage() {
       loans: filtered.filter(
         (item) => item.borrowerType === 'organisasi_mahasiswa',
       ),
+      page: orgPage,
+      setPage: setOrgPage,
     },
   ];
 
@@ -234,13 +244,24 @@ export function AdminPeminjamanBarangPage() {
           <Input
             placeholder="Cari peminjam, organisasi, barang, atau dokumen..."
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPjPage(1);
+              setOrgPage(1);
+            }}
           />
         </div>
       </header>
 
-      {sections.map(({ title, role, loans }) => {
+      {sections.map(({ title, role, loans, page, setPage }) => {
         const isOrganizationTable = role === 'organisasi_mahasiswa';
+        const pageCount = Math.max(1, Math.ceil(loans.length / ITEMS_PER_PAGE));
+        const safePage = Math.min(page, pageCount);
+        const startIndex = (safePage - 1) * ITEMS_PER_PAGE;
+        const visibleLoans = loans.slice(
+          startIndex,
+          startIndex + ITEMS_PER_PAGE,
+        );
 
         return (
           <Card key={title}>
@@ -252,104 +273,115 @@ export function AdminPeminjamanBarangPage() {
                 Tidak ada pengajuan peminjaman.
               </p>
             ) : (
-              <div className="ds-table-wrap">
-                <table className="ds-table" aria-label={title}>
-                  <thead>
-                    <tr>
-                      <th>No. Referensi</th>
-                      <th>
-                        {isOrganizationTable ? 'Organisasi & PJ' : 'Peminjam'}
-                      </th>
-                      <th>Barang &amp; Jumlah</th>
-                      <th>
-                        {isOrganizationTable
-                          ? 'Jadwal & Kegiatan'
-                          : 'Jadwal & Ruangan'}
-                      </th>
-                      {isOrganizationTable ? <th>Dokumen Surat</th> : null}
-                      <th>Status</th>
-                      <th>Aksi Admin</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {loans.map((record) => {
-                      const statusMeta = getStatusMeta(record.status);
+              <>
+                <div className="ds-table-wrap">
+                  <table className="ds-table" aria-label={title}>
+                    <thead>
+                      <tr>
+                        <th>No. Referensi</th>
+                        <th>
+                          {isOrganizationTable ? 'Organisasi & PJ' : 'Peminjam'}
+                        </th>
+                        <th>Barang &amp; Jumlah</th>
+                        <th>
+                          {isOrganizationTable
+                            ? 'Jadwal & Kegiatan'
+                            : 'Jadwal & Ruangan'}
+                        </th>
+                        {isOrganizationTable ? <th>Dokumen Surat</th> : null}
+                        <th>Status</th>
+                        <th>Aksi Admin</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {visibleLoans.map((record) => {
+                        const statusMeta = getStatusMeta(record.status);
 
-                      return (
-                        <tr key={record.id}>
-                          <td>
-                            <strong>{record.referenceNo}</strong>
-                          </td>
-                          <td>
-                            {isOrganizationTable ? (
-                              <>
-                                <strong>
-                                  {record.namaOrganisasi ?? 'Organisasi'}
-                                </strong>
-                                <div className="admin-loan-cell-sub">
-                                  PJ: {record.borrowerName} (
-                                  {record.borrowerNim})
-                                </div>
-                              </>
-                            ) : (
-                              <>
-                                <strong>{record.borrowerName}</strong>
-                                <div className="admin-loan-cell-sub">
-                                  NIM {record.borrowerNim} ·{' '}
-                                  {record.prodi ?? 'RPL'}{' '}
-                                  {record.kelas ? `(${record.kelas})` : ''}
-                                </div>
-                              </>
-                            )}
-                          </td>
-                          <td>
-                            <strong>{record.itemName}</strong>
-                            <div className="admin-loan-cell-sub">
-                              {record.quantity} unit · {record.itemCode}
-                            </div>
-                          </td>
-                          <td>
-                            <div>{formatScheduleRange(record)}</div>
-                            <div className="admin-loan-cell-sub">
-                              {isOrganizationTable
-                                ? (record.namaKegiatan ?? '-')
-                                : (record.ruangan ?? '-')}
-                            </div>
-                          </td>
-                          {isOrganizationTable ? (
+                        return (
+                          <tr key={record.id}>
                             <td>
-                              {record.dokumenSuratName ? (
-                                <button
-                                  type="button"
-                                  className="admin-loan-doc-chip"
-                                  onClick={() => setSelectedLoanId(record.id)}
-                                >
-                                  <FileText
-                                    size={14}
-                                    strokeWidth={2}
-                                    aria-hidden="true"
-                                  />
-                                  <span>{record.dokumenSuratName}</span>
-                                </button>
+                              <strong>{record.referenceNo}</strong>
+                            </td>
+                            <td>
+                              {isOrganizationTable ? (
+                                <>
+                                  <strong>
+                                    {record.namaOrganisasi ?? 'Organisasi'}
+                                  </strong>
+                                  <div className="admin-loan-cell-sub">
+                                    PJ: {record.borrowerName} (
+                                    {record.borrowerNim})
+                                  </div>
+                                </>
                               ) : (
-                                <span className="admin-loan-cell-sub">
-                                  Belum ada dokumen
-                                </span>
+                                <>
+                                  <strong>{record.borrowerName}</strong>
+                                  <div className="admin-loan-cell-sub">
+                                    NIM {record.borrowerNim} ·{' '}
+                                    {record.prodi ?? 'RPL'}{' '}
+                                    {record.kelas ? `(${record.kelas})` : ''}
+                                  </div>
+                                </>
                               )}
                             </td>
-                          ) : null}
-                          <td>
-                            <Badge tone={statusMeta.tone}>
-                              {statusMeta.label}
-                            </Badge>
-                          </td>
-                          <td>{renderAdminActions(record)}</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                            <td>
+                              <strong>{record.itemName}</strong>
+                              <div className="admin-loan-cell-sub">
+                                {record.quantity} unit · {record.itemCode}
+                              </div>
+                            </td>
+                            <td>
+                              <div>{formatScheduleRange(record)}</div>
+                              <div className="admin-loan-cell-sub">
+                                {isOrganizationTable
+                                  ? (record.namaKegiatan ?? '-')
+                                  : (record.ruangan ?? '-')}
+                              </div>
+                            </td>
+                            {isOrganizationTable ? (
+                              <td>
+                                {record.dokumenSuratName ? (
+                                  <button
+                                    type="button"
+                                    className="admin-loan-doc-chip"
+                                    onClick={() => setSelectedLoanId(record.id)}
+                                  >
+                                    <FileText
+                                      size={14}
+                                      strokeWidth={2}
+                                      aria-hidden="true"
+                                    />
+                                    <span>{record.dokumenSuratName}</span>
+                                  </button>
+                                ) : (
+                                  <span className="admin-loan-cell-sub">
+                                    Belum ada dokumen
+                                  </span>
+                                )}
+                              </td>
+                            ) : null}
+                            <td>
+                              <Badge tone={statusMeta.tone}>
+                                {statusMeta.label}
+                              </Badge>
+                            </td>
+                            <td>{renderAdminActions(record)}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                <Pagination
+                  currentPage={safePage}
+                  totalItems={loans.length}
+                  pageSize={ITEMS_PER_PAGE}
+                  onPageChange={setPage}
+                  ariaLabel={`Navigasi halaman ${title}`}
+                  itemLabel="pengajuan"
+                />
+              </>
             )}
           </Card>
         );
