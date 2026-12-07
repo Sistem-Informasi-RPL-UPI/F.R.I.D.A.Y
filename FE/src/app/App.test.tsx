@@ -274,4 +274,37 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
       screen.getByRole('heading', { name: 'Peminjaman Barang Kuliah' }),
     ).toBeTruthy();
   });
+
+  it('allows super_admin and sarpras to switch between admin portal and Portal Mahasiswa', () => {
+    const superAdminRender = renderApp('/admin/dashboard', 'super_admin');
+    expect(screen.getByText('Dashboard Admin Akademik')).toBeTruthy();
+
+    fireEvent.click(
+      screen.getByRole('link', { name: /Lihat Portal Mahasiswa/i }),
+    );
+
+    expect(
+      screen.getByRole('heading', { name: 'Halo, Alya Rahmadani' }),
+    ).toBeTruthy();
+    expect(screen.getByText('Admin Utama')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('link', { name: 'Area Admin Jadwal' }));
+    expect(screen.getByText('Dashboard Admin Akademik')).toBeTruthy();
+    superAdminRender.unmount();
+
+    renderApp('/admin/dashboard', 'sarpras');
+    expect(screen.getByText('Dashboard Admin Akademik')).toBeTruthy();
+
+    fireEvent.click(
+      screen.getByRole('link', { name: /Lihat Portal Mahasiswa/i }),
+    );
+
+    expect(
+      screen.getByRole('heading', { name: 'Halo, Alya Rahmadani' }),
+    ).toBeTruthy();
+    expect(screen.getByText('Petugas Sarpras')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('link', { name: 'Area Admin Jadwal' }));
+    expect(screen.getByText('Dashboard Admin Akademik')).toBeTruthy();
+  });
 });

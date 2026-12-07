@@ -7,11 +7,15 @@ export function StudentWorkspaceLayout() {
   const logout = useLogout();
   const navigate = useNavigate();
   const roleLabel =
-    auth.data?.role === 'organization'
-      ? auth.data.organization?.name
-        ? `Ormawa • ${auth.data.organization.name}`
-        : 'Ormawa'
-      : 'Mahasiswa';
+    auth.data?.role === 'super_admin'
+      ? 'Admin Utama'
+      : auth.data?.role === 'sarpras'
+        ? 'Petugas Sarpras'
+        : auth.data?.role === 'organization'
+          ? auth.data.organization?.name
+            ? `Ormawa • ${auth.data.organization.name}`
+            : 'Ormawa'
+          : 'Mahasiswa';
 
   return (
     <MahasiswaLayout

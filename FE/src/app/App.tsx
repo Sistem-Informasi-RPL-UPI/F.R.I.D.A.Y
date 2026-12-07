@@ -129,7 +129,14 @@ export function App() {
       <Routes>
         <Route
           element={
-            <ProtectedRoute allowedRoles={['student', 'organization']} />
+            <ProtectedRoute
+              allowedRoles={[
+                'student',
+                'organization',
+                'super_admin',
+                'sarpras',
+              ]}
+            />
           }
         >
           <Route element={<StudentWorkspaceLayout />}>

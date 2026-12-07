@@ -54,7 +54,14 @@ function renderAuthRoutes(initialPath: string, initialUser?: AuthUser | null) {
           <Routes>
             <Route
               element={
-                <ProtectedRoute allowedRoles={['student', 'organization']} />
+                <ProtectedRoute
+                  allowedRoles={[
+                    'student',
+                    'organization',
+                    'super_admin',
+                    'sarpras',
+                  ]}
+                />
               }
             >
               <Route element={<StudentWorkspaceLayout />}>
@@ -173,6 +180,48 @@ describe('Identity authentication, route guards, and auth pages', () => {
     expect(queryClient.getQueryData<AuthUser>(authQueryKey)?.role).toBe(
       'sarpras',
     );
+  });
+
+  it('redirects super_admin straight to /admin/dashboard even when login originated from /', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue({
+      status: 204,
+      data: undefined,
+    });
+    vi.spyOn(apiClient, 'request')
+      .mockRejectedValueOnce({
+        isAxiosError: true,
+        response: {
+          status: 401,
+          data: { message: 'Unauthenticated', code: 'unauthenticated' },
+        },
+      })
+      .mockResolvedValueOnce({
+        status: 200,
+        data: {
+          data: makeUser({ role: 'super_admin', name: 'Super Admin UPI' }),
+        },
+      });
+
+    renderAuthRoutes('/');
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: 'Login Akun UPI' }),
+      ).toBeTruthy();
+    });
+
+    fireEvent.change(screen.getByLabelText('Email'), {
+      target: { value: 'admin@upi.edu' },
+    });
+    fireEvent.change(screen.getByLabelText('Kata Sandi'), {
+      target: { value: 'secret123' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Masuk' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Admin Home')).toBeTruthy();
+    });
+    expect(screen.queryByText('Borrower Home')).toBeNull();
   });
 
   it('enforces 8-character minimum password on registration and reset password', async () => {

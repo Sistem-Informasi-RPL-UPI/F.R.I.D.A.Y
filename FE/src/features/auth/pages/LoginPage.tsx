@@ -38,22 +38,20 @@ function isPathAllowedForRole(path: string, role: AuthUser['role']): boolean {
   if (role === 'student' || role === 'organization') {
     return !pathname.startsWith('/admin');
   }
-  if (role === 'sarpras') {
-    if (
-      SUPER_ADMIN_ONLY_PREFIXES.some((prefix) => pathname.startsWith(prefix))
-    ) {
-      return false;
-    }
-    return (
-      pathname.startsWith('/admin') ||
-      pathname === '/dashboard' ||
-      pathname === '/facilities' ||
-      pathname === '/loans' ||
-      pathname === '/scheduling' ||
-      pathname === '/mind-mapping'
-    );
+  if (
+    role === 'sarpras' &&
+    SUPER_ADMIN_ONLY_PREFIXES.some((prefix) => pathname.startsWith(prefix))
+  ) {
+    return false;
   }
-  return true;
+  return (
+    pathname.startsWith('/admin') ||
+    pathname === '/dashboard' ||
+    pathname === '/facilities' ||
+    pathname === '/loans' ||
+    pathname === '/scheduling' ||
+    pathname === '/mind-mapping'
+  );
 }
 
 function GoogleIcon() {

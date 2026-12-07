@@ -47,7 +47,7 @@ export function MahasiswaLayout({
 
           <div className="mhs-header__right">
             {/* Shortcut switch to admin for convenience */}
-            <Link to="/admin/dosen" className="mhs-header__admin-link">
+            <Link to="/admin/dashboard" className="mhs-header__admin-link">
               <span className="mhs-header__admin-badge">Area Admin Jadwal</span>
             </Link>
 
