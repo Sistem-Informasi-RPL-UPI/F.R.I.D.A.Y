@@ -12,6 +12,7 @@ import {
   MapPin,
   Search,
   Users,
+  X,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useEffect, useMemo, useState } from 'react';
@@ -108,24 +109,26 @@ export function OrganisasiRoomSelectionPage() {
     [selectedBuildingId],
   );
 
-  const floorRooms = useMemo(() => {
+  const buildingRooms = useMemo(() => {
     if (!selectedBuildingId) return [];
-    return allRooms.filter(
-      (r) => r.buildingId === selectedBuildingId && r.floor === selectedFloor,
-    );
-  }, [allRooms, selectedBuildingId, selectedFloor]);
+    return allRooms.filter((r) => r.buildingId === selectedBuildingId);
+  }, [allRooms, selectedBuildingId]);
+
+  const floorRooms = useMemo(() => {
+    return buildingRooms.filter((r) => r.floor === selectedFloor);
+  }, [buildingRooms, selectedFloor]);
 
   const filteredFloorRooms = useMemo(() => {
     const keyword = roomSearch.trim().toLowerCase();
     if (!keyword) return floorRooms;
-    return floorRooms.filter(
+    return buildingRooms.filter(
       (r) =>
         r.name.toLowerCase().includes(keyword) ||
         (r.shortCode?.toLowerCase().includes(keyword) ?? false) ||
         r.code.toLowerCase().includes(keyword) ||
         r.category.toLowerCase().includes(keyword),
     );
-  }, [floorRooms, roomSearch]);
+  }, [buildingRooms, floorRooms, roomSearch]);
 
   const floorPlan = useMemo(
     () =>
@@ -223,10 +226,6 @@ export function OrganisasiRoomSelectionPage() {
       }),
     ]);
   }
-
-  const activeFloorMeta = activeBuilding?.floors.find(
-    (f) => f.floorNumber === selectedFloor,
-  );
 
   return (
     <div className="org-page">
@@ -596,24 +595,29 @@ export function OrganisasiRoomSelectionPage() {
               </div>
             </div>
 
-            <div className="rmb-floor-switcher">
-              <div className="rmb-floor-switcher__top">
-                <span className="rmb-floor-switcher__label">
-                  <Layers
-                    size={15}
-                    style={{
-                      display: 'inline',
-                      verticalAlign: '-2px',
-                      marginRight: '6px',
-                    }}
-                    aria-hidden="true"
-                  />
-                  Pilih Lantai {activeBuilding.name}
-                </span>
-                {activeFloorMeta && (
-                  <span className="rmb-floor-switcher__active-meta">
-                    {activeFloorMeta.subtitle}
-                  </span>
+            <div className="rmb-floor-search-row">
+              <div className="rmb-search-wrap">
+                <Search
+                  size={16}
+                  className="rmb-search-wrap__icon"
+                  aria-hidden="true"
+                />
+                <Input
+                  aria-label="Cari ruangan organisasi"
+                  placeholder="Cari kode, nama, atau jenis ruangan..."
+                  value={roomSearch}
+                  onChange={(e) => setRoomSearch(e.target.value)}
+                  className="rmb-search-input"
+                />
+                {roomSearch && (
+                  <button
+                    type="button"
+                    className="rmb-search-clear"
+                    aria-label="Hapus pencarian ruangan"
+                    onClick={() => setRoomSearch('')}
+                  >
+                    <X size={14} aria-hidden="true" />
+                  </button>
                 )}
               </div>
 
@@ -639,6 +643,7 @@ export function OrganisasiRoomSelectionPage() {
                       onClick={() => {
                         setSelectedFloor(f.floorNumber);
                         setSelectedRoom(null);
+                        setRoomSearch('');
                       }}
                     >
                       <span>{f.label}</span>
@@ -650,25 +655,6 @@ export function OrganisasiRoomSelectionPage() {
                 })}
               </div>
             </div>
-
-            {floorRooms.length > 0 && (
-              <div className="rmb-results-toolbar">
-                <div className="rmb-search-wrap">
-                  <Search
-                    size={16}
-                    className="rmb-search-wrap__icon"
-                    aria-hidden="true"
-                  />
-                  <Input
-                    aria-label="Cari ruangan organisasi"
-                    placeholder="Cari kode, nama, atau jenis ruangan..."
-                    value={roomSearch}
-                    onChange={(e) => setRoomSearch(e.target.value)}
-                    className="rmb-search-input"
-                  />
-                </div>
-              </div>
-            )}
 
             {floorPlan && (
               <FloorPlanViewer

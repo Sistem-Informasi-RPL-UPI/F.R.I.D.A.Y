@@ -876,6 +876,19 @@
   color: var(--color-ink-inverse);
 }
 
+.rmb-floor-search-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-3) var(--space-4);
+  box-shadow: var(--shadow-xs);
+}
+
 .rmb-results-toolbar {
   display: flex;
   align-items: center;
@@ -890,21 +903,48 @@
 
 .rmb-search-wrap {
   position: relative;
-  flex: 1;
+  flex: 1 1 260px;
+  max-width: 420px;
   min-width: 220px;
 }
 
 .rmb-search-wrap__icon {
   position: absolute;
-  left: 12px;
+  left: 14px;
   top: 50%;
   transform: translateY(-50%);
   color: var(--color-ink-muted);
   pointer-events: none;
+  z-index: 1;
 }
 
+.ds-input.rmb-search-input,
 .rmb-search-input {
-  padding-left: 38px;
+  padding-left: 42px;
+  padding-right: 36px;
+  font-size: var(--text-body-sm-size);
+}
+
+.rmb-search-clear {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  border: none;
+  background: transparent;
+  color: var(--color-ink-muted);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-pill);
+}
+
+.rmb-search-clear:hover {
+  background: var(--color-surface-muted);
+  color: var(--color-ink-primary);
 }
 
 .rmb-category-pills {

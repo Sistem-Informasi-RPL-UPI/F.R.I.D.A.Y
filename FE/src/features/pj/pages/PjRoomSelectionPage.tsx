@@ -12,6 +12,7 @@ import {
   MapPin,
   Search,
   Users,
+  X,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useEffect, useMemo, useState } from 'react';
@@ -172,13 +173,14 @@ export function PjRoomSelectionPage() {
   const filteredFloorRooms = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return floorRooms;
-    return floorRooms.filter(
+    return buildingRooms.filter(
       (r) =>
         r.code.toLowerCase().includes(q) ||
         (r.shortCode?.toLowerCase().includes(q) ?? false) ||
-        r.name.toLowerCase().includes(q),
+        r.name.toLowerCase().includes(q) ||
+        r.category.toLowerCase().includes(q),
     );
-  }, [floorRooms, searchQuery]);
+  }, [buildingRooms, floorRooms, searchQuery]);
 
   const selectedRoom = useMemo(
     () => allRooms.find((r) => r.id === selectedRoomId) ?? null,
@@ -749,7 +751,32 @@ export function PjRoomSelectionPage() {
               </Button>
             </div>
 
-            <div className="rmb-floor-switcher">
+            <div className="rmb-floor-search-row">
+              <div className="rmb-search-wrap">
+                <Search
+                  size={16}
+                  className="rmb-search-wrap__icon"
+                  aria-hidden="true"
+                />
+                <Input
+                  aria-label="Cari ruangan tujuan"
+                  placeholder="Cari kode atau nama ruangan..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="rmb-search-input"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    className="rmb-search-clear"
+                    aria-label="Hapus pencarian ruangan"
+                    onClick={() => setSearchQuery('')}
+                  >
+                    <X size={14} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+
               <div className="rmb-floor-switcher__pills">
                 {selectedBuilding.floors.map((f) => {
                   const count = buildingRooms.filter(
@@ -759,6 +786,7 @@ export function PjRoomSelectionPage() {
                     <button
                       key={f.floorNumber}
                       type="button"
+                      aria-pressed={f.floorNumber === selectedFloor}
                       className={clsx(
                         'rmb-floor-tab',
                         f.floorNumber === selectedFloor &&
@@ -767,6 +795,7 @@ export function PjRoomSelectionPage() {
                       onClick={() => {
                         setSelectedFloor(f.floorNumber);
                         setSelectedRoomId(null);
+                        setSearchQuery('');
                       }}
                     >
                       <span>Lantai {f.floorNumber}</span>
@@ -778,25 +807,6 @@ export function PjRoomSelectionPage() {
                 })}
               </div>
             </div>
-
-            {floorRooms.length > 0 && (
-              <div className="rmb-results-toolbar">
-                <div className="rmb-search-wrap">
-                  <Search
-                    size={16}
-                    className="rmb-search-wrap__icon"
-                    aria-hidden="true"
-                  />
-                  <Input
-                    aria-label="Cari ruangan tujuan"
-                    placeholder="Cari kode atau nama ruangan..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="rmb-search-input"
-                  />
-                </div>
-              </div>
-            )}
 
             {floorPlan && (
               <FloorPlanViewer

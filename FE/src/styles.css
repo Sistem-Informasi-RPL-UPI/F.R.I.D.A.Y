@@ -4,6 +4,7 @@
 @import '@fontsource/plus-jakarta-sans/400.css';
 @import '@fontsource/plus-jakarta-sans/500.css';
 @import '@fontsource/plus-jakarta-sans/600.css';
+@import '@fontsource/plus-jakarta-sans/700.css';
 @import '@xyflow/react/dist/style.css';
 @import './shared/ui/tokens.css';
 
@@ -1388,7 +1389,9 @@ main {
 }
 
 .mhs-header__title {
-  font-size: 1.35rem;
+  font-family: var(--font-heading);
+  font-size: var(--text-h6-size);
+  line-height: var(--text-h6-lh);
   font-weight: 700;
   color: var(--color-ink-primary);
   margin: 0;

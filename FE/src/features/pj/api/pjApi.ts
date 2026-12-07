@@ -576,6 +576,86 @@ export async function fetchRoomAvailability(
 export async function submitScheduleChange(
   payload: SubmitScheduleChangePayload,
 ): Promise<ScheduleChangeItem> {
+  if (!shouldUseBackendApi()) {
+    const schedule =
+      DEMO_MY_SCHEDULES.find(
+        (s) => s.schedule_entry_id === payload.schedule_entry_id,
+      ) ?? DEMO_MY_SCHEDULES[0];
+    const dayNum =
+      payload.change_type === 'permanent'
+        ? (payload.target_day_of_week ?? 1)
+        : 1;
+    const dayOpt = DAY_OPTIONS_FOR_DEMO[dayNum] ?? 'Senin';
+    const nextId =
+      demoScheduleChangesState.reduce(
+        (max, item) => Math.max(max, item.id),
+        300,
+      ) + 1;
+    const created: ScheduleChangeItem = {
+      id: nextId,
+      schedule_entry_id: payload.schedule_entry_id,
+      schedule_requirement_id: schedule.schedule_requirement_id,
+      change_type: payload.change_type,
+      status: 'pending',
+      target_date: payload.target_date ?? null,
+      target_day_of_week:
+        payload.change_type === 'permanent'
+          ? dayNum
+          : schedule.effective_slot.day_of_week,
+      target_day_name: dayOpt,
+      target_start_time: payload.target_start_time ?? '07:00',
+      target_end_time: payload.target_end_time ?? '08:40',
+      time_input_mode: payload.time_input_mode,
+      reason: payload.reason,
+      notes: payload.notes ?? null,
+      is_merge_request: false,
+      merge_target_entry_id: null,
+      merge_target_change_id: null,
+      host_pj_user_id: null,
+      host_pj_status: 'not_required',
+      host_pj_responded_at: null,
+      host_pj_rejection_reason: null,
+      effective_from: null,
+      effective_until: null,
+      rejection_reason: null,
+      expires_at: new Date(Date.now() + 3 * 86400_000).toISOString(),
+      midpoint_reminded_at: null,
+      reviewed_at: null,
+      created_at: new Date().toISOString(),
+      is_from_archived_run: false,
+      requester: {
+        id: DEMO_PJ_USER.id,
+        name: DEMO_PJ_USER.name,
+        email: DEMO_PJ_USER.email,
+        nim_nip: DEMO_PJ_USER.nim_nip,
+        study_program: {
+          id: 1,
+          code: 'RPL',
+          name: 'Rekayasa Perangkat Lunak',
+        },
+      },
+      host_pj: null,
+      target_room: {
+        id: payload.target_room_id,
+        building_code: 'GD-B',
+        building_name: 'Gedung B',
+        code: `R-${payload.target_room_id}`,
+        short_code: `R${payload.target_room_id}`,
+        name: `Ruang #${payload.target_room_id}`,
+        floor: 3,
+        capacity: 40,
+      },
+      original_slot: schedule.original_slot,
+      course: schedule.course,
+      lecturer: schedule.lecturer,
+      student_class: schedule.student_class,
+      host_class: null,
+      reviewer: null,
+    };
+    demoScheduleChangesState = [created, ...demoScheduleChangesState];
+    return created;
+  }
+
   await ensureCsrfCookie();
   const res = await apiRequest<{ data: ScheduleChangeItem }>(
     '/api/v1/pj/schedule-changes',
@@ -587,9 +667,83 @@ export async function submitScheduleChange(
   return res.data;
 }
 
+const DAY_OPTIONS_FOR_DEMO: Record<number, string> = {
+  1: 'Senin',
+  2: 'Selasa',
+  3: 'Rabu',
+  4: 'Kamis',
+  5: 'Jumat',
+  6: 'Sabtu',
+  7: 'Minggu',
+};
+
 export async function submitMergeRequest(
   payload: SubmitScheduleChangePayload,
 ): Promise<ScheduleChangeItem> {
+  if (!shouldUseBackendApi()) {
+    const schedule =
+      DEMO_MY_SCHEDULES.find(
+        (s) => s.schedule_entry_id === payload.schedule_entry_id,
+      ) ?? DEMO_MY_SCHEDULES[0];
+    const nextId =
+      demoScheduleChangesState.reduce(
+        (max, item) => Math.max(max, item.id),
+        400,
+      ) + 1;
+    const created: ScheduleChangeItem = {
+      id: nextId,
+      schedule_entry_id: payload.schedule_entry_id,
+      schedule_requirement_id: schedule.schedule_requirement_id,
+      change_type: payload.change_type,
+      status: 'pending',
+      target_date: payload.target_date ?? null,
+      target_day_of_week:
+        payload.target_day_of_week ?? schedule.effective_slot.day_of_week,
+      target_day_name: 'Senin',
+      target_start_time: payload.target_start_time ?? '07:00',
+      target_end_time: payload.target_end_time ?? '08:40',
+      time_input_mode: payload.time_input_mode,
+      reason: payload.reason,
+      notes: payload.notes ?? null,
+      is_merge_request: true,
+      merge_target_entry_id: null,
+      merge_target_change_id: null,
+      host_pj_user_id: 5,
+      host_pj_status: 'pending',
+      host_pj_responded_at: null,
+      host_pj_rejection_reason: null,
+      effective_from: null,
+      effective_until: null,
+      rejection_reason: null,
+      expires_at: new Date(Date.now() + 3 * 86400_000).toISOString(),
+      midpoint_reminded_at: null,
+      reviewed_at: null,
+      created_at: new Date().toISOString(),
+      is_from_archived_run: false,
+      requester: {
+        id: DEMO_PJ_USER.id,
+        name: DEMO_PJ_USER.name,
+        email: DEMO_PJ_USER.email,
+        nim_nip: DEMO_PJ_USER.nim_nip,
+        study_program: {
+          id: 1,
+          code: 'RPL',
+          name: 'Rekayasa Perangkat Lunak',
+        },
+      },
+      host_pj: { id: 5, name: 'Bima Pratama', nim_nip: '2201055' },
+      target_room: schedule.effective_slot.room,
+      original_slot: schedule.original_slot,
+      course: schedule.course,
+      lecturer: schedule.lecturer,
+      student_class: schedule.student_class,
+      host_class: { id: 2, name: '5B', student_count: 34 },
+      reviewer: null,
+    };
+    demoScheduleChangesState = [created, ...demoScheduleChangesState];
+    return created;
+  }
+
   await ensureCsrfCookie();
   const res = await apiRequest<{ data: ScheduleChangeItem }>(
     '/api/v1/pj/schedule-changes/merge',
