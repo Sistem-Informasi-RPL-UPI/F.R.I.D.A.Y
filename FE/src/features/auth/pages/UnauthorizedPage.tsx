@@ -10,7 +10,7 @@ export function UnauthorizedPage() {
     role === 'super_admin' || role === 'sarpras'
       ? '/admin/dashboard'
       : role === 'student' || role === 'organization'
-        ? '/'
+        ? '/pj'
         : '/login';
   const homeLabel =
     homePath === '/login' ? 'Ke halaman masuk' : 'Kembali ke beranda';

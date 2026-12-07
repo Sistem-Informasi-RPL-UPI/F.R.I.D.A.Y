@@ -5,29 +5,38 @@ export interface MahasiswaLayoutProps {
   displayName?: string;
   roleLabel?: string;
   onLogout?: () => void;
+  rolePrefix?: 'pj' | 'organisasi';
 }
 
 export function MahasiswaLayout({
   displayName = 'Mahasiswa',
   roleLabel = 'Mahasiswa',
   onLogout,
+  rolePrefix = 'pj',
 }: MahasiswaLayoutProps) {
   const location = useLocation();
 
   // Dynamic header titles based on pathname
   const pageTitles: Record<string, string> = {
     '/': 'Dashboard',
-    '/peminjaman-barang': 'Peminjaman Barang',
-    '/peminjaman-barang/pj': 'Peminjaman Barang Kuliah',
-    '/peminjaman-barang/organisasi': 'Peminjaman Barang Kegiatan',
-    '/peminjaman-ruangan': 'Peminjaman Ruangan',
-    '/riwayat-peminjaman': 'Riwayat Peminjaman',
-    '/log-aktivitas': 'Log Aktivitas',
-    '/pengaturan-akun': 'Pengaturan Akun',
+    '/pj': 'Dashboard',
+    '/pj/': 'Dashboard',
+    '/organisasi': 'Dashboard',
+    '/organisasi/': 'Dashboard',
+    '/pj/peminjaman-barang': 'Peminjaman Barang Kuliah',
+    '/organisasi/peminjaman-barang': 'Peminjaman Barang Kegiatan',
+    '/pj/peminjaman-ruangan': 'Peminjaman Ruangan',
+    '/organisasi/peminjaman-ruangan': 'Peminjaman Ruangan',
+    '/pj/riwayat-peminjaman': 'Riwayat Peminjaman',
+    '/organisasi/riwayat-peminjaman': 'Riwayat Peminjaman',
+    '/pj/log-aktivitas': 'Log Aktivitas',
+    '/organisasi/log-aktivitas': 'Log Aktivitas',
+    '/pj/pengaturan-akun': 'Pengaturan Akun',
+    '/organisasi/pengaturan-akun': 'Pengaturan Akun',
   };
 
   const currentTitle = pageTitles[location.pathname] ?? 'Portal Mahasiswa';
-  const isBasketWorkspace = location.pathname.startsWith('/peminjaman-barang');
+  const isBasketWorkspace = location.pathname.endsWith('/peminjaman-barang');
 
   return (
     <div
@@ -35,7 +44,7 @@ export function MahasiswaLayout({
         isBasketWorkspace ? 'mhs-container--workspace' : ''
       }`}
     >
-      <MahasiswaSidebar onLogout={onLogout} />
+      <MahasiswaSidebar onLogout={onLogout} rolePrefix={rolePrefix} />
 
       <div className="mhs-main-area">
         {/* Top Header / Navbar */}

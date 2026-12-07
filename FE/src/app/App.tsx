@@ -51,8 +51,8 @@ function PeminjamanBarangRoute() {
   const auth = useAuth();
   const route =
     auth.data?.role === 'organization'
-      ? '/peminjaman-barang/organisasi'
-      : '/peminjaman-barang/pj';
+      ? '/organisasi/peminjaman-barang'
+      : '/pj/peminjaman-barang';
 
   return <Navigate to={route} replace />;
 }
@@ -61,8 +61,8 @@ function RiwayatPeminjamanRoute() {
   const auth = useAuth();
   const route =
     auth.data?.role === 'organization'
-      ? '/riwayat-peminjaman/organisasi'
-      : '/riwayat-peminjaman/pj';
+      ? '/organisasi/riwayat-peminjaman'
+      : '/pj/riwayat-peminjaman';
 
   return <Navigate to={route} replace />;
 }
@@ -81,7 +81,10 @@ export function App() {
 
   const isStandaloneSidebarRoute =
     location.pathname === '/' ||
+    location.pathname === '/user' ||
     isAuthRoute ||
+    location.pathname.startsWith('/pj') ||
+    location.pathname.startsWith('/organisasi') ||
     location.pathname.startsWith('/peminjaman-barang') ||
     location.pathname === '/peminjaman-ruangan' ||
     location.pathname.startsWith('/riwayat-peminjaman') ||
@@ -140,19 +143,20 @@ export function App() {
           }
         >
           <Route element={<StudentWorkspaceLayout />}>
-            <Route index element={<MahasiswaDashboardPage />} />
+            <Route path="user" element={<Navigate to="/pj" replace />} />
+            <Route index element={<Navigate to="/pj" replace />} />
+            <Route path="pj" element={<MahasiswaDashboardPage />} />
+            <Route path="pj/" element={<MahasiswaDashboardPage />} />
+            <Route path="organisasi" element={<MahasiswaDashboardPage />} />
+            <Route path="organisasi/" element={<MahasiswaDashboardPage />} />
             <Route
-              path="peminjaman-barang"
-              element={<PeminjamanBarangRoute />}
-            />
-            <Route
-              path="peminjaman-barang/pj"
+              path="pj/peminjaman-barang"
               element={
                 <PeminjamanBarangPage key="pj" verifiedRole="pj_mahasiswa" />
               }
             />
             <Route
-              path="peminjaman-barang/organisasi"
+              path="organisasi/peminjaman-barang"
               element={
                 <PeminjamanBarangPage
                   key="organisasi"
@@ -161,24 +165,77 @@ export function App() {
               }
             />
             <Route
-              path="peminjaman-ruangan"
+              path="pj/peminjaman-ruangan"
               element={<PeminjamanRuanganPage />}
             />
             <Route
-              path="riwayat-peminjaman"
+              path="organisasi/peminjaman-ruangan"
+              element={<PeminjamanRuanganPage />}
+            />
+            <Route
+              path="pj/riwayat-peminjaman"
+              element={<RiwayatPeminjamanPage />}
+            />
+            <Route
+              path="organisasi/riwayat-peminjaman"
+              element={<RiwayatPeminjamanPage />}
+            />
+            <Route path="pj/log-aktivitas" element={<ActivityLogPage />} />
+            <Route
+              path="organisasi/log-aktivitas"
+              element={<ActivityLogPage />}
+            />
+            <Route path="pj/pengaturan-akun" element={<PengaturanAkunPage />} />
+            <Route
+              path="organisasi/pengaturan-akun"
+              element={<PengaturanAkunPage />}
+            />
+            <Route path="pj/ubah-kata-sandi" element={<ChangePasswordPage />} />
+            <Route
+              path="organisasi/ubah-kata-sandi"
+              element={<ChangePasswordPage />}
+            />
+            <Route path="user/*" element={<Navigate to="/pj" replace />} />
+            <Route
+              path="peminjaman-barang/*"
+              element={<PeminjamanBarangRoute />}
+            />
+            <Route
+              path="riwayat-peminjaman/*"
               element={<RiwayatPeminjamanRoute />}
             />
             <Route
-              path="riwayat-peminjaman/pj"
-              element={<RiwayatPeminjamanPage />}
+              path="peminjaman-ruangan"
+              element={<Navigate to="/pj/peminjaman-ruangan" replace />}
             />
             <Route
-              path="riwayat-peminjaman/organisasi"
-              element={<RiwayatPeminjamanPage />}
+              path="log-aktivitas"
+              element={<Navigate to="/pj/log-aktivitas" replace />}
             />
-            <Route path="log-aktivitas" element={<ActivityLogPage />} />
-            <Route path="pengaturan-akun" element={<PengaturanAkunPage />} />
-            <Route path="ubah-kata-sandi" element={<ChangePasswordPage />} />
+            <Route
+              path="pengaturan-akun"
+              element={<Navigate to="/pj/pengaturan-akun" replace />}
+            />
+            <Route
+              path="ubah-kata-sandi"
+              element={<Navigate to="/pj/ubah-kata-sandi" replace />}
+            />
+            <Route
+              path="peminjaman-ruangan"
+              element={<Navigate to="/pj/peminjaman-ruangan" replace />}
+            />
+            <Route
+              path="log-aktivitas"
+              element={<Navigate to="/pj/log-aktivitas" replace />}
+            />
+            <Route
+              path="pengaturan-akun"
+              element={<Navigate to="/pj/pengaturan-akun" replace />}
+            />
+            <Route
+              path="ubah-kata-sandi"
+              element={<Navigate to="/pj/ubah-kata-sandi" replace />}
+            />
           </Route>
         </Route>
 

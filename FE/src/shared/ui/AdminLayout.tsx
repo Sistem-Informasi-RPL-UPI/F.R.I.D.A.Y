@@ -377,7 +377,7 @@ export function AdminLayout({
           </div>
 
           <div className="mhs-header__right">
-            <Link to="/" className="mhs-header__admin-link">
+            <Link to="/pj" className="mhs-header__admin-link">
               <span className="mhs-header__admin-badge">
                 <GraduationCap size={15} strokeWidth={2} aria-hidden="true" />{' '}
                 Lihat Portal Mahasiswa

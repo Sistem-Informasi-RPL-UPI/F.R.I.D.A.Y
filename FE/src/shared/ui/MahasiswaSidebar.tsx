@@ -13,6 +13,7 @@ import { Link, NavLink } from 'react-router';
 
 export interface MahasiswaSidebarProps {
   onLogout?: () => void;
+  rolePrefix?: 'pj' | 'organisasi';
 }
 
 interface SidebarNavItem {
@@ -23,41 +24,28 @@ interface SidebarNavItem {
   badge?: string;
 }
 
-const NAV_ITEMS: readonly SidebarNavItem[] = [
-  {
-    to: '/',
-    label: 'Dashboard',
-    Icon: LayoutGrid,
-    end: true,
-  },
-  {
-    to: '/peminjaman-barang',
-    label: 'Peminjaman Barang',
-    Icon: Package,
-  },
-  {
-    to: '/peminjaman-ruangan',
-    label: 'Peminjaman Ruangan',
-    Icon: Building2,
-  },
-  {
-    to: '/riwayat-peminjaman',
-    label: 'Riwayat Peminjaman',
-    Icon: History,
-  },
-  {
-    to: '/log-aktivitas',
-    label: 'Log Aktivitas',
-    Icon: Activity,
-  },
-  {
-    to: '/pengaturan-akun',
-    label: 'Pengaturan Akun',
-    Icon: Settings,
-  },
+const NAV_ITEMS: readonly Omit<SidebarNavItem, 'to'>[] = [
+  { label: 'Dashboard', Icon: LayoutGrid, end: true },
+  { label: 'Peminjaman Barang', Icon: Package },
+  { label: 'Peminjaman Ruangan', Icon: Building2 },
+  { label: 'Riwayat Peminjaman', Icon: History },
+  { label: 'Log Aktivitas', Icon: Activity },
+  { label: 'Pengaturan Akun', Icon: Settings },
 ];
 
-export function MahasiswaSidebar({ onLogout }: MahasiswaSidebarProps) {
+export function MahasiswaSidebar({
+  onLogout,
+  rolePrefix = 'pj',
+}: MahasiswaSidebarProps) {
+  const routeByLabel: Record<string, string> = {
+    Dashboard: `/${rolePrefix}`,
+    'Peminjaman Barang': `/${rolePrefix}/peminjaman-barang`,
+    'Peminjaman Ruangan': `/${rolePrefix}/peminjaman-ruangan`,
+    'Riwayat Peminjaman': `/${rolePrefix}/riwayat-peminjaman`,
+    'Log Aktivitas': `/${rolePrefix}/log-aktivitas`,
+    'Pengaturan Akun': `/${rolePrefix}/pengaturan-akun`,
+  };
+
   return (
     <aside className="mhs-sidebar" aria-label="Sidebar Navigasi Mahasiswa">
       <div className="mhs-sidebar__top">
@@ -77,10 +65,10 @@ export function MahasiswaSidebar({ onLogout }: MahasiswaSidebarProps) {
         {/* Menu Section */}
         <div className="mhs-sidebar__menu-label">MENU UTAMA</div>
         <nav className="mhs-sidebar__nav">
-          {NAV_ITEMS.map(({ to, label, Icon, end, badge }) => (
+          {NAV_ITEMS.map(({ label, Icon, end, badge }) => (
             <NavLink
-              key={to}
-              to={to}
+              key={label}
+              to={routeByLabel[label] ?? '/pj'}
               end={end}
               className={({ isActive }) =>
                 `mhs-sidebar__nav-item ${isActive ? 'mhs-sidebar__nav-item--active' : ''}`

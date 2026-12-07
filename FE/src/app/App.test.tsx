@@ -37,7 +37,7 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
   });
 
   it('renders the home screen without an API connection', () => {
-    renderApp('/');
+    renderApp('/pj');
 
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
       'FRIDAY',
@@ -208,18 +208,18 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
     expect(screen.getByText('Ormawa • HIMA RPL')).toBeTruthy();
   });
 
-  it('routes generic item-loan and history paths according to the authenticated account role', () => {
-    const studentRender = renderApp('/riwayat-peminjaman', 'student');
+  it('routes user item-loan and history URLs according to the authenticated account role', () => {
+    const studentRender = renderApp('/pj/riwayat-peminjaman', 'student');
 
     expect(
-      screen.getByRole('heading', { name: 'Riwayat Peminjaman' }),
-    ).toBeTruthy();
+      screen.getAllByRole('heading', { name: 'Riwayat Peminjaman' }),
+    ).toHaveLength(2);
     expect(
       screen.getByRole('heading', { name: 'Riwayat Peminjaman Barang' }),
     ).toBeTruthy();
     studentRender.unmount();
 
-    renderApp('/riwayat-peminjaman', 'organization');
+    renderApp('/organisasi/riwayat-peminjaman', 'organization');
 
     expect(
       screen.getByRole('heading', { name: 'Riwayat Peminjaman Barang' }),
@@ -227,8 +227,8 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
     expect(screen.getAllByText('Organisasi · HIMARPL')).toHaveLength(2);
   });
 
-  it('routes /peminjaman-barang/pj to the PJ Mahasiswa basket and /peminjaman-barang/organisasi to the Organisasi Mahasiswa catalog', () => {
-    const pjRender = renderApp('/peminjaman-barang', 'student');
+  it('routes role-prefixed item-loan URLs to the PJ basket and organization catalog', () => {
+    const pjRender = renderApp('/pj/peminjaman-barang', 'student');
 
     expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).toBeNull();
     expect(
@@ -254,7 +254,10 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
     expect(screen.queryByRole('heading', { name: 'Speaker' })).toBeNull();
     pjRender.unmount();
 
-    const organizationRender = renderApp('/peminjaman-barang', 'organization');
+    const organizationRender = renderApp(
+      '/organisasi/peminjaman-barang',
+      'organization',
+    );
 
     expect(
       screen.getByRole('heading', {
@@ -268,7 +271,7 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
     expect(screen.getByRole('heading', { name: 'Speaker' })).toBeTruthy();
     organizationRender.unmount();
 
-    renderApp('/peminjaman-barang/pj', 'organization');
+    renderApp('/pj/peminjaman-barang', 'organization');
 
     expect(
       screen.getByRole('heading', { name: 'Peminjaman Barang Kuliah' }),
@@ -278,6 +281,11 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
   it('allows super_admin and sarpras to switch between admin portal and Portal Mahasiswa', () => {
     const superAdminRender = renderApp('/admin/dashboard', 'super_admin');
     expect(screen.getByText('Dashboard Admin Akademik')).toBeTruthy();
+    expect(
+      screen
+        .getByRole('link', { name: /Lihat Portal Mahasiswa/i })
+        .getAttribute('href'),
+    ).toBe('/pj');
 
     fireEvent.click(
       screen.getByRole('link', { name: /Lihat Portal Mahasiswa/i }),

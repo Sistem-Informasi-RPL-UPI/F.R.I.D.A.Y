@@ -96,7 +96,7 @@ export function ChangePasswordPage() {
           </Button>
         </form>
         <p>
-          <Link to="/">Kembali</Link>
+          <Link to="/pj">Kembali</Link>
         </p>
       </Card>
     </main>

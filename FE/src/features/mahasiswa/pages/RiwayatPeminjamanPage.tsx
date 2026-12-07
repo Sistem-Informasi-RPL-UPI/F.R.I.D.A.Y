@@ -16,8 +16,8 @@ type HistoryRole = 'pj_mahasiswa' | 'organisasi_mahasiswa';
 const HISTORY_PAGE_SIZE = 5;
 
 const HISTORY_ROLE_BY_PATH: Record<string, HistoryRole> = {
-  '/riwayat-peminjaman/pj': 'pj_mahasiswa',
-  '/riwayat-peminjaman/organisasi': 'organisasi_mahasiswa',
+  '/pj/riwayat-peminjaman': 'pj_mahasiswa',
+  '/organisasi/riwayat-peminjaman': 'organisasi_mahasiswa',
 };
 
 function formatDate(date: string): string {
