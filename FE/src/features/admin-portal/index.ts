@@ -1,7 +1,7 @@
+export { AdminPeminjamanBarangPage } from './pages/AdminPeminjamanBarangPage';
 export {
   AdminDashboardPage,
   AdminNotifikasiPage,
-  AdminPeminjamanBarangPage,
   AdminPeminjamanRuanganPage,
   AdminPengaturanAkunPage,
   AdminRiwayatLayananPage,

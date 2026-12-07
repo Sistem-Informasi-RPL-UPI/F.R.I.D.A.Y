@@ -37,6 +37,8 @@ function getItemStatus(status: ItemLoanRecord['status']) {
       return { label: 'Menunggu Persetujuan', tone: 'accent' as const };
     case 'disetujui':
       return { label: 'Disetujui', tone: 'success' as const };
+    case 'ditolak':
+      return { label: 'Ditolak', tone: 'danger' as const };
     case 'dikembalikan':
       return { label: 'Dikembalikan', tone: 'secondary' as const };
     case 'dibatalkan':

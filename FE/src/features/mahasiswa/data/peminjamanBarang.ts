@@ -5,7 +5,7 @@ export type LoanPurposeCategory = 'kuliah' | 'kegiatan';
 export type LoanItemId =
   'hdmi' | 'proyektor' | 'terminal_listrik' | 'kamera' | 'tripod' | 'speaker';
 export type ItemLoanStatus =
-  'menunggu' | 'disetujui' | 'dikembalikan' | 'dibatalkan';
+  'menunggu' | 'disetujui' | 'ditolak' | 'dikembalikan' | 'dibatalkan';
 
 export type LoanItemMediaTone = 'violet' | 'sky' | 'sand';
 export type LoanItemIllustration =
@@ -301,6 +301,7 @@ export const INITIAL_LOAN_RECORDS: readonly ItemLoanRecord[] = [
     namaKegiatan: 'Workshop UI/UX & Design System',
     lokasiKegiatan: 'Aula Kampus Cibiru',
     nomorSurat: '024/SU/HIMARPL/VI/2025',
+    dokumenSuratName: 'surat-peminjaman-himarpl-024.pdf',
     tanggalPinjam: '2025-06-21',
     jamMulai: '08:30',
     tanggalKembali: '2025-06-21',
@@ -471,6 +472,8 @@ export function getStatusMeta(status: ItemLoanStatus): {
       return { label: 'Menunggu Persetujuan', tone: 'accent' };
     case 'disetujui':
       return { label: 'Disetujui', tone: 'success' };
+    case 'ditolak':
+      return { label: 'Ditolak', tone: 'danger' };
     case 'dikembalikan':
       return { label: 'Dikembalikan', tone: 'secondary' };
     case 'dibatalkan':
