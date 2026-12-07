@@ -4807,8 +4807,74 @@ main {
 .admin-loan-actions {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: var(--space-2);
+}
+
+.admin-loan-icon-btn {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.admin-loan-icon-btn:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.admin-loan-icon-btn--neutral {
+  background-color: var(--color-surface);
+  color: var(--color-ink-secondary);
+}
+
+.admin-loan-icon-btn--neutral:hover {
+  border-color: var(--color-primary);
+  background-color: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+
+.admin-loan-icon-btn--approve {
+  border-color: var(--color-success);
+  background-color: var(--color-success-soft);
+  color: var(--color-success);
+}
+
+.admin-loan-icon-btn--approve:hover {
+  background-color: var(--color-success);
+  color: var(--color-ink-inverse);
+}
+
+.admin-loan-icon-btn--reject {
+  border-color: var(--color-danger);
+  background-color: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+.admin-loan-icon-btn--reject:hover {
+  background-color: var(--color-danger);
+  color: var(--color-ink-inverse);
+}
+
+.admin-loan-icon-btn--return {
+  border-color: var(--color-primary);
+  background-color: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+
+.admin-loan-icon-btn--return:hover {
+  background-color: var(--color-primary);
+  color: var(--color-ink-inverse);
 }
 
 .admin-loan-doc-chip {

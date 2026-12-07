@@ -28,6 +28,20 @@ describe('AdminPeminjamanBarangPage', () => {
     const detailButtons = within(orgTable).getAllByRole('button', {
       name: 'Lihat Selengkapnya',
     });
+    expect(detailButtons[0].textContent).toBe('');
+    expect(detailButtons[0].getAttribute('title')).toBe('Lihat Selengkapnya');
+
+    const tableApproveButton = within(orgTable).getByRole('button', {
+      name: 'Setujui',
+    });
+    const tableRejectButton = within(orgTable).getByRole('button', {
+      name: 'Tolak',
+    });
+    expect(tableApproveButton.textContent).toBe('');
+    expect(tableRejectButton.textContent).toBe('');
+    expect(tableApproveButton.getAttribute('title')).toBe('Setujui');
+    expect(tableRejectButton.getAttribute('title')).toBe('Tolak');
+
     fireEvent.click(detailButtons[0]);
 
     const dialog = screen.getByRole('dialog');
@@ -47,12 +61,17 @@ describe('AdminPeminjamanBarangPage', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Setujui' }));
     expect(within(dialog).getByText('Disetujui')).toBeTruthy();
 
-    fireEvent.click(
-      within(dialog).getByRole('button', { name: 'Tandai Dikembalikan' }),
-    );
+    const returnButton = within(dialog).getByRole('button', {
+      name: 'Tandai Dikembalikan',
+    });
+    expect(returnButton.textContent).toBe('');
+    expect(returnButton.getAttribute('title')).toBe('Tandai Dikembalikan');
+    fireEvent.click(returnButton);
     expect(within(dialog).getByText('Dikembalikan')).toBeTruthy();
 
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Tutup' }));
+    const closeButton = within(dialog).getByRole('button', { name: 'Tutup' });
+    expect(closeButton.textContent).toBe('');
+    fireEvent.click(closeButton);
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 

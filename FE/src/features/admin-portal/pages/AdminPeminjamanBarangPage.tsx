@@ -1,6 +1,6 @@
-import { FileText, X } from 'lucide-react';
+import { Check, Eye, FileText, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Badge, Button, Card, Input } from '../../../shared/ui';
+import { Badge, Card, Input } from '../../../shared/ui';
 import {
   getBorrowerLabel,
   getPurposeLabel,
@@ -12,6 +12,27 @@ import {
   type ItemLoanStatus,
   type LoanItem,
 } from '../../mahasiswa/data/peminjamanBarang';
+
+function WritingHandIcon() {
+  return (
+    <svg
+      width={17}
+      height={17}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M17.5 3.5a2.1 2.1 0 0 1 3 3L8.5 18.5 4 20l1.5-4.5Z" />
+      <path d="M12.5 8.5c1.8-.8 3.8-.5 5 .8 1.3 1.4 1.2 3.6-.2 4.9l-2.8 2.8a3.2 3.2 0 0 1-3.9.4" />
+      <path d="M9.5 11.5 12 14" />
+      <path d="M3 20.5h7" />
+    </svg>
+  );
+}
 
 function formatShortDate(isoDate: string): string {
   const parsed = new Date(`${isoDate}T00:00:00`);
@@ -140,40 +161,48 @@ export function AdminPeminjamanBarangPage() {
     return (
       <div className="admin-loan-actions">
         {!inModal ? (
-          <Button
-            size="sm"
-            variant="outline"
+          <button
+            type="button"
+            className="admin-loan-icon-btn admin-loan-icon-btn--neutral"
+            aria-label="Lihat Selengkapnya"
+            title="Lihat Selengkapnya"
             onClick={() => setSelectedLoanId(record.id)}
           >
-            Lihat Selengkapnya
-          </Button>
+            <Eye size={16} strokeWidth={2} aria-hidden="true" />
+          </button>
         ) : null}
 
         {record.status === 'menunggu' ? (
           <>
-            <Button
-              size="sm"
-              variant="primary"
+            <button
+              type="button"
+              className="admin-loan-icon-btn admin-loan-icon-btn--approve"
+              aria-label="Setujui"
+              title="Setujui"
               onClick={() => handleDecision(record.id, 'disetujui')}
             >
-              Setujui
-            </Button>
-            <Button
-              size="sm"
-              variant="danger"
+              <Check size={16} strokeWidth={2.2} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="admin-loan-icon-btn admin-loan-icon-btn--reject"
+              aria-label="Tolak"
+              title="Tolak"
               onClick={() => handleDecision(record.id, 'ditolak')}
             >
-              Tolak
-            </Button>
+              <X size={16} strokeWidth={2.2} aria-hidden="true" />
+            </button>
           </>
         ) : record.status === 'disetujui' ? (
-          <Button
-            size="sm"
-            variant="outline"
+          <button
+            type="button"
+            className="admin-loan-icon-btn admin-loan-icon-btn--return"
+            aria-label="Tandai Dikembalikan"
+            title="Tandai Dikembalikan"
             onClick={() => handleDecision(record.id, 'dikembalikan')}
           >
-            Tandai Dikembalikan
-          </Button>
+            <WritingHandIcon />
+          </button>
         ) : null}
       </div>
     );
@@ -477,13 +506,15 @@ export function AdminPeminjamanBarangPage() {
 
             <div className="admin-loan-detail__footer">
               {renderAdminActions(selectedRecord, true)}
-              <Button
-                size="sm"
-                variant="outline"
+              <button
+                type="button"
+                className="admin-loan-icon-btn admin-loan-icon-btn--neutral"
+                aria-label="Tutup"
+                title="Tutup"
                 onClick={() => setSelectedLoanId(null)}
               >
-                Tutup
-              </Button>
+                <X size={16} strokeWidth={2} aria-hidden="true" />
+              </button>
             </div>
           </div>
         </div>
