@@ -165,7 +165,7 @@ export function SettingWaktuPage() {
                 <div className="ds-col-6">
                   <FormField
                     id="sw-mulai-pagi"
-                    label="1. Jam Mulai (Senin–Kamis & Sabtu)"
+                    label="1. Jam Mulai (Senin–Kamis)"
                   >
                     <Input
                       id="sw-mulai-pagi"
@@ -215,7 +215,7 @@ export function SettingWaktuPage() {
                   }}
                 >
                   <strong style={{ fontSize: 'var(--text-body-sm-size)' }}>
-                    3. Jam Istirahat (Senin–Kamis &amp; Sabtu)
+                    3. Jam Istirahat (Senin–Kamis)
                   </strong>
                   <Badge tone="accent">{regularBreakDuration} menit</Badge>
                 </div>
@@ -350,7 +350,7 @@ export function SettingWaktuPage() {
                   variant={previewDay === 'SENIN' ? 'primary' : 'outline'}
                   onClick={() => setPreviewDay('SENIN')}
                 >
-                  Senin–Kamis / Sabtu
+                  Senin–Kamis
                 </Button>
                 <Button
                   size="sm"

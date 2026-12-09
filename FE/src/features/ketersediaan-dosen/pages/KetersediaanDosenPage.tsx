@@ -19,7 +19,6 @@ function createDefaultDaySchedules(): Record<DayName, DailyTimeWindow> {
     RABU: { startTime: '07:00', endTime: '18:00' },
     KAMIS: { startTime: '07:00', endTime: '18:00' },
     JUMAT: { startTime: '07:00', endTime: '18:00' },
-    SABTU: { startTime: '07:00', endTime: '18:00' },
   };
 }
 

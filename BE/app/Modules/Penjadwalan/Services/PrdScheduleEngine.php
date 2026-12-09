@@ -128,8 +128,25 @@ class PrdScheduleEngine
                 return ['valid' => false, 'reason' => "Hari {$day} tidak valid."];
             }
 
-            if ($roomId < 1 || $roomId > 37) {
-                return ['valid' => false, 'reason' => "Nomor ruangan {$roomId} di luar rentang 1–37."];
+            $segIsKbkRoom = TimeSlotCalculator::isKbkRoom($roomId);
+            $segIsKbkPos = TimeSlotCalculator::isKbkPos($pos);
+
+            if ($roomId < 1 || $roomId > TimeSlotCalculator::KBK_ROOM_MAX) {
+                return ['valid' => false, 'reason' => "Nomor ruangan {$roomId} di luar rentang 1–37 atau KBK Online 38–42."];
+            }
+
+            if ($segIsKbkRoom) {
+                if (! $segIsKbkPos || ($pos + $len - 1) > TimeSlotCalculator::KBK_POS_END) {
+                    return [
+                        'valid' => false,
+                        'reason' => 'Slot KBK Malam Online hanya menyediakan 3 Pos malam (M1–M3, 19:00–21:30) untuk maksimal 3 SKS.',
+                    ];
+                }
+            } elseif ($segIsKbkPos) {
+                return [
+                    'valid' => false,
+                    'reason' => 'Slot malam (Pos M1–M3) hanya dapat digunakan pada Ruang KBK Online.',
+                ];
             }
 
             $dayTotalPos = TimeSlotCalculator::getTotalPosForDay($day);
@@ -137,12 +154,14 @@ class PrdScheduleEngine
             if (! $span['valid']) {
                 return [
                     'valid' => false,
-                    'reason' => "Sisa slot waktu pada sesi siang tidak cukup untuk {$len} SKS (melebihi Pos {$dayTotalPos} untuk hari {$day}).",
+                    'reason' => $segIsKbkRoom
+                        ? 'Slot KBK Malam Online hanya menyediakan 3 Pos malam (M1–M3, 19:00–21:30).'
+                        : "Sisa slot waktu pada sesi siang tidak cukup untuk {$len} SKS (melebihi Pos {$dayTotalPos} untuk hari {$day}).",
                 ];
             }
 
-            // Check lecturer availability window (day & time)
-            if ($strictConflict) {
+            // Check lecturer availability window (day & time) — skipped for KBK Malam Online
+            if ($strictConflict && ! $segIsKbkRoom) {
                 $timeRange = TimeSlotCalculator::getSegmentTimeRange($day, $pos, $len, $settings, $includeBreak);
                 $segStartMin = TimeSlotCalculator::timeToMinutes($timeRange['startTime']);
                 $segEndMin = TimeSlotCalculator::timeToMinutes($timeRange['endTime']);
@@ -185,6 +204,9 @@ class PrdScheduleEngine
                     if ($otherSeg->hari !== $day) {
                         continue;
                     }
+                    if (TimeSlotCalculator::isKbkPos($pos) !== TimeSlotCalculator::isKbkPos((int) $otherSeg->pos_awal)) {
+                        continue;
+                    }
 
                     $otherSpan = TimeSlotCalculator::getSegmentVisualSpan(
                         $day,
@@ -205,11 +227,17 @@ class PrdScheduleEngine
 
                     $hitIdx = max($span['startIdx'], $otherSpan['startIdx']);
                     $hitSlot = $span['slots'][$hitIdx] ?? null;
-                    $hitLabel = ! empty($hitSlot['isBreak']) ? 'Jam Istirahat' : 'Pos '.($hitSlot['pos'] ?? $pos);
+                    $hitLabel = ! empty($hitSlot['isBreak'])
+                        ? 'Jam Istirahat'
+                        : (TimeSlotCalculator::isKbkPos($pos)
+                            ? 'Malam M'.(((int) ($hitSlot['pos'] ?? $pos)) - TimeSlotCalculator::KBK_POS_START + 1)
+                            : 'Pos '.($hitSlot['pos'] ?? $pos));
 
                     // 1. Room conflict (always enforced)
                     if ((int) $otherSeg->ruangan_id === $roomId) {
-                        $roomKode = $rooms->get($roomId)?->kode ?? "Ruang {$roomId}";
+                        $roomKode = TimeSlotCalculator::isKbkRoom($roomId)
+                            ? 'KBK-OL-'.($roomId - TimeSlotCalculator::KBK_ROOM_MIN + 1)
+                            : ($rooms->get($roomId)?->kode ?? "Ruang {$roomId}");
 
                         return [
                             'valid' => false,
@@ -413,7 +441,6 @@ class PrdScheduleEngine
             'RABU' => 0,
             'KAMIS' => 0,
             'JUMAT' => 0,
-            'SABTU' => 0,
         ];
         $matrixSessionSks = ['pagi' => 0, 'siang' => 0];
 

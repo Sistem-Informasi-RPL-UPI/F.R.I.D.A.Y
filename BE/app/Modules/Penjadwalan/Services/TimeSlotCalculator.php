@@ -11,13 +11,64 @@ use Illuminate\Support\Collection;
 
 class TimeSlotCalculator
 {
-    public const DAYS = ['SENIN', 'SELASA', 'RABU', 'KAMIS', 'JUMAT', 'SABTU'];
+    public const DAYS = ['SENIN', 'SELASA', 'RABU', 'KAMIS', 'JUMAT'];
 
     public const MORNING_MAX_POS = 6;
 
     public const TOTAL_POS = 12;
 
     public const FRIDAY_TOTAL_POS = 11;
+
+    public const KBK_ROOM_MIN = 38;
+
+    public const KBK_ROOM_MAX = 42;
+
+    public const KBK_START_TIME = '19:00';
+
+    public const KBK_POS_START = 13;
+
+    public const KBK_POS_COUNT = 3;
+
+    public const KBK_POS_END = 15;
+
+    public static function isKbkRoom(int $roomId): bool
+    {
+        return $roomId >= self::KBK_ROOM_MIN && $roomId <= self::KBK_ROOM_MAX;
+    }
+
+    public static function isKbkPos(int $pos): bool
+    {
+        return $pos >= self::KBK_POS_START && $pos <= self::KBK_POS_END;
+    }
+
+    /**
+     * Builds the 3 KBK night online slots (Pos 13..15, starting 19:00).
+     *
+     * @return array<int, array{pos: int, isBreak: bool, startTime: string, endTime: string, label: string, session: string}>
+     */
+    public static function buildKbkNightSlots(PengaturanWaktu $settings): array
+    {
+        $durasi = max(15, min(120, (int) $settings->durasi_sks));
+        $slots = [];
+        $cursor = self::timeToMinutes(self::KBK_START_TIME);
+
+        for ($i = 0; $i < self::KBK_POS_COUNT; $i++) {
+            $pos = self::KBK_POS_START + $i;
+            $start = self::minutesToTime($cursor);
+            $end = self::minutesToTime($cursor + $durasi);
+            $slots[] = [
+                'pos' => $pos,
+                'isBreak' => false,
+                'startTime' => $start,
+                'endTime' => $end,
+                'label' => "{$start} - {$end}",
+                'session' => 'malam',
+            ];
+            $cursor += $durasi;
+        }
+
+        return $slots;
+    }
 
     public static function getTotalPosForDay(string $day): int
     {
@@ -153,10 +204,27 @@ class TimeSlotCalculator
         PengaturanWaktu $settings
     ): array {
         $dayUpper = mb_strtoupper(trim($day));
+        $safeLen = max(1, $panjang);
+
+        if (self::isKbkPos($posAwal)) {
+            $slots = self::buildKbkNightSlots($settings);
+            $startIdx = $posAwal - self::KBK_POS_START;
+            $endIdx = $startIdx + $safeLen - 1;
+            $valid = $startIdx >= 0 && $panjang >= 1 && $endIdx < count($slots);
+
+            return [
+                'slots' => $slots,
+                'morningMax' => -1,
+                'startIdx' => $startIdx,
+                'endIdx' => $endIdx,
+                'valid' => $valid,
+                'occupiedSlots' => $valid ? array_slice($slots, $startIdx, $safeLen) : [],
+            ];
+        }
+
         $slots = self::buildDaySlots($dayUpper, $settings);
         $morningMax = self::getMorningMaxPos($dayUpper, $settings);
         $totalPos = self::getTotalPosForDay($dayUpper);
-        $safeLen = max(1, $panjang);
 
         $startIdx = -1;
         if ($posAwal === 0) {
@@ -193,6 +261,23 @@ class TimeSlotCalculator
         PengaturanWaktu $settings,
         bool $includeBreak = false
     ): array {
+        if (self::isKbkPos($posAwal)) {
+            $span = self::getSegmentVisualSpan($day, $posAwal, $panjang, false, $settings);
+            if ($span['startIdx'] >= 0 && $span['startIdx'] < count($span['slots'])) {
+                $first = $span['slots'][$span['startIdx']] ?? null;
+                $lastIdx = min(count($span['slots']) - 1, $span['endIdx']);
+                $last = $span['slots'][$lastIdx] ?? $first;
+                $start = $first['startTime'] ?? self::KBK_START_TIME;
+                $end = $last['endTime'] ?? '21:30';
+
+                return [
+                    'startTime' => $start,
+                    'endTime' => $end,
+                    'label' => "{$start} - {$end}",
+                ];
+            }
+        }
+
         if ($includeBreak || $posAwal === 0) {
             $span = self::getSegmentVisualSpan($day, $posAwal, $panjang, true, $settings);
             if ($span['startIdx'] >= 0 && $span['startIdx'] < count($span['slots'])) {
@@ -247,6 +332,8 @@ class TimeSlotCalculator
             $includeBreak = (bool) $seg->include_break;
             $timeRange = self::getSegmentTimeRange($seg->hari, $seg->pos_awal, $seg->panjang, $settings, $includeBreak);
             $room = $rooms->get($seg->ruangan_id);
+            $isKbk = self::isKbkRoom((int) $seg->ruangan_id);
+            $kbkIdx = (int) $seg->ruangan_id - self::KBK_ROOM_MIN + 1;
 
             return [
                 'id' => $seg->id,
@@ -254,9 +341,9 @@ class TimeSlotCalculator
                 'badgeLabel' => $isSplit ? sprintf('(%d/%d)', $idx + 1, $totalSegs) : null,
                 'day' => $seg->hari,
                 'room' => $seg->ruangan_id,
-                'roomKode' => $room?->kode ?? "R-{$seg->ruangan_id}",
-                'roomLabel' => $room?->label ?? 'Ruang Kelas',
-                'gedung' => $room?->gedung ?? 'Gedung B',
+                'roomKode' => $room?->kode ?? ($isKbk ? "KBK-OL-{$kbkIdx}" : "R-{$seg->ruangan_id}"),
+                'roomLabel' => $room?->label ?? ($isKbk ? "KBK Online {$kbkIdx}" : 'Ruang Kelas'),
+                'gedung' => $room?->gedung ?? ($isKbk ? 'KBK Malam Online' : 'Gedung B'),
                 'pos' => $seg->pos_awal,
                 'len' => $seg->panjang,
                 'includeBreak' => $includeBreak,
@@ -271,12 +358,12 @@ class TimeSlotCalculator
 
         if ($mk->status_antrean === 'pending_dosen') {
             $status = 'Dosen Belum Terdaftar';
-        } elseif ($mk->kebutuhan_ruang === 'Online') {
-            $status = 'Online';
         } elseif ($isSplit) {
             $status = 'Terpisah';
         } elseif (count($formattedSegments) === 1) {
             $status = 'Terjadwal';
+        } elseif ($mk->kebutuhan_ruang === 'Online') {
+            $status = 'Online';
         } else {
             $status = 'Diparkir';
         }

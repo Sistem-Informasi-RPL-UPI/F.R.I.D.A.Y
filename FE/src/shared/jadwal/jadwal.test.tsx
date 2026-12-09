@@ -2,15 +2,20 @@ import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   buildDayTimeSlots,
+  buildFullMatrixXlsx,
   buildKaprodiTemplateXlsx,
+  buildKbkNightTimeSlots,
   buildOfflineHtmlDocument,
   DEFAULT_RUANGAN,
+  extractZipEntries,
   formatSegmentPosLabel,
   getMorningMaxPos,
   getSegmentTimeRange,
   getSegmentVisualSpan,
   getTotalPosForDay,
   JadwalProvider,
+  KBK_ONLINE_ROOMS,
+  KBK_POS_START,
   matchDosenByCodeOrName,
   normalizeDecimalText,
   normalizeSks,
@@ -668,5 +673,165 @@ describe('PRD Mind Mapping Jadwal 2023/2024 (v1.3) shared utilities', () => {
         { day: 'SENIN', room: 10, pos: freeMondayPos, len: 2 },
       ]).valid,
     ).toBe(true);
+  });
+
+  it('supports KBK Malam Online table (19:00-21:30, 5 online rooms) with room/lecturer/cohort conflict checks', () => {
+    const kbkSlots50 = buildKbkNightTimeSlots({
+      durasiSks: 50,
+      mulaiPagi: '07:00',
+      istirahat: 60,
+      mulaiPagiJumat: '07:00',
+      mulaiSiangJumat: '13:00',
+    });
+    expect(kbkSlots50.map((s) => s.label)).toEqual([
+      '19:00 - 19:50',
+      '19:50 - 20:40',
+      '20:40 - 21:30',
+    ]);
+    expect(KBK_ONLINE_ROOMS).toHaveLength(5);
+
+    const { result } = renderHook(() => useJadwalStore(), {
+      wrapper: ({ children }) => <JadwalProvider>{children}</JadwalProvider>,
+    });
+
+    act(() => {
+      result.current.clearAllCourses();
+      result.current.addManualCourse({
+        prodi: 'RPL',
+        kode: 'KBK01',
+        nama: 'KBK Rekayasa Perangkat Lunak',
+        sks: 2,
+        semester: '5',
+        kelas: '5A',
+        kodeDosen1: 'DSN001',
+        kebutuhanRuang: 'Online',
+      });
+    });
+    act(() => {
+      result.current.addManualCourse({
+        prodi: 'RPL',
+        kode: 'KBK02',
+        nama: 'KBK Sistem Cerdas',
+        sks: 2,
+        semester: '5',
+        kelas: '5B',
+        kodeDosen1: 'DSN001',
+        kebutuhanRuang: 'Ruang Kelas Biasa',
+      });
+    });
+
+    const kbk1Id = result.current.readyCourses.find(
+      (c) => c.kode === 'KBK01',
+    )!.id;
+    const kbk2Id = result.current.readyCourses.find(
+      (c) => c.kode === 'KBK02',
+    )!.id;
+
+    // Placing Online course into KBK Online 1 (room 38, Pos 13/M1) succeeds even though DSN001 daytime availability is 07:00-18:00
+    act(() => {
+      const res = result.current.placeCourse(kbk1Id, [
+        { day: 'SENIN', room: 38, pos: KBK_POS_START, len: 2 },
+      ]);
+      expect(res.valid).toBe(true);
+    });
+
+    const placedKbk1 = result.current.scheduledCourses.find(
+      (c) => c.id === kbk1Id,
+    )!;
+    expect(placedKbk1.ruangDisplay).toBe('KBK-OL-1');
+    expect(placedKbk1.timeDisplay).toBe('19:00 - 20:40');
+    expect(placedKbk1.status).toBe('Terjadwal');
+
+    // Same lecturer (DSN001) at same night slot in KBK Online 2 (room 39) is rejected as lecturer conflict
+    const lecturerConflict = result.current.validatePlacement(kbk2Id, [
+      { day: 'SENIN', room: 39, pos: KBK_POS_START, len: 2 },
+    ]);
+    expect(lecturerConflict.valid).toBe(false);
+    expect(lecturerConflict.reason).toContain('Bentrok dosen');
+
+    // Same lecturer on a different night (SELASA) in KBK Online 2 succeeds
+    expect(
+      result.current.validatePlacement(kbk2Id, [
+        { day: 'SELASA', room: 39, pos: KBK_POS_START, len: 2 },
+      ]).valid,
+    ).toBe(true);
+
+    // Mixing KBK room with daytime Pos or daytime room with KBK Pos is rejected
+    expect(
+      result.current.validatePlacement(kbk2Id, [
+        { day: 'SELASA', room: 38, pos: 1, len: 2 },
+      ]).valid,
+    ).toBe(false);
+    expect(
+      result.current.validatePlacement(kbk2Id, [
+        { day: 'SELASA', room: 1, pos: KBK_POS_START, len: 2 },
+      ]).valid,
+    ).toBe(false);
+  });
+
+  it('exports Excel (.xlsx) with frozen day/time/pos columns & room headers (D4) and no Saturday', async () => {
+    const { result } = renderHook(() => useJadwalStore(), {
+      wrapper: JadwalProvider,
+    });
+
+    const regularCourse = result.current.readyCourses.find(
+      (c) => c.sks >= 2 && c.kebutuhanRuang !== 'Online',
+    )!;
+    act(() => {
+      result.current.placeCourse(regularCourse.id, [
+        { day: 'SENIN', room: 1, pos: 1, len: regularCourse.sks },
+      ]);
+    });
+
+    const bytes = buildFullMatrixXlsx(
+      result.current.rooms,
+      result.current.readyCourses,
+      result.current.pengaturanWaktu,
+    );
+    const entries = await extractZipEntries(bytes.buffer as ArrayBuffer);
+
+    expect(entries['xl/workbook.xml']).toContain('Matriks Jadwal');
+    expect(entries['xl/workbook.xml']).toContain('KBK Malam Online');
+    expect(entries['xl/workbook.xml']).toContain('Rincian MK');
+
+    const sheet1 = entries['xl/worksheets/sheet1.xml'] ?? '';
+    const sheet2 = entries['xl/worksheets/sheet2.xml'] ?? '';
+
+    // Freeze panes lock HARI/JAM/Pos (cols A-C, xSplit=3) and 3 room header rows (ySplit=3) -> D4
+    expect(sheet1).toContain(
+      '<pane xSplit="3" ySplit="3" topLeftCell="D4" activePane="bottomRight" state="frozen"/>',
+    );
+    expect(sheet2).toContain(
+      '<pane xSplit="3" ySplit="3" topLeftCell="D4" activePane="bottomRight" state="frozen"/>',
+    );
+
+    // Senin-Jumat only, no Sabtu
+    expect(sheet1).toContain('>SENIN<');
+    expect(sheet1).toContain('>JUMAT<');
+    expect(sheet1).not.toContain('>SABTU<');
+    expect(sheet2).not.toContain('>SABTU<');
+
+    // Placed course appears in Sheet 1 with vertical merge
+    expect(sheet1).toContain(regularCourse.kode);
+    expect(sheet1).toContain(`<mergeCell ref="D4:D${3 + regularCourse.sks}"/>`);
+
+    // Sheet 3 (Rincian MK) starts with Hari, Jam, Ruang, Kode MK, Nama Mata Kuliah
+    const sheet3 = entries['xl/worksheets/sheet3.xml'] ?? '';
+    expect(sheet3).toContain(
+      'r="A1" s="1" t="inlineStr"><is><t xml:space="preserve">Hari</t>',
+    );
+    expect(sheet3).toContain(
+      'r="B1" s="1" t="inlineStr"><is><t xml:space="preserve">Jam</t>',
+    );
+    expect(sheet3).toContain(
+      'r="C1" s="1" t="inlineStr"><is><t xml:space="preserve">Ruang</t>',
+    );
+    expect(sheet3).toContain(
+      'r="D1" s="1" t="inlineStr"><is><t xml:space="preserve">Kode MK</t>',
+    );
+    expect(sheet3).toContain(
+      'r="E1" s="1" t="inlineStr"><is><t xml:space="preserve">Nama Mata Kuliah</t>',
+    );
+    expect(sheet3).toMatch(/<autoFilter ref="A1:M\d+"\/>/);
   });
 });

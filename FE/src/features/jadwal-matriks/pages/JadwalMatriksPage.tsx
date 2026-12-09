@@ -1,10 +1,12 @@
-import { Calendar, Sparkles } from 'lucide-react';
+import { Calendar, Moon, Sparkles } from 'lucide-react';
 import { useEffect, useMemo, useState, type DragEvent } from 'react';
 import { useSearchParams } from 'react-router';
 import {
   ALL_DAYS,
   buildDayTimeSlots,
   buildFullMatrixCsv,
+  buildFullMatrixXlsx,
+  buildKbkNightTimeSlots,
   buildOfflineHtmlDocument,
   exportMatrixImage,
   formatSegmentPosLabel,
@@ -15,6 +17,11 @@ import {
   getSegmentTimeRange,
   getSegmentVisualSpan,
   getTotalPosForDay,
+  isKbkPos,
+  isKbkRoom,
+  KBK_ONLINE_ROOMS,
+  KBK_POS_END,
+  KBK_POS_START,
   triggerBlobDownload,
   useJadwalStore,
   type ActiveDosenMode,
@@ -148,6 +155,18 @@ export function JadwalMatriksPage() {
     if (dayFilter === 'ALL') return ALL_DAYS;
     return [dayFilter];
   }, [dayFilter]);
+
+  const kbkNightSlots = useMemo(
+    () => buildKbkNightTimeSlots(pengaturanWaktu),
+    [pengaturanWaktu],
+  );
+
+  const kbkScheduledCount = useMemo(
+    () =>
+      readyCourses.filter((c) => c.segments.some((s) => isKbkRoom(s.room)))
+        .length,
+    [readyCourses],
+  );
 
   const filteredParked = useMemo(() => {
     const q = parkSearch.trim().toLowerCase();
@@ -623,9 +642,27 @@ export function JadwalMatriksPage() {
   function openCourseDetailModal(mk: MataKuliah) {
     setDetailCourse(mk);
     const firstSeg = mk.segments[0];
-    setQuickDay(firstSeg?.day ?? 'SENIN');
-    setQuickRoom(firstSeg?.room ?? 1);
-    setQuickPos(firstSeg?.pos ?? 1);
+    if (firstSeg) {
+      setQuickDay(firstSeg.day);
+      setQuickRoom(firstSeg.room);
+      setQuickPos(firstSeg.pos);
+    } else if (mk.kebutuhanRuang === 'Online') {
+      setQuickDay('SENIN');
+      setQuickRoom(KBK_ONLINE_ROOMS[0]!.id);
+      setQuickPos(KBK_POS_START);
+    } else {
+      setQuickDay('SENIN');
+      setQuickRoom(1);
+      setQuickPos(1);
+    }
+  }
+
+  function handleExportXlsx() {
+    const bytes = buildFullMatrixXlsx(rooms, readyCourses, pengaturanWaktu);
+    const blob = new Blob([bytes.buffer as ArrayBuffer], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    triggerBlobDownload(blob, 'Matriks_Jadwal_Perkuliahan_2023_2024.xlsx');
   }
 
   function handleExportCsv() {
@@ -655,8 +692,7 @@ export function JadwalMatriksPage() {
     if (
       !detailCourse ||
       detailCourse.segments.length > 0 ||
-      detailCourse.sks <= 0 ||
-      detailCourse.kebutuhanRuang === 'Online'
+      detailCourse.sks <= 0
     ) {
       return [];
     }
@@ -686,6 +722,43 @@ export function JadwalMatriksPage() {
     const directHints: HintItem[] = [];
     const relocateHints: HintItem[] = [];
     const replaceHints: HintItem[] = [];
+
+    // Online courses get direct KBK Malam Online slot suggestions (19:00-21:30)
+    if (detailCourse.kebutuhanRuang === 'Online') {
+      for (const day of ALL_DAYS) {
+        if (directHints.length >= 5) break;
+        for (let pos = KBK_POS_START; pos <= KBK_POS_END; pos++) {
+          if (directHints.length >= 5) break;
+          if (pos + len - 1 > KBK_POS_END) continue;
+          const timeLabel = getSegmentTimeRange(
+            day,
+            pos,
+            len,
+            pengaturanWaktu,
+          ).label;
+          for (const room of KBK_ONLINE_ROOMS) {
+            if (directHints.length >= 5) break;
+            const check = validatePlacement(detailCourse.id, [
+              { day, room: room.id, pos, len },
+            ]);
+            if (check.valid) {
+              directHints.push({
+                kind: 'direct',
+                day,
+                roomId: room.id,
+                roomKode: room.kode,
+                roomLabel: room.label,
+                pos,
+                timeLabel,
+                displacedIds: [],
+                displacedSummary: null,
+              });
+            }
+          }
+        }
+      }
+      return directHints;
+    }
 
     const findFreeSlotForDisplaced = (
       displaced: MataKuliah,
@@ -911,7 +984,10 @@ export function JadwalMatriksPage() {
           >
             ↶ Undo (Ctrl+Z)
           </Button>
-          <Button size="sm" variant="secondary" onClick={handleExportCsv}>
+          <Button size="sm" variant="secondary" onClick={handleExportXlsx}>
+            Ekspor Excel (.xlsx)
+          </Button>
+          <Button size="sm" variant="outline" onClick={handleExportCsv}>
             Ekspor CSV
           </Button>
           <Button
@@ -943,6 +1019,18 @@ export function JadwalMatriksPage() {
             }
           >
             Ekspor JPG HD
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() =>
+              document
+                .getElementById('kbk-malam-section')
+                ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+            }
+          >
+            <Moon size={14} strokeWidth={2} aria-hidden="true" /> KBK Malam
+            Online ({kbkScheduledCount})
           </Button>
           <Button size="sm" variant="accent" onClick={handleExportOfflineHtml}>
             Ekspor HTML Offline
@@ -1069,7 +1157,7 @@ export function JadwalMatriksPage() {
                     {mk.parkedReason}
                   </div>
                 )}
-                {mk.sks > 0 && mk.kebutuhanRuang !== 'Online' && (
+                {mk.sks > 0 && (
                   <div
                     style={{
                       fontSize: '0.66rem',
@@ -1078,7 +1166,9 @@ export function JadwalMatriksPage() {
                       marginTop: '2px',
                     }}
                   >
-                    Klik untuk lihat saran slot →
+                    {mk.kebutuhanRuang === 'Online'
+                      ? 'Seret ke tabel KBK Malam Online atau klik →'
+                      : 'Klik untuk lihat saran slot →'}
                   </div>
                 )}
               </div>
@@ -1452,6 +1542,203 @@ export function JadwalMatriksPage() {
         </table>
       </div>
 
+      {/* Tabel Khusus Jadwal KBK — Malam Hari Online (19:00 – 21:30) */}
+      <section
+        id="kbk-malam-section"
+        aria-label="Tabel Khusus Jadwal KBK Malam Hari Online"
+        className="ds-kbk-section"
+      >
+        <div className="ds-kbk-section__header">
+          <div>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.5rem',
+                flexWrap: 'wrap',
+              }}
+            >
+              <Badge tone="accent">
+                <Moon
+                  size={12}
+                  strokeWidth={2}
+                  style={{ verticalAlign: '-2px', marginRight: '4px' }}
+                  aria-hidden="true"
+                />
+                Jadwal Khusus KBK • Malam Hari Online
+              </Badge>
+              <Badge tone="primary">{kbkScheduledCount} MK Terjadwal</Badge>
+            </div>
+            <h5 style={{ margin: '0.35rem 0 0.15rem' }}>
+              Pemetaan Jadwal KBK Malam Online (
+              {kbkNightSlots[0]?.startTime ?? '19:00'} –{' '}
+              {kbkNightSlots[kbkNightSlots.length - 1]?.endTime ?? '21:30'})
+            </h5>
+            <p
+              style={{
+                margin: 0,
+                fontSize: 'var(--text-body-sm-size)',
+                color: 'var(--color-ink-secondary)',
+              }}
+            >
+              Seret mata kuliah Online maupun reguler dari Panel Parkir ke Ruang
+              KBK Online 1–5 (3 Pos malam M1–M3, mengikuti durasi{' '}
+              {pengaturanWaktu.durasiSks} menit/SKS).
+            </p>
+          </div>
+        </div>
+
+        <div className="ds-matrix-wrap ds-kbk-matrix-wrap">
+          <table className="ds-matrix-table ds-matrix-table--kbk">
+            <thead>
+              <tr className="ds-matrix-sticky-top-1 ds-matrix-head-row--kbk">
+                <th
+                  rowSpan={3}
+                  className="ds-matrix-sticky-col-1 ds-matrix-corner"
+                >
+                  HARI
+                </th>
+                <th
+                  rowSpan={3}
+                  className="ds-matrix-sticky-col-2 ds-matrix-corner"
+                >
+                  JAM MALAM
+                </th>
+                <th
+                  rowSpan={3}
+                  className="ds-matrix-sticky-col-3 ds-matrix-corner"
+                >
+                  Pos
+                </th>
+                {KBK_ONLINE_ROOMS.map((r) => (
+                  <th key={`kbk-l-${r.id}`}>{r.label}</th>
+                ))}
+              </tr>
+              <tr className="ds-matrix-sticky-top-2">
+                {KBK_ONLINE_ROOMS.map((r) => (
+                  <th key={`kbk-k-${r.id}`}>{r.kode}</th>
+                ))}
+              </tr>
+              <tr className="ds-matrix-sticky-top-3">
+                {KBK_ONLINE_ROOMS.map((r) => (
+                  <th key={`kbk-u-${r.id}`}>Online #{r.urutan - 37}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {visibleDays.map((day, dIdx) => {
+                const isAltDay = dIdx % 2 === 1;
+                return [
+                  <tr
+                    key={`kbk-${day}-banner`}
+                    className="ds-matrix-day-banner ds-matrix-day-banner--kbk"
+                  >
+                    <td
+                      colSpan={3}
+                      className="ds-matrix-sticky-col-1 ds-matrix-day-banner__sticky"
+                    >
+                      <Moon
+                        size={14}
+                        strokeWidth={2}
+                        style={{ verticalAlign: '-2px', marginRight: '6px' }}
+                        aria-hidden="true"
+                      />
+                      {day} MALAM
+                    </td>
+                    <td colSpan={KBK_ONLINE_ROOMS.length}>
+                      <strong>HARI {day} • KBK MALAM ONLINE</strong> • Pos M1–M3
+                      ({kbkNightSlots[0]?.startTime ?? '19:00'} –{' '}
+                      {kbkNightSlots[kbkNightSlots.length - 1]?.endTime ??
+                        '21:30'}
+                      )
+                    </td>
+                  </tr>,
+                  ...kbkNightSlots.map((slot, sIdx) => {
+                    const pos = slot.pos ?? KBK_POS_START;
+                    const nightLabel = `M${pos - KBK_POS_START + 1}`;
+                    return (
+                      <tr
+                        key={`kbk-${day}-pos-${pos}`}
+                        className={
+                          isAltDay
+                            ? 'ds-matrix-day-row--alt'
+                            : 'ds-matrix-day-row'
+                        }
+                      >
+                        <td
+                          className={`ds-matrix-sticky-col-1 ${
+                            sIdx === 0 ? 'ds-matrix-sticky-col-1--start' : ''
+                          }`.trim()}
+                        >
+                          <span
+                            className={`ds-matrix-day-pill ${
+                              sIdx === 0
+                                ? 'ds-matrix-day-pill--primary'
+                                : 'ds-matrix-day-pill--sub'
+                            }`}
+                          >
+                            {day}
+                          </span>
+                        </td>
+                        <td className="ds-matrix-sticky-col-2">{slot.label}</td>
+                        <td className="ds-matrix-sticky-col-3">{nightLabel}</td>
+                        {KBK_ONLINE_ROOMS.map((room) => {
+                          const slotKey = `${day}|${room.id}|${pos}`;
+                          const occ = slotOccupancy.get(slotKey);
+                          if (occ && !occ.isStart) {
+                            return null;
+                          }
+                          const isHovered = occ
+                            ? getSegmentVisualSpan(
+                                occ.segment.day,
+                                occ.segment.pos,
+                                occ.segment.len,
+                                false,
+                                pengaturanWaktu,
+                              )
+                                .occupiedSlots.map(
+                                  (sr) =>
+                                    `${day}|${occ.segment.room}|${sr.pos}`,
+                                )
+                                .includes(hoveredSlotKey ?? '')
+                            : hoveredSlotKey === slotKey;
+                          const hoverClass = !isHovered
+                            ? ''
+                            : hoveredState === 'valid'
+                              ? 'ds-matrix-slot--valid'
+                              : hoveredState === 'invalid'
+                                ? 'ds-matrix-slot--invalid'
+                                : hoveredState === 'split'
+                                  ? 'ds-matrix-slot--split'
+                                  : '';
+
+                          return (
+                            <td
+                              key={slotKey}
+                              rowSpan={occ ? occ.segment.len : undefined}
+                              data-testid={`slot-${day}-${room.id}-${pos}`}
+                              className={`ds-matrix-slot ${hoverClass}`.trim()}
+                              onDragOver={(e) =>
+                                handleSlotDragOver(e, day, room.id, pos, occ)
+                              }
+                              onDrop={(e) =>
+                                handleSlotDrop(e, day, room.id, pos, occ)
+                              }
+                            >
+                              {occ ? renderMatrixCourseCard(occ) : null}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    );
+                  }),
+                ];
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
       {/* FR-X6: Floating Alert di Kanan Bawah (fixed; bottom: 22px; right: 22px; z-index: 9999) */}
       {floatingAlert && (
         <div
@@ -1783,187 +2070,186 @@ export function JadwalMatriksPage() {
             />
 
             <h6>Pindahkan / Tempatkan ke Slot Matriks</h6>
-            {detailCourse.segments.length === 0 &&
-              detailCourse.sks > 0 &&
-              detailCourse.kebutuhanRuang !== 'Online' && (
+            {detailCourse.segments.length === 0 && detailCourse.sks > 0 && (
+              <div
+                style={{
+                  marginBottom: '1rem',
+                  padding: '0.75rem',
+                  borderRadius: 'var(--radius-sm)',
+                  backgroundColor: '#f0fdf4',
+                  border: '1px solid #bbf7d0',
+                }}
+              >
                 <div
                   style={{
-                    marginBottom: '1rem',
-                    padding: '0.75rem',
-                    borderRadius: 'var(--radius-sm)',
-                    backgroundColor: '#f0fdf4',
-                    border: '1px solid #bbf7d0',
+                    fontWeight: 700,
+                    fontSize: '0.82rem',
+                    color: '#14532d',
+                    marginBottom: '0.45rem',
                   }}
                 >
+                  Saran &amp; Hint Slot yang Tersedia ({placementHints.length})
+                </div>
+                {placementHints.length === 0 ? (
+                  <div style={{ fontSize: '0.78rem', color: '#475569' }}>
+                    Tidak ditemukan slot bebas bentrok di seluruh 37 ruangan
+                    (Senin–Jumat). Kemungkinan jadwal dosen dan kelas mahasiswa
+                    tidak memiliki irisan waktu kosong sebesar{' '}
+                    {detailCourse.sks} Pos berurutan — coba pecah di jam
+                    istirahat (Pos 6→7) atau cek ketersediaan hari dosen.
+                  </div>
+                ) : (
                   <div
                     style={{
-                      fontWeight: 700,
-                      fontSize: '0.82rem',
-                      color: '#14532d',
-                      marginBottom: '0.45rem',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '0.4rem',
                     }}
                   >
-                    Saran &amp; Hint Slot yang Tersedia ({placementHints.length}
-                    )
-                  </div>
-                  {placementHints.length === 0 ? (
-                    <div style={{ fontSize: '0.78rem', color: '#475569' }}>
-                      Tidak ditemukan slot bebas bentrok di seluruh 37 ruangan
-                      (Senin–Sabtu). Kemungkinan jadwal dosen dan kelas
-                      mahasiswa tidak memiliki irisan waktu kosong sebesar{' '}
-                      {detailCourse.sks} Pos berurutan — coba pecah di jam
-                      istirahat (Pos 6→7) atau cek ketersediaan hari dosen.
-                    </div>
-                  ) : (
-                    <div
-                      style={{
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '0.4rem',
-                      }}
-                    >
-                      {placementHints.map((hint, idx) => (
-                        <div
-                          key={`${hint.day}-${hint.roomId}-${hint.pos}-${idx}`}
-                          style={{
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            alignItems: 'center',
-                            gap: '0.5rem',
-                            padding: '0.45rem 0.6rem',
-                            borderRadius: '6px',
-                            backgroundColor: '#ffffff',
-                            border:
-                              hint.kind === 'direct'
-                                ? '1px solid #86efac'
-                                : hint.kind === 'relocate'
-                                  ? '1px solid #93c5fd'
-                                  : '1px solid #fcd34d',
-                            fontSize: '0.78rem',
+                    {placementHints.map((hint, idx) => (
+                      <div
+                        key={`${hint.day}-${hint.roomId}-${hint.pos}-${idx}`}
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: '0.5rem',
+                          padding: '0.45rem 0.6rem',
+                          borderRadius: '6px',
+                          backgroundColor: '#ffffff',
+                          border:
+                            hint.kind === 'direct'
+                              ? '1px solid #86efac'
+                              : hint.kind === 'relocate'
+                                ? '1px solid #93c5fd'
+                                : '1px solid #fcd34d',
+                          fontSize: '0.78rem',
+                        }}
+                      >
+                        <div>
+                          <strong>
+                            {hint.day} • {hint.roomKode} (#{hint.roomId}) •{' '}
+                            {formatSegmentPosLabel(
+                              hint.day,
+                              hint.pos,
+                              detailCourse.sks,
+                              false,
+                              pengaturanWaktu,
+                            )}
+                          </strong>{' '}
+                          <span style={{ color: '#475569' }}>
+                            ({hint.timeLabel})
+                          </span>
+                          {hint.kind === 'relocate' && hint.relocateTarget ? (
+                            <div
+                              style={{
+                                fontSize: '0.72rem',
+                                color: '#1d4ed8',
+                                fontWeight: 600,
+                              }}
+                            >
+                              Relokasi lanjutan: pindahkan{' '}
+                              {hint.displacedSummary} →{' '}
+                              {hint.relocateTarget.day} •{' '}
+                              {hint.relocateTarget.roomKode} (#
+                              {hint.relocateTarget.roomId}) • Pos{' '}
+                              {hint.relocateTarget.pos}
+                              {hint.relocateTarget.len > 1
+                                ? `–${hint.relocateTarget.pos + hint.relocateTarget.len - 1}`
+                                : ''}{' '}
+                              ({hint.relocateTarget.timeLabel})
+                            </div>
+                          ) : hint.displacedSummary ? (
+                            <div
+                              style={{
+                                fontSize: '0.72rem',
+                                color: '#b45309',
+                                fontWeight: 600,
+                              }}
+                            >
+                              Menggeser {hint.displacedSummary} ke Panel Parkir
+                              (belum ada slot kosong langsung untuknya)
+                            </div>
+                          ) : (
+                            <div
+                              style={{
+                                fontSize: '0.72rem',
+                                color: '#15803d',
+                                fontWeight: 600,
+                              }}
+                            >
+                              Slot kosong langsung bebas bentrok
+                            </div>
+                          )}
+                        </div>
+                        <Button
+                          size="sm"
+                          variant={
+                            hint.kind === 'direct' || hint.kind === 'relocate'
+                              ? 'primary'
+                              : 'outline'
+                          }
+                          onClick={() => {
+                            const res =
+                              hint.kind === 'relocate' && hint.relocateTarget
+                                ? relocateAndPlace(
+                                    detailCourse.id,
+                                    [
+                                      {
+                                        day: hint.day,
+                                        room: hint.roomId,
+                                        pos: hint.pos,
+                                        len: Math.max(1, detailCourse.sks),
+                                      },
+                                    ],
+                                    hint.relocateTarget.courseId,
+                                    [
+                                      {
+                                        day: hint.relocateTarget.day,
+                                        room: hint.relocateTarget.roomId,
+                                        pos: hint.relocateTarget.pos,
+                                        len: hint.relocateTarget.len,
+                                      },
+                                    ],
+                                  )
+                                : placeCourse(
+                                    detailCourse.id,
+                                    [
+                                      {
+                                        day: hint.day,
+                                        room: hint.roomId,
+                                        pos: hint.pos,
+                                        len: Math.max(1, detailCourse.sks),
+                                      },
+                                    ],
+                                    false,
+                                    hint.displacedIds,
+                                  );
+                            if (res.valid) {
+                              setDetailCourse(null);
+                              setFloatingAlert(null);
+                              setMatrixMessage(
+                                hint.kind === 'relocate' && hint.relocateTarget
+                                  ? `Relokasi berhasil: ${detailCourse.kode} masuk ke ${hint.day} ${hint.roomKode} Pos ${hint.pos}, dan ${hint.displacedSummary} pindah ke ${hint.relocateTarget.day} ${hint.relocateTarget.roomKode} Pos ${hint.relocateTarget.pos}.`
+                                  : `MK ${detailCourse.kode} ditempatkan di ${hint.day} ${hint.roomKode} Pos ${hint.pos}.`,
+                              );
+                            } else {
+                              setFloatingAlert(
+                                res.reason ?? 'Gagal menempatkan slot.',
+                              );
+                            }
                           }}
                         >
-                          <div>
-                            <strong>
-                              {hint.day} • {hint.roomKode} (#{hint.roomId}) •
-                              Pos {hint.pos}
-                              {detailCourse.sks > 1
-                                ? `–${hint.pos + detailCourse.sks - 1}`
-                                : ''}
-                            </strong>{' '}
-                            <span style={{ color: '#475569' }}>
-                              ({hint.timeLabel})
-                            </span>
-                            {hint.kind === 'relocate' && hint.relocateTarget ? (
-                              <div
-                                style={{
-                                  fontSize: '0.72rem',
-                                  color: '#1d4ed8',
-                                  fontWeight: 600,
-                                }}
-                              >
-                                Relokasi lanjutan: pindahkan{' '}
-                                {hint.displacedSummary} →{' '}
-                                {hint.relocateTarget.day} •{' '}
-                                {hint.relocateTarget.roomKode} (#
-                                {hint.relocateTarget.roomId}) • Pos{' '}
-                                {hint.relocateTarget.pos}
-                                {hint.relocateTarget.len > 1
-                                  ? `–${hint.relocateTarget.pos + hint.relocateTarget.len - 1}`
-                                  : ''}{' '}
-                                ({hint.relocateTarget.timeLabel})
-                              </div>
-                            ) : hint.displacedSummary ? (
-                              <div
-                                style={{
-                                  fontSize: '0.72rem',
-                                  color: '#b45309',
-                                  fontWeight: 600,
-                                }}
-                              >
-                                Menggeser {hint.displacedSummary} ke Panel
-                                Parkir (belum ada slot kosong langsung untuknya)
-                              </div>
-                            ) : (
-                              <div
-                                style={{
-                                  fontSize: '0.72rem',
-                                  color: '#15803d',
-                                  fontWeight: 600,
-                                }}
-                              >
-                                Slot kosong langsung bebas bentrok
-                              </div>
-                            )}
-                          </div>
-                          <Button
-                            size="sm"
-                            variant={
-                              hint.kind === 'direct' || hint.kind === 'relocate'
-                                ? 'primary'
-                                : 'outline'
-                            }
-                            onClick={() => {
-                              const res =
-                                hint.kind === 'relocate' && hint.relocateTarget
-                                  ? relocateAndPlace(
-                                      detailCourse.id,
-                                      [
-                                        {
-                                          day: hint.day,
-                                          room: hint.roomId,
-                                          pos: hint.pos,
-                                          len: Math.max(1, detailCourse.sks),
-                                        },
-                                      ],
-                                      hint.relocateTarget.courseId,
-                                      [
-                                        {
-                                          day: hint.relocateTarget.day,
-                                          room: hint.relocateTarget.roomId,
-                                          pos: hint.relocateTarget.pos,
-                                          len: hint.relocateTarget.len,
-                                        },
-                                      ],
-                                    )
-                                  : placeCourse(
-                                      detailCourse.id,
-                                      [
-                                        {
-                                          day: hint.day,
-                                          room: hint.roomId,
-                                          pos: hint.pos,
-                                          len: Math.max(1, detailCourse.sks),
-                                        },
-                                      ],
-                                      false,
-                                      hint.displacedIds,
-                                    );
-                              if (res.valid) {
-                                setDetailCourse(null);
-                                setFloatingAlert(null);
-                                setMatrixMessage(
-                                  hint.kind === 'relocate' &&
-                                    hint.relocateTarget
-                                    ? `Relokasi berhasil: ${detailCourse.kode} masuk ke ${hint.day} ${hint.roomKode} Pos ${hint.pos}, dan ${hint.displacedSummary} pindah ke ${hint.relocateTarget.day} ${hint.relocateTarget.roomKode} Pos ${hint.relocateTarget.pos}.`
-                                    : `MK ${detailCourse.kode} ditempatkan di ${hint.day} ${hint.roomKode} Pos ${hint.pos}.`,
-                                );
-                              } else {
-                                setFloatingAlert(
-                                  res.reason ?? 'Gagal menempatkan slot.',
-                                );
-                              }
-                            }}
-                          >
-                            {hint.kind === 'relocate'
-                              ? 'Terapkan Relokasi'
-                              : 'Pilih Slot Ini'}
-                          </Button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
+                          {hint.kind === 'relocate'
+                            ? 'Terapkan Relokasi'
+                            : 'Pilih Slot Ini'}
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
             <div className="ds-grid" style={{ marginBottom: '1rem' }}>
               <div className="ds-col-4">
                 <FormField id="q-day" label="Hari">
@@ -1974,9 +2260,11 @@ export function JadwalMatriksPage() {
                     onChange={(e) => {
                       const nextDay = e.target.value as DayName;
                       setQuickDay(nextDay);
-                      setQuickPos((prev) =>
-                        Math.min(prev, getTotalPosForDay(nextDay)),
-                      );
+                      if (!isKbkRoom(quickRoom)) {
+                        setQuickPos((prev) =>
+                          Math.min(prev, getTotalPosForDay(nextDay)),
+                        );
+                      }
                     }}
                   >
                     {ALL_DAYS.map((d) => (
@@ -1988,25 +2276,52 @@ export function JadwalMatriksPage() {
                 </FormField>
               </div>
               <div className="ds-col-4">
-                <FormField id="q-room" label="Ruangan (1–37)">
+                <FormField id="q-room" label="Ruangan (1–37) / KBK Online">
                   <select
                     id="q-room"
                     className="ds-select"
                     value={quickRoom}
-                    onChange={(e) => setQuickRoom(Number(e.target.value))}
+                    onChange={(e) => {
+                      const nextRoom = Number(e.target.value);
+                      setQuickRoom(nextRoom);
+                      if (isKbkRoom(nextRoom)) {
+                        setQuickPos((prev) =>
+                          isKbkPos(prev) ? prev : KBK_POS_START,
+                        );
+                      } else {
+                        setQuickPos((prev) =>
+                          isKbkPos(prev)
+                            ? 1
+                            : Math.min(prev, getTotalPosForDay(quickDay)),
+                        );
+                      }
+                    }}
                   >
-                    {rooms.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        #{r.urutan} {r.kode} ({r.label})
-                      </option>
-                    ))}
+                    <optgroup label="Ruang Fisik (1–37)">
+                      {rooms.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          #{r.urutan} {r.kode} ({r.label})
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="KBK Malam Online (19:00–21:30)">
+                      {KBK_ONLINE_ROOMS.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.kode} ({r.label})
+                        </option>
+                      ))}
+                    </optgroup>
                   </select>
                 </FormField>
               </div>
               <div className="ds-col-4">
                 <FormField
                   id="q-pos"
-                  label={`Pos Awal (1–${getTotalPosForDay(quickDay)})`}
+                  label={
+                    isKbkRoom(quickRoom)
+                      ? 'Pos Awal Malam (M1–M3)'
+                      : `Pos Awal (1–${getTotalPosForDay(quickDay)})`
+                  }
                 >
                   <select
                     id="q-pos"
@@ -2014,34 +2329,43 @@ export function JadwalMatriksPage() {
                     value={quickPos}
                     onChange={(e) => setQuickPos(Number(e.target.value))}
                   >
-                    {(() => {
-                      const morningMax = getMorningMaxPos(
-                        quickDay,
-                        pengaturanWaktu,
-                      );
-                      const totalPos = getTotalPosForDay(quickDay);
-                      const options = [];
-                      for (let p = 1; p <= morningMax; p++) {
-                        options.push(
-                          <option key={p} value={p}>
-                            Pos {p}
-                          </option>,
-                        );
-                      }
-                      options.push(
-                        <option key="break" value={0}>
-                          Istirahat (1 SKS)
-                        </option>,
-                      );
-                      for (let p = morningMax + 1; p <= totalPos; p++) {
-                        options.push(
-                          <option key={p} value={p}>
-                            Pos {p}
-                          </option>,
-                        );
-                      }
-                      return options;
-                    })()}
+                    {isKbkRoom(quickRoom)
+                      ? kbkNightSlots.map((ns) => {
+                          const p = ns.pos ?? KBK_POS_START;
+                          return (
+                            <option key={p} value={p}>
+                              Malam M{p - KBK_POS_START + 1} ({ns.label})
+                            </option>
+                          );
+                        })
+                      : (() => {
+                          const morningMax = getMorningMaxPos(
+                            quickDay,
+                            pengaturanWaktu,
+                          );
+                          const totalPos = getTotalPosForDay(quickDay);
+                          const options = [];
+                          for (let p = 1; p <= morningMax; p++) {
+                            options.push(
+                              <option key={p} value={p}>
+                                Pos {p}
+                              </option>,
+                            );
+                          }
+                          options.push(
+                            <option key="break" value={0}>
+                              Istirahat (1 SKS)
+                            </option>,
+                          );
+                          for (let p = morningMax + 1; p <= totalPos; p++) {
+                            options.push(
+                              <option key={p} value={p}>
+                                Pos {p}
+                              </option>,
+                            );
+                          }
+                          return options;
+                        })()}
                   </select>
                 </FormField>
               </div>

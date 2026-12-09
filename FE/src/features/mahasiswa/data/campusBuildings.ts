@@ -1187,7 +1187,7 @@ const WEEKDAY_MAP: Record<number, DayName | null> = {
   3: 'RABU',
   4: 'KAMIS',
   5: 'JUMAT',
-  6: 'SABTU',
+  6: null,
 };
 
 export function getDayNameFromDate(isoDate: string): DayName | null {
