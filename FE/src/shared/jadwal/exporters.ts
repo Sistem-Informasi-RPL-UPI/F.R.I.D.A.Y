@@ -1,7 +1,12 @@
 import {
   ALL_DAYS,
+  KBK_ONLINE_ROOMS,
   buildDayTimeSlots,
+  buildKbkNightTimeSlots,
   formatSemesterKelas,
+  getSegmentVisualSpan,
+  getTotalPosForDay,
+  isKbkRoom,
   normalizeProdi,
   type DayName,
   type Dosen,
@@ -9,6 +14,7 @@ import {
   type PengaturanWaktu,
   type Ruangan,
 } from './types';
+import { buildZipArchive } from './xlsxHelper';
 
 function csvEscape(value: string | number | null | undefined): string {
   const str = value === null || value === undefined ? '' : String(value);
@@ -20,7 +26,7 @@ function csvEscape(value: string | number | null | undefined): string {
 
 /**
  * FR-E1: CSV (UTF-8 BOM, delimiter `;`):
- * 3 baris header ruangan, isi matriks Senin–Sabtu, tabel rincian MK terjadwal dan diparkir;
+ * 3 baris header ruangan, isi matriks Senin–Jumat, tabel rincian MK terjadwal dan diparkir;
  * dosen ditulis `Kode Nama`, segmen terpecah ditandai `(1/2)` dan `(2/2)`.
  */
 export function buildFullMatrixCsv(
@@ -48,9 +54,18 @@ export function buildFullMatrixCsv(
 
     for (const seg of mk.segments) {
       const splitTag = seg.badgeLabel ? ` ${seg.badgeLabel}` : '';
-      const cellText = `${mk.prodi} ${mk.semester}${mk.kelas} - ${mk.kode} ${mk.nama} (${seg.len} SKS)${splitTag} [${d1}${d2}]`;
-      for (let p = seg.pos; p < seg.pos + seg.len; p++) {
-        slotMap.set(`${seg.day}|${seg.room}|${p}`, cellText);
+      const breakTag = seg.includeBreak ? ' [Tabrak Istirahat]' : '';
+      const cellText = `${mk.prodi} ${mk.semester}${mk.kelas} - ${mk.kode} ${mk.nama} (${seg.len} SKS)${splitTag}${breakTag} [${d1}${d2}]`;
+      const span = getSegmentVisualSpan(
+        seg.day,
+        seg.pos,
+        seg.len,
+        Boolean(seg.includeBreak),
+        settings,
+      );
+      for (const slotRow of span.occupiedSlots) {
+        const keyPos = slotRow.isBreak ? 'BREAK' : String(slotRow.pos);
+        slotMap.set(`${seg.day}|${seg.room}|${keyPos}`, cellText);
       }
     }
   }
@@ -60,14 +75,10 @@ export function buildFullMatrixCsv(
     slots.forEach((slot, idx) => {
       const dayCol = idx === 0 ? day : '';
       if (slot.isBreak) {
-        lines.push(
-          [
-            dayCol,
-            slot.label,
-            'ISTIRAHAT',
-            ...rooms.map(() => 'ISTIRAHAT'),
-          ].join(';'),
+        const breakCells = rooms.map((r) =>
+          csvEscape(slotMap.get(`${day}|${r.id}|BREAK`) ?? 'ISTIRAHAT'),
         );
+        lines.push([dayCol, slot.label, 'ISTIRAHAT', ...breakCells].join(';'));
       } else {
         const rowCells = rooms.map((r) =>
           csvEscape(slotMap.get(`${day}|${r.id}|${slot.pos}`) ?? ''),
@@ -289,6 +300,9 @@ export function exportMatrixImage(
     | {
         kind: 'banner';
         day: DayName;
+        totalPos: number;
+        startTime: string;
+        endTime: string;
         y: number;
         height: number;
       }
@@ -308,15 +322,18 @@ export function exportMatrixImage(
 
   days.forEach((day, dIdx) => {
     const isAltDay = dIdx % 2 === 1;
+    const slots = buildDayTimeSlots(day, settings);
     canvasRows.push({
       kind: 'banner',
       day,
+      totalPos: getTotalPosForDay(day),
+      startTime: slots[0]?.startTime ?? '07:00',
+      endTime: slots[slots.length - 1]?.endTime ?? '18:00',
       y: cursorY,
       height: dayBannerHeight,
     });
     cursorY += dayBannerHeight;
 
-    const slots = buildDayTimeSlots(day, settings);
     slots.forEach((slot, sIdx) => {
       canvasRows.push({
         kind: 'slot',
@@ -395,15 +412,17 @@ export function exportMatrixImage(
   // Lookup segments
   const segLookup = new Map<
     string,
-    { mk: MataKuliah; len: number; badge: string | null }
+    { mk: MataKuliah; len: number; badge: string | null; includeBreak: boolean }
   >();
   for (const mk of courses) {
     if (mk.statusAntrean !== 'ready') continue;
     for (const seg of mk.segments) {
-      segLookup.set(`${seg.day}|${seg.room}|${seg.pos}`, {
+      const posKey = seg.pos === 0 ? 'BREAK' : String(seg.pos);
+      segLookup.set(`${seg.day}|${seg.room}|${posKey}`, {
         mk,
         len: seg.len,
         badge: seg.badgeLabel,
+        includeBreak: Boolean(seg.includeBreak),
       });
     }
   }
@@ -421,7 +440,7 @@ export function exportMatrixImage(
       ctx.font = 'bold 11px sans-serif';
       ctx.fillText(`HARI ${row.day}`, 14, row.y + 21);
       ctx.fillText(
-        `HARI ${row.day} • Pos 1–12 (07:00 – 18:00)`,
+        `HARI ${row.day} • Pos 1–${row.totalPos} (${row.startTime} – ${row.endTime})`,
         leftColsWidth + 14,
         row.y + 21,
       );
@@ -494,11 +513,12 @@ export function exportMatrixImage(
 
   // Second pass: draw merged multi-SKS course cards on top of grid cells
   for (const row of canvasRows) {
-    if (row.kind !== 'slot' || row.slot.isBreak) continue;
+    if (row.kind !== 'slot') continue;
     const { y, height: rH, day, slot } = row;
+    const posKey = slot.isBreak ? 'BREAK' : String(slot.pos);
 
     rooms.forEach((room, cIdx) => {
-      const hit = segLookup.get(`${day}|${room.id}|${slot.pos}`);
+      const hit = segLookup.get(`${day}|${room.id}|${posKey}`);
       if (!hit) return;
 
       const x = leftColsWidth + cIdx * colWidth;
@@ -536,7 +556,8 @@ export function exportMatrixImage(
       ctx.font = 'bold 11px sans-serif';
       const semKelas = formatSemesterKelas(hit.mk.semester, hit.mk.kelas);
       const badgeSuffix = hit.badge ? ` ${hit.badge} Terpisah` : '';
-      const headerLine = `${hit.mk.kode} • ${semKelas} (${hit.len} SKS)${badgeSuffix}`;
+      const breakSuffix = hit.includeBreak ? ' • Tabrak Istirahat' : '';
+      const headerLine = `${hit.mk.kode} • ${semKelas} (${hit.len} SKS)${badgeSuffix}${breakSuffix}`;
       textY = drawWrappedCanvasText(
         ctx,
         headerLine,
@@ -665,13 +686,12 @@ export function buildOfflineHtmlDocument(
 </header>
 <div class="toolbar">
   <select id="day-filter">
-    <option value="ALL">Semua Hari (Senin–Sabtu)</option>
+    <option value="ALL">Semua Hari (Senin–Jumat)</option>
     <option value="SENIN">Senin</option>
     <option value="SELASA">Selasa</option>
     <option value="RABU">Rabu</option>
     <option value="KAMIS">Kamis</option>
     <option value="JUMAT">Jumat</option>
-    <option value="SABTU">Sabtu</option>
   </select>
   <select id="building-filter">
     <option value="ALL">Semua 37 Ruangan</option>
@@ -698,6 +718,8 @@ function render() {
   const q = (document.getElementById('search-input').value || '').toLowerCase();
   const rooms = DATASET.rooms.filter(r => bFilter === 'ALL' || r.gedung === bFilter);
   const days = DATASET.days.filter(d => dayFilter === 'ALL' || d.day === dayFilter);
+  const daysByName = {};
+  DATASET.days.forEach(d => { daysByName[d.day] = d; });
   const slotMap = {};
   let scheduledCount = 0;
   DATASET.courses.forEach(mk => {
@@ -705,8 +727,15 @@ function render() {
     (mk.segments || []).forEach(seg => {
       const text = [mk.kode, mk.nama, mk.prodi, mk.kelas, mk.kodeDosen1, mk.kodeDosen2, mk.dosen1 && mk.dosen1.nama, mk.dosen2 && mk.dosen2.nama].join(' ').toLowerCase();
       if (q && !text.includes(q)) return;
-      for (let p = seg.pos; p < seg.pos + seg.len; p++) {
-        slotMap[seg.day + '|' + seg.room + '|' + p] = { mk, seg, isStart: p === seg.pos };
+      const dayObj = daysByName[seg.day];
+      if (!dayObj || !dayObj.slots) return;
+      const startIdx = dayObj.slots.findIndex(sl => seg.pos === 0 ? sl.isBreak : sl.pos === seg.pos);
+      if (startIdx < 0) return;
+      for (let i = 0; i < seg.len; i++) {
+        const sl = dayObj.slots[startIdx + i];
+        if (!sl) break;
+        const posKey = sl.isBreak ? 'BREAK' : String(sl.pos);
+        slotMap[seg.day + '|' + seg.room + '|' + posKey] = { mk, seg, isStart: i === 0 };
       }
     });
   });
@@ -716,10 +745,26 @@ function render() {
   html += '<tr><th></th><th></th><th></th>' + rooms.map(r => '<th>' + r.kode + '</th>').join('') + '</tr>';
   html += '<tr><th></th><th></th><th></th>' + rooms.map(r => '<th>' + r.urutan + '</th>').join('') + '</tr>';
   html += '</thead><tbody>';
+  function renderCardTd(hit) {
+    const d1 = hit.mk.dosen1 ? (hit.mk.dosen1.nama || hit.mk.dosen1.kode) : (hit.mk.kodeDosen1 || '-');
+    const d2 = hit.mk.dosen2 ? ' / ' + (hit.mk.dosen2.nama || hit.mk.dosen2.kode) : '';
+    const badge = hit.seg.badgeLabel ? ' ' + hit.seg.badgeLabel + ' Terpisah' : '';
+    const breakTag = hit.seg.includeBreak ? ' • Tabrak Istirahat' : '';
+    return '<td rowspan="' + hit.seg.len + '" style="padding:2px;text-align:left;"><div class="card card--' + prodiKey(hit.mk.prodi) + '" style="height:' + (hit.seg.len * 48 - 4) + 'px;min-height:' + (hit.seg.len * 48 - 4) + 'px;display:flex;flex-direction:column;justify-content:flex-start;gap:3px;"><div style="font-weight:800;">' + hit.mk.kode + ' • ' + hit.mk.semester + hit.mk.kelas + ' (' + hit.seg.len + ' SKS)' + badge + breakTag + '</div><div style="font-weight:600;">' + hit.mk.nama + '</div><div style="font-size:11px;color:#4B5563;">' + d1 + d2 + '</div></div></td>';
+  }
   days.forEach(d => {
     d.slots.forEach((s, idx) => {
       if (s.isBreak) {
-        html += '<tr class="break-row"><td>' + (idx === 0 ? d.day : '') + '</td><td>' + s.label + '</td><td>-</td><td colspan="' + rooms.length + '">JAM ISTIRAHAT (' + s.label + ')</td></tr>';
+        html += '<tr class="break-row"><td>' + (idx === 0 ? d.day : '') + '</td><td>' + s.label + '</td><td>-</td>';
+        rooms.forEach(r => {
+          const hit = slotMap[d.day + '|' + r.id + '|BREAK'];
+          if (!hit) {
+            html += '<td style="font-size:10px;opacity:0.75;">ISTIRAHAT</td>';
+          } else if (hit.isStart) {
+            html += renderCardTd(hit);
+          }
+        });
+        html += '</tr>';
       } else {
         html += '<tr><td><strong>' + (idx === 0 ? d.day : '') + '</strong></td><td>' + s.label + '</td><td>' + s.pos + '</td>';
         rooms.forEach(r => {
@@ -727,10 +772,7 @@ function render() {
           if (!hit) {
             html += '<td></td>';
           } else if (hit.isStart) {
-            const d1 = hit.mk.dosen1 ? (hit.mk.dosen1.nama || hit.mk.dosen1.kode) : (hit.mk.kodeDosen1 || '-');
-            const d2 = hit.mk.dosen2 ? ' / ' + (hit.mk.dosen2.nama || hit.mk.dosen2.kode) : '';
-            const badge = hit.seg.badgeLabel ? ' ' + hit.seg.badgeLabel + ' Terpisah' : '';
-            html += '<td rowspan="' + hit.seg.len + '" style="padding:2px;"><div class="card card--' + prodiKey(hit.mk.prodi) + '" style="height:' + (hit.seg.len * 48 - 4) + 'px;min-height:' + (hit.seg.len * 48 - 4) + 'px;display:flex;flex-direction:column;justify-content:flex-start;gap:3px;"><div style="font-weight:800;">' + hit.mk.kode + ' • ' + hit.mk.semester + hit.mk.kelas + ' (' + hit.seg.len + ' SKS)' + badge + '</div><div style="font-weight:600;">' + hit.mk.nama + '</div><div style="font-size:11px;color:#4B5563;">' + d1 + d2 + '</div></div></td>';
+            html += renderCardTd(hit);
           }
         });
         html += '</tr>';
@@ -747,4 +789,479 @@ render();
 </script>
 </body>
 </html>`;
+}
+
+function escapeXmlForXlsx(value: string): string {
+  let cleaned = '';
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    // Keep tab (9), LF (10), CR (13), and printable chars (>= 32)
+    if (code === 9 || code === 10 || code === 13 || code >= 32) {
+      cleaned += value[i];
+    }
+  }
+  return cleaned
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function colIndexToLetter(col1Based: number): string {
+  let n = col1Based;
+  let out = '';
+  while (n > 0) {
+    const rem = (n - 1) % 26;
+    out = String.fromCharCode(65 + rem) + out;
+    n = Math.floor((n - 1) / 26);
+  }
+  return out;
+}
+
+function getProdiXlsxStyleIndex(prodi: string): number {
+  const norm = normalizeProdi(prodi).toUpperCase();
+  if (norm === 'PGSD') return 8;
+  if (norm === 'PGPAUD') return 9;
+  if (norm === 'PMM') return 10;
+  if (norm === 'TEKNIK KOMPUTER') return 11;
+  if (norm === 'MKDU') return 12;
+  return 13; // RPL & fallback
+}
+
+function inlineStrCell(ref: string, styleIdx: number, text: string): string {
+  return `<c r="${ref}" s="${styleIdx}" t="inlineStr"><is><t xml:space="preserve">${escapeXmlForXlsx(text)}</t></is></c>`;
+}
+
+function emptyStyledCell(ref: string, styleIdx: number): string {
+  return `<c r="${ref}" s="${styleIdx}"/>`;
+}
+
+function buildXlsxStylesXml(): string {
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <fonts count="10">
+    <font><sz val="10"/><color rgb="FF0F172A"/><name val="Calibri"/></font>
+    <font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>
+    <font><b/><sz val="10"/><color rgb="FF0F172A"/><name val="Calibri"/></font>
+    <font><b/><sz val="9"/><color rgb="FF92400E"/><name val="Calibri"/></font>
+    <font><sz val="9"/><color rgb="FF14532D"/><name val="Calibri"/></font>
+    <font><sz val="9"/><color rgb="FF78350F"/><name val="Calibri"/></font>
+    <font><sz val="9"/><color rgb="FF4C1D95"/><name val="Calibri"/></font>
+    <font><sz val="9"/><color rgb="FF9F1239"/><name val="Calibri"/></font>
+    <font><sz val="9"/><color rgb="FF312E81"/><name val="Calibri"/></font>
+    <font><sz val="9"/><color rgb="FF1E40AF"/><name val="Calibri"/></font>
+  </fonts>
+  <fills count="14">
+    <fill><patternFill patternType="none"/></fill>
+    <fill><patternFill patternType="gray125"/></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FF0F172A"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FF1E293B"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FF334155"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FF1E1B4B"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFF1F5F9"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFFEF3C7"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFDCFCE7"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFFEF3C7"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFEDE9FE"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFFFE4E6"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFE0E7FF"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFE6E8FF"/><bgColor indexed="64"/></patternFill></fill>
+  </fills>
+  <borders count="2">
+    <border><left/><right/><top/><bottom/><diagonal/></border>
+    <border>
+      <left style="thin"><color rgb="FFCBD5E1"/></left>
+      <right style="thin"><color rgb="FFCBD5E1"/></right>
+      <top style="thin"><color rgb="FFCBD5E1"/></top>
+      <bottom style="thin"><color rgb="FFCBD5E1"/></bottom>
+      <diagonal/>
+    </border>
+  </borders>
+  <cellStyleXfs count="1">
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>
+  </cellStyleXfs>
+  <cellXfs count="15">
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="1" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="1" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="1" fillId="5" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="2" fillId="6" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="6" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="3" fillId="7" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="4" fillId="8" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="top" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="5" fillId="9" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="top" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="6" fillId="10" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="top" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="7" fillId="11" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="top" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="8" fillId="12" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="top" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="9" fillId="13" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="top" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+  </cellXfs>
+  <cellStyles count="1">
+    <cellStyle name="Normal" xfId="0" builtinId="0"/>
+  </cellStyles>
+</styleSheet>`;
+}
+
+interface XlsxSlotHit {
+  isStart: boolean;
+  rowSpan: number;
+  text: string;
+  styleIdx: number;
+}
+
+function buildMatrixWorksheetXml(options: {
+  rooms: readonly Ruangan[];
+  courses: readonly MataKuliah[];
+  settings: PengaturanWaktu;
+  isKbk: boolean;
+  tabSelected: boolean;
+}): string {
+  const { rooms, courses, settings, isKbk, tabSelected } = options;
+
+  const slotMap = new Map<string, XlsxSlotHit>();
+  for (const mk of courses) {
+    if (mk.statusAntrean !== 'ready') continue;
+    const d1 = mk.dosen1
+      ? `${mk.dosen1.kode} ${mk.dosen1.nama}`
+      : (mk.kodeDosen1 ?? '-');
+    const d2 = mk.dosen2 ? ` / ${mk.dosen2.kode} ${mk.dosen2.nama}` : '';
+    const styleIdx = getProdiXlsxStyleIndex(mk.prodi);
+
+    for (const seg of mk.segments) {
+      if (isKbk !== isKbkRoom(seg.room)) continue;
+      const splitTag = seg.badgeLabel ? ` ${seg.badgeLabel}` : '';
+      const breakTag = seg.includeBreak ? ' [Tabrak Istirahat]' : '';
+      const sksText = `${seg.len} SKS${splitTag}${breakTag}`;
+      const cellText = `${mk.prodi} ${formatSemesterKelas(mk.semester, mk.kelas)}\n${mk.kode} - ${mk.nama}\n${d1}${d2}\n(${sksText})`;
+
+      if (isKbk) {
+        for (let offset = 0; offset < seg.len; offset++) {
+          const p = seg.pos + offset;
+          slotMap.set(`${seg.day}|${seg.room}|${p}`, {
+            isStart: offset === 0,
+            rowSpan: seg.len,
+            text: cellText,
+            styleIdx,
+          });
+        }
+      } else {
+        const span = getSegmentVisualSpan(
+          seg.day,
+          seg.pos,
+          seg.len,
+          Boolean(seg.includeBreak),
+          settings,
+        );
+        span.occupiedSlots.forEach((slotRow, idx) => {
+          const keyPos = slotRow.isBreak ? 'BREAK' : String(slotRow.pos);
+          slotMap.set(`${seg.day}|${seg.room}|${keyPos}`, {
+            isStart: idx === 0,
+            rowSpan: span.occupiedSlots.length,
+            text: cellText,
+            styleIdx,
+          });
+        });
+      }
+    }
+  }
+
+  const headStyle1 = isKbk ? 4 : 1;
+  const headStyle2 = isKbk ? 4 : 2;
+  const headStyle3 = isKbk ? 4 : 3;
+
+  const merges: string[] = ['A1:A3', 'B1:B3', 'C1:C3'];
+  const rowsXml: string[] = [];
+
+  // Row 1: HARI, JAM / JAM MALAM, Pos, Room Labels
+  const r1Cells: string[] = [
+    inlineStrCell('A1', headStyle1, 'HARI'),
+    inlineStrCell('B1', headStyle1, isKbk ? 'JAM MALAM' : 'JAM'),
+    inlineStrCell('C1', headStyle1, 'Pos'),
+  ];
+  // Row 2: Room Codes
+  const r2Cells: string[] = [
+    emptyStyledCell('A2', headStyle1),
+    emptyStyledCell('B2', headStyle1),
+    emptyStyledCell('C2', headStyle1),
+  ];
+  // Row 3: Room Order Numbers
+  const r3Cells: string[] = [
+    emptyStyledCell('A3', headStyle1),
+    emptyStyledCell('B3', headStyle1),
+    emptyStyledCell('C3', headStyle1),
+  ];
+
+  rooms.forEach((room, idx) => {
+    const colLetter = colIndexToLetter(4 + idx);
+    r1Cells.push(inlineStrCell(`${colLetter}1`, headStyle1, room.label));
+    r2Cells.push(inlineStrCell(`${colLetter}2`, headStyle2, room.kode));
+    r3Cells.push(
+      inlineStrCell(
+        `${colLetter}3`,
+        headStyle3,
+        isKbk ? `Online #${idx + 1}` : String(room.urutan),
+      ),
+    );
+  });
+
+  rowsXml.push(`<row r="1" ht="24" customHeight="1">${r1Cells.join('')}</row>`);
+  rowsXml.push(`<row r="2" ht="20" customHeight="1">${r2Cells.join('')}</row>`);
+  rowsXml.push(`<row r="3" ht="18" customHeight="1">${r3Cells.join('')}</row>`);
+
+  let currentRow = 4;
+  const kbkSlots = isKbk ? buildKbkNightTimeSlots(settings) : [];
+
+  for (const day of ALL_DAYS) {
+    const slots = isKbk ? kbkSlots : buildDayTimeSlots(day, settings);
+    const dayStartRow = currentRow;
+    const dayEndRow = currentRow + slots.length - 1;
+    if (slots.length > 1) {
+      merges.push(`A${dayStartRow}:A${dayEndRow}`);
+    }
+
+    slots.forEach((slot, idx) => {
+      const rowNum = currentRow;
+      const cells: string[] = [];
+
+      // Col A: HARI
+      cells.push(
+        idx === 0
+          ? inlineStrCell(`A${rowNum}`, 5, day)
+          : emptyStyledCell(`A${rowNum}`, 5),
+      );
+      // Col B: JAM
+      cells.push(inlineStrCell(`B${rowNum}`, slot.isBreak ? 7 : 6, slot.label));
+      // Col C: Pos
+      const posLabel = slot.isBreak
+        ? 'ISTIRAHAT'
+        : isKbk
+          ? `M${idx + 1}`
+          : String(slot.pos ?? '');
+      cells.push(inlineStrCell(`C${rowNum}`, slot.isBreak ? 7 : 6, posLabel));
+
+      // Col D+: Rooms
+      rooms.forEach((room, rIdx) => {
+        const colLetter = colIndexToLetter(4 + rIdx);
+        const ref = `${colLetter}${rowNum}`;
+        const keyPos = slot.isBreak ? 'BREAK' : String(slot.pos);
+        const hit = slotMap.get(`${day}|${room.id}|${keyPos}`);
+
+        if (hit) {
+          if (hit.isStart) {
+            cells.push(inlineStrCell(ref, hit.styleIdx, hit.text));
+            const mergeEnd = Math.min(dayEndRow, rowNum + hit.rowSpan - 1);
+            if (mergeEnd > rowNum) {
+              merges.push(`${colLetter}${rowNum}:${colLetter}${mergeEnd}`);
+            }
+          } else {
+            cells.push(emptyStyledCell(ref, hit.styleIdx));
+          }
+        } else if (slot.isBreak) {
+          cells.push(inlineStrCell(ref, 7, 'ISTIRAHAT'));
+        } else {
+          cells.push(emptyStyledCell(ref, 0));
+        }
+      });
+
+      const rowHeight = slot.isBreak ? 24 : 46;
+      rowsXml.push(
+        `<row r="${rowNum}" ht="${rowHeight}" customHeight="1">${cells.join('')}</row>`,
+      );
+      currentRow += 1;
+    });
+  }
+
+  const colsXml = [
+    '<col min="1" max="1" width="12" customWidth="1"/>',
+    '<col min="2" max="2" width="15" customWidth="1"/>',
+    '<col min="3" max="3" width="11" customWidth="1"/>',
+    `<col min="4" max="${3 + rooms.length}" width="${isKbk ? 30 : 25}" customWidth="1"/>`,
+  ].join('');
+
+  const mergeXml =
+    merges.length > 0
+      ? `<mergeCells count="${merges.length}">${merges
+          .map((m) => `<mergeCell ref="${m}"/>`)
+          .join('')}</mergeCells>`
+      : '';
+
+  const tabSelectedAttr = tabSelected ? ' tabSelected="1"' : '';
+
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <sheetViews>
+    <sheetView${tabSelectedAttr} workbookViewId="0">
+      <pane xSplit="3" ySplit="3" topLeftCell="D4" activePane="bottomRight" state="frozen"/>
+      <selection pane="topRight"/>
+      <selection pane="bottomLeft"/>
+      <selection pane="bottomRight" activeCell="D4" sqref="D4"/>
+    </sheetView>
+  </sheetViews>
+  <sheetFormatPr defaultRowHeight="20"/>
+  <cols>${colsXml}</cols>
+  <sheetData>${rowsXml.join('')}</sheetData>
+  ${mergeXml}
+</worksheet>`;
+}
+
+function buildCourseDetailsWorksheetXml(
+  courses: readonly MataKuliah[],
+): string {
+  const headers = [
+    'Hari',
+    'Jam',
+    'Ruang',
+    'Kode MK',
+    'Nama Mata Kuliah',
+    'Prodi',
+    'Semester',
+    'Kelas',
+    'SKS',
+    'Dosen 1',
+    'Dosen 2',
+    'Status',
+    'Keterangan Parkir',
+  ];
+
+  const rowsXml: string[] = [];
+  const headerCells = headers.map((h, idx) =>
+    inlineStrCell(`${colIndexToLetter(idx + 1)}1`, 1, h),
+  );
+  rowsXml.push(
+    `<row r="1" ht="24" customHeight="1">${headerCells.join('')}</row>`,
+  );
+
+  let rowNum = 2;
+  for (const mk of courses) {
+    if (mk.statusAntrean !== 'ready') continue;
+    const d1 = mk.dosen1
+      ? `${mk.dosen1.kode} ${mk.dosen1.nama}`
+      : (mk.kodeDosen1 ?? '-');
+    const d2 = mk.dosen2
+      ? `${mk.dosen2.kode} ${mk.dosen2.nama}`
+      : (mk.kodeDosen2 ?? '-');
+    const values = [
+      mk.hariDisplay,
+      mk.timeDisplay,
+      mk.ruangDisplay,
+      mk.kode,
+      mk.nama,
+      mk.prodi,
+      mk.semester,
+      mk.kelas,
+      mk.sksDisplay,
+      d1,
+      d2,
+      mk.status,
+      mk.parkedReason ?? '',
+    ];
+    const cells = values.map((val, idx) =>
+      inlineStrCell(`${colIndexToLetter(idx + 1)}${rowNum}`, 14, String(val)),
+    );
+    rowsXml.push(`<row r="${rowNum}">${cells.join('')}</row>`);
+    rowNum += 1;
+  }
+
+  const lastRow = Math.max(1, rowNum - 1);
+  const lastColLetter = colIndexToLetter(headers.length);
+
+  const colWidths = [12, 18, 16, 12, 34, 16, 10, 10, 8, 28, 28, 14, 30];
+  const colsXml = colWidths
+    .map(
+      (w, idx) =>
+        `<col min="${idx + 1}" max="${idx + 1}" width="${w}" customWidth="1"/>`,
+    )
+    .join('');
+
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <sheetViews>
+    <sheetView workbookViewId="0">
+      <pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>
+      <selection pane="bottomLeft" activeCell="A2" sqref="A2"/>
+    </sheetView>
+  </sheetViews>
+  <sheetFormatPr defaultRowHeight="20"/>
+  <cols>${colsXml}</cols>
+  <sheetData>${rowsXml.join('')}</sheetData>
+  <autoFilter ref="A1:${lastColLetter}${lastRow}"/>
+</worksheet>`;
+}
+
+/**
+ * Ekspor Excel (.xlsx) 3 sheet dengan Freeze Panes:
+ * - Sheet 1 (Matriks Jadwal): Kolom HARI, JAM, Pos (A–C) dan 3 baris header ruangan (1–3) di-freeze (D4),
+ *   sehingga hanya area sel mata kuliah yang ikut ter-scroll.
+ * - Sheet 2 (KBK Malam Online): Kolom HARI, JAM MALAM, Pos (A–C) dan 3 baris header ruang online (1–3) di-freeze (D4).
+ * - Sheet 3 (Rincian MK): Baris header (1) di-freeze (A2).
+ */
+export function buildFullMatrixXlsx(
+  rooms: readonly Ruangan[],
+  courses: readonly MataKuliah[],
+  settings: PengaturanWaktu,
+): Uint8Array {
+  const sheet1Xml = buildMatrixWorksheetXml({
+    rooms,
+    courses,
+    settings,
+    isKbk: false,
+    tabSelected: true,
+  });
+
+  const sheet2Xml = buildMatrixWorksheetXml({
+    rooms: KBK_ONLINE_ROOMS,
+    courses,
+    settings,
+    isKbk: true,
+    tabSelected: false,
+  });
+
+  const sheet3Xml = buildCourseDetailsWorksheetXml(courses);
+  const stylesXml = buildXlsxStylesXml();
+
+  const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+  <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
+  <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+  <Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+  <Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+</Types>`;
+
+  const rootRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+</Relationships>`;
+
+  const workbookXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <sheets>
+    <sheet name="Matriks Jadwal" sheetId="1" r:id="rId1"/>
+    <sheet name="KBK Malam Online" sheetId="2" r:id="rId2"/>
+    <sheet name="Rincian MK" sheetId="3" r:id="rId3"/>
+  </sheets>
+</workbook>`;
+
+  const workbookRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>
+  <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet3.xml"/>
+  <Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+</Relationships>`;
+
+  return buildZipArchive([
+    { path: '[Content_Types].xml', content: contentTypesXml },
+    { path: '_rels/.rels', content: rootRelsXml },
+    { path: 'xl/workbook.xml', content: workbookXml },
+    { path: 'xl/_rels/workbook.xml.rels', content: workbookRelsXml },
+    { path: 'xl/styles.xml', content: stylesXml },
+    { path: 'xl/worksheets/sheet1.xml', content: sheet1Xml },
+    { path: 'xl/worksheets/sheet2.xml', content: sheet2Xml },
+    { path: 'xl/worksheets/sheet3.xml', content: sheet3Xml },
+  ]);
 }

@@ -1,21 +1,26 @@
 import { useMemo, useState } from 'react';
 import {
   ALL_DAYS,
+  getDosenDayTimeWindow,
   useJadwalStore,
   WORK_DAYS,
+  type DailyTimeWindow,
   type DayName,
   type Dosen,
 } from '../../../shared/jadwal';
-import {
-  Alert,
-  Badge,
-  Button,
-  Card,
-  FormField,
-  Input,
-} from '../../../shared/ui';
+import { Alert, Badge, Button, Card, Input } from '../../../shared/ui';
 
 type FilterMode = 'ALL' | 'CUSTOM' | 'FLEXIBLE' | 'LUAR';
+
+function createDefaultDaySchedules(): Record<DayName, DailyTimeWindow> {
+  return {
+    SENIN: { startTime: '07:00', endTime: '18:00' },
+    SELASA: { startTime: '07:00', endTime: '18:00' },
+    RABU: { startTime: '07:00', endTime: '18:00' },
+    KAMIS: { startTime: '07:00', endTime: '18:00' },
+    JUMAT: { startTime: '07:00', endTime: '18:00' },
+  };
+}
 
 export function KetersediaanDosenPage() {
   const { dosenList, updateKetersediaanDosen } = useJadwalStore();
@@ -26,8 +31,9 @@ export function KetersediaanDosenPage() {
 
   const [activeDosen, setActiveDosen] = useState<Dosen | null>(null);
   const [selectedDays, setSelectedDays] = useState<DayName[]>([...WORK_DAYS]);
-  const [startTime, setStartTime] = useState('07:00');
-  const [endTime, setEndTime] = useState('18:00');
+  const [daySchedules, setDaySchedules] = useState<
+    Record<DayName, DailyTimeWindow>
+  >(createDefaultDaySchedules);
   const [modalError, setModalError] = useState<string | null>(null);
   const [savedBanner, setSavedBanner] = useState<string | null>(null);
 
@@ -55,8 +61,11 @@ export function KetersediaanDosenPage() {
   function openModal(d: Dosen) {
     setActiveDosen(d);
     setSelectedDays([...d.ketersediaan.hari]);
-    setStartTime(d.ketersediaan.startTime);
-    setEndTime(d.ketersediaan.endTime);
+    const nextSchedules = createDefaultDaySchedules();
+    for (const day of ALL_DAYS) {
+      nextSchedules[day] = getDosenDayTimeWindow(d.ketersediaan, day);
+    }
+    setDaySchedules(nextSchedules);
     setModalError(null);
   }
 
@@ -66,12 +75,48 @@ export function KetersediaanDosenPage() {
     );
   }
 
+  function applyPresetToAllActiveDays(start: string, end: string) {
+    setDaySchedules((prev) => {
+      const next = { ...prev };
+      const targets = selectedDays.length > 0 ? selectedDays : [...ALL_DAYS];
+      for (const day of targets) {
+        next[day] = { startTime: start, endTime: end };
+      }
+      return next;
+    });
+  }
+
+  function updateDayTime(
+    day: DayName,
+    field: 'startTime' | 'endTime',
+    value: string,
+  ) {
+    setDaySchedules((prev) => ({
+      ...prev,
+      [day]: {
+        ...prev[day],
+        [field]: value,
+      },
+    }));
+  }
+
+  function setDayPreset(day: DayName, start: string, end: string) {
+    setDaySchedules((prev) => ({
+      ...prev,
+      [day]: { startTime: start, endTime: end },
+    }));
+  }
+
   function handleSaveModal() {
     if (!activeDosen) return;
+    const orderedDays = ALL_DAYS.filter((day) => selectedDays.includes(day));
+    const jamPerHari: Partial<Record<DayName, DailyTimeWindow>> = {};
+    for (const day of orderedDays) {
+      jamPerHari[day] = daySchedules[day];
+    }
     const res = updateKetersediaanDosen(activeDosen.kode, {
-      hari: selectedDays,
-      startTime,
-      endTime,
+      hari: orderedDays,
+      jamPerHari,
     });
     if (!res.ok) {
       setModalError(res.error ?? 'Pengaturan waktu tidak valid.');
@@ -272,13 +317,63 @@ export function KetersediaanDosenPage() {
                     fontSize: 'var(--text-body-sm-size)',
                   }}
                 >
-                  <div>
-                    <strong>Hari:</strong> {d.ketersediaan.hari.join(', ')}
-                  </div>
-                  <div>
-                    <strong>Rentang Jam:</strong> {d.ketersediaan.startTime} –{' '}
-                    {d.ketersediaan.endTime}
-                  </div>
+                  {(() => {
+                    const windows = d.ketersediaan.hari.map((day) => ({
+                      day,
+                      ...getDosenDayTimeWindow(d.ketersediaan, day),
+                    }));
+                    const first = windows[0];
+                    const allSame =
+                      first &&
+                      windows.every(
+                        (w) =>
+                          w.startTime === first.startTime &&
+                          w.endTime === first.endTime,
+                      );
+                    if (allSame) {
+                      return (
+                        <>
+                          <div>
+                            <strong>Hari:</strong>{' '}
+                            {d.ketersediaan.hari.join(', ')}
+                          </div>
+                          <div>
+                            <strong>Rentang Jam:</strong> {first.startTime} –{' '}
+                            {first.endTime}
+                          </div>
+                        </>
+                      );
+                    }
+                    return (
+                      <div>
+                        <strong>Jadwal Per Hari:</strong>
+                        <div
+                          style={{
+                            display: 'flex',
+                            flexWrap: 'wrap',
+                            gap: '0.35rem',
+                            marginTop: '0.3rem',
+                          }}
+                        >
+                          {windows.map((w) => (
+                            <span
+                              key={w.day}
+                              style={{
+                                fontSize: '0.75rem',
+                                padding: '2px 7px',
+                                borderRadius: '4px',
+                                backgroundColor: 'var(--color-surface)',
+                                border: '1px solid var(--color-border)',
+                              }}
+                            >
+                              <strong>{w.day}:</strong> {w.startTime}–
+                              {w.endTime}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
               </Card>
             </div>
@@ -360,7 +455,7 @@ export function KetersediaanDosenPage() {
                 className="ds-field__label"
                 style={{ marginBottom: '0.5rem' }}
               >
-                Preset Rentang Jam Mengajar
+                Terapkan Cepat ke Semua Hari Aktif
               </div>
               <div
                 style={{
@@ -373,57 +468,141 @@ export function KetersediaanDosenPage() {
                 <Button
                   size="sm"
                   variant="outline"
-                  onClick={() => {
-                    setStartTime('07:00');
-                    setEndTime('18:00');
-                  }}
+                  onClick={() => applyPresetToAllActiveDays('07:00', '18:00')}
                 >
                   Semua Jam (07:00–18:00)
                 </Button>
                 <Button
                   size="sm"
                   variant="outline"
-                  onClick={() => {
-                    setStartTime('07:00');
-                    setEndTime('12:00');
-                  }}
+                  onClick={() => applyPresetToAllActiveDays('07:00', '12:00')}
                 >
                   Pagi Saja (07:00–12:00)
                 </Button>
                 <Button
                   size="sm"
                   variant="outline"
-                  onClick={() => {
-                    setStartTime('13:00');
-                    setEndTime('18:00');
-                  }}
+                  onClick={() => applyPresetToAllActiveDays('13:00', '18:00')}
                 >
                   Siang/Sore (13:00–18:00)
                 </Button>
               </div>
 
-              <div className="ds-grid">
-                <div className="ds-col-6">
-                  <FormField id="k-start-time" label="Jam Mulai">
-                    <Input
-                      id="k-start-time"
-                      type="time"
-                      value={startTime}
-                      onChange={(e) => setStartTime(e.target.value)}
-                    />
-                  </FormField>
-                </div>
-                <div className="ds-col-6">
-                  <FormField id="k-end-time" label="Jam Selesai">
-                    <Input
-                      id="k-end-time"
-                      type="time"
-                      value={endTime}
-                      onChange={(e) => setEndTime(e.target.value)}
-                    />
-                  </FormField>
-                </div>
+              <div
+                className="ds-field__label"
+                style={{ marginBottom: '0.5rem' }}
+              >
+                Jam Mengajar Per Hari
               </div>
+              {selectedDays.length === 0 ? (
+                <div
+                  style={{
+                    fontSize: 'var(--text-body-sm-size)',
+                    color: 'var(--color-ink-muted)',
+                    padding: '0.5rem 0.75rem',
+                    borderRadius: 'var(--radius-sm)',
+                    border: '1px dashed var(--color-border-strong)',
+                  }}
+                >
+                  Pilih minimal satu hari di atas untuk mengatur jam mengajar.
+                </div>
+              ) : (
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '0.5rem',
+                    maxHeight: '260px',
+                    overflowY: 'auto',
+                    paddingRight: '0.25rem',
+                  }}
+                >
+                  {ALL_DAYS.filter((day) => selectedDays.includes(day)).map(
+                    (day) => {
+                      const dw = daySchedules[day];
+                      return (
+                        <div
+                          key={day}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            flexWrap: 'wrap',
+                            gap: '0.5rem',
+                            padding: '0.5rem 0.65rem',
+                            borderRadius: 'var(--radius-sm)',
+                            backgroundColor: 'var(--color-surface-muted)',
+                            border: '1px solid var(--color-border)',
+                          }}
+                        >
+                          <strong
+                            style={{ minWidth: '72px', fontSize: '0.85rem' }}
+                          >
+                            {day}
+                          </strong>
+                          <div
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '0.4rem',
+                              flex: '1 1 220px',
+                            }}
+                          >
+                            <Input
+                              aria-label={`Jam mulai ${day}`}
+                              type="time"
+                              value={dw.startTime}
+                              onChange={(e) =>
+                                updateDayTime(day, 'startTime', e.target.value)
+                              }
+                            />
+                            <span style={{ color: 'var(--color-ink-muted)' }}>
+                              –
+                            </span>
+                            <Input
+                              aria-label={`Jam selesai ${day}`}
+                              type="time"
+                              value={dw.endTime}
+                              onChange={(e) =>
+                                updateDayTime(day, 'endTime', e.target.value)
+                              }
+                            />
+                          </div>
+                          <div style={{ display: 'flex', gap: '0.25rem' }}>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() =>
+                                setDayPreset(day, '07:00', '12:00')
+                              }
+                            >
+                              Pagi
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() =>
+                                setDayPreset(day, '13:00', '18:00')
+                              }
+                            >
+                              Siang
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() =>
+                                setDayPreset(day, '07:00', '18:00')
+                              }
+                            >
+                              Penuh
+                            </Button>
+                          </div>
+                        </div>
+                      );
+                    },
+                  )}
+                </div>
+              )}
             </div>
 
             <div style={{ marginBottom: '1.25rem' }}>

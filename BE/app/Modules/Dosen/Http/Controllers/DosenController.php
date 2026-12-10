@@ -7,6 +7,7 @@ use App\Modules\Dosen\Models\Dosen;
 use App\Modules\Dosen\Models\KetersediaanDosen;
 use App\Modules\MataKuliah\Models\MataKuliah;
 use App\Modules\MataKuliah\Services\CourseNormalizer;
+use App\Modules\Penjadwalan\Services\TimeSlotCalculator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -292,6 +293,7 @@ class DosenController extends Controller
                 'hari' => $k?->hari ?? KetersediaanDosen::DEFAULT_DAYS,
                 'startTime' => $k?->start_time ?? KetersediaanDosen::DEFAULT_START_TIME,
                 'endTime' => $k?->end_time ?? KetersediaanDosen::DEFAULT_END_TIME,
+                'jamPerHari' => $k?->jam_per_hari,
                 'isCustom' => (bool) ($k?->is_custom ?? false),
             ],
         ]);
@@ -318,12 +320,13 @@ class DosenController extends Controller
                     'hari' => KetersediaanDosen::DEFAULT_DAYS,
                     'startTime' => KetersediaanDosen::DEFAULT_START_TIME,
                     'endTime' => KetersediaanDosen::DEFAULT_END_TIME,
+                    'jamPerHari' => null,
                     'isCustom' => false,
                 ],
             ]);
         }
 
-        $validDays = ['SENIN', 'SELASA', 'RABU', 'KAMIS', 'JUMAT', 'SABTU'];
+        $validDays = ['SENIN', 'SELASA', 'RABU', 'KAMIS', 'JUMAT'];
         $rawHari = $request->input('hari', KetersediaanDosen::DEFAULT_DAYS);
         $hari = is_array($rawHari)
             ? array_values(array_intersect($validDays, array_map(fn ($d): string => mb_strtoupper(trim((string) $d)), $rawHari)))
@@ -336,26 +339,57 @@ class DosenController extends Controller
             ], 422);
         }
 
-        $startTime = trim((string) $request->input('startTime', KetersediaanDosen::DEFAULT_START_TIME));
-        $endTime = trim((string) $request->input('endTime', KetersediaanDosen::DEFAULT_END_TIME));
+        $fallbackStart = trim((string) $request->input('startTime', KetersediaanDosen::DEFAULT_START_TIME));
+        $fallbackEnd = trim((string) $request->input('endTime', KetersediaanDosen::DEFAULT_END_TIME));
+        $rawJamPerHari = $request->input('jamPerHari');
+        $jamPerHari = [];
+        $minStartMin = 24 * 60;
+        $maxEndMin = 0;
+        $summaryStart = $fallbackStart;
+        $summaryEnd = $fallbackEnd;
+        $allDefaultHours = true;
 
-        if ($startTime >= $endTime) {
-            return response()->json([
-                'message' => 'Jam mulai mengajar harus lebih awal daripada jam selesai.',
-                'code' => 'VALIDATION_ERROR',
-            ], 422);
+        foreach ($hari as $day) {
+            $entry = is_array($rawJamPerHari) ? ($rawJamPerHari[$day] ?? $rawJamPerHari[strtolower($day)] ?? null) : null;
+            $dayStart = is_array($entry) && ! empty($entry['startTime'])
+                ? trim((string) $entry['startTime'])
+                : $fallbackStart;
+            $dayEnd = is_array($entry) && ! empty($entry['endTime'])
+                ? trim((string) $entry['endTime'])
+                : $fallbackEnd;
+
+            $sMin = TimeSlotCalculator::timeToMinutes($dayStart);
+            $eMin = TimeSlotCalculator::timeToMinutes($dayEnd);
+            if ($sMin >= $eMin) {
+                return response()->json([
+                    'message' => "Jam mulai mengajar hari {$day} harus lebih awal daripada jam selesai.",
+                    'code' => 'VALIDATION_ERROR',
+                ], 422);
+            }
+
+            $jamPerHari[$day] = ['startTime' => $dayStart, 'endTime' => $dayEnd];
+            if ($sMin < $minStartMin) {
+                $minStartMin = $sMin;
+                $summaryStart = $dayStart;
+            }
+            if ($eMin > $maxEndMin) {
+                $maxEndMin = $eMin;
+                $summaryEnd = $dayEnd;
+            }
+            if ($dayStart !== KetersediaanDosen::DEFAULT_START_TIME || $dayEnd !== KetersediaanDosen::DEFAULT_END_TIME) {
+                $allDefaultHours = false;
+            }
         }
 
-        $isDefault = $hari === KetersediaanDosen::DEFAULT_DAYS
-            && $startTime === KetersediaanDosen::DEFAULT_START_TIME
-            && $endTime === KetersediaanDosen::DEFAULT_END_TIME;
+        $isDefault = $hari === KetersediaanDosen::DEFAULT_DAYS && $allDefaultHours;
 
         $ketersediaan = KetersediaanDosen::query()->updateOrCreate(
             ['kode_dosen' => $targetKode],
             [
                 'hari' => $hari,
-                'start_time' => $startTime,
-                'end_time' => $endTime,
+                'start_time' => $summaryStart,
+                'end_time' => $summaryEnd,
+                'jam_per_hari' => $jamPerHari,
                 'is_custom' => ! $isDefault,
             ]
         );
@@ -366,6 +400,7 @@ class DosenController extends Controller
                 'hari' => $ketersediaan->hari,
                 'startTime' => $ketersediaan->start_time,
                 'endTime' => $ketersediaan->end_time,
+                'jamPerHari' => $ketersediaan->jam_per_hari,
                 'isCustom' => $ketersediaan->is_custom,
             ],
         ]);
@@ -417,6 +452,7 @@ class DosenController extends Controller
                 'hari' => $hari,
                 'startTime' => $startTime,
                 'endTime' => $endTime,
+                'jamPerHari' => $k?->jam_per_hari,
                 'isCustom' => $isCustom,
             ],
         ];

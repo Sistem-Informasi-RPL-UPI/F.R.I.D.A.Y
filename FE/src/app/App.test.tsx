@@ -111,4 +111,36 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
     expect(screen.getByText(/\(1\/2\) Terpisah/i)).toBeTruthy();
     expect(screen.getByText(/\(2\/2\) Terpisah/i)).toBeTruthy();
   });
+
+  it('allows crashing break row (1 SKS) as alternative to splitting in confirmation modal', () => {
+    render(
+      <MemoryRouter initialEntries={['/admin/jadwal/matriks']}>
+        <App />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByText(/Praktikum Jaringan & Sistem Tertanam/i));
+
+    fireEvent.change(screen.getByLabelText(/Ruangan \(1–37\)/i), {
+      target: { value: '3' },
+    });
+    fireEvent.change(screen.getByLabelText(/Pos Awal/i), {
+      target: { value: '4' },
+    });
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /Tempatkan di Slot Ini/i }),
+    );
+
+    const crashBtn = screen.getByRole('button', {
+      name: /Tabrak istirahat \(1 SKS\)/i,
+    });
+    expect(crashBtn).toBeTruthy();
+    fireEvent.click(crashBtn);
+
+    const slot = screen.getByTestId('slot-SENIN-3-4');
+    expect(slot.getAttribute('rowspan')).toBe('5');
+    expect(slot.textContent).toContain('Tabrak Istirahat');
+    expect(screen.queryByText(/\(1\/2\) Terpisah/i)).toBeNull();
+  });
 });

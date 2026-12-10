@@ -700,6 +700,36 @@ main {
   text-align: center;
 }
 
+.ds-matrix-break-row td.ds-matrix-break-cell {
+  vertical-align: middle;
+}
+
+.ds-matrix-break-label {
+  display: inline-block;
+  font-size: 0.7rem;
+  letter-spacing: 0.05em;
+  color: var(--color-warning);
+  opacity: 0.85;
+}
+
+.ds-matrix-break-row td.ds-matrix-slot--valid {
+  outline: 2px solid var(--color-success) !important;
+  outline-offset: -2px;
+  background-color: var(--color-success-soft) !important;
+}
+
+.ds-matrix-break-row td.ds-matrix-slot--invalid {
+  outline: 2px solid var(--color-danger) !important;
+  outline-offset: -2px;
+  background-color: var(--color-danger-soft) !important;
+}
+
+.ds-matrix-break-row td.ds-matrix-slot--split {
+  outline: 2px solid var(--color-warning) !important;
+  outline-offset: -2px;
+  background-color: var(--color-warning-soft) !important;
+}
+
 .ds-matrix-slot {
   width: 184px;
   min-width: 184px;
@@ -732,6 +762,7 @@ main {
 }
 
 .ds-course-card {
+  text-align: left;
   border-radius: 3px;
   padding: 6px 8px;
   border: 2px solid var(--color-primary);
@@ -767,6 +798,7 @@ main {
   line-height: 1.28;
   display: -webkit-box;
   -webkit-line-clamp: 2;
+  line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
@@ -778,6 +810,7 @@ main {
   font-weight: 500;
   display: -webkit-box;
   -webkit-line-clamp: 2;
+  line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
@@ -2832,4 +2865,55 @@ main {
     flex-direction: column;
     align-items: flex-start;
   }
+}
+
+.ds-kbk-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin-top: 0.5rem;
+}
+
+.ds-kbk-section__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-md);
+  background: linear-gradient(135deg, #eef2ff 0%, #f8fafc 100%);
+  border: 1px solid #c7d2fe;
+}
+
+.ds-kbk-matrix-wrap {
+  max-height: 560px;
+}
+
+.ds-matrix-table--kbk {
+  width: 100%;
+  min-width: 960px;
+  table-layout: fixed;
+}
+
+.ds-matrix-table--kbk .ds-matrix-slot {
+  width: auto;
+  min-width: 148px;
+  max-width: none;
+  height: 46px;
+  min-height: 46px;
+}
+
+.ds-matrix-table--kbk .ds-matrix-day-banner td {
+  padding: 5px 10px !important;
+}
+
+.ds-matrix-head-row--kbk th {
+  background-color: #1e1b4b !important;
+  color: #ffffff !important;
+}
+
+.ds-matrix-day-banner--kbk td {
+  background-color: #1e1b4b !important;
+  border-top: 2px solid #818cf8 !important;
 }
