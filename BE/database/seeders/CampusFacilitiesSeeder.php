@@ -91,6 +91,20 @@ class CampusFacilitiesSeeder extends Seeder
                 'is_schedulable' => true,
             ],
 
+            // Gedung B — Lantai 1 (Lobby Gedung B dapat dipinjam)
+            [
+                'building_code' => 'GD-B',
+                'code' => 'B.01.LOBBY',
+                'short_code' => 'Lobby B',
+                'name' => 'Lobby Gedung B',
+                'floor' => 1,
+                'room_number' => null,
+                'capacity' => 100,
+                'room_type' => 'aula',
+                'facilities' => ['Area Terbuka / Lobby', 'Akses Listrik', 'Wi-Fi Kampus'],
+                'is_schedulable' => false,
+            ],
+
             // Gedung B — Lantai 2 (5 rooms)
             [
                 'building_code' => 'GD-B',
@@ -144,12 +158,12 @@ class CampusFacilitiesSeeder extends Seeder
                 'building_code' => 'GD-B',
                 'code' => 'B.02.009',
                 'short_code' => null,
-                'name' => 'Ruang Microteaching',
+                'name' => 'Microteaching (Ruang OP, Microteaching & Observer)',
                 'floor' => 2,
                 'room_number' => 7,
                 'capacity' => 30,
                 'room_type' => 'studio',
-                'facilities' => ['Perangkat Microteaching', 'Kamera Observasi', 'Proyektor', 'AC'],
+                'facilities' => ['Perangkat Microteaching', 'Ruang OP & Observer', 'Proyektor', 'AC'],
                 'is_schedulable' => false,
             ],
 
@@ -230,12 +244,12 @@ class CampusFacilitiesSeeder extends Seeder
                 'building_code' => 'GD-B',
                 'code' => 'B.03.009',
                 'short_code' => null,
-                'name' => 'Laboratorium Microteaching',
+                'name' => 'Lab Microteaching (Ruang OP, Microteaching & Observer)',
                 'floor' => 3,
                 'room_number' => 7,
                 'capacity' => 30,
                 'room_type' => 'studio',
-                'facilities' => ['Perangkat Microteaching', 'Kamera Observasi', 'Proyektor', 'AC'],
+                'facilities' => ['Perangkat Microteaching', 'Ruang OP & Observer', 'Proyektor', 'AC'],
                 'is_schedulable' => false,
             ],
 
@@ -280,12 +294,12 @@ class CampusFacilitiesSeeder extends Seeder
                 'building_code' => 'GD-B',
                 'code' => 'B.04.005',
                 'short_code' => null,
-                'name' => 'Laboratorium Audio Visual',
+                'name' => 'Ruang Perkuliahan',
                 'floor' => 4,
                 'room_number' => 4,
-                'capacity' => 30,
-                'room_type' => 'studio',
-                'facilities' => ['Perangkat Audio Visual', 'Peredam Akustik', 'Proyektor', 'AC'],
+                'capacity' => 40,
+                'room_type' => 'kelas',
+                'facilities' => ['Kursi Kuliah', 'Proyektor', 'Whiteboard', 'AC'],
                 'is_schedulable' => false,
             ],
             [

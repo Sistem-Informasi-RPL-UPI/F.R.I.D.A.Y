@@ -9,6 +9,64 @@
   gap: var(--space-6);
 }
 
+/* Pill Breadcrumb matching Peminjaman Barang */
+.pj-crumb {
+  align-self: flex-start;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 38px;
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-6);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-sm);
+}
+
+.pj-crumb__item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-family: var(--font-body);
+  font-size: var(--text-body-sm-size);
+  line-height: 1.2;
+  font-weight: 500;
+  color: var(--color-ink-muted);
+}
+
+.pj-crumb__item--active {
+  font-weight: 700;
+  color: var(--color-primary);
+}
+
+.pj-crumb__btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-ink-secondary);
+  cursor: pointer;
+  transition: color var(--transition-fast);
+}
+
+.pj-crumb__btn:hover {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+
+.pj-crumb__btn:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+.pj-crumb__sep {
+  font-size: 0.7rem;
+  color: var(--color-border-strong);
+}
+
 .pj-page-header {
   display: flex;
   justify-content: space-between;
@@ -108,6 +166,16 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-xs);
+  transition:
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast),
+    transform var(--transition-fast);
+}
+
+.pj-schedule-card:hover {
+  border-color: var(--color-border-strong);
+  box-shadow: var(--shadow-md);
+  transform: translateY(-2px);
 }
 
 .pj-schedule-card--selected {
@@ -177,15 +245,17 @@
 }
 
 .pj-type-toggle {
+  position: relative;
   display: inline-flex;
   padding: var(--space-1);
-  background: var(--color-surface);
+  background: var(--color-surface-muted);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   gap: var(--space-1);
 }
 
 .pj-type-toggle__btn {
+  position: relative;
   border: none;
   background: transparent;
   color: var(--color-ink-secondary);
@@ -195,12 +265,25 @@
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-sm);
   cursor: pointer;
-  transition: all var(--transition-fast);
+  z-index: 1;
+  transition: color var(--transition-fast);
+}
+
+.pj-type-toggle__btn:hover:not(.pj-type-toggle__btn--active) {
+  color: var(--color-primary);
 }
 
 .pj-type-toggle__btn--active {
-  background: var(--color-primary);
   color: var(--color-ink-inverse);
+}
+
+.pj-type-toggle__pill {
+  position: absolute;
+  inset: 0;
+  background: var(--color-primary);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-xs);
+  z-index: -1;
 }
 
 /* 5-Marker Legend & Schedule Timeline */
@@ -498,12 +581,35 @@
   font-weight: 600;
   cursor: pointer;
   text-align: center;
-  transition: all var(--transition-fast);
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast),
+    transform var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.pj-slot-chip:hover:not(:disabled) {
+  border-color: var(--color-primary);
+  background: var(--color-primary-tint);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-xs);
+}
+
+.pj-slot-chip:active:not(:disabled) {
+  transform: scale(0.98);
 }
 
 .pj-slot-chip--selected {
   background: var(--color-primary);
   border-color: var(--color-primary);
+  color: var(--color-ink-inverse);
+  box-shadow: var(--shadow-xs);
+}
+
+.pj-slot-chip--selected:hover:not(:disabled) {
+  background: var(--color-primary-hover);
+  border-color: var(--color-primary-hover);
   color: var(--color-ink-inverse);
 }
 
@@ -526,6 +632,19 @@
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-sm);
   resize: vertical;
+  transition:
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.pj-textarea:hover {
+  border-color: var(--color-primary);
+}
+
+.pj-textarea:focus {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-primary-soft);
 }
 
 .pj-textarea--error {
@@ -533,13 +652,29 @@
 }
 
 .pj-select {
-  padding: var(--space-2) var(--space-3);
+  height: 40px;
+  padding: 0 var(--space-3);
   font-family: var(--font-body);
   font-size: 0.9375rem;
+  font-weight: 500;
   color: var(--color-ink-primary);
   background: var(--color-surface);
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition:
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.pj-select:hover {
+  border-color: var(--color-primary);
+}
+
+.pj-select:focus {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-primary-soft);
 }
 
 .pj-spin {

@@ -13,7 +13,6 @@ import {
   MapPin,
   Package,
   Settings,
-  ShieldCheck,
   type LucideIcon,
 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
@@ -68,7 +67,6 @@ const DROPDOWN_GROUPS: readonly SidebarDropdownGroup[] = [
       { to: '/pj/ruangan', label: 'Pilih Ruangan & Ajukan', Icon: Building2 },
       { to: '/pj/riwayat', label: 'Riwayat Pengajuan', Icon: History },
       { to: '/pj/gabung', label: 'Inbox Gabung Kelas', Icon: GitMerge },
-      { to: '/pj/klaim', label: 'Klaim & Status PJ', Icon: ShieldCheck },
     ],
   },
   {

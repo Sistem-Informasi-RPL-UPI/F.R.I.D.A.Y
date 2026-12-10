@@ -268,7 +268,7 @@ class ScheduleChangeService
                     'target_start_time' => $startTime,
                     'target_end_time' => $endTime,
                     'time_input_mode' => $timeInputMode,
-                    'reason' => (string) $payload['reason'],
+                    'reason' => (string) ($payload['reason'] ?? ''),
                     'notes' => $payload['notes'] ?? null,
                     'status' => ScheduleChange::STATUS_PENDING,
                     'is_merge_request' => true,

@@ -25,6 +25,8 @@ import {
   FloorPlanViewer,
   SharedRoomScheduleTimeline,
   buildBookableRooms,
+  computeOccupiedRoomIdsForDate,
+  computeRoomSessionCountsForDate,
   fetchBookableRoomsFromApi,
   getDefaultFloorForBuilding,
   getFloorPlan,
@@ -52,7 +54,7 @@ const EMPTY_OCCUPIED_ROOMS = new Set<number>();
 export function OrganisasiRoomSelectionPage() {
   const queryClient = useQueryClient();
   const isBackendMode = shouldUseBackendApi();
-  const { rooms: jadwalRooms } = useJadwalStore();
+  const { rooms: jadwalRooms, scheduledCourses } = useJadwalStore();
   const userQuery = useCurrentUser(isBackendMode);
   const currentUser = userQuery.data ?? DEMO_ORGANISASI_USER;
 
@@ -136,6 +138,25 @@ export function OrganisasiRoomSelectionPage() {
         ? getFloorPlan(selectedBuildingId, selectedFloor)
         : null,
     [selectedBuildingId, selectedFloor],
+  );
+
+  const occupiedRoomIds = useMemo(
+    () =>
+      scheduledCourses.length > 0
+        ? computeOccupiedRoomIdsForDate(scheduledCourses, bookingDate)
+        : EMPTY_OCCUPIED_ROOMS,
+    [scheduledCourses, bookingDate],
+  );
+
+  const roomSessionCountById = useMemo(
+    () =>
+      computeRoomSessionCountsForDate(scheduledCourses, allRooms, bookingDate),
+    [scheduledCourses, allRooms, bookingDate],
+  );
+
+  const restrictedRoomIds = useMemo(
+    () => new Set(allRooms.filter((r) => r.learningOnly).map((r) => r.id)),
+    [allRooms],
   );
 
   const resolvedRoomId = useMemo(() => {
@@ -662,7 +683,10 @@ export function OrganisasiRoomSelectionPage() {
                 floorNumber={selectedFloor}
                 layout={floorPlan}
                 rooms={floorRooms}
-                occupiedRoomIds={EMPTY_OCCUPIED_ROOMS}
+                occupiedRoomIds={occupiedRoomIds}
+                roomSessionCountById={roomSessionCountById}
+                restrictedRoomIds={restrictedRoomIds}
+                restrictionLabel="Khusus Pembelajaran"
                 selectedRoomId={selectedRoom?.id ?? null}
                 hoveredRoomId={hoveredRoomId}
                 onHoverRoom={setHoveredRoomId}
@@ -713,7 +737,18 @@ export function OrganisasiRoomSelectionPage() {
                           </span>
                         )}
                       </div>
-                      <Badge tone="secondary">{room.category}</Badge>
+                      <div
+                        style={{
+                          display: 'flex',
+                          gap: '4px',
+                          flexWrap: 'wrap',
+                        }}
+                      >
+                        {room.learningOnly && (
+                          <Badge tone="accent">Khusus Pembelajaran</Badge>
+                        )}
+                        <Badge tone="secondary">{room.category}</Badge>
+                      </div>
                     </div>
 
                     <div className="rmb-room-card__title-row">
@@ -735,10 +770,15 @@ export function OrganisasiRoomSelectionPage() {
                       <Button
                         variant="primary"
                         size="sm"
+                        disabled={Boolean(room.learningOnly)}
                         onClick={() => handleSelectRoom(room)}
                       >
                         <Clock size={14} aria-hidden="true" />
-                        <span>Lihat Jadwal &amp; Ajukan</span>
+                        <span>
+                          {room.learningOnly
+                            ? 'Khusus Pembelajaran'
+                            : 'Lihat Jadwal & Ajukan'}
+                        </span>
                       </Button>
                     </div>
                   </article>

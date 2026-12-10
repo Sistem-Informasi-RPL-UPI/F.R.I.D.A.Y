@@ -27,7 +27,7 @@ class StoreScheduleChangeRequest extends FormRequest
             'time_slot_ids.*' => ['integer', 'exists:time_slots,id'],
             'target_start_time' => ['required_without:time_slot_ids', 'nullable', 'date_format:H:i'],
             'target_end_time' => ['required_without:time_slot_ids', 'nullable', 'date_format:H:i', 'after:target_start_time'],
-            'reason' => ['required', 'string', 'max:1000'],
+            'reason' => ['required_if:change_type,temporary', 'nullable', 'string', 'max:1000'],
             'notes' => ['nullable', 'string', 'max:1000'],
             'request_merge' => ['sometimes', 'boolean'],
         ];

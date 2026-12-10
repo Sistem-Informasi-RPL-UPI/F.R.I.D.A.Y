@@ -48,6 +48,7 @@ export interface BookableRoom {
   capacity: number;
   facilities: readonly string[];
   jadwalRoomId?: number;
+  learningOnly?: boolean;
 }
 
 export interface FloorPlanUtilitySlot {
@@ -108,6 +109,7 @@ export interface CourtyardFloorPlanLayout {
   floorNumber: number;
   centerLabel: string;
   centerSublabel?: string;
+  centerRoomCode?: string;
   /** 2 slot baris atas kiri (kiri -> tengah-kiri) */
   topLeftSlots: readonly CourtyardSlot[];
   /** 1 slot lebar baris atas kanan */
@@ -165,8 +167,8 @@ export const BOOKABLE_BUILDINGS: readonly BuildingConfig[] = [
       {
         floorNumber: 1,
         label: 'Lantai 1',
-        subtitle: 'Ruang Dosen & Ketua Prodi (Non-Peminjaman)',
-        areaTag: 'Perkantoran & Pintu Masuk',
+        subtitle: 'Lobby Gedung B (Dapat Dipinjam) • Ruang Dosen & Kaprodi',
+        areaTag: '1 Area Aktif (Lobby) • Pintu Masuk',
       },
       {
         floorNumber: 2,
@@ -183,7 +185,7 @@ export const BOOKABLE_BUILDINGS: readonly BuildingConfig[] = [
       {
         floorNumber: 4,
         label: 'Lantai 4',
-        subtitle: 'Ruang Perkuliahan, Lab Audio Visual & Perpustakaan',
+        subtitle: 'Ruang Perkuliahan & Perpustakaan',
         areaTag: '5 Ruang Aktif • Perpustakaan',
       },
       {
@@ -221,7 +223,7 @@ export const BOOKABLE_BUILDINGS: readonly BuildingConfig[] = [
         floorNumber: 2,
         label: 'Lantai 2',
         subtitle: 'Lab Komputer RPL, Lab IMAC RPL, Ruang TIK & Lab PGSD',
-        areaTag: '4 Ruang • Gudang, Toilet & Tangga',
+        areaTag: '4 Ruang • Toilet & Tangga',
       },
       {
         floorNumber: 3,
@@ -237,7 +239,18 @@ const CUSTOM_BUILDING_ROOMS: Partial<
   Record<BookableBuildingId, readonly BookableRoom[]>
 > = {
   B: [
-    // Lantai 1: seluruhnya ruang perkantoran dosen & ketua prodi (non-peminjaman di denah)
+    // Lantai 1: Lobby Gedung B dapat dipinjam; ruang perkantoran dosen & ketua prodi non-peminjaman
+    {
+      id: 'room-b1-lobby',
+      code: 'B.01.LOBBY',
+      shortCode: 'Lobby B',
+      name: 'Lobby Gedung B',
+      buildingId: 'B',
+      floor: 1,
+      category: 'Aula & Rapat',
+      capacity: 100,
+      facilities: ['Area Terbuka / Lobby', 'Akses Listrik', 'Wi-Fi Kampus'],
+    },
 
     // Lantai 2 (5 ruang aktif; Ruang Kaprodi & Dosen Magister PGSD berstatus non-peminjaman)
     {
@@ -299,14 +312,15 @@ const CUSTOM_BUILDING_ROOMS: Partial<
       id: 'room-b2-b-02-009',
       code: 'B.02.009',
       roomNumber: 7,
-      name: 'Ruang Microteaching',
+      name: 'Microteaching (Ruang OP, Microteaching & Observer)',
       buildingId: 'B',
       floor: 2,
       category: 'Studio & Media',
       capacity: 30,
+      learningOnly: true,
       facilities: [
         'Perangkat Microteaching',
-        'Kamera Observasi',
+        'Ruang OP & Observer',
         'Proyektor',
         'AC',
       ],
@@ -407,14 +421,15 @@ const CUSTOM_BUILDING_ROOMS: Partial<
       id: 'room-b3-b-03-009',
       code: 'B.03.009',
       roomNumber: 7,
-      name: 'Laboratorium Microteaching',
+      name: 'Lab Microteaching (Ruang OP, Microteaching & Observer)',
       buildingId: 'B',
       floor: 3,
       category: 'Studio & Media',
       capacity: 30,
+      learningOnly: true,
       facilities: [
         'Perangkat Microteaching',
-        'Kamera Observasi',
+        'Ruang OP & Observer',
         'Proyektor',
         'AC',
       ],
@@ -462,17 +477,12 @@ const CUSTOM_BUILDING_ROOMS: Partial<
       id: 'room-b4-b-04-005',
       code: 'B.04.005',
       roomNumber: 4,
-      name: 'Laboratorium Audio Visual',
+      name: 'Ruang Perkuliahan',
       buildingId: 'B',
       floor: 4,
-      category: 'Studio & Media',
-      capacity: 30,
-      facilities: [
-        'Perangkat Audio Visual',
-        'Peredam Akustik',
-        'Proyektor',
-        'AC',
-      ],
+      category: 'Ruang Kelas',
+      capacity: 40,
+      facilities: ['Kursi Kuliah', 'Proyektor', 'Whiteboard', 'AC'],
     },
     {
       id: 'room-b4-b-04-006',
@@ -782,8 +792,9 @@ export const FLOOR_PLANS: readonly FloorPlanLayout[] = [
     kind: 'courtyard',
     buildingId: 'B',
     floorNumber: 1,
-    centerLabel: 'AREA TENGAH / SELASAR',
-    centerSublabel: 'LANTAI 1',
+    centerLabel: 'LOBBY GEDUNG B',
+    centerSublabel: 'Dapat Dipinjam',
+    centerRoomCode: 'B.01.LOBBY',
     topLeftSlots: [
       {
         kind: 'non-bookable',
@@ -863,8 +874,7 @@ export const FLOOR_PLANS: readonly FloorPlanLayout[] = [
     topRightSlot: { kind: 'room', roomCode: 'B.02.002', flex: 1 },
     bottomSlots: [
       { kind: 'room', roomCode: 'B.02.007', flex: 1 },
-      { kind: 'room', roomCode: 'B.02.009', flex: 1 },
-      { kind: 'corridor', label: 'Akses', flex: 0.45 },
+      { kind: 'room', roomCode: 'B.02.009', flex: 1.45 },
       {
         kind: 'non-bookable',
         id: 'b-l2-kaprodi-mpgsd',
@@ -895,8 +905,7 @@ export const FLOOR_PLANS: readonly FloorPlanLayout[] = [
     topRightSlot: { kind: 'room', roomCode: 'B.03.002', flex: 1 },
     bottomSlots: [
       { kind: 'room', roomCode: 'B.03.007', flex: 1 },
-      { kind: 'room', roomCode: 'B.03.009', flex: 1 },
-      { kind: 'corridor', label: 'Akses', flex: 0.45 },
+      { kind: 'room', roomCode: 'B.03.009', flex: 1.45 },
       { kind: 'room', roomCode: 'B.03.000', flex: 1.05 },
       { kind: 'room', roomCode: 'B.03.001', flex: 1.05 },
     ],
@@ -968,14 +977,6 @@ export const FLOOR_PLANS: readonly FloorPlanLayout[] = [
     hasStairs: true,
     leftWingRoomCodes: ['20.4E.02.006', '20.4E.02.005'],
     rightWingRoomCodes: ['20.4E.02.002', '20.4E.02.001'],
-    utilityRoom: {
-      id: 'e-l2-gudang',
-      roomNumber: 5,
-      label: 'Ruang Gudang',
-      code: '20.4E.02.007',
-      position: 'wing-left-bottom',
-      note: 'Non-peminjaman',
-    },
   },
   {
     kind: 'single-wing',

@@ -31,7 +31,10 @@ export {
 export {
   DAY_OPTIONS,
   STANDARD_DEMO_TIME_SLOTS,
+  buildAcademicBlocksForRoom,
   buildTimelineBarPosition,
+  computeOccupiedRoomIdsForDate,
+  computeRoomSessionCountsForDate,
   deriveTimeRangeFromSlots,
   fetchSharedRoomAvailability,
   findBlockConflicts,
@@ -58,6 +61,10 @@ export {
   type StudentClassSummary,
   type StudyProgramSummary,
 } from './roomAvailability';
+export {
+  RoomMappingBoard,
+  type RoomMappingBoardProps,
+} from './RoomMappingBoard';
 export {
   SharedRoomScheduleTimeline,
   type SharedRoomScheduleTimelineProps,

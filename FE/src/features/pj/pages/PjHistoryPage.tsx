@@ -388,12 +388,14 @@ export function PjHistoryPage() {
                     color: 'var(--color-ink-secondary)',
                   }}
                 >
-                  <div>
-                    <strong style={{ color: 'var(--color-ink-primary)' }}>
-                      Alasan:
-                    </strong>{' '}
-                    {item.reason}
-                  </div>
+                  {item.reason && (
+                    <div>
+                      <strong style={{ color: 'var(--color-ink-primary)' }}>
+                        Alasan:
+                      </strong>{' '}
+                      {item.reason}
+                    </div>
+                  )}
                   {item.notes && (
                     <div>
                       <strong style={{ color: 'var(--color-ink-primary)' }}>

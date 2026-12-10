@@ -1,15 +1,13 @@
-import {
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../shared/api/client';
 import type { BookableRoom } from '../../shared/campus-map';
+import { JadwalProvider } from '../../shared/jadwal';
+import { MahasiswaSidebar } from '../../shared/ui';
 import { RoleGuard, type AuthUser } from '../auth';
+import * as pjApi from './api/pjApi';
 import {
   DEMO_MY_SCHEDULES,
   DEMO_PJ_USER,
@@ -17,7 +15,11 @@ import {
   type RoomAvailabilityResponse,
 } from './api/pjApi';
 import { RoomScheduleTimeline } from './components/RoomScheduleTimeline';
-import { ScheduleChangeFormModal } from './components/ScheduleChangeFormModal';
+import { PjMySchedulesPage } from './pages/PjMySchedulesPage';
+import {
+  PjScheduleChangeFormPage,
+  type PjScheduleChangeFormRouteState,
+} from './pages/PjScheduleChangeFormPage';
 import {
   buildTimelineBarPosition,
   deriveTimeRangeFromSlots,
@@ -54,6 +56,10 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
         disconnect() {}
       };
     }
+  });
+
+  beforeEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('maps 5 slot visual types accurately with only empty selectable', () => {
@@ -295,109 +301,368 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
     expect(screen.getByTestId('timeline-bar-merged-3')).toBeTruthy();
   });
 
-  it('validates locked fields, slot/manual mode, Zod errors, and 409 merge offer in ScheduleChangeFormModal', async () => {
-    const onSubmitChange = vi.fn().mockRejectedValueOnce(
-      new ApiError(
-        'Slot ditempati kelas lain dengan mata kuliah dan dosen yang sama.',
-        409,
-        'merge_available',
-        undefined,
-        {
-          merge_candidate: {
-            host_schedule_entry_id: 201,
-            host_schedule_change_id: null,
-            host_class_name: '5B',
-            course_code: 'RPL301',
-            course_name: 'Verifikasi dan Validasi Perangkat Lunak',
-            lecturer_name: 'Dr. Andi Wijaya',
-            lecturer_nip: '198701012018011001',
-            combined_student_count: 69,
-            room_capacity: 80,
-            has_host_pj: true,
-            host_pj_name: 'Bima',
-          },
-        },
-      ),
-    );
-    const onSubmitMerge = vi.fn().mockResolvedValue(undefined);
+  it('renders single Ajukan Pemindahan Kelas button and omits Klaim & Status PJ in sidebar', async () => {
+    vi.spyOn(pjApi, 'fetchMySchedules').mockResolvedValue([TEST_SCHEDULE_ITEM]);
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
 
     render(
-      <ScheduleChangeFormModal
-        open={true}
-        onClose={vi.fn()}
-        user={DEMO_PJ_USER}
-        scheduleItem={TEST_SCHEDULE_ITEM}
-        room={TEST_ROOM}
-        changeType="temporary"
-        targetDate="2026-12-08"
-        targetDayOfWeek={2}
-        timeSlots={TEST_SLOTS}
-        blocks={[]}
-        initialSlotId={1}
-        onSubmitChange={onSubmitChange}
-        onSubmitMerge={onSubmitMerge}
-      />,
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={['/pj/jadwal']}>
+          <MahasiswaSidebar visibleGroups={['pj']} />
+          <PjMySchedulesPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
     );
 
-    const dialog = screen.getByRole('dialog');
+    expect(
+      await screen.findByRole('button', { name: /Ajukan Pemindahan Kelas/i }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole('button', { name: /Ajukan Pindah Sementara/i }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: /Ajukan Pindah Permanen/i }),
+    ).toBeNull();
+    expect(screen.queryByText(/Klaim & Status PJ/i)).toBeNull();
+  });
+
+  it('validates locked fields, dropdown move type, conditional reason, manual mode, and 409 merge offer in PjScheduleChangeFormPage', async () => {
+    vi.spyOn(pjApi, 'fetchMySchedules').mockResolvedValue([TEST_SCHEDULE_ITEM]);
+    vi.spyOn(pjApi, 'fetchRoomAvailability').mockImplementation(
+      async (_roomId, params) =>
+        pjApi.buildDemoRoomAvailability(
+          {
+            id: 22,
+            code: TEST_ROOM.code,
+            short_code: TEST_ROOM.shortCode ?? null,
+            name: TEST_ROOM.name,
+            floor: TEST_ROOM.floor,
+            capacity: TEST_ROOM.capacity,
+            room_type: TEST_ROOM.category,
+          },
+          params,
+        ),
+    );
+    const submitChangeSpy = vi
+      .spyOn(pjApi, 'submitScheduleChange')
+      .mockRejectedValueOnce(
+        new ApiError(
+          'Slot ditempati kelas lain dengan mata kuliah dan dosen yang sama.',
+          409,
+          'merge_available',
+          undefined,
+          {
+            merge_candidate: {
+              host_schedule_entry_id: 201,
+              host_schedule_change_id: null,
+              host_class_name: '5B',
+              course_code: 'RPL301',
+              course_name: 'Verifikasi dan Validasi Perangkat Lunak',
+              lecturer_name: 'Dr. Andi Wijaya',
+              lecturer_nip: '198701012018011001',
+              combined_student_count: 69,
+              room_capacity: 80,
+              has_host_pj: true,
+              host_pj_name: 'Bima',
+            },
+          },
+        ),
+      );
+    const submitMergeSpy = vi
+      .spyOn(pjApi, 'submitMergeRequest')
+      .mockResolvedValue({
+        id: 401,
+        schedule_entry_id: 101,
+        schedule_requirement_id: 1,
+        change_type: 'temporary',
+        status: 'pending',
+        target_date: '2026-12-08',
+        target_day_of_week: 2,
+        target_day_name: 'Selasa',
+        target_start_time: '10:00',
+        target_end_time: '11:40',
+        time_input_mode: 'manual',
+        reason: 'Ujian tengah semester',
+        notes: null,
+        is_merge_request: true,
+        merge_target_entry_id: 201,
+        merge_target_change_id: null,
+        host_pj_user_id: 5,
+        host_pj_status: 'pending',
+        host_pj_responded_at: null,
+        host_pj_rejection_reason: null,
+        effective_from: null,
+        effective_until: null,
+        rejection_reason: null,
+        expires_at: null,
+        midpoint_reminded_at: null,
+        reviewed_at: null,
+        created_at: null,
+        is_from_archived_run: false,
+        requester: null,
+        host_pj: null,
+        target_room: null,
+        original_slot: null,
+        course: null,
+        lecturer: null,
+        student_class: null,
+        host_class: null,
+        reviewer: null,
+      });
+
+    const routeState: PjScheduleChangeFormRouteState = {
+      scheduleEntryId: 101,
+      buildingId: 'E',
+      floor: 1,
+      room: TEST_ROOM,
+      targetDate: '2026-12-08',
+      initialSlotId: 201,
+    };
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    render(
+      <QueryClientProvider client={client}>
+        <JadwalProvider>
+          <MemoryRouter
+            initialEntries={[
+              { pathname: '/pj/ruangan/ajukan', state: routeState },
+            ]}
+          >
+            <Routes>
+              <Route
+                path="/pj/ruangan/ajukan"
+                element={<PjScheduleChangeFormPage />}
+              />
+              <Route path="/pj/riwayat" element={<div>Halaman Riwayat</div>} />
+            </Routes>
+          </MemoryRouter>
+        </JadwalProvider>
+      </QueryClientProvider>,
+    );
+
     // Locked data rendered
-    expect(within(dialog).getByText('Alya Rahmadani')).toBeTruthy();
-    expect(within(dialog).getByText(/NIP: 198701012018011001/i)).toBeTruthy();
-    expect(within(dialog).getByText(/RPL301/i)).toBeTruthy();
+    expect(await screen.findByText('Alya Rahmadani')).toBeTruthy();
+    expect(screen.getByText(/NIP: 198701012018011001/i)).toBeTruthy();
+    expect(screen.getByText(/RPL301/i)).toBeTruthy();
 
-    // Empty reason triggers Zod alert
-    fireEvent.click(
-      within(dialog).getByRole('button', { name: /Kirim Pengajuan/i }),
-    );
+    // Dropdown Jenis Pemindahan defaults to temporary, showing Alasan Pengajuan Perubahan
+    const moveTypeSelect = screen.getByLabelText(
+      /Jenis Pemindahan/i,
+    ) as HTMLSelectElement;
+    expect(moveTypeSelect.value).toBe('temporary');
+    expect(screen.getByLabelText('Alasan Pengajuan Perubahan')).toBeTruthy();
+
+    // Empty reason triggers Zod alert for temporary move
+    fireEvent.click(screen.getByRole('button', { name: /Kirim Pengajuan/i }));
     await waitFor(() => {
-      expect(within(dialog).getByRole('alert').textContent).toContain(
+      expect(screen.getByRole('alert').textContent).toContain(
         'minimal 5 karakter',
       );
     });
 
     // Switch to manual mode and test end <= start validation
-    fireEvent.click(
-      within(dialog).getByRole('button', { name: /Isi Jam Manual/i }),
-    );
-    fireEvent.change(within(dialog).getByLabelText('Jam Mulai'), {
+    fireEvent.click(screen.getByRole('button', { name: /Isi Jam Manual/i }));
+    fireEvent.change(await screen.findByLabelText('Jam Mulai'), {
       target: { value: '10:00' },
     });
-    fireEvent.change(within(dialog).getByLabelText('Jam Selesai'), {
+    fireEvent.change(screen.getByLabelText('Jam Selesai'), {
       target: { value: '09:00' },
     });
-    fireEvent.change(
-      within(dialog).getByLabelText('Alasan Pengajuan Perubahan'),
-      {
-        target: { value: 'Ujian tengah semester' },
-      },
-    );
-    fireEvent.click(
-      within(dialog).getByRole('button', { name: /Kirim Pengajuan/i }),
-    );
+    fireEvent.change(screen.getByLabelText('Alasan Pengajuan Perubahan'), {
+      target: { value: 'Ujian tengah semester' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Kirim Pengajuan/i }));
 
     await waitFor(() => {
-      expect(within(dialog).getByRole('alert').textContent).toContain(
+      expect(screen.getByRole('alert').textContent).toContain(
         'Jam selesai harus lebih akhir',
       );
     });
 
     // Fix manual time -> triggers 409 merge_available -> offers Ajukan Gabung Kelas
-    fireEvent.change(within(dialog).getByLabelText('Jam Selesai'), {
+    fireEvent.change(screen.getByLabelText('Jam Selesai'), {
       target: { value: '11:40' },
     });
-    fireEvent.click(
-      within(dialog).getByRole('button', { name: /Kirim Pengajuan/i }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: /Kirim Pengajuan/i }));
 
     await waitFor(() => {
-      expect(within(dialog).getByTestId('merge-offer-panel')).toBeTruthy();
+      expect(screen.getByTestId('merge-offer-panel')).toBeTruthy();
     });
 
+    // Test switching to permanent move: reason field disappears and submit succeeds without reason
+    fireEvent.change(moveTypeSelect, { target: { value: 'permanent' } });
+    await waitFor(() => {
+      expect(screen.queryByLabelText('Alasan Pengajuan Perubahan')).toBeNull();
+    });
+    expect(await screen.findByLabelText('Hari Tujuan')).toBeTruthy();
+
+    submitChangeSpy.mockResolvedValueOnce({
+      id: 402,
+      schedule_entry_id: 101,
+      schedule_requirement_id: 1,
+      change_type: 'permanent',
+      status: 'pending',
+      target_date: null,
+      target_day_of_week: 2,
+      target_day_name: 'Selasa',
+      target_start_time: '10:00',
+      target_end_time: '11:40',
+      time_input_mode: 'manual',
+      reason: '',
+      notes: null,
+      is_merge_request: false,
+      merge_target_entry_id: null,
+      merge_target_change_id: null,
+      host_pj_user_id: null,
+      host_pj_status: 'not_required',
+      host_pj_responded_at: null,
+      host_pj_rejection_reason: null,
+      effective_from: null,
+      effective_until: null,
+      rejection_reason: null,
+      expires_at: null,
+      midpoint_reminded_at: null,
+      reviewed_at: null,
+      created_at: null,
+      is_from_archived_run: false,
+      requester: null,
+      host_pj: null,
+      target_room: null,
+      original_slot: null,
+      course: null,
+      lecturer: null,
+      student_class: null,
+      host_class: null,
+      reviewer: null,
+    });
+
+    // Switch back to temporary to also verify merge submit works, or test permanent submit first:
+    // Actually click Ajukan Gabung Kelas while on permanent or temporary:
     fireEvent.click(
-      within(dialog).getByRole('button', { name: /Ajukan Gabung Kelas/i }),
+      screen.getByRole('button', { name: /Ajukan Gabung Kelas/i }),
     );
     await waitFor(() => {
-      expect(onSubmitMerge).toHaveBeenCalledTimes(1);
+      expect(submitMergeSpy).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('allows submitting permanent move without reason in PjScheduleChangeFormPage', async () => {
+    vi.spyOn(pjApi, 'fetchMySchedules').mockResolvedValue([TEST_SCHEDULE_ITEM]);
+    vi.spyOn(pjApi, 'fetchRoomAvailability').mockImplementation(
+      async (_roomId, params) =>
+        pjApi.buildDemoRoomAvailability(
+          {
+            id: 22,
+            code: TEST_ROOM.code,
+            short_code: TEST_ROOM.shortCode ?? null,
+            name: TEST_ROOM.name,
+            floor: TEST_ROOM.floor,
+            capacity: TEST_ROOM.capacity,
+            room_type: TEST_ROOM.category,
+          },
+          params,
+        ),
+    );
+    const submitChangeSpy = vi
+      .spyOn(pjApi, 'submitScheduleChange')
+      .mockResolvedValueOnce({
+        id: 403,
+        schedule_entry_id: 101,
+        schedule_requirement_id: 1,
+        change_type: 'permanent',
+        status: 'pending',
+        target_date: null,
+        target_day_of_week: 2,
+        target_day_name: 'Selasa',
+        target_start_time: '07:00',
+        target_end_time: '07:50',
+        time_input_mode: 'slot',
+        reason: '',
+        notes: null,
+        is_merge_request: false,
+        merge_target_entry_id: null,
+        merge_target_change_id: null,
+        host_pj_user_id: null,
+        host_pj_status: 'not_required',
+        host_pj_responded_at: null,
+        host_pj_rejection_reason: null,
+        effective_from: null,
+        effective_until: null,
+        rejection_reason: null,
+        expires_at: null,
+        midpoint_reminded_at: null,
+        reviewed_at: null,
+        created_at: null,
+        is_from_archived_run: false,
+        requester: null,
+        host_pj: null,
+        target_room: null,
+        original_slot: null,
+        course: null,
+        lecturer: null,
+        student_class: null,
+        host_class: null,
+        reviewer: null,
+      });
+
+    const routeState: PjScheduleChangeFormRouteState = {
+      scheduleEntryId: 101,
+      buildingId: 'E',
+      floor: 1,
+      room: TEST_ROOM,
+      targetDate: '2026-12-08',
+      initialSlotId: 201,
+    };
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    render(
+      <QueryClientProvider client={client}>
+        <JadwalProvider>
+          <MemoryRouter
+            initialEntries={[
+              { pathname: '/pj/ruangan/ajukan', state: routeState },
+            ]}
+          >
+            <Routes>
+              <Route
+                path="/pj/ruangan/ajukan"
+                element={<PjScheduleChangeFormPage />}
+              />
+              <Route path="/pj/riwayat" element={<div>Halaman Riwayat</div>} />
+            </Routes>
+          </MemoryRouter>
+        </JadwalProvider>
+      </QueryClientProvider>,
+    );
+
+    const moveTypeSelect = (await screen.findByLabelText(
+      /Jenis Pemindahan/i,
+    )) as HTMLSelectElement;
+    fireEvent.change(moveTypeSelect, { target: { value: 'permanent' } });
+
+    await waitFor(() => {
+      expect(screen.queryByLabelText('Alasan Pengajuan Perubahan')).toBeNull();
+    });
+    expect(await screen.findByLabelText('Hari Tujuan')).toBeTruthy();
+    await screen.findByRole('button', { name: /07:00–07:50/i });
+
+    fireEvent.click(screen.getByRole('button', { name: /Kirim Pengajuan/i }));
+
+    await waitFor(() => {
+      expect(submitChangeSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          change_type: 'permanent',
+          reason: '',
+        }),
+      );
     });
   });
 

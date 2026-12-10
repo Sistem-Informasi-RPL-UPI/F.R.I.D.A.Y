@@ -1,5 +1,7 @@
 import { apiRequest } from '../api/client';
+import type { DayName, MataKuliah } from '../jadwal';
 import type { BadgeTone } from '../ui';
+import { getDayNameFromDate, type BookableRoom } from './campusBuildings';
 
 export interface AcademicPeriodSummary {
   id: number;
@@ -474,4 +476,119 @@ export async function fetchSharedRoomAvailability(
     `/api/v1/rooms/${roomId}/availability?${query.toString()}`,
   );
   return res.data;
+}
+
+const DAY_NUMBER_TO_NAME: Record<number, DayName | undefined> = {
+  1: 'SENIN',
+  2: 'SELASA',
+  3: 'RABU',
+  4: 'KAMIS',
+  5: 'JUMAT',
+};
+
+export function computeOccupiedRoomIdsForDate(
+  courses: readonly MataKuliah[],
+  isoDate: string,
+): Set<number> {
+  const dayName = getDayNameFromDate(isoDate);
+  const occupied = new Set<number>();
+  if (!dayName) return occupied;
+
+  for (const course of courses) {
+    for (const seg of course.segments) {
+      if (seg.day === dayName) {
+        occupied.add(seg.room);
+      }
+    }
+  }
+  return occupied;
+}
+
+export function computeRoomSessionCountsForDate(
+  courses: readonly MataKuliah[],
+  rooms: readonly BookableRoom[],
+  isoDate: string,
+): Map<string, number> {
+  const dayName = getDayNameFromDate(isoDate);
+  const counts = new Map<string, number>();
+  if (!dayName) return counts;
+
+  const byJadwalRoomId = new Map<number, string>();
+  for (const room of rooms) {
+    if (room.jadwalRoomId !== undefined) {
+      byJadwalRoomId.set(room.jadwalRoomId, room.id);
+    }
+  }
+
+  for (const course of courses) {
+    for (const seg of course.segments) {
+      if (seg.day !== dayName) continue;
+      const roomId = byJadwalRoomId.get(seg.room);
+      if (roomId) {
+        counts.set(roomId, (counts.get(roomId) ?? 0) + 1);
+      }
+    }
+  }
+  return counts;
+}
+
+export function buildAcademicBlocksForRoom(
+  courses: readonly MataKuliah[],
+  room: BookableRoom,
+  dayOfWeek: number,
+): RoomScheduleBlock[] {
+  const dayName = DAY_NUMBER_TO_NAME[dayOfWeek];
+  if (!dayName || room.jadwalRoomId === undefined) return [];
+
+  const blocks: RoomScheduleBlock[] = [];
+  for (const course of courses) {
+    for (const seg of course.segments) {
+      if (seg.day !== dayName || seg.room !== room.jadwalRoomId) continue;
+      const lecturerName =
+        course.dosen1?.nama ?? course.dosen2?.nama ?? 'Dosen Pengampu';
+      const lecturerCode = course.kodeDosen1 ?? course.kodeDosen2 ?? '-';
+      blocks.push({
+        slot_type: 'permanent',
+        status: 'approved',
+        change_type: null,
+        schedule_entry_id: course.id,
+        schedule_change_id: null,
+        schedule_requirement_id: course.id,
+        start_time: seg.startTime,
+        end_time: seg.endTime,
+        start_time_full: `${seg.startTime}:00`,
+        end_time_full: `${seg.endTime}:00`,
+        target_date: null,
+        origin_label: null,
+        is_merge: false,
+        course: {
+          id: course.id,
+          code: course.kode,
+          name: course.nama,
+          sks: course.sks,
+          study_program: {
+            id: 1,
+            code: course.prodi,
+            name: course.prodi,
+          },
+        },
+        lecturer: {
+          id: course.id,
+          nip: lecturerCode,
+          name: lecturerName,
+        },
+        student_class: {
+          id: course.id,
+          name: course.kelas,
+          student_count: 35,
+        },
+        merged_classes: [],
+        total_student_count: 35,
+      });
+    }
+  }
+
+  return blocks.sort(
+    (a, b) => timeToMinutes(a.start_time) - timeToMinutes(b.start_time),
+  );
 }

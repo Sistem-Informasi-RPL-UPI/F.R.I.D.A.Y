@@ -162,7 +162,7 @@ export function AdminLayout() {
     },
     {
       to: '/admin/persetujuan-jadwal',
-      label: 'Persetujuan PJ & Jadwal',
+      label: 'Persetujuan Perubahan Jadwal',
       Icon: ClipboardCheck,
     },
     {
@@ -199,7 +199,7 @@ export function AdminLayout() {
     '/admin/dashboard': 'Dashboard Admin Akademik',
     '/admin/dosen': 'Master Data & Kelola Dosen',
     '/admin/daftar-mata-kuliah': 'Rekap Daftar Mata Kuliah',
-    '/admin/persetujuan-jadwal': 'Persetujuan PJ, Jadwal & Gabung Kelas',
+    '/admin/persetujuan-jadwal': 'Persetujuan Perubahan Jadwal & Gabung Kelas',
     '/admin/peminjaman-barang': 'Kelola Peminjaman Barang',
     '/admin/peminjaman-ruangan': 'Kelola Peminjaman Ruangan',
     '/admin/riwayat-layanan': 'Riwayat & Laporan Layanan',

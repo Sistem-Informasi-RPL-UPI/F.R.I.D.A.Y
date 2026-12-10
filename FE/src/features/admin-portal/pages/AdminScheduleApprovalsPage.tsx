@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Archive,
   ArrowRight,
+  Building2,
   CalendarClock,
   CheckCircle2,
   Clock,
@@ -13,7 +14,6 @@ import {
   Save,
   Settings2,
   ShieldAlert,
-  ShieldCheck,
   UserCheck,
   Users,
   X,
@@ -23,6 +23,7 @@ import { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { ApiError } from '../../../shared/api/client';
+import { RoomMappingBoard } from '../../../shared/campus-map';
 import {
   Alert,
   Badge,
@@ -30,51 +31,28 @@ import {
   Card,
   FormField,
   Input,
-  type BadgeTone,
 } from '../../../shared/ui';
 import {
   formatIsoDateId,
   formatIsoDateTimeId,
   getHostPjStatusMeta,
   getScheduleChangeStatusMeta,
-  type PjAssignmentItem,
   type ScheduleChangeItem,
 } from '../../pj';
 import {
   ADMIN_SCHEDULE_QUERY_KEYS,
-  fetchAdminPjAssignments,
   fetchAdminScheduleChanges,
   fetchScheduleChangeSettings,
-  reviewAdminPjAssignment,
   reviewAdminScheduleChange,
   updateScheduleChangeSettings,
 } from '../api/adminScheduleChangesApi';
 import {
-  adminPjRejectionSchema,
   adminScheduleRejectionSchema,
   deadlineSettingsSchema,
-  type AdminPjRejectionFormValues,
+  type AdminScheduleRejectionFormValues,
   type DeadlineSettingsFormValues,
 } from '../schemas/adminScheduleSchemas';
 import '../styles/adminScheduleApprovals.css';
-
-type RejectTarget =
-  | { kind: 'pj'; item: PjAssignmentItem }
-  | { kind: 'change'; item: ScheduleChangeItem };
-
-function getPjAssignmentStatusMeta(status: PjAssignmentItem['status']): {
-  label: string;
-  tone: BadgeTone;
-} {
-  switch (status) {
-    case 'pending':
-      return { label: 'Menunggu ACC', tone: 'accent' };
-    case 'approved':
-      return { label: 'Disetujui', tone: 'success' };
-    case 'rejected':
-      return { label: 'Ditolak', tone: 'danger' };
-  }
-}
 
 function AdminRejectDialogContent({
   target,
@@ -82,22 +60,17 @@ function AdminRejectDialogContent({
   onCancel,
   onConfirm,
 }: {
-  target: RejectTarget;
+  target: ScheduleChangeItem;
   isPending: boolean;
   onCancel: () => void;
   onConfirm: (reason: string) => void;
 }) {
-  const schema =
-    target.kind === 'pj'
-      ? adminPjRejectionSchema
-      : adminScheduleRejectionSchema;
-
   const {
     register,
     handleSubmit,
     formState: { errors },
-  } = useForm<AdminPjRejectionFormValues>({
-    resolver: zodResolver(schema),
+  } = useForm<AdminScheduleRejectionFormValues>({
+    resolver: zodResolver(adminScheduleRejectionSchema),
     defaultValues: { rejection_reason: '' },
   });
 
@@ -113,31 +86,12 @@ function AdminRejectDialogContent({
           fontSize: 'var(--text-body-sm-size)',
         }}
       >
-        {target.kind === 'pj' ? (
-          <>
-            Anda akan menolak klaim PJ dari{' '}
-            <strong>{target.item.user?.name ?? '-'}</strong> untuk mata kuliah{' '}
-            <strong>
-              {target.item.schedule_requirement?.course?.code ?? '-'}
-            </strong>{' '}
-            (Kelas{' '}
-            <strong>
-              {target.item.schedule_requirement?.student_class?.name ?? '-'}
-            </strong>
-            ).
-          </>
-        ) : (
-          <>
-            Anda akan menolak pengajuan{' '}
-            <strong>
-              {target.item.is_merge_request
-                ? 'gabung kelas'
-                : 'perubahan jadwal'}
-            </strong>{' '}
-            untuk <strong>{target.item.course?.code ?? '-'}</strong> Kelas{' '}
-            <strong>{target.item.student_class?.name ?? '-'}</strong>.
-          </>
-        )}
+        Anda akan menolak pengajuan{' '}
+        <strong>
+          {target.is_merge_request ? 'gabung kelas' : 'perubahan jadwal'}
+        </strong>{' '}
+        untuk <strong>{target.course?.code ?? '-'}</strong> Kelas{' '}
+        <strong>{target.student_class?.name ?? '-'}</strong>.
       </p>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
@@ -410,16 +364,26 @@ function AdminScheduleChangeCard({
         </div>
       )}
 
-      <div
-        style={{
-          fontSize: 'var(--text-body-sm-size)',
-          color: 'var(--color-ink-secondary)',
-        }}
-      >
-        <strong style={{ color: 'var(--color-ink-primary)' }}>Alasan:</strong>{' '}
-        {item.reason}
-        {item.notes ? ` — Catatan: ${item.notes}` : ''}
-      </div>
+      {(item.reason || item.notes) && (
+        <div
+          style={{
+            fontSize: 'var(--text-body-sm-size)',
+            color: 'var(--color-ink-secondary)',
+          }}
+        >
+          {item.reason && (
+            <>
+              <strong style={{ color: 'var(--color-ink-primary)' }}>
+                Alasan:
+              </strong>{' '}
+              {item.reason}
+            </>
+          )}
+          {item.notes
+            ? `${item.reason ? ' — ' : ''}Catatan: ${item.notes}`
+            : ''}
+        </div>
+      )}
 
       {canAdminReview && waitingHostPj && (
         <Alert tone="warning">
@@ -466,16 +430,12 @@ function AdminScheduleChangeCard({
 
 export function AdminScheduleApprovalsPage() {
   const queryClient = useQueryClient();
-  const [pjStatusFilter, setPjStatusFilter] = useState<string>('');
   const [changeStatusFilter, setChangeStatusFilter] = useState<string>('');
   const [changeTypeFilter, setChangeTypeFilter] = useState<string>('');
   const [mergeStatusFilter, setMergeStatusFilter] = useState<string>('');
-  const [rejectTarget, setRejectTarget] = useState<RejectTarget | null>(null);
-
-  const pjQuery = useQuery({
-    queryKey: ADMIN_SCHEDULE_QUERY_KEYS.pjAssignments(pjStatusFilter),
-    queryFn: () => fetchAdminPjAssignments(pjStatusFilter || undefined),
-  });
+  const [rejectTarget, setRejectTarget] = useState<ScheduleChangeItem | null>(
+    null,
+  );
 
   const changesQuery = useQuery({
     queryKey: ADMIN_SCHEDULE_QUERY_KEYS.scheduleChanges(
@@ -509,7 +469,6 @@ export function AdminScheduleApprovalsPage() {
     queryFn: fetchScheduleChangeSettings,
   });
 
-  const pjList = useMemo(() => pjQuery.data ?? [], [pjQuery.data]);
   const changeList = useMemo(
     () => changesQuery.data ?? [],
     [changesQuery.data],
@@ -518,46 +477,16 @@ export function AdminScheduleApprovalsPage() {
 
   const kpi = useMemo(
     () => ({
-      pendingPj: pjList.filter((i) => i.status === 'pending').length,
       pendingChanges: changeList.filter((i) => i.status === 'pending').length,
       pendingMerges: mergeList.filter((i) => i.status === 'pending').length,
       deadlineDays: settingsQuery.data?.approval_deadline_business_days ?? 3,
     }),
     [
-      pjList,
       changeList,
       mergeList,
       settingsQuery.data?.approval_deadline_business_days,
     ],
   );
-
-  const reviewPjMutation = useMutation({
-    mutationFn: ({
-      id,
-      decision,
-      rejectionReason,
-    }: {
-      id: number;
-      decision: 'approved' | 'rejected';
-      rejectionReason?: string;
-    }) => reviewAdminPjAssignment(id, decision, rejectionReason),
-    onSuccess: (_data, variables) => {
-      toast.success(
-        variables.decision === 'approved'
-          ? 'Klaim PJ Mata Kuliah berhasil disetujui.'
-          : 'Klaim PJ Mata Kuliah telah ditolak.',
-      );
-      setRejectTarget(null);
-      void queryClient.invalidateQueries({
-        queryKey: ADMIN_SCHEDULE_QUERY_KEYS.allPrefix,
-      });
-    },
-    onError: (err) => {
-      const msg =
-        err instanceof ApiError ? err.message : 'Gagal memproses klaim PJ.';
-      toast.error(msg);
-    },
-  });
 
   const reviewChangeMutation = useMutation({
     mutationFn: ({
@@ -621,8 +550,7 @@ export function AdminScheduleApprovalsPage() {
     },
   });
 
-  const isAnyRejectionPending =
-    reviewPjMutation.isPending || reviewChangeMutation.isPending;
+  const isAnyRejectionPending = reviewChangeMutation.isPending;
 
   return (
     <div className="admin-sc-page">
@@ -632,22 +560,17 @@ export function AdminScheduleApprovalsPage() {
             PERSETUJUAN &amp; KEPATUHAN SLA ADMIN
           </span>
           <h3 className="admin-sc-header__title">
-            Persetujuan PJ, Perubahan Jadwal &amp; Gabung Kelas
+            Persetujuan Perubahan Jadwal &amp; Gabung Kelas
           </h3>
           <p className="admin-sc-header__desc">
-            Kelola antrean verifikasi PJ Mata Kuliah, ACC perubahan jadwal
-            kuliah sementara/permanen, penggabungan kelas, serta batas hari
-            kerja (Senin–Jumat).
+            Kelola antrean ACC perubahan jadwal kuliah sementara/permanen,
+            penggabungan kelas, serta batas hari kerja (Senin–Jumat).
           </p>
         </div>
       </header>
 
       {/* KPI Strip */}
       <section className="admin-sc-kpi-grid" aria-label="Ringkasan antrean ACC">
-        <div className="admin-sc-kpi-card">
-          <span className="admin-sc-kpi-card__label">Klaim PJ Menunggu</span>
-          <span className="admin-sc-kpi-card__value">{kpi.pendingPj}</span>
-        </div>
         <div className="admin-sc-kpi-card">
           <span className="admin-sc-kpi-card__label">
             Perubahan Jadwal Menunggu
@@ -670,15 +593,11 @@ export function AdminScheduleApprovalsPage() {
         </div>
       </section>
 
-      <Tabs.Root defaultValue="pj-claims">
+      <Tabs.Root defaultValue="schedule-changes">
         <Tabs.List
           className="admin-sc-tabs-list"
           aria-label="Kategori persetujuan dan pengaturan"
         >
-          <Tabs.Trigger value="pj-claims" className="admin-sc-tab-trigger">
-            <ShieldCheck size={16} aria-hidden="true" />
-            <span>Klaim PJ Mata Kuliah ({kpi.pendingPj})</span>
-          </Tabs.Trigger>
           <Tabs.Trigger
             value="schedule-changes"
             className="admin-sc-tab-trigger"
@@ -694,202 +613,13 @@ export function AdminScheduleApprovalsPage() {
             <Settings2 size={16} aria-hidden="true" />
             <span>Pengaturan Batas Hari</span>
           </Tabs.Trigger>
+          <Tabs.Trigger value="room-mapping" className="admin-sc-tab-trigger">
+            <Building2 size={16} aria-hidden="true" />
+            <span>Denah &amp; Okupansi Ruangan</span>
+          </Tabs.Trigger>
         </Tabs.List>
 
-        {/* Tab 1: Klaim PJ Mata Kuliah */}
-        <Tabs.Content value="pj-claims" className="admin-sc-tab-panel">
-          <div className="admin-sc-filter-bar">
-            <div
-              style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}
-            >
-              <label
-                htmlFor="admin-pj-status-filter"
-                style={{
-                  fontSize: 'var(--text-body-sm-size)',
-                  fontWeight: 600,
-                  color: 'var(--color-ink-secondary)',
-                }}
-              >
-                Filter Status Klaim PJ
-              </label>
-              <select
-                id="admin-pj-status-filter"
-                className="admin-sc-select"
-                value={pjStatusFilter}
-                onChange={(e) => setPjStatusFilter(e.target.value)}
-              >
-                <option value="">Semua Status</option>
-                <option value="pending">Menunggu ACC</option>
-                <option value="approved">Disetujui</option>
-                <option value="rejected">Ditolak</option>
-              </select>
-            </div>
-          </div>
-
-          {pjQuery.isLoading ? (
-            <Card>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 'var(--space-2)',
-                }}
-              >
-                <Loader2
-                  size={18}
-                  className="admin-sc-spin"
-                  aria-hidden="true"
-                />
-                <span>Memuat antrean klaim PJ...</span>
-              </div>
-            </Card>
-          ) : pjList.length === 0 ? (
-            <Card>
-              <p style={{ margin: 0, color: 'var(--color-ink-muted)' }}>
-                Tidak ada klaim PJ Mata Kuliah pada filter ini.
-              </p>
-            </Card>
-          ) : (
-            <div className="admin-sc-queue-list">
-              {pjList.map((item) => {
-                const statusMeta = getPjAssignmentStatusMeta(item.status);
-                return (
-                  <article
-                    key={item.id}
-                    className="admin-sc-card"
-                    data-testid={`admin-pj-card-${item.id}`}
-                  >
-                    <div className="admin-sc-card__top">
-                      <div
-                        style={{
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: 'var(--space-2)',
-                        }}
-                      >
-                        <div className="admin-sc-card__badges">
-                          <Badge tone={statusMeta.tone}>
-                            {statusMeta.label}
-                          </Badge>
-                          <Badge tone="primary">
-                            <span className="admin-sc-mono">
-                              {item.schedule_requirement?.course?.code ?? '-'}
-                            </span>
-                          </Badge>
-                        </div>
-                        <h4 style={{ margin: 0 }}>
-                          {item.user?.name ?? '-'} (NIM:{' '}
-                          <span className="admin-sc-mono">
-                            {item.user?.nim_nip ?? '-'}
-                          </span>
-                          )
-                        </h4>
-                        <span
-                          style={{
-                            fontSize: 'var(--text-body-sm-size)',
-                            color: 'var(--color-ink-secondary)',
-                          }}
-                        >
-                          {item.user?.email ?? '-'} • Prodi{' '}
-                          {item.user?.study_program?.name ?? '-'}
-                        </span>
-                      </div>
-
-                      {item.status === 'pending' && (
-                        <div className="admin-sc-card__actions">
-                          <Button
-                            variant="primary"
-                            size="sm"
-                            disabled={reviewPjMutation.isPending}
-                            onClick={() =>
-                              reviewPjMutation.mutate({
-                                id: item.id,
-                                decision: 'approved',
-                              })
-                            }
-                          >
-                            <CheckCircle2 size={14} aria-hidden="true" />
-                            <span>Setujui PJ</span>
-                          </Button>
-                          <Button
-                            variant="danger"
-                            size="sm"
-                            disabled={reviewPjMutation.isPending}
-                            onClick={() =>
-                              setRejectTarget({ kind: 'pj', item })
-                            }
-                          >
-                            <XCircle size={14} aria-hidden="true" />
-                            <span>Tolak</span>
-                          </Button>
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="admin-sc-meta-grid">
-                      <div className="admin-sc-meta-item">
-                        <span className="admin-sc-meta-item__label">
-                          Mata Kuliah
-                        </span>
-                        <span className="admin-sc-meta-item__value">
-                          {item.schedule_requirement?.course?.name ?? '-'}
-                        </span>
-                      </div>
-                      <div className="admin-sc-meta-item">
-                        <span className="admin-sc-meta-item__label">
-                          Kelas &amp; Jumlah Mahasiswa
-                        </span>
-                        <span className="admin-sc-meta-item__value">
-                          Kelas{' '}
-                          {item.schedule_requirement?.student_class?.name ??
-                            '-'}{' '}
-                          (
-                          {item.schedule_requirement?.student_class
-                            ?.student_count ?? 0}{' '}
-                          mhs)
-                        </span>
-                      </div>
-                      <div className="admin-sc-meta-item">
-                        <span className="admin-sc-meta-item__label">
-                          Dosen Pengampu
-                        </span>
-                        <span className="admin-sc-meta-item__value">
-                          {item.schedule_requirement?.lecturer?.name ?? '-'} (
-                          <span className="admin-sc-mono">
-                            {item.schedule_requirement?.lecturer?.nip ?? '-'}
-                          </span>
-                          )
-                        </span>
-                      </div>
-                    </div>
-
-                    {item.notes && (
-                      <div
-                        style={{
-                          fontSize: 'var(--text-body-sm-size)',
-                          color: 'var(--color-ink-secondary)',
-                        }}
-                      >
-                        <strong style={{ color: 'var(--color-ink-primary)' }}>
-                          Catatan Pengaju:
-                        </strong>{' '}
-                        {item.notes}
-                      </div>
-                    )}
-
-                    {item.status === 'rejected' && item.rejection_reason && (
-                      <Alert tone="danger">
-                        Alasan penolakan: {item.rejection_reason}
-                      </Alert>
-                    )}
-                  </article>
-                );
-              })}
-            </div>
-          )}
-        </Tabs.Content>
-
-        {/* Tab 2: Perubahan Jadwal */}
+        {/* Tab 1: Perubahan Jadwal */}
         <Tabs.Content value="schedule-changes" className="admin-sc-tab-panel">
           <div className="admin-sc-filter-bar">
             <div
@@ -982,9 +712,7 @@ export function AdminScheduleApprovalsPage() {
                       decision: 'approved',
                     })
                   }
-                  onOpenReject={(entry) =>
-                    setRejectTarget({ kind: 'change', item: entry })
-                  }
+                  onOpenReject={(entry) => setRejectTarget(entry)}
                 />
               ))}
             </div>
@@ -1058,9 +786,7 @@ export function AdminScheduleApprovalsPage() {
                       decision: 'approved',
                     })
                   }
-                  onOpenReject={(entry) =>
-                    setRejectTarget({ kind: 'change', item: entry })
-                  }
+                  onOpenReject={(entry) => setRejectTarget(entry)}
                 />
               ))}
             </div>
@@ -1167,6 +893,11 @@ export function AdminScheduleApprovalsPage() {
             </form>
           </Card>
         </Tabs.Content>
+
+        {/* Tab 4: Pemetaan Visual & Okupansi Ruangan */}
+        <Tabs.Content value="room-mapping" className="admin-sc-tab-panel">
+          <RoomMappingBoard />
+        </Tabs.Content>
       </Tabs.Root>
 
       {/* Dialog Penolakan Terpadu Admin */}
@@ -1190,9 +921,7 @@ export function AdminScheduleApprovalsPage() {
                     fontSize: 'var(--text-h6-size)',
                   }}
                 >
-                  {rejectTarget?.kind === 'pj'
-                    ? 'Tolak Klaim PJ Mata Kuliah'
-                    : 'Tolak Pengajuan Perubahan Jadwal'}
+                  Tolak Pengajuan Perubahan Jadwal
                 </Dialog.Title>
                 <Dialog.Description
                   style={{
@@ -1217,24 +946,16 @@ export function AdminScheduleApprovalsPage() {
 
             {rejectTarget && (
               <AdminRejectDialogContent
-                key={`${rejectTarget.kind}-${rejectTarget.item.id}`}
+                key={`change-${rejectTarget.id}`}
                 target={rejectTarget}
                 isPending={isAnyRejectionPending}
                 onCancel={() => setRejectTarget(null)}
                 onConfirm={(reason) => {
-                  if (rejectTarget.kind === 'pj') {
-                    reviewPjMutation.mutate({
-                      id: rejectTarget.item.id,
-                      decision: 'rejected',
-                      rejectionReason: reason,
-                    });
-                  } else {
-                    reviewChangeMutation.mutate({
-                      id: rejectTarget.item.id,
-                      decision: 'rejected',
-                      rejectionReason: reason,
-                    });
-                  }
+                  reviewChangeMutation.mutate({
+                    id: rejectTarget.id,
+                    decision: 'rejected',
+                    rejectionReason: reason,
+                  });
                 }}
               />
             )}

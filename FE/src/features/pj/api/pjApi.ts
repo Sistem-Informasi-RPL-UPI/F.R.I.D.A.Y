@@ -134,7 +134,7 @@ export interface ScheduleChangeItem {
   target_start_time: string;
   target_end_time: string;
   time_input_mode: 'slot' | 'manual';
-  reason: string;
+  reason?: string | null;
   notes: string | null;
   is_merge_request: boolean;
   merge_target_entry_id: number | null;
@@ -185,7 +185,7 @@ export interface SubmitScheduleChangePayload {
   time_slot_ids?: number[];
   target_start_time?: string;
   target_end_time?: string;
-  reason: string;
+  reason?: string | null;
   notes?: string | null;
 }
 
@@ -447,6 +447,7 @@ const DEMO_DAY_NAMES: Record<number, string> = {
 export function buildDemoRoomAvailability(
   room: RoomSummary,
   params: { date?: string; day_of_week?: number },
+  extraBlocks: RoomScheduleBlock[] = [],
 ): RoomAvailabilityResponse {
   const mode: 'date' | 'day_of_week' = params.date ? 'date' : 'day_of_week';
   const dateStr = params.date ?? getTodayIsoDate();
@@ -480,7 +481,7 @@ export function buildDemoRoomAvailability(
     },
     schedule_run_id: 1,
     time_slots: timeSlots,
-    blocks: [],
+    blocks: extraBlocks,
   };
 }
 
@@ -606,7 +607,7 @@ export async function submitScheduleChange(
       target_start_time: payload.target_start_time ?? '07:00',
       target_end_time: payload.target_end_time ?? '08:40',
       time_input_mode: payload.time_input_mode,
-      reason: payload.reason,
+      reason: payload.reason ?? '',
       notes: payload.notes ?? null,
       is_merge_request: false,
       merge_target_entry_id: null,
@@ -703,7 +704,7 @@ export async function submitMergeRequest(
       target_start_time: payload.target_start_time ?? '07:00',
       target_end_time: payload.target_end_time ?? '08:40',
       time_input_mode: payload.time_input_mode,
-      reason: payload.reason,
+      reason: payload.reason ?? '',
       notes: payload.notes ?? null,
       is_merge_request: true,
       merge_target_entry_id: null,

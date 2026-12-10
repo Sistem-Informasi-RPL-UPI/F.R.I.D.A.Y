@@ -1,15 +1,5 @@
 import { z } from 'zod';
 
-export const pjClaimSchema = z.object({
-  schedule_requirement_id: z
-    .number()
-    .int()
-    .positive('Pilih mata kuliah dan kelas terlebih dahulu.'),
-  notes: z.string().max(500, 'Catatan maksimal 500 karakter.').optional(),
-});
-
-export type PjClaimFormValues = z.infer<typeof pjClaimSchema>;
-
 export const scheduleChangeFormSchema = z
   .object({
     change_type: z.enum(['temporary', 'permanent']),
@@ -26,8 +16,8 @@ export const scheduleChangeFormSchema = z
     reason: z
       .string()
       .trim()
-      .min(5, 'Alasan pengajuan wajib diisi minimal 5 karakter.')
-      .max(1000, 'Alasan maksimal 1000 karakter.'),
+      .max(1000, 'Alasan maksimal 1000 karakter.')
+      .optional(),
     notes: z
       .string()
       .max(1000, 'Catatan tambahan maksimal 1000 karakter.')
@@ -39,6 +29,17 @@ export const scheduleChangeFormSchema = z
         code: 'custom',
         message: 'Tanggal pindah sementara wajib dipilih.',
         path: ['target_date'],
+      });
+    }
+
+    if (
+      data.change_type === 'temporary' &&
+      (data.reason?.trim().length ?? 0) < 5
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Alasan pengajuan wajib diisi minimal 5 karakter.',
+        path: ['reason'],
       });
     }
 

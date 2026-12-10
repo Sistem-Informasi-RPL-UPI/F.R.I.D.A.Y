@@ -34,9 +34,6 @@ describe('AdminScheduleApprovalsPage', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
 
-    vi.spyOn(adminApi, 'fetchAdminPjAssignments').mockResolvedValue(
-      adminApi.DEMO_ADMIN_PJ_ASSIGNMENTS,
-    );
     vi.spyOn(adminApi, 'fetchAdminScheduleChanges').mockImplementation(
       async (filters) => {
         if (filters?.is_merge_request) {
@@ -50,31 +47,29 @@ describe('AdminScheduleApprovalsPage', () => {
     );
   });
 
-  it('approves and rejects PJ assignment claims with mandatory rejection reason', async () => {
-    const reviewPjSpy = vi
-      .spyOn(adminApi, 'reviewAdminPjAssignment')
+  it('omits PJ claim tab, approves/rejects normal schedule change, and blocks merge approve while host_pj_status is pending', async () => {
+    const reviewChangeSpy = vi
+      .spyOn(adminApi, 'reviewAdminScheduleChange')
       .mockResolvedValue({
-        ...adminApi.DEMO_ADMIN_PJ_ASSIGNMENTS[0],
+        ...adminApi.DEMO_ADMIN_SCHEDULE_CHANGES[0],
         status: 'approved',
       });
 
     renderPage();
 
-    await waitFor(() => {
-      expect(screen.getByTestId('admin-pj-card-101')).toBeTruthy();
-    });
+    expect(screen.queryByRole('tab', { name: /Klaim PJ/i })).toBeNull();
 
-    const card101 = screen.getByTestId('admin-pj-card-101');
+    // Default tab is Perubahan Jadwal
+    const card501 = await screen.findByTestId('admin-change-card-501');
     fireEvent.click(
-      within(card101).getByRole('button', { name: /Setujui PJ/i }),
+      within(card501).getByRole('button', { name: /Setujui \(ACC\)/i }),
     );
-
     await waitFor(() => {
-      expect(reviewPjSpy).toHaveBeenCalledWith(101, 'approved', undefined);
+      expect(reviewChangeSpy).toHaveBeenCalledWith(501, 'approved', undefined);
     });
 
     // Reject requires reason >= 5 chars
-    fireEvent.click(within(card101).getByRole('button', { name: /Tolak/i }));
+    fireEvent.click(within(card501).getByRole('button', { name: /Tolak/i }));
     const dialog = await screen.findByRole('dialog');
 
     fireEvent.click(
@@ -87,43 +82,18 @@ describe('AdminScheduleApprovalsPage', () => {
     });
 
     fireEvent.change(within(dialog).getByLabelText(/Alasan Penolakan/i), {
-      target: { value: 'Mahasiswa bukan anggota kelas 5B.' },
+      target: { value: 'Ruangan sedang dipakai seminar fakultas.' },
     });
     fireEvent.click(
       within(dialog).getByRole('button', { name: /Kirim Penolakan/i }),
     );
 
     await waitFor(() => {
-      expect(reviewPjSpy).toHaveBeenCalledWith(
-        101,
+      expect(reviewChangeSpy).toHaveBeenCalledWith(
+        501,
         'rejected',
-        'Mahasiswa bukan anggota kelas 5B.',
+        'Ruangan sedang dipakai seminar fakultas.',
       );
-    });
-  });
-
-  it('approves normal schedule change and blocks merge approve while host_pj_status is pending', async () => {
-    const reviewChangeSpy = vi
-      .spyOn(adminApi, 'reviewAdminScheduleChange')
-      .mockResolvedValue({
-        ...adminApi.DEMO_ADMIN_SCHEDULE_CHANGES[0],
-        status: 'approved',
-      });
-
-    renderPage();
-
-    // Switch to Perubahan Jadwal tab
-    await waitFor(() => {
-      expect(screen.getByTestId('admin-pj-card-101')).toBeTruthy();
-    });
-    activateTab(/Perubahan Jadwal/i);
-
-    const card501 = await screen.findByTestId('admin-change-card-501');
-    fireEvent.click(
-      within(card501).getByRole('button', { name: /Setujui \(ACC\)/i }),
-    );
-    await waitFor(() => {
-      expect(reviewChangeSpy).toHaveBeenCalledWith(501, 'approved', undefined);
     });
 
     // Switch to Penggabungan Kelas tab

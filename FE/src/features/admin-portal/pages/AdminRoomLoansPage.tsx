@@ -25,6 +25,7 @@ import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { ApiError } from '../../../shared/api/client';
 import {
+  RoomMappingBoard,
   formatIsoDateId,
   formatIsoDateTimeId,
 } from '../../../shared/campus-map';
@@ -62,7 +63,13 @@ import {
 import '../styles/adminRoomLoans.css';
 
 type AdminLoanTab =
-  'initial' | 'sik' | 'waiting' | 'approved' | 'history' | 'settings';
+  | 'initial'
+  | 'sik'
+  | 'waiting'
+  | 'approved'
+  | 'history'
+  | 'settings'
+  | 'mapping';
 
 type DecisionMode = 'approve' | 'needs_revision' | 'reject' | null;
 
@@ -101,6 +108,10 @@ const TAB_CONFIG: ReadonlyArray<{
   {
     key: 'settings',
     label: 'Pengaturan Batas Hari',
+  },
+  {
+    key: 'mapping',
+    label: 'Denah & Okupansi Ruangan',
   },
 ];
 
@@ -1047,7 +1058,10 @@ export function AdminRoomLoansPage() {
       >
         {TAB_CONFIG.map((tab) => {
           const active = activeTab === tab.key;
-          const badgeCount = tab.key === 'settings' ? null : counts[tab.key];
+          const badgeCount =
+            tab.key === 'settings' || tab.key === 'mapping'
+              ? null
+              : counts[tab.key];
 
           return (
             <button
@@ -1069,6 +1083,8 @@ export function AdminRoomLoansPage() {
 
       {activeTab === 'settings' ? (
         <RoomLoanSettingsTab />
+      ) : activeTab === 'mapping' ? (
+        <RoomMappingBoard />
       ) : (
         <>
           <div className="admin-rl-filter-bar">

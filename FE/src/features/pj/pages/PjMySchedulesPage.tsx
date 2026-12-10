@@ -5,12 +5,11 @@ import {
   Clock,
   Loader2,
   MapPin,
-  Repeat,
   ShieldAlert,
   UserCheck,
   Users,
 } from 'lucide-react';
-import { Link, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 import { ApiError, shouldUseBackendApi } from '../../../shared/api/client';
 import { Alert, Badge, Button, Card } from '../../../shared/ui';
 import { useCurrentUser } from '../../auth';
@@ -33,14 +32,10 @@ export function PjMySchedulesPage() {
     retry: false,
   });
 
-  function handleNavigateMove(
-    item: MyEffectiveScheduleItem,
-    moveType: 'temporary' | 'permanent',
-  ) {
+  function handleNavigateMove(item: MyEffectiveScheduleItem) {
     navigate('/pj/ruangan', {
       state: {
         scheduleEntryId: item.schedule_entry_id,
-        changeType: moveType,
       },
     });
   }
@@ -106,7 +101,7 @@ export function PjMySchedulesPage() {
         </Card>
       ) : isUnapprovedError ? (
         <Card>
-          <Alert tone="warning" style={{ marginBottom: 'var(--space-4)' }}>
+          <Alert tone="warning">
             <ShieldAlert
               size={16}
               style={{
@@ -116,15 +111,9 @@ export function PjMySchedulesPage() {
               }}
               aria-hidden="true"
             />
-            Akun PJ Anda belum memiliki penugasan kelas yang disetujui admin.
-            Ajukan klaim mata kuliah &amp; kelas terlebih dahulu sebelum
-            mengajukan perubahan jadwal.
+            Akun PJ Anda belum memiliki penugasan kelas aktif. Silakan hubungi
+            admin untuk penetapan penugasan PJ mata kuliah.
           </Alert>
-          <Link to="/pj/klaim">
-            <Button variant="primary" size="md">
-              Buka Halaman Klaim PJ
-            </Button>
-          </Link>
         </Card>
       ) : schedulesQuery.isError ? (
         <Alert tone="danger">
@@ -250,18 +239,10 @@ export function PjMySchedulesPage() {
                   <Button
                     variant="primary"
                     size="sm"
-                    onClick={() => handleNavigateMove(item, 'temporary')}
+                    onClick={() => handleNavigateMove(item)}
                   >
                     <ArrowRightLeft size={15} aria-hidden="true" />
-                    <span>Ajukan Pindah Sementara</span>
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => handleNavigateMove(item, 'permanent')}
-                  >
-                    <Repeat size={15} aria-hidden="true" />
-                    <span>Ajukan Pindah Permanen</span>
+                    <span>Ajukan Pemindahan Kelas</span>
                   </Button>
                 </div>
               </article>

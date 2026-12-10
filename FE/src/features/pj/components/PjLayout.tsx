@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, ArrowUp, Bell, CheckCircle2, LogOut } from 'lucide-react';
+import { ArrowLeft, ArrowUp, Bell, LogOut } from 'lucide-react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { MahasiswaSidebar } from '../../../shared/ui';
@@ -15,9 +15,9 @@ import '../styles/pjPortal.css';
 const PAGE_TITLES: Record<string, string> = {
   '/pj/jadwal': 'Jadwal Kelas Saya',
   '/pj/ruangan': 'Pemilihan Ruangan & Jadwal',
+  '/pj/ruangan/ajukan': 'Ajukan Perubahan Jadwal Ruangan',
   '/pj/riwayat': 'Riwayat & Status Pengajuan',
   '/pj/gabung': 'Inbox Persetujuan Gabung Kelas',
-  '/pj/klaim': 'Klaim & Status Penugasan PJ',
 };
 
 function getInitials(name: string): string {
@@ -33,41 +33,12 @@ function LivePjLayout({ user }: { user: AuthUser }) {
 
   const currentTitle =
     PAGE_TITLES[location.pathname] ?? 'Portal PJ Mata Kuliah';
-  const assignment = user.active_pj_assignment;
-
-  const pjStatusCard = (
-    <div className="mhs-help-card">
-      <div className="mhs-help-card__icon" aria-hidden="true">
-        <CheckCircle2 size={16} strokeWidth={2} />
-      </div>
-      <div className="mhs-help-card__title">
-        {assignment?.status === 'approved'
-          ? 'PJ Terverifikasi'
-          : assignment?.status === 'pending'
-            ? 'Menunggu ACC Admin'
-            : 'Belum Klaim Kelas'}
-      </div>
-      <div className="mhs-help-card__desc">
-        {assignment?.course_code
-          ? `${assignment.course_code} • Kelas ${assignment.class_name ?? '-'}`
-          : 'Ajukan klaim mata kuliah & kelas Anda.'}
-      </div>
-      <button
-        type="button"
-        className="mhs-help-card__btn"
-        onClick={() => navigate('/pj/klaim')}
-      >
-        Lihat Status PJ
-      </button>
-    </div>
-  );
 
   return (
     <div className="mhs-container">
       <MahasiswaSidebar
         portalSubtitle="Portal PJ Mata Kuliah"
         visibleGroups={['pj']}
-        statusCard={pjStatusCard}
         logoutSlot={<LiveLogoutButton />}
       />
 

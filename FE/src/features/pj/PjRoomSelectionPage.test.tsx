@@ -31,8 +31,20 @@ describe('PjRoomSelectionPage (CampusMapSelector -> FloorPlanViewer -> RoomSched
     }
   });
 
-  it('navigates from interactive campus map to floor plan tabs and room schedule timeline with 5 markers', async () => {
+  it('navigates via pill breadcrumb, embedded floor dropdown & search, Lobby B Lt.1, and direct click-to-schedule on floor plan', async () => {
     renderRoomSelectionPage();
+
+    // Pill breadcrumb appears with 4 steps and no move-type toggle outside form
+    const breadcrumb = screen.getByRole('navigation', {
+      name: /Tahapan pemilihan ruangan PJ/i,
+    });
+    expect(within(breadcrumb).getByText('Pilih Gedung')).toBeTruthy();
+    expect(within(breadcrumb).getByText('Lantai & Ruangan')).toBeTruthy();
+    expect(within(breadcrumb).getByText('Jadwal Ruangan')).toBeTruthy();
+    expect(within(breadcrumb).getByText('Ajukan Perubahan')).toBeTruthy();
+    expect(
+      screen.queryByRole('group', { name: /Tipe perpindahan/i }),
+    ).toBeNull();
 
     // Step 1: CampusMapSelector & building cards appear
     expect(
@@ -42,28 +54,46 @@ describe('PjRoomSelectionPage (CampusMapSelector -> FloorPlanViewer -> RoomSched
     const gedungBCard = screen.getByTestId('map-building-B');
     fireEvent.click(gedungBCard);
 
-    // Enter Gedung B -> auto-opens Lantai 2 (skipping non-bookable Lantai 1)
+    // Enter Gedung B -> opens Lantai 1 with clickable Lobby Gedung B
     fireEvent.click(
       screen.getByRole('button', { name: /Lihat Ruangan \(Gedung B\)/i }),
     );
 
-    expect(
-      await screen.findByText(/Pilih Ruangan — Gedung B, Lantai 2/i),
-    ).toBeTruthy();
+    expect(await screen.findByText(/Denah Gedung B — Lantai 1/i)).toBeTruthy();
+    expect(await screen.findByTestId('floorplan-room-B.01.LOBBY')).toBeTruthy();
 
-    // Floor tabs can switch floors (e.g. Lantai 3)
-    fireEvent.click(screen.getByRole('button', { name: /Lantai 3/i }));
+    // Context card & duplicate room cards grid below floorplan are removed
+    expect(screen.queryByText(/Pilih Ruangan — Gedung B/i)).toBeNull();
+    expect(screen.queryByTestId('pj-room-card-B.02.002')).toBeNull();
     expect(
-      screen.getByText(/Pilih Ruangan — Gedung B, Lantai 3/i),
-    ).toBeTruthy();
+      screen.queryByRole('button', { name: /Ajukan Peminjaman/i }),
+    ).toBeNull();
 
-    // Pick first room card and view schedule timeline
-    const firstRoomCard = await screen.findByTestId('pj-room-card-B.03.001');
-    fireEvent.click(
-      within(firstRoomCard).getByRole('button', {
-        name: /Lihat Jadwal Ruangan/i,
-      }),
+    // Search input and floor dropdown live inside the Denah card
+    const floorDropdown = screen.getByLabelText(
+      /Pilih lantai gedung/i,
+    ) as HTMLSelectElement;
+    expect(screen.getByLabelText(/Cari ruangan tujuan/i)).toBeTruthy();
+
+    // Switch floor via dropdown to Lantai 2 -> Akses corridor removed, Microteaching combined
+    fireEvent.change(floorDropdown, { target: { value: '2' } });
+    expect(screen.getByText(/Denah Gedung B — Lantai 2/i)).toBeTruthy();
+    expect(screen.queryByText('Akses')).toBeNull();
+
+    // Switch floor to Lantai 4 -> B.04.005 is Ruang Perkuliahan (not Laboratorium Audio Visual)
+    fireEvent.change(floorDropdown, { target: { value: '4' } });
+    expect(screen.getByText(/Denah Gedung B — Lantai 4/i)).toBeTruthy();
+    expect(screen.queryByText(/Laboratorium Audio Visual/i)).toBeNull();
+
+    // Switch floor to Lantai 3 -> Akses removed, click B.03.001 directly to open Step 3
+    fireEvent.change(floorDropdown, { target: { value: '3' } });
+    expect(screen.getByText(/Denah Gedung B — Lantai 3/i)).toBeTruthy();
+    expect(screen.queryByText('Akses')).toBeNull();
+
+    const roomOnFloorPlan = await screen.findByTestId(
+      'floorplan-room-B.03.001',
     );
+    fireEvent.click(roomOnFloorPlan);
 
     // Step 3: RoomScheduleTimeline & 5 markers legend
     const legend = await screen.findByRole('list', {
@@ -76,14 +106,13 @@ describe('PjRoomSelectionPage (CampusMapSelector -> FloorPlanViewer -> RoomSched
     expect(within(legend).getByText('Kosong')).toBeTruthy();
   });
 
-  it('supports quick-floor shortcut directly to Gedung E Lantai 1', async () => {
+  it('supports quick-floor shortcut directly to Gedung E Lantai 2 without Ruang Gudang', async () => {
     renderRoomSelectionPage();
 
     fireEvent.click(screen.getByTestId('map-building-E'));
-    fireEvent.click(screen.getByRole('button', { name: /Lt\. 1/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Lt\. 2/i }));
 
-    expect(
-      await screen.findByText(/Pilih Ruangan — Gedung E, Lantai 1/i),
-    ).toBeTruthy();
+    expect(await screen.findByText(/Denah Gedung E — Lantai 2/i)).toBeTruthy();
+    expect(screen.queryByText(/Ruang Gudang/i)).toBeNull();
   });
 });

@@ -4,11 +4,11 @@ export {
   type ScheduleChangeItem,
 } from './api/pjApi';
 export { PjLayout } from './components/PjLayout';
-export { PjClaimPage } from './pages/PjClaimPage';
 export { PjHistoryPage } from './pages/PjHistoryPage';
 export { PjMergeInboxPage } from './pages/PjMergeInboxPage';
 export { PjMySchedulesPage } from './pages/PjMySchedulesPage';
 export { PjRoomSelectionPage } from './pages/PjRoomSelectionPage';
+export { PjScheduleChangeFormPage } from './pages/PjScheduleChangeFormPage';
 export {
   formatIsoDateId,
   formatIsoDateTimeId,

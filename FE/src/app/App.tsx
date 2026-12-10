@@ -37,12 +37,12 @@ import {
   SettingWaktuPage,
 } from '../features/pengaturan-waktu';
 import {
-  PjClaimPage,
   PjHistoryPage,
   PjLayout,
   PjMergeInboxPage,
   PjMySchedulesPage,
   PjRoomSelectionPage,
+  PjScheduleChangeFormPage,
 } from '../features/pj';
 import { SchedulingPage } from '../features/scheduling';
 import { JadwalProvider } from '../shared/jadwal';
@@ -131,9 +131,9 @@ export function App() {
           <Route index element={<Navigate to="/pj/jadwal" replace />} />
           <Route path="jadwal" element={<PjMySchedulesPage />} />
           <Route path="ruangan" element={<PjRoomSelectionPage />} />
+          <Route path="ruangan/ajukan" element={<PjScheduleChangeFormPage />} />
           <Route path="riwayat" element={<PjHistoryPage />} />
           <Route path="gabung" element={<PjMergeInboxPage />} />
-          <Route path="klaim" element={<PjClaimPage />} />
         </Route>
 
         {/* Portal Organisasi (Guard Role Terpisah — Fase 2) */}

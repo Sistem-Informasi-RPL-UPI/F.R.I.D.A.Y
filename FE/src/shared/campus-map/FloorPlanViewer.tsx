@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import type { KeyboardEvent } from 'react';
+import type { KeyboardEvent, ReactNode } from 'react';
 import { Button } from '../ui';
 import type {
   BookableRoom,
@@ -14,11 +14,18 @@ export interface FloorPlanViewerProps {
   layout: FloorPlanLayout;
   rooms: readonly BookableRoom[];
   occupiedRoomIds: ReadonlySet<number>;
+  roomSessionCountById?: ReadonlyMap<string, number>;
+  restrictedRoomIds?: ReadonlySet<string>;
+  restrictionLabel?: string;
   selectedRoomId: string | null;
   hoveredRoomId: string | null;
   onHoverRoom: (roomId: string | null) => void;
   onSelectRoom: (room: BookableRoom) => void;
   onOpenBooking: (room: BookableRoom) => void;
+  headerControls?: ReactNode;
+  headerSubtitle?: string;
+  hideSelectedBar?: boolean;
+  highlightedRoomIds?: ReadonlySet<string>;
 }
 
 type DoorEdge = 'bottom-right' | 'bottom-left' | 'top-right' | 'top-left';
@@ -94,6 +101,11 @@ interface RoomSlotProps {
   isSelected: boolean;
   isHovered: boolean;
   isOccupied: boolean;
+  sessionCount?: number;
+  isRestricted?: boolean;
+  restrictionLabel?: string;
+  isDimmed?: boolean;
+  isSearchMatch?: boolean;
   onHoverRoom: (roomId: string | null) => void;
   onSelectRoom: (room: BookableRoom) => void;
   onOpenBooking: (room: BookableRoom) => void;
@@ -111,6 +123,11 @@ function FloorPlanRoomSlot({
   isSelected,
   isHovered,
   isOccupied,
+  sessionCount = 0,
+  isRestricted = false,
+  restrictionLabel = 'Khusus Pembelajaran',
+  isDimmed = false,
+  isSearchMatch = false,
   onHoverRoom,
   onSelectRoom,
   onOpenBooking,
@@ -120,15 +137,18 @@ function FloorPlanRoomSlot({
   const centerX = x + width / 2;
   const compact = height <= 165;
   const lineStep = lines.length === 3 ? 15 : 17;
-  const baseTitleY = compact ? y + 68 : y + 76;
+  const baseTitleY = compact ? y + 66 : y + 74;
   const startY =
     lines.length === 1
       ? baseTitleY + 10
       : lines.length === 2
         ? baseTitleY
         : baseTitleY - 8;
+  const hasOccupied = isOccupied || sessionCount > 0;
+  const showLearningTag = isRestricted || Boolean(room.learningOnly);
 
   function handleKeyDown(event: KeyboardEvent<SVGGElement>) {
+    if (isRestricted) return;
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       onSelectRoom(room);
@@ -138,20 +158,40 @@ function FloorPlanRoomSlot({
   return (
     <g
       role="button"
-      tabIndex={0}
+      tabIndex={isRestricted ? -1 : 0}
       data-testid={`floorplan-room-${room.code}`}
-      aria-label={`Pilih ${room.name} (${room.code})`}
+      aria-label={
+        isRestricted
+          ? `${room.name} (${room.code}) — ${restrictionLabel}`
+          : `Pilih ${room.name} (${room.code})`
+      }
+      aria-disabled={isRestricted || undefined}
       aria-pressed={isSelected}
       className={clsx(
         'rmb-floorplan-room',
         isSelected && 'rmb-floorplan-room--selected',
-        isHovered && !isSelected && 'rmb-floorplan-room--hovered',
+        isHovered &&
+          !isSelected &&
+          !isRestricted &&
+          'rmb-floorplan-room--hovered',
+        hasOccupied && !isRestricted && 'rmb-floorplan-room--occupied',
+        isRestricted && 'rmb-floorplan-room--restricted',
+        isDimmed && 'rmb-floorplan-room--dimmed',
+        isSearchMatch && 'rmb-floorplan-room--search-match',
       )}
-      onClick={() => onSelectRoom(room)}
-      onDoubleClick={() => onOpenBooking(room)}
-      onMouseEnter={() => onHoverRoom(room.id)}
+      onClick={() => {
+        if (!isRestricted) onSelectRoom(room);
+      }}
+      onDoubleClick={() => {
+        if (!isRestricted) onOpenBooking(room);
+      }}
+      onMouseEnter={() => {
+        if (!isRestricted) onHoverRoom(room.id);
+      }}
       onMouseLeave={() => onHoverRoom(null)}
-      onFocus={() => onHoverRoom(room.id)}
+      onFocus={() => {
+        if (!isRestricted) onHoverRoom(room.id);
+      }}
       onBlur={() => onHoverRoom(null)}
       onKeyDown={handleKeyDown}
     >
@@ -221,16 +261,66 @@ function FloorPlanRoomSlot({
         </>
       )}
 
-      {/* Indikator status ketersediaan jadwal */}
-      <circle
-        cx={x + width - 17}
-        cy={y + 19}
-        r="5"
-        className={clsx(
-          'rmb-floorplan-room__status',
-          isOccupied && 'rmb-floorplan-room__status--occupied',
-        )}
-      />
+      {/* Indikator status ketersediaan jadwal & jumlah sesi */}
+      {sessionCount > 0 && !isRestricted ? (
+        <g>
+          <rect
+            x={x + width - 64}
+            y={y + 11}
+            width="52"
+            height="19"
+            rx="9.5"
+            className="rmb-floorplan-room__session-bg"
+          />
+          <text
+            x={x + width - 38}
+            y={y + 24}
+            textAnchor="middle"
+            className="rmb-floorplan-room__session-text"
+          >
+            {sessionCount} Sesi
+          </text>
+        </g>
+      ) : (
+        <circle
+          cx={x + width - 17}
+          cy={y + 19}
+          r="5"
+          className={clsx(
+            'rmb-floorplan-room__status',
+            hasOccupied && 'rmb-floorplan-room__status--occupied',
+            isRestricted && 'rmb-floorplan-room__status--restricted',
+          )}
+        />
+      )}
+
+      {/* Tag khusus pembelajaran untuk Microteaching */}
+      {showLearningTag && (
+        <g>
+          <rect
+            x={centerX - 62}
+            y={y + 10}
+            width="124"
+            height="18"
+            rx="9"
+            className={clsx(
+              'rmb-floorplan-room__tag-bg',
+              isRestricted && 'rmb-floorplan-room__tag-bg--restricted',
+            )}
+          />
+          <text
+            x={centerX}
+            y={y + 22}
+            textAnchor="middle"
+            className={clsx(
+              'rmb-floorplan-room__tag-text',
+              isRestricted && 'rmb-floorplan-room__tag-text--restricted',
+            )}
+          >
+            {restrictionLabel}
+          </text>
+        </g>
+      )}
 
       {/* Nama Ruangan */}
       <text
@@ -396,11 +486,18 @@ export function FloorPlanViewer({
   layout,
   rooms,
   occupiedRoomIds,
+  roomSessionCountById,
+  restrictedRoomIds,
+  restrictionLabel = 'Khusus Pembelajaran',
   selectedRoomId,
   hoveredRoomId,
   onHoverRoom,
   onSelectRoom,
   onOpenBooking,
+  headerControls,
+  headerSubtitle,
+  hideSelectedBar = false,
+  highlightedRoomIds,
 }: FloorPlanViewerProps) {
   const roomByCode = new Map(rooms.map((r) => [r.code, r]));
   const selectedRoom = rooms.find((r) => r.id === selectedRoomId) ?? null;
@@ -446,6 +543,15 @@ export function FloorPlanViewer({
             room.jadwalRoomId !== undefined &&
             occupiedRoomIds.has(room.jadwalRoomId)
           }
+          sessionCount={roomSessionCountById?.get(room.id) ?? 0}
+          isRestricted={Boolean(restrictedRoomIds?.has(room.id))}
+          restrictionLabel={restrictionLabel}
+          isDimmed={Boolean(
+            highlightedRoomIds && !highlightedRoomIds.has(room.id),
+          )}
+          isSearchMatch={Boolean(
+            highlightedRoomIds && highlightedRoomIds.has(room.id),
+          )}
           onHoverRoom={onHoverRoom}
           onSelectRoom={onSelectRoom}
           onOpenBooking={onOpenBooking}
@@ -564,12 +670,17 @@ export function FloorPlanViewer({
           <h4 className="rmb-floorplan-card__title">
             Denah {building.name} — Lantai {floorNumber}
           </h4>
+          {headerSubtitle && (
+            <p className="rmb-floorplan-card__subtitle">{headerSubtitle}</p>
+          )}
         </div>
-        <span className="rmb-floorplan-card__hint">
-          {rooms.length > 0
-            ? 'Klik ruangan pada denah untuk menyorot, klik ganda untuk langsung mengajukan'
-            : 'Denah orientasi lantai (seluruh ruangan non-peminjaman)'}
-        </span>
+        {headerControls ?? (
+          <span className="rmb-floorplan-card__hint">
+            {rooms.length > 0
+              ? 'Klik ruangan pada denah untuk menyorot, klik ganda untuk langsung mengajukan'
+              : 'Denah orientasi lantai (seluruh ruangan non-peminjaman)'}
+          </span>
+        )}
       </div>
 
       <div className="rmb-floorplan-viewport">
@@ -637,6 +748,15 @@ export function FloorPlanViewer({
                       room.jadwalRoomId !== undefined &&
                       occupiedRoomIds.has(room.jadwalRoomId)
                     }
+                    sessionCount={roomSessionCountById?.get(room.id) ?? 0}
+                    isRestricted={Boolean(restrictedRoomIds?.has(room.id))}
+                    restrictionLabel={restrictionLabel}
+                    isDimmed={Boolean(
+                      highlightedRoomIds && !highlightedRoomIds.has(room.id),
+                    )}
+                    isSearchMatch={Boolean(
+                      highlightedRoomIds && highlightedRoomIds.has(room.id),
+                    )}
                     onHoverRoom={onHoverRoom}
                     onSelectRoom={onSelectRoom}
                     onOpenBooking={onOpenBooking}
@@ -730,6 +850,15 @@ export function FloorPlanViewer({
                       room.jadwalRoomId !== undefined &&
                       occupiedRoomIds.has(room.jadwalRoomId)
                     }
+                    sessionCount={roomSessionCountById?.get(room.id) ?? 0}
+                    isRestricted={Boolean(restrictedRoomIds?.has(room.id))}
+                    restrictionLabel={restrictionLabel}
+                    isDimmed={Boolean(
+                      highlightedRoomIds && !highlightedRoomIds.has(room.id),
+                    )}
+                    isSearchMatch={Boolean(
+                      highlightedRoomIds && highlightedRoomIds.has(room.id),
+                    )}
                     onHoverRoom={onHoverRoom}
                     onSelectRoom={onSelectRoom}
                     onOpenBooking={onOpenBooking}
@@ -927,33 +1056,156 @@ export function FloorPlanViewer({
                   TANGGA
                 </text>
 
-                {/* Atrium Tengah / Selasar */}
-                <rect
-                  x="248"
-                  y="208"
-                  width="464"
-                  height="108"
-                  rx="10"
-                  className="rmb-floorplan-atrium__box"
-                />
-                <text
-                  x="480"
-                  y={layout.centerSublabel ? 254 : 267}
-                  textAnchor="middle"
-                  className="rmb-floorplan-atrium__label"
-                >
-                  {layout.centerLabel}
-                </text>
-                {layout.centerSublabel && (
-                  <text
-                    x="480"
-                    y="276"
-                    textAnchor="middle"
-                    className="rmb-floorplan-atrium__sub"
-                  >
-                    {layout.centerSublabel}
-                  </text>
-                )}
+                {/* Atrium Tengah / Lobby Gedung B (interaktif bila centerRoomCode tersedia) */}
+                {(() => {
+                  const centerRoom = layout.centerRoomCode
+                    ? roomByCode.get(layout.centerRoomCode)
+                    : undefined;
+                  if (!centerRoom) {
+                    return (
+                      <>
+                        <rect
+                          x="248"
+                          y="208"
+                          width="464"
+                          height="108"
+                          rx="10"
+                          className="rmb-floorplan-atrium__box"
+                        />
+                        <text
+                          x="480"
+                          y={layout.centerSublabel ? 254 : 267}
+                          textAnchor="middle"
+                          className="rmb-floorplan-atrium__label"
+                        >
+                          {layout.centerLabel}
+                        </text>
+                        {layout.centerSublabel && (
+                          <text
+                            x="480"
+                            y="276"
+                            textAnchor="middle"
+                            className="rmb-floorplan-atrium__sub"
+                          >
+                            {layout.centerSublabel}
+                          </text>
+                        )}
+                      </>
+                    );
+                  }
+
+                  const isCenterSelected = selectedRoomId === centerRoom.id;
+                  const isCenterHovered = hoveredRoomId === centerRoom.id;
+                  const centerSessionCount =
+                    roomSessionCountById?.get(centerRoom.id) ?? 0;
+                  const isCenterOccupied =
+                    (centerRoom.jadwalRoomId !== undefined &&
+                      occupiedRoomIds.has(centerRoom.jadwalRoomId)) ||
+                    centerSessionCount > 0;
+                  const isCenterDimmed = Boolean(
+                    highlightedRoomIds &&
+                    !highlightedRoomIds.has(centerRoom.id),
+                  );
+                  const isCenterMatch = Boolean(
+                    highlightedRoomIds && highlightedRoomIds.has(centerRoom.id),
+                  );
+
+                  return (
+                    <g
+                      role="button"
+                      tabIndex={0}
+                      data-testid={`floorplan-room-${centerRoom.code}`}
+                      aria-label={`Pilih ${centerRoom.name} (${centerRoom.code})`}
+                      aria-pressed={isCenterSelected}
+                      className={clsx(
+                        'rmb-floorplan-room',
+                        isCenterSelected && 'rmb-floorplan-room--selected',
+                        isCenterHovered &&
+                          !isCenterSelected &&
+                          'rmb-floorplan-room--hovered',
+                        isCenterOccupied && 'rmb-floorplan-room--occupied',
+                        isCenterDimmed && 'rmb-floorplan-room--dimmed',
+                        isCenterMatch && 'rmb-floorplan-room--search-match',
+                      )}
+                      onClick={() => onSelectRoom(centerRoom)}
+                      onDoubleClick={() => onOpenBooking(centerRoom)}
+                      onMouseEnter={() => onHoverRoom(centerRoom.id)}
+                      onMouseLeave={() => onHoverRoom(null)}
+                      onFocus={() => onHoverRoom(centerRoom.id)}
+                      onBlur={() => onHoverRoom(null)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          onSelectRoom(centerRoom);
+                        }
+                      }}
+                    >
+                      {isCenterSelected && (
+                        <rect
+                          x="244"
+                          y="204"
+                          width="472"
+                          height="116"
+                          rx="12"
+                          fill="none"
+                          stroke="var(--color-accent)"
+                          strokeWidth="3"
+                        />
+                      )}
+                      <rect
+                        x="248"
+                        y="208"
+                        width="464"
+                        height="108"
+                        rx="10"
+                        className="rmb-floorplan-room__box"
+                      />
+                      <circle
+                        cx="694"
+                        cy="226"
+                        r="5"
+                        className={clsx(
+                          'rmb-floorplan-room__status',
+                          isCenterOccupied &&
+                            'rmb-floorplan-room__status--occupied',
+                        )}
+                      />
+                      <text
+                        x="480"
+                        y="246"
+                        textAnchor="middle"
+                        className="rmb-floorplan-room__title"
+                      >
+                        {centerRoom.name}
+                      </text>
+                      <text
+                        x="480"
+                        y="265"
+                        textAnchor="middle"
+                        className="rmb-floorplan-atrium__sub"
+                      >
+                        Kapasitas {centerRoom.capacity} orang •{' '}
+                        {layout.centerSublabel ?? 'Dapat Dipinjam'}
+                      </text>
+                      <rect
+                        x="414"
+                        y="278"
+                        width="132"
+                        height="24"
+                        rx="6"
+                        className="rmb-floorplan-room__code-bg"
+                      />
+                      <text
+                        x="480"
+                        y="294"
+                        textAnchor="middle"
+                        className="rmb-floorplan-room__code-text"
+                      >
+                        {centerRoom.code}
+                      </text>
+                    </g>
+                  );
+                })()}
 
                 {/* Lift & Tangga Sayap Kanan */}
                 <rect
@@ -1058,13 +1310,15 @@ export function FloorPlanViewer({
                 />
                 <span>Ada Jadwal Kuliah</span>
               </span>
-              <span className="rmb-map-legend__item">
-                <span
-                  className="rmb-map-legend__swatch rmb-map-legend__swatch--selected"
-                  aria-hidden="true"
-                />
-                <span>Ruang Terpilih</span>
-              </span>
+              {!hideSelectedBar && (
+                <span className="rmb-map-legend__item">
+                  <span
+                    className="rmb-map-legend__swatch rmb-map-legend__swatch--selected"
+                    aria-hidden="true"
+                  />
+                  <span>Ruang Terpilih</span>
+                </span>
+              )}
             </>
           )}
           {hasUtilityOrNonBookable && (
@@ -1078,7 +1332,7 @@ export function FloorPlanViewer({
           )}
         </div>
 
-        {selectedRoom && (
+        {!hideSelectedBar && selectedRoom && (
           <div className="rmb-floorplan-selected-bar">
             <span className="rmb-floorplan-selected-bar__text">
               Terpilih: <strong>{selectedRoom.name}</strong> (
