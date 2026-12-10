@@ -18,6 +18,12 @@ import {
   getSegmentTimeRange,
   getSegmentVisualSpan,
   getTotalPosForDay,
+  isKbkPos,
+  isKbkRoom,
+  KBK_ONLINE_ROOMS,
+  KBK_POS_END,
+  KBK_POS_START,
+  KBK_ROOM_MAX,
   matchDosenByCodeOrName,
   normalizeDecimalText,
   normalizeKebutuhanRuang,
@@ -392,12 +398,12 @@ function hydrateCourse(
   let status: CourseScheduleStatus = 'Diparkir';
   if (raw.statusAntrean === 'pending_dosen') {
     status = 'Dosen Belum Terdaftar';
-  } else if (raw.kebutuhanRuang === 'Online') {
-    status = 'Online';
   } else if (isSplit) {
     status = 'Terpisah';
   } else if (formattedSegments.length === 1) {
     status = 'Terjadwal';
+  } else if (raw.kebutuhanRuang === 'Online') {
+    status = 'Online';
   }
 
   const sksDisplay = isSplit
@@ -605,12 +611,30 @@ function evaluatePlacementAgainstList(
   for (const seg of candidateSegments) {
     const includeBreak = Boolean(seg.includeBreak);
     const dayTotalPos = getTotalPosForDay(seg.day);
-    if (seg.room < 1 || seg.room > 37) {
+    const segIsKbkRoom = isKbkRoom(seg.room);
+    const segIsKbkPos = isKbkPos(seg.pos);
+
+    if (seg.room < 1 || seg.room > KBK_ROOM_MAX) {
       return {
         valid: false,
-        reason: `Nomor ruangan ${seg.room} tidak valid (harus 1–37).`,
+        reason: `Nomor ruangan ${seg.room} tidak valid (harus 1–37 atau KBK Online 38–42).`,
       };
     }
+    if (segIsKbkRoom) {
+      if (!segIsKbkPos || seg.pos + seg.len - 1 > KBK_POS_END) {
+        return {
+          valid: false,
+          reason: `Slot KBK Malam Online hanya menyediakan 3 Pos malam (M1–M3, 19:00–21:30) untuk maksimal 3 SKS.`,
+        };
+      }
+    } else if (segIsKbkPos) {
+      return {
+        valid: false,
+        reason:
+          'Slot malam (Pos M1–M3) hanya dapat digunakan pada Ruang KBK Online.',
+      };
+    }
+
     const span = getSegmentVisualSpan(
       seg.day,
       seg.pos,
@@ -621,11 +645,13 @@ function evaluatePlacementAgainstList(
     if (!span.valid) {
       return {
         valid: false,
-        reason: `Sisa slot waktu pada sesi siang tidak cukup untuk ${seg.len} SKS (melebihi Pos ${dayTotalPos} untuk hari ${seg.day}).`,
+        reason: segIsKbkRoom
+          ? `Slot KBK Malam Online hanya menyediakan 3 Pos malam (M1–M3, 19:00–21:30).`
+          : `Sisa slot waktu pada sesi siang tidak cukup untuk ${seg.len} SKS (melebihi Pos ${dayTotalPos} untuk hari ${seg.day}).`,
       };
     }
 
-    if (strict) {
+    if (strict && !segIsKbkRoom) {
       const tr = getSegmentTimeRange(
         seg.day,
         seg.pos,
@@ -666,6 +692,7 @@ function evaluatePlacementAgainstList(
       }
       for (const otherSeg of other.segments) {
         if (otherSeg.day !== seg.day) continue;
+        if (isKbkPos(seg.pos) !== isKbkPos(otherSeg.pos)) continue;
         const otherSpan = getSegmentVisualSpan(
           otherSeg.day,
           otherSeg.pos,
@@ -682,7 +709,9 @@ function evaluatePlacementAgainstList(
         const hitSlot = span.slots[hitIdx];
         const hitLabel = hitSlot?.isBreak
           ? 'Jam Istirahat'
-          : `Pos ${hitSlot?.pos ?? seg.pos}`;
+          : isKbkPos(seg.pos)
+            ? `Malam M${(hitSlot?.pos ?? seg.pos) - KBK_POS_START + 1}`
+            : `Pos ${hitSlot?.pos ?? seg.pos}`;
 
         // 1. Room conflict
         if (otherSeg.room === seg.room) {
@@ -919,7 +948,10 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
   }, [rawDosen, rawCourses, pengaturanWaktu]);
 
   const rooms = DEFAULT_RUANGAN;
-  const roomsMap = useMemo(() => new Map(rooms.map((r) => [r.id, r])), [rooms]);
+  const roomsMap = useMemo(
+    () => new Map([...rooms, ...KBK_ONLINE_ROOMS].map((r) => [r.id, r])),
+    [rooms],
+  );
   const dosenMap = useMemo(
     () => new Map(rawDosen.map((d) => [d.kode, d])),
     [rawDosen],
@@ -2243,7 +2275,6 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
       RABU: {},
       KAMIS: {},
       JUMAT: {},
-      SABTU: {},
     };
 
     for (const day of ALL_DAYS) {
@@ -2451,7 +2482,6 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
       RABU: 0,
       KAMIS: 0,
       JUMAT: 0,
-      SABTU: 0,
     };
     const matrixSessionSks = { pagi: 0, siang: 0 };
 
@@ -2520,7 +2550,6 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
           RABU: 0,
           KAMIS: 0,
           JUMAT: 0,
-          SABTU: 0,
         };
         lecturerDailySks[code][cand.day] += mk.sks;
         lecturerSessionSks[code] ??= { pagi: 0, siang: 0 };

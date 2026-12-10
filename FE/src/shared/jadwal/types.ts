@@ -1,6 +1,6 @@
 export type DosenStatus = 'Dosen Tetap' | 'Dosen Luar';
 
-export type DayName = 'SENIN' | 'SELASA' | 'RABU' | 'KAMIS' | 'JUMAT' | 'SABTU';
+export type DayName = 'SENIN' | 'SELASA' | 'RABU' | 'KAMIS' | 'JUMAT';
 
 export const ALL_DAYS: readonly DayName[] = [
   'SENIN',
@@ -8,7 +8,6 @@ export const ALL_DAYS: readonly DayName[] = [
   'RABU',
   'KAMIS',
   'JUMAT',
-  'SABTU',
 ] as const;
 
 export const WORK_DAYS: readonly DayName[] = [
@@ -89,7 +88,7 @@ export interface Ruangan {
   urutan: number;
   kode: string;
   label: string;
-  gedung: 'Gedung B' | 'Gedung E' | 'Smart Class & Lab';
+  gedung: 'Gedung B' | 'Gedung E' | 'Smart Class & Lab' | 'KBK Malam Online';
 }
 
 export interface JadwalSegmen {
@@ -177,7 +176,7 @@ export interface TimeSlotRow {
   startTime: string;
   endTime: string;
   label: string;
-  session: 'pagi' | 'istirahat' | 'siang';
+  session: 'pagi' | 'istirahat' | 'siang' | 'malam';
 }
 
 export interface PengaturanWaktu {
@@ -232,6 +231,59 @@ export interface UploadedFileChip {
 export const MORNING_MAX_POS = 6;
 export const TOTAL_POS = 12;
 export const FRIDAY_TOTAL_POS = 11;
+
+export const KBK_ROOM_MIN = 38;
+export const KBK_ROOM_MAX = 42;
+export const KBK_START_TIME = '19:00';
+export const KBK_POS_START = 13;
+export const KBK_POS_COUNT = 3;
+export const KBK_POS_END = KBK_POS_START + KBK_POS_COUNT - 1;
+
+export const KBK_ONLINE_ROOMS: readonly Ruangan[] = [
+  {
+    id: 38,
+    urutan: 38,
+    kode: 'KBK-OL-1',
+    label: 'KBK Online 1',
+    gedung: 'KBK Malam Online',
+  },
+  {
+    id: 39,
+    urutan: 39,
+    kode: 'KBK-OL-2',
+    label: 'KBK Online 2',
+    gedung: 'KBK Malam Online',
+  },
+  {
+    id: 40,
+    urutan: 40,
+    kode: 'KBK-OL-3',
+    label: 'KBK Online 3',
+    gedung: 'KBK Malam Online',
+  },
+  {
+    id: 41,
+    urutan: 41,
+    kode: 'KBK-OL-4',
+    label: 'KBK Online 4',
+    gedung: 'KBK Malam Online',
+  },
+  {
+    id: 42,
+    urutan: 42,
+    kode: 'KBK-OL-5',
+    label: 'KBK Online 5',
+    gedung: 'KBK Malam Online',
+  },
+] as const;
+
+export function isKbkRoom(roomId: number): boolean {
+  return roomId >= KBK_ROOM_MIN && roomId <= KBK_ROOM_MAX;
+}
+
+export function isKbkPos(pos: number): boolean {
+  return pos >= KBK_POS_START && pos <= KBK_POS_END;
+}
 
 export function getTotalPosForDay(day: DayName): number {
   return day === 'JUMAT' ? FRIDAY_TOTAL_POS : TOTAL_POS;
@@ -741,6 +793,31 @@ export function buildDayTimeSlots(
   return slots;
 }
 
+export function buildKbkNightTimeSlots(
+  settings: PengaturanWaktu,
+): TimeSlotRow[] {
+  const durasi = Math.max(15, Math.min(120, Math.round(settings.durasiSks)));
+  const slots: TimeSlotRow[] = [];
+  let cursor = timeToMinutes(KBK_START_TIME);
+
+  for (let i = 0; i < KBK_POS_COUNT; i++) {
+    const pos = KBK_POS_START + i;
+    const startTime = minutesToTime(cursor);
+    const endTime = minutesToTime(cursor + durasi);
+    slots.push({
+      pos,
+      isBreak: false,
+      startTime,
+      endTime,
+      label: `${startTime} - ${endTime}`,
+      session: 'malam',
+    });
+    cursor += durasi;
+  }
+
+  return slots;
+}
+
 export interface SegmentVisualSpan {
   slots: TimeSlotRow[];
   morningMax: number;
@@ -757,10 +834,26 @@ export function getSegmentVisualSpan(
   includeBreak: boolean,
   settings: PengaturanWaktu,
 ): SegmentVisualSpan {
+  const safeLen = Math.max(1, len);
+
+  if (isKbkPos(pos)) {
+    const slots = buildKbkNightTimeSlots(settings);
+    const startIdx = pos - KBK_POS_START;
+    const endIdx = startIdx + safeLen - 1;
+    const valid = startIdx >= 0 && len >= 1 && endIdx < slots.length;
+    return {
+      slots,
+      morningMax: -1,
+      startIdx,
+      endIdx,
+      valid,
+      occupiedSlots: valid ? slots.slice(startIdx, endIdx + 1) : [],
+    };
+  }
+
   const slots = buildDayTimeSlots(day, settings);
   const morningMax = getMorningMaxPos(day, settings);
   const totalPos = getTotalPosForDay(day);
-  const safeLen = Math.max(1, len);
 
   let startIdx = -1;
   if (pos === 0) {
@@ -794,6 +887,22 @@ export function getSegmentTimeRange(
   settings: PengaturanWaktu,
   includeBreak = false,
 ): { startTime: string; endTime: string; label: string } {
+  if (isKbkPos(pos)) {
+    const span = getSegmentVisualSpan(day, pos, len, false, settings);
+    if (span.startIdx >= 0 && span.startIdx < span.slots.length) {
+      const first = span.slots[span.startIdx];
+      const last =
+        span.slots[Math.min(span.slots.length - 1, span.endIdx)] ?? first;
+      const startTime = first?.startTime ?? KBK_START_TIME;
+      const endTime = last?.endTime ?? '21:30';
+      return {
+        startTime,
+        endTime,
+        label: `${startTime} - ${endTime}`,
+      };
+    }
+  }
+
   if (includeBreak || pos === 0) {
     const span = getSegmentVisualSpan(day, pos, len, true, settings);
     if (span.startIdx >= 0 && span.startIdx < span.slots.length) {
@@ -830,6 +939,12 @@ export function formatSegmentPosLabel(
   includeBreak: boolean,
   settings: PengaturanWaktu,
 ): string {
+  if (isKbkPos(pos)) {
+    const firstM = pos - KBK_POS_START + 1;
+    const lastM = Math.min(KBK_POS_COUNT, firstM + Math.max(1, len) - 1);
+    return firstM === lastM ? `Malam M${firstM}` : `Malam M${firstM}–M${lastM}`;
+  }
+
   const span = getSegmentVisualSpan(day, pos, len, includeBreak, settings);
   if (!span.valid || span.occupiedSlots.length === 0) {
     if (pos === 0) return 'Istirahat (1 SKS)';

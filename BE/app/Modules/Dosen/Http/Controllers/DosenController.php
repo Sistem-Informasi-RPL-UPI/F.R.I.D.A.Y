@@ -326,7 +326,7 @@ class DosenController extends Controller
             ]);
         }
 
-        $validDays = ['SENIN', 'SELASA', 'RABU', 'KAMIS', 'JUMAT', 'SABTU'];
+        $validDays = ['SENIN', 'SELASA', 'RABU', 'KAMIS', 'JUMAT'];
         $rawHari = $request->input('hari', KetersediaanDosen::DEFAULT_DAYS);
         $hari = is_array($rawHari)
             ? array_values(array_intersect($validDays, array_map(fn ($d): string => mb_strtoupper(trim((string) $d)), $rawHari)))
