@@ -344,10 +344,7 @@ export function PjRoomSelectionPage() {
                 onChange={(e) => setSelectedEntryId(Number(e.target.value))}
               >
                 {schedules.map((s) => (
-                  <option
-                    key={s.schedule_entry_id}
-                    value={s.schedule_entry_id}
-                  >
+                  <option key={s.schedule_entry_id} value={s.schedule_entry_id}>
                     {s.course?.code} ({s.student_class?.name}) —{' '}
                     {s.effective_slot.day_name} {s.effective_slot.start_time}–
                     {s.effective_slot.end_time}

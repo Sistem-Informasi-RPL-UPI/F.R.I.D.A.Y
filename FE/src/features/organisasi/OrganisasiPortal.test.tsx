@@ -8,7 +8,15 @@ import {
 } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import { getTodayIsoDate } from '../../shared/campus-map';
 import { JadwalProvider } from '../../shared/jadwal';
 import {

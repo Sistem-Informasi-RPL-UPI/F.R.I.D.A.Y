@@ -501,7 +501,7 @@ export function AdminLayout({
                     gap: '0.5rem',
                     marginTop: '0.75rem',
                     paddingTop: '0.75rem',
-                    borderTop: '1px solid #e2e8f0',
+                    borderTop: '1px solid var(--color-border)',
                   }}
                 >
                   <Link to="/admin/pengaturan/waktu">
