@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Loader2 } from 'lucide-react';
+import { KeyRound, Loader2 } from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useLocation } from 'react-router';
@@ -8,14 +8,7 @@ import { toast } from 'sonner';
 import { z } from 'zod';
 
 import { ApiError, shouldUseBackendApi } from '../../../shared/api/client';
-import {
-  Alert,
-  Button,
-  Card,
-  FormField,
-  Input,
-  Separator,
-} from '../../../shared/ui';
+import { Alert, Button, Card, FormField, Input } from '../../../shared/ui';
 import {
   authQueryKey,
   fetchMe,
@@ -85,9 +78,7 @@ export function PengaturanAkunPage() {
       toast.success('Profil berhasil diperbarui');
     },
     onError: (err) => {
-      toast.error(
-        err instanceof ApiError ? err.message : 'Terjadi kesalahan',
-      );
+      toast.error(err instanceof ApiError ? err.message : 'Terjadi kesalahan');
     },
   });
 
@@ -104,8 +95,23 @@ export function PengaturanAkunPage() {
         if (input.nim_nip !== undefined) updated.nim_nip = input.nim_nip;
         if (input.organization) {
           updated.organization = {
-            ...(prev.organization || {}),
-            ...input.organization,
+            id: prev.organization?.id ?? 0,
+            code: input.organization.code,
+            name: input.organization.name,
+            faculty:
+              input.organization.faculty ?? prev.organization?.faculty ?? null,
+            logo_url:
+              input.organization.logo_url ??
+              prev.organization?.logo_url ??
+              null,
+            contact_email:
+              input.organization.contact_email ??
+              prev.organization?.contact_email ??
+              null,
+            contact_phone:
+              input.organization.contact_phone ??
+              prev.organization?.contact_phone ??
+              null,
           };
         }
         return updated;
@@ -117,7 +123,7 @@ export function PengaturanAkunPage() {
   if (isLoading) {
     return (
       <div className="pengaturan-akun-loading">
-        <Loader2 className="animate-spin" size={24} />
+        <Loader2 className="pengaturan-akun-spinner" size={24} />
         <p>Memuat data...</p>
       </div>
     );
@@ -138,6 +144,7 @@ export function PengaturanAkunPage() {
   return (
     <div className="pengaturan-akun-page">
       <header className="pengaturan-akun-header">
+        <span className="pengaturan-akun-eyebrow">AKUN &amp; PROFIL</span>
         <h1>Pengaturan Akun</h1>
         <p>Kelola informasi akun dan profil Anda.</p>
       </header>
@@ -158,16 +165,23 @@ export function PengaturanAkunPage() {
         />
       )}
 
-      <Separator className="my-6" />
-
-      <div className="pengaturan-akun-password-link">
+      <Card className="pengaturan-akun-security-card">
+        <div className="pengaturan-akun-security-info">
+          <h2>Keamanan Akun</h2>
+          <p>
+            Perbarui kata sandi secara berkala untuk menjaga keamanan akun Anda.
+          </p>
+        </div>
         <Link
-          to={isOrganisasi ? '/organisasi/ubah-kata-sandi' : '/pj/ubah-kata-sandi'}
-          className="text-primary hover:underline"
+          to={
+            isOrganisasi ? '/organisasi/ubah-kata-sandi' : '/pj/ubah-kata-sandi'
+          }
+          className="pengaturan-akun-password-btn"
         >
-          Ubah Kata Sandi
+          <KeyRound size={16} aria-hidden="true" />
+          <span>Ubah Kata Sandi</span>
         </Link>
-      </div>
+      </Card>
     </div>
   );
 }
@@ -190,28 +204,42 @@ function PjForm({ user, isUpdating, onSubmit }: FormProps) {
   const onFormSubmit = (data: PjFormValues) => {
     onSubmit({
       name: user.name, // preserve name
-      phone: data.phone,
+      phone: data.phone || undefined,
     });
   };
 
   return (
     <Card className="pengaturan-akun-card">
-      <form onSubmit={form.handleSubmit(onFormSubmit)} className="pengaturan-akun-form">
+      <div className="pengaturan-akun-card__header">
+        <h2>Informasi Profil PJ</h2>
+        <p>
+          Data identitas akademik terhubung dengan akun kampus; Anda dapat
+          memperbarui nomor telepon.
+        </p>
+      </div>
+      <form
+        onSubmit={form.handleSubmit(onFormSubmit)}
+        className="pengaturan-akun-form"
+      >
         <div className="form-grid">
           <FormField id="name" label="Nama Lengkap" required>
-            <Input value={user.name} disabled />
+            <Input id="name" value={user.name} disabled />
           </FormField>
 
           <FormField id="nim" label="NIM">
-            <Input value={user.nim_nip || '-'} disabled />
+            <Input id="nim" value={user.nim_nip || '-'} disabled />
           </FormField>
 
           <FormField id="study_program" label="Program Studi">
-            <Input value={user.study_program?.name || '-'} disabled />
+            <Input
+              id="study_program"
+              value={user.study_program?.name || '-'}
+              disabled
+            />
           </FormField>
 
           <FormField id="email" label="Email">
-            <Input value={user.email} disabled />
+            <Input id="email" value={user.email} disabled />
           </FormField>
 
           <FormField
@@ -221,6 +249,7 @@ function PjForm({ user, isUpdating, onSubmit }: FormProps) {
             className="full-width"
           >
             <Input
+              id="phone"
               placeholder="08..."
               {...form.register('phone')}
               hasError={!!form.formState.errors.phone}
@@ -236,7 +265,7 @@ function PjForm({ user, isUpdating, onSubmit }: FormProps) {
           >
             {isUpdating ? (
               <>
-                <Loader2 className="animate-spin mr-2" size={16} />
+                <Loader2 className="pengaturan-akun-spinner" size={16} />
                 Menyimpan...
               </>
             ) : (
@@ -268,20 +297,30 @@ function OrgForm({ user, isUpdating, onSubmit }: FormProps) {
   const onFormSubmit = (data: OrgFormValues) => {
     onSubmit({
       name: data.name,
-      phone: data.phone,
+      phone: data.phone || undefined,
       organization: {
         code: data.organization.code,
         name: data.organization.name,
-        faculty: data.organization.faculty || null,
-        contact_email: data.organization.contact_email || null,
-        contact_phone: data.organization.contact_phone || null,
+        faculty: data.organization.faculty || undefined,
+        contact_email: data.organization.contact_email || undefined,
+        contact_phone: data.organization.contact_phone || undefined,
       },
     });
   };
 
   return (
     <Card className="pengaturan-akun-card">
-      <form onSubmit={form.handleSubmit(onFormSubmit)} className="pengaturan-akun-form">
+      <div className="pengaturan-akun-card__header">
+        <h2>Informasi Penanggung Jawab</h2>
+        <p>
+          Kelola informasi penanggung jawab dan profil organisasi mahasiswa
+          Anda.
+        </p>
+      </div>
+      <form
+        onSubmit={form.handleSubmit(onFormSubmit)}
+        className="pengaturan-akun-form"
+      >
         <div className="form-grid">
           <FormField
             id="name"
@@ -290,6 +329,7 @@ function OrgForm({ user, isUpdating, onSubmit }: FormProps) {
             error={form.formState.errors.name?.message}
           >
             <Input
+              id="name"
               placeholder="Nama Anda"
               {...form.register('name')}
               hasError={!!form.formState.errors.name}
@@ -297,23 +337,26 @@ function OrgForm({ user, isUpdating, onSubmit }: FormProps) {
           </FormField>
 
           <FormField id="email" label="Email">
-            <Input value={user.email} disabled />
+            <Input id="email" value={user.email} disabled />
           </FormField>
 
           <FormField
             id="phone"
             label="Nomor Telepon"
             error={form.formState.errors.phone?.message}
+            className="full-width"
           >
             <Input
+              id="phone"
               placeholder="08..."
               {...form.register('phone')}
               hasError={!!form.formState.errors.phone}
             />
           </FormField>
 
-          <div className="full-width">
-            <h3 className="text-lg font-semibold mb-3">Informasi Organisasi</h3>
+          <div className="pengaturan-akun-section-divider">
+            <h3>Informasi Organisasi</h3>
+            <p>Detail identitas dan kontak resmi organisasi.</p>
           </div>
 
           <FormField
@@ -323,6 +366,7 @@ function OrgForm({ user, isUpdating, onSubmit }: FormProps) {
             error={form.formState.errors.organization?.code?.message}
           >
             <Input
+              id="orgCode"
               placeholder="Misal: ORG-HIMA-RPL"
               {...form.register('organization.code')}
               hasError={!!form.formState.errors.organization?.code}
@@ -336,6 +380,7 @@ function OrgForm({ user, isUpdating, onSubmit }: FormProps) {
             error={form.formState.errors.organization?.name?.message}
           >
             <Input
+              id="orgName"
               placeholder="Nama organisasi"
               {...form.register('organization.name')}
               hasError={!!form.formState.errors.organization?.name}
@@ -349,6 +394,7 @@ function OrgForm({ user, isUpdating, onSubmit }: FormProps) {
             className="full-width"
           >
             <Input
+              id="orgFaculty"
               placeholder="Fakultas (opsional)"
               {...form.register('organization.faculty')}
               hasError={!!form.formState.errors.organization?.faculty}
@@ -361,6 +407,7 @@ function OrgForm({ user, isUpdating, onSubmit }: FormProps) {
             error={form.formState.errors.organization?.contact_email?.message}
           >
             <Input
+              id="orgContactEmail"
               type="email"
               placeholder="email@example.com"
               {...form.register('organization.contact_email')}
@@ -374,6 +421,7 @@ function OrgForm({ user, isUpdating, onSubmit }: FormProps) {
             error={form.formState.errors.organization?.contact_phone?.message}
           >
             <Input
+              id="orgContactPhone"
               placeholder="08..."
               {...form.register('organization.contact_phone')}
               hasError={!!form.formState.errors.organization?.contact_phone}
@@ -389,7 +437,7 @@ function OrgForm({ user, isUpdating, onSubmit }: FormProps) {
           >
             {isUpdating ? (
               <>
-                <Loader2 className="animate-spin mr-2" size={16} />
+                <Loader2 className="pengaturan-akun-spinner" size={16} />
                 Menyimpan...
               </>
             ) : (
