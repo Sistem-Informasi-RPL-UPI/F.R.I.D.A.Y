@@ -272,7 +272,7 @@ describe('Identity authentication, route guards, and auth pages', () => {
     });
   });
 
-  it('uses 2-step role-first InviteAccountDialog flow with role-specific fields', async () => {
+  it('uses single-view InviteAccountDialog with role dropdown and dynamic fields', async () => {
     const superAdmin = makeUser({ role: 'super_admin', name: 'Super Admin' });
     vi.spyOn(apiClient, 'get').mockResolvedValue({
       status: 204,
@@ -314,19 +314,18 @@ describe('Identity authentication, route guards, and auth pages', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Undang Akun' }));
 
     const dialog = await screen.findByRole('dialog');
-    const continueBtn = within(dialog).getByRole('button', {
-      name: 'Lanjut isi data',
-    }) as HTMLButtonElement;
-    expect(continueBtn.disabled).toBe(true);
+    expect(
+      within(dialog).queryByRole('button', { name: 'Lanjut isi data' }),
+    ).toBeNull();
+    expect(
+      within(dialog).queryByRole('button', { name: 'Ganti Jenis Akun' }),
+    ).toBeNull();
 
-    // Step 1 -> select PJ Mata Kuliah (student)
-    fireEvent.click(
-      within(dialog).getByRole('button', { name: /PJ Mata Kuliah/i }),
-    );
-    expect(continueBtn.disabled).toBe(false);
-    fireEvent.click(continueBtn);
-
-    // Step 2 -> student requires NIM and hides organization fields
+    // Defaults to PJ Mata Kuliah (student) -> NIM required, Profil Organisasi hidden
+    const roleTrigger = within(dialog).getByRole('combobox', {
+      name: /Jenis Akun/i,
+    });
+    expect(roleTrigger.textContent).toContain('PJ Mata Kuliah');
     expect(within(dialog).getByLabelText(/NIM/i)).toBeTruthy();
     expect(within(dialog).queryByText('Profil Organisasi')).toBeNull();
 
@@ -346,31 +345,23 @@ describe('Identity authentication, route guards, and auth pages', () => {
       ).toBeTruthy();
     });
 
-    // Switch to Ormawa via Ganti Jenis Akun -> shows Profil Organisasi, hides NIM
-    fireEvent.click(
-      within(dialog).getByRole('button', { name: 'Ganti Jenis Akun' }),
-    );
-    fireEvent.click(
-      within(dialog).getByRole('button', {
-        name: /Organisasi Mahasiswa \(Ormawa\)/i,
-      }),
-    );
-    fireEvent.click(
-      within(dialog).getByRole('button', { name: 'Lanjut isi data' }),
-    );
+    // Switch dropdown to Ormawa -> shows Profil Organisasi immediately, hides NIM/NIP
+    fireEvent.click(roleTrigger);
+    const ormawaOption = await screen.findByRole('option', {
+      name: /Organisasi Mahasiswa \(Ormawa\)/i,
+    });
+    fireEvent.pointerDown(ormawaOption);
+    fireEvent.click(ormawaOption);
     expect(within(dialog).getByText('Profil Organisasi')).toBeTruthy();
     expect(within(dialog).queryByLabelText(/NIM|NIP/i)).toBeNull();
 
-    // Switch to Sarpras -> optional NIP, submits cleanly without NIP
-    fireEvent.click(
-      within(dialog).getByRole('button', { name: 'Ganti Jenis Akun' }),
-    );
-    fireEvent.click(
-      within(dialog).getByRole('button', { name: /Petugas Sarpras/i }),
-    );
-    fireEvent.click(
-      within(dialog).getByRole('button', { name: 'Lanjut isi data' }),
-    );
+    // Switch dropdown to Petugas Sarpras -> shows optional NIP, submits cleanly without NIP
+    fireEvent.click(roleTrigger);
+    const sarprasOption = await screen.findByRole('option', {
+      name: /Petugas Sarpras/i,
+    });
+    fireEvent.pointerDown(sarprasOption);
+    fireEvent.click(sarprasOption);
     expect(within(dialog).getByLabelText(/NIP \(Opsional\)/i)).toBeTruthy();
     fireEvent.change(within(dialog).getByLabelText(/Nama Lengkap/i), {
       target: { value: 'Budi Sarpras' },
@@ -396,18 +387,16 @@ describe('Identity authentication, route guards, and auth pages', () => {
       );
     });
 
-    // Re-open and submit PJ Mata Kuliah with NIM
+    // Re-open -> resets to PJ Mata Kuliah and submits with NIM
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).toBeNull();
     });
     fireEvent.click(screen.getByRole('button', { name: 'Undang Akun' }));
     const dialog2 = await screen.findByRole('dialog');
-    fireEvent.click(
-      within(dialog2).getByRole('button', { name: /PJ Mata Kuliah/i }),
-    );
-    fireEvent.click(
-      within(dialog2).getByRole('button', { name: 'Lanjut isi data' }),
-    );
+    expect(
+      within(dialog2).getByRole('combobox', { name: /Jenis Akun/i })
+        .textContent,
+    ).toContain('PJ Mata Kuliah');
     fireEvent.change(within(dialog2).getByLabelText(/Nama Lengkap/i), {
       target: { value: 'Alya PJ' },
     });

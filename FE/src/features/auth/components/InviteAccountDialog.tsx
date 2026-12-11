@@ -1,9 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import * as Dialog from '@radix-ui/react-dialog';
-import { useMutation } from '@tanstack/react-query';
-import { clsx } from 'clsx';
-import { Check, Loader2, X } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
+import { useMutation } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
@@ -13,7 +10,25 @@ import {
   apiRequest,
   ensureCsrfCookie,
 } from '../../../shared/api/client';
-import { Alert, Button, FormField, Input } from '../../../shared/ui';
+import {
+  Alert,
+  Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  FormField,
+  Input,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Separator,
+  Text,
+} from '@/shared/ui';
 import type { AccountInput } from '../api/authApi';
 import {
   ACCOUNT_ROLE_OPTIONS,
@@ -67,7 +82,7 @@ const SERVER_FIELD_MAP: Record<string, keyof InviteFormValues> = {
   'organization.logo_url': 'logo_url',
 };
 
-function createInviteSchema(role: ManagedAccountRole | null) {
+function createInviteSchema(role: ManagedAccountRole) {
   return z.object({
     name: z
       .string()
@@ -136,10 +151,8 @@ export function InviteAccountDialog({
   onCreated,
 }: InviteAccountDialogProps) {
   const prefersReducedMotion = useReducedMotion();
-  const [step, setStep] = useState<1 | 2>(1);
-  const [selectedRole, setSelectedRole] = useState<ManagedAccountRole | null>(
-    null,
-  );
+  const [selectedRole, setSelectedRole] =
+    useState<ManagedAccountRole>('student');
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const schema = useMemo(
@@ -152,8 +165,7 @@ export function InviteAccountDialog({
   });
 
   function resetDialogState(): void {
-    setStep(1);
-    setSelectedRole(null);
+    setSelectedRole('student');
     setSubmitError(null);
     form.reset(DEFAULT_VALUES);
   }
@@ -199,7 +211,7 @@ export function InviteAccountDialog({
     },
   });
 
-  const selectedMeta = selectedRole ? getAccountRoleMeta(selectedRole) : null;
+  const selectedMeta = getAccountRoleMeta(selectedRole);
 
   function handleSelectRole(role: ManagedAccountRole): void {
     setSelectedRole(role);
@@ -207,21 +219,7 @@ export function InviteAccountDialog({
     form.clearErrors();
   }
 
-  function handleGoToStep(targetStep: 1 | 2): void {
-    if (targetStep === 1) {
-      setStep(1);
-      setSubmitError(null);
-      form.clearErrors();
-      return;
-    }
-    if (targetStep === 2 && selectedRole) {
-      setStep(2);
-      setSubmitError(null);
-    }
-  }
-
   function handleSubmitForm(values: InviteFormValues): void {
-    if (!selectedRole) return;
     setSubmitError(null);
 
     const payload: AccountInput = {
@@ -250,445 +248,326 @@ export function InviteAccountDialog({
     createAccount.mutate(payload);
   }
 
-  const transitionDuration = prefersReducedMotion ? 0 : 0.2;
+  const transitionDuration = prefersReducedMotion ? 0 : 0.18;
 
   return (
-    <Dialog.Root open={open} onOpenChange={handleOpenChange}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="acc-dialog-overlay" />
-        <Dialog.Content className="acc-dialog-content">
-          <div className="acc-dialog-header">
-            <div>
-              <Dialog.Title className="acc-dialog-title">
-                Undang Akun Baru
-              </Dialog.Title>
-              <Dialog.Description className="acc-dialog-desc">
-                Pilih jenis akun terlebih dahulu, lalu lengkapi data yang
-                diperlukan.
-              </Dialog.Description>
-            </div>
-            <Dialog.Close asChild>
-              <button
-                type="button"
-                className="acc-dialog-close"
-                aria-label="Tutup dialog"
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogContent
+        className="max-w-2xl"
+        showCloseButton={!createAccount.isPending}
+      >
+        <DialogHeader>
+          <DialogTitle>Undang Akun Baru</DialogTitle>
+          <DialogDescription>
+            Pilih jenis akun dan lengkapi data untuk mengirim tautan aktivasi.
+          </DialogDescription>
+        </DialogHeader>
+
+        <form
+          className="flex flex-col gap-4"
+          onSubmit={form.handleSubmit(handleSubmitForm)}
+          noValidate
+        >
+          <div className="flex flex-col gap-2.5">
+            <FormField id="invite-role" label="Jenis Akun *">
+              <Select
+                value={selectedRole}
+                onValueChange={(value) => {
+                  if (value) {
+                    handleSelectRole(value as ManagedAccountRole);
+                  }
+                }}
                 disabled={createAccount.isPending}
               >
-                <X size={18} strokeWidth={1.75} aria-hidden="true" />
-              </button>
-            </Dialog.Close>
-          </div>
-
-          <nav className="acc-stepper" aria-label="Tahapan undangan akun">
-            <button
-              type="button"
-              className={clsx(
-                'acc-stepper__btn',
-                step === 1 && 'acc-stepper__btn--active',
-                step > 1 && 'acc-stepper__btn--completed',
-              )}
-              aria-current={step === 1 ? 'step' : undefined}
-              onClick={() => handleGoToStep(1)}
-              disabled={createAccount.isPending}
-            >
-              <span className="acc-stepper__num">
-                {step > 1 ? (
-                  <Check size={14} strokeWidth={2.5} aria-hidden="true" />
-                ) : (
-                  '1'
-                )}
-              </span>
-              <span className="acc-stepper__text">
-                <span className="acc-stepper__label">Pilih Jenis Akun</span>
-                <span className="acc-stepper__sub">
-                  {selectedMeta ? selectedMeta.shortLabel : 'Belum dipilih'}
-                </span>
-              </span>
-            </button>
-
-            <button
-              type="button"
-              className={clsx(
-                'acc-stepper__btn',
-                step === 2 && 'acc-stepper__btn--active',
-              )}
-              aria-current={step === 2 ? 'step' : undefined}
-              onClick={() => handleGoToStep(2)}
-              disabled={!selectedRole || createAccount.isPending}
-            >
-              <span className="acc-stepper__num">2</span>
-              <span className="acc-stepper__text">
-                <span className="acc-stepper__label">Isi Data Akun</span>
-                <span className="acc-stepper__sub">
-                  {selectedMeta
-                    ? `Form ${selectedMeta.shortLabel}`
-                    : 'Menunggu langkah 1'}
-                </span>
-              </span>
-            </button>
-          </nav>
-
-          {step === 1 ? (
-            <motion.div
-              key="invite-step-1"
-              initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: transitionDuration }}
-              className="acc-form"
-            >
-              <div
-                className="acc-role-grid"
-                role="group"
-                aria-label="Pilihan jenis akun"
-              >
-                {ACCOUNT_ROLE_OPTIONS.map((option) => {
-                  const Icon = option.Icon;
-                  const isSelected = selectedRole === option.role;
-                  return (
-                    <button
-                      key={option.role}
-                      type="button"
-                      className={clsx(
-                        'acc-role-card',
-                        isSelected && 'acc-role-card--selected',
-                      )}
-                      aria-pressed={isSelected}
-                      onClick={() => handleSelectRole(option.role)}
-                    >
-                      <div className="acc-role-card__top">
-                        <span className="acc-role-card__icon">
-                          <Icon
-                            size={18}
-                            strokeWidth={1.75}
+                <SelectTrigger id="invite-role" aria-label="Jenis Akun">
+                  <SelectValue placeholder="Pilih jenis akun">
+                    {(value: ManagedAccountRole | null) =>
+                      value
+                        ? getAccountRoleMeta(value).label
+                        : 'Pilih jenis akun'
+                    }
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {ACCOUNT_ROLE_OPTIONS.map((option) => {
+                    const RoleIcon = option.Icon;
+                    return (
+                      <SelectItem key={option.role} value={option.role}>
+                        <span className="inline-flex items-center gap-2">
+                          <RoleIcon
+                            className="size-4 text-primary"
                             aria-hidden="true"
                           />
+                          <span>{option.label}</span>
                         </span>
-                        <span
-                          className="acc-role-card__check"
-                          aria-hidden="true"
-                        >
-                          <Check size={14} strokeWidth={2.5} />
-                        </span>
-                      </div>
-                      <span className="acc-role-card__title">
-                        {option.label}
-                      </span>
-                      <span className="acc-role-card__desc">
-                        {option.description}
-                      </span>
-                      <span className="acc-role-card__req">
-                        {option.requirement}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
+                      </SelectItem>
+                    );
+                  })}
+                </SelectContent>
+              </Select>
+            </FormField>
 
-              <div className="acc-dialog-footer">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => handleOpenChange(false)}
+            <div className="flex items-start gap-3 rounded-[var(--radius-sm)] border border-border bg-primary-tint px-3.5 py-2.5">
+              <span className="mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-primary text-ink-inverse">
+                <selectedMeta.Icon className="size-4" aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <Text size="sm" className="font-medium text-ink-primary">
+                  {selectedMeta.description}
+                </Text>
+                <Text
+                  size="sm"
+                  className="mt-0.5 text-[length:var(--text-caption-size)] font-semibold text-primary"
                 >
-                  Batal
-                </Button>
-                <Button
-                  type="button"
-                  variant="primary"
-                  disabled={!selectedRole}
-                  onClick={() => handleGoToStep(2)}
-                >
-                  Lanjut isi data
-                </Button>
+                  {selectedMeta.requirement}
+                </Text>
               </div>
-            </motion.div>
-          ) : selectedMeta ? (
-            <motion.form
-              key={`invite-step-2-${selectedMeta.role}`}
+            </div>
+          </div>
+
+          <Separator />
+
+          {submitError ? (
+            <Alert tone="danger" role="alert">
+              {submitError}
+            </Alert>
+          ) : null}
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <FormField
+                id="invite-name"
+                label="Nama Lengkap *"
+                error={form.formState.errors.name?.message}
+              >
+                <Input
+                  id="invite-name"
+                  placeholder={
+                    selectedRole === 'organization'
+                      ? 'Nama penanggung jawab akun'
+                      : 'Masukkan nama lengkap'
+                  }
+                  hasError={Boolean(form.formState.errors.name)}
+                  disabled={createAccount.isPending}
+                  {...form.register('name')}
+                />
+              </FormField>
+            </div>
+
+            <div className="sm:col-span-2">
+              <FormField
+                id="invite-email"
+                label="Email *"
+                hint={
+                  selectedRole === 'student' && activeDomains.length > 0
+                    ? `Domain universitas aktif: ${activeDomains.join(', ')}`
+                    : undefined
+                }
+                error={form.formState.errors.email?.message}
+              >
+                <Input
+                  id="invite-email"
+                  type="email"
+                  placeholder={
+                    selectedRole === 'student'
+                      ? 'nama@upi.edu'
+                      : 'email@upi.edu'
+                  }
+                  hasError={Boolean(form.formState.errors.email)}
+                  disabled={createAccount.isPending}
+                  {...form.register('email')}
+                />
+              </FormField>
+            </div>
+
+            {selectedRole === 'student' ? (
+              <FormField
+                id="invite-nim-nip"
+                label="NIM *"
+                error={form.formState.errors.nim_nip?.message}
+              >
+                <Input
+                  id="invite-nim-nip"
+                  className="font-mono"
+                  placeholder="Contoh: 2301024"
+                  hasError={Boolean(form.formState.errors.nim_nip)}
+                  disabled={createAccount.isPending}
+                  {...form.register('nim_nip')}
+                />
+              </FormField>
+            ) : null}
+
+            {selectedRole === 'sarpras' || selectedRole === 'super_admin' ? (
+              <FormField
+                id="invite-nim-nip"
+                label="NIP (Opsional)"
+                error={form.formState.errors.nim_nip?.message}
+              >
+                <Input
+                  id="invite-nim-nip"
+                  className="font-mono"
+                  placeholder="Opsional, isi jika tersedia"
+                  hasError={Boolean(form.formState.errors.nim_nip)}
+                  disabled={createAccount.isPending}
+                  {...form.register('nim_nip')}
+                />
+              </FormField>
+            ) : null}
+
+            <div
+              className={
+                selectedRole === 'organization' ? 'sm:col-span-2' : undefined
+              }
+            >
+              <FormField
+                id="invite-phone"
+                label="Nomor Kontak"
+                error={form.formState.errors.phone?.message}
+              >
+                <Input
+                  id="invite-phone"
+                  type="tel"
+                  placeholder="Contoh: 081234567890"
+                  hasError={Boolean(form.formState.errors.phone)}
+                  disabled={createAccount.isPending}
+                  {...form.register('phone')}
+                />
+              </FormField>
+            </div>
+          </div>
+
+          {selectedRole === 'organization' ? (
+            <motion.fieldset
+              key="invite-org-fieldset"
               initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: transitionDuration }}
-              className="acc-form"
-              onSubmit={form.handleSubmit(handleSubmitForm)}
-              noValidate
+              className="m-0 flex flex-col gap-4 rounded-[var(--radius-md)] border border-border bg-surface-muted p-4"
             >
-              <div className="acc-selected-banner">
-                <div className="acc-selected-banner__info">
-                  <span className="acc-selected-banner__icon">
-                    <selectedMeta.Icon
-                      size={18}
-                      strokeWidth={1.75}
-                      aria-hidden="true"
-                    />
-                  </span>
-                  <div>
-                    <span className="acc-selected-banner__label">
-                      Jenis akun terpilih
-                    </span>
-                    <span className="acc-selected-banner__name">
-                      {selectedMeta.label}
-                    </span>
-                  </div>
-                </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => handleGoToStep(1)}
-                  disabled={createAccount.isPending}
+              <legend className="px-2 font-heading text-[length:var(--text-body-sm-size)] font-bold text-ink-primary">
+                Profil Organisasi
+              </legend>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <FormField
+                  id="invite-org-code"
+                  label="Kode Organisasi *"
+                  error={form.formState.errors.organization_code?.message}
                 >
-                  Ganti Jenis Akun
-                </Button>
+                  <Input
+                    id="invite-org-code"
+                    className="font-mono"
+                    placeholder="Contoh: HIMARPL"
+                    hasError={Boolean(form.formState.errors.organization_code)}
+                    disabled={createAccount.isPending}
+                    {...form.register('organization_code')}
+                  />
+                </FormField>
+
+                <FormField
+                  id="invite-org-name"
+                  label="Nama Organisasi *"
+                  error={form.formState.errors.organization_name?.message}
+                >
+                  <Input
+                    id="invite-org-name"
+                    placeholder="Contoh: Himpunan Mahasiswa RPL"
+                    hasError={Boolean(form.formState.errors.organization_name)}
+                    disabled={createAccount.isPending}
+                    {...form.register('organization_name')}
+                  />
+                </FormField>
+
+                <FormField
+                  id="invite-org-faculty"
+                  label="Fakultas / Kampus Daerah"
+                  error={form.formState.errors.faculty?.message}
+                >
+                  <Input
+                    id="invite-org-faculty"
+                    placeholder="Contoh: Kampus Cibiru"
+                    hasError={Boolean(form.formState.errors.faculty)}
+                    disabled={createAccount.isPending}
+                    {...form.register('faculty')}
+                  />
+                </FormField>
+
+                <FormField
+                  id="invite-org-contact-email"
+                  label="Email Kontak"
+                  error={form.formState.errors.contact_email?.message}
+                >
+                  <Input
+                    id="invite-org-contact-email"
+                    type="email"
+                    placeholder="sekretariat@upi.edu"
+                    hasError={Boolean(form.formState.errors.contact_email)}
+                    disabled={createAccount.isPending}
+                    {...form.register('contact_email')}
+                  />
+                </FormField>
+
+                <FormField
+                  id="invite-org-contact-phone"
+                  label="Telepon Kontak"
+                  error={form.formState.errors.contact_phone?.message}
+                >
+                  <Input
+                    id="invite-org-contact-phone"
+                    type="tel"
+                    placeholder="081234567890"
+                    hasError={Boolean(form.formState.errors.contact_phone)}
+                    disabled={createAccount.isPending}
+                    {...form.register('contact_phone')}
+                  />
+                </FormField>
+
+                <FormField
+                  id="invite-org-logo"
+                  label="URL Logo"
+                  error={form.formState.errors.logo_url?.message}
+                >
+                  <Input
+                    id="invite-org-logo"
+                    type="url"
+                    placeholder="https://..."
+                    hasError={Boolean(form.formState.errors.logo_url)}
+                    disabled={createAccount.isPending}
+                    {...form.register('logo_url')}
+                  />
+                </FormField>
               </div>
-
-              {submitError ? (
-                <Alert tone="danger" role="alert">
-                  {submitError}
-                </Alert>
-              ) : null}
-
-              <div className="acc-form__grid">
-                <div className="acc-form__full">
-                  <FormField
-                    id="invite-name"
-                    label="Nama Lengkap *"
-                    error={form.formState.errors.name?.message}
-                  >
-                    <Input
-                      id="invite-name"
-                      placeholder={
-                        selectedRole === 'organization'
-                          ? 'Nama penanggung jawab akun'
-                          : 'Masukkan nama lengkap'
-                      }
-                      hasError={Boolean(form.formState.errors.name)}
-                      disabled={createAccount.isPending}
-                      {...form.register('name')}
-                    />
-                  </FormField>
-                </div>
-
-                <div className="acc-form__full">
-                  <FormField
-                    id="invite-email"
-                    label="Email *"
-                    error={form.formState.errors.email?.message}
-                  >
-                    <Input
-                      id="invite-email"
-                      type="email"
-                      placeholder={
-                        selectedRole === 'student'
-                          ? 'nama@upi.edu'
-                          : 'email@upi.edu'
-                      }
-                      hasError={Boolean(form.formState.errors.email)}
-                      disabled={createAccount.isPending}
-                      {...form.register('email')}
-                    />
-                    {selectedRole === 'student' && activeDomains.length > 0 ? (
-                      <span className="acc-field-hint">
-                        Domain universitas aktif: {activeDomains.join(', ')}
-                      </span>
-                    ) : null}
-                  </FormField>
-                </div>
-
-                {selectedRole === 'student' ? (
-                  <FormField
-                    id="invite-nim-nip"
-                    label="NIM *"
-                    error={form.formState.errors.nim_nip?.message}
-                  >
-                    <Input
-                      id="invite-nim-nip"
-                      className="acc-input-mono"
-                      placeholder="Contoh: 2301024"
-                      hasError={Boolean(form.formState.errors.nim_nip)}
-                      disabled={createAccount.isPending}
-                      {...form.register('nim_nip')}
-                    />
-                  </FormField>
-                ) : null}
-
-                {selectedRole === 'sarpras' ||
-                selectedRole === 'super_admin' ? (
-                  <FormField
-                    id="invite-nim-nip"
-                    label="NIP (Opsional)"
-                    error={form.formState.errors.nim_nip?.message}
-                  >
-                    <Input
-                      id="invite-nim-nip"
-                      className="acc-input-mono"
-                      placeholder="Opsional, isi jika tersedia"
-                      hasError={Boolean(form.formState.errors.nim_nip)}
-                      disabled={createAccount.isPending}
-                      {...form.register('nim_nip')}
-                    />
-                  </FormField>
-                ) : null}
-
-                <div
-                  className={clsx(
-                    selectedRole === 'organization' && 'acc-form__full',
-                  )}
-                >
-                  <FormField
-                    id="invite-phone"
-                    label="Nomor Kontak"
-                    error={form.formState.errors.phone?.message}
-                  >
-                    <Input
-                      id="invite-phone"
-                      type="tel"
-                      placeholder="Contoh: 081234567890"
-                      hasError={Boolean(form.formState.errors.phone)}
-                      disabled={createAccount.isPending}
-                      {...form.register('phone')}
-                    />
-                  </FormField>
-                </div>
-              </div>
-
-              {selectedRole === 'organization' ? (
-                <fieldset className="acc-fieldset">
-                  <legend className="acc-fieldset__legend">
-                    Profil Organisasi
-                  </legend>
-                  <div className="acc-form__grid">
-                    <FormField
-                      id="invite-org-code"
-                      label="Kode Organisasi *"
-                      error={form.formState.errors.organization_code?.message}
-                    >
-                      <Input
-                        id="invite-org-code"
-                        className="acc-input-mono"
-                        placeholder="Contoh: HIMARPL"
-                        hasError={Boolean(
-                          form.formState.errors.organization_code,
-                        )}
-                        disabled={createAccount.isPending}
-                        {...form.register('organization_code')}
-                      />
-                    </FormField>
-
-                    <FormField
-                      id="invite-org-name"
-                      label="Nama Organisasi *"
-                      error={form.formState.errors.organization_name?.message}
-                    >
-                      <Input
-                        id="invite-org-name"
-                        placeholder="Contoh: Himpunan Mahasiswa RPL"
-                        hasError={Boolean(
-                          form.formState.errors.organization_name,
-                        )}
-                        disabled={createAccount.isPending}
-                        {...form.register('organization_name')}
-                      />
-                    </FormField>
-
-                    <FormField
-                      id="invite-org-faculty"
-                      label="Fakultas / Kampus Daerah"
-                      error={form.formState.errors.faculty?.message}
-                    >
-                      <Input
-                        id="invite-org-faculty"
-                        placeholder="Contoh: Kampus Cibiru"
-                        hasError={Boolean(form.formState.errors.faculty)}
-                        disabled={createAccount.isPending}
-                        {...form.register('faculty')}
-                      />
-                    </FormField>
-
-                    <FormField
-                      id="invite-org-contact-email"
-                      label="Email Kontak"
-                      error={form.formState.errors.contact_email?.message}
-                    >
-                      <Input
-                        id="invite-org-contact-email"
-                        type="email"
-                        placeholder="sekretariat@upi.edu"
-                        hasError={Boolean(form.formState.errors.contact_email)}
-                        disabled={createAccount.isPending}
-                        {...form.register('contact_email')}
-                      />
-                    </FormField>
-
-                    <FormField
-                      id="invite-org-contact-phone"
-                      label="Telepon Kontak"
-                      error={form.formState.errors.contact_phone?.message}
-                    >
-                      <Input
-                        id="invite-org-contact-phone"
-                        type="tel"
-                        placeholder="081234567890"
-                        hasError={Boolean(form.formState.errors.contact_phone)}
-                        disabled={createAccount.isPending}
-                        {...form.register('contact_phone')}
-                      />
-                    </FormField>
-
-                    <FormField
-                      id="invite-org-logo"
-                      label="URL Logo"
-                      error={form.formState.errors.logo_url?.message}
-                    >
-                      <Input
-                        id="invite-org-logo"
-                        type="url"
-                        placeholder="https://..."
-                        hasError={Boolean(form.formState.errors.logo_url)}
-                        disabled={createAccount.isPending}
-                        {...form.register('logo_url')}
-                      />
-                    </FormField>
-                  </div>
-                </fieldset>
-              ) : null}
-
-              <p className="acc-invite-note">
-                Tautan atur kata sandi akan dikirim ke email tujuan untuk
-                mengaktifkan akun.
-              </p>
-
-              <div className="acc-dialog-footer">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => handleGoToStep(1)}
-                  disabled={createAccount.isPending}
-                >
-                  Kembali
-                </Button>
-                <Button
-                  type="submit"
-                  variant="primary"
-                  disabled={createAccount.isPending}
-                >
-                  {createAccount.isPending ? (
-                    <Loader2
-                      size={16}
-                      className="acc-spin"
-                      aria-hidden="true"
-                    />
-                  ) : null}
-                  <span>
-                    {createAccount.isPending
-                      ? 'Mengirim undangan…'
-                      : 'Kirim Undangan'}
-                  </span>
-                </Button>
-              </div>
-            </motion.form>
+            </motion.fieldset>
           ) : null}
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+
+          <Alert
+            tone="info"
+            className="py-3 text-[length:var(--text-body-sm-size)]"
+          >
+            Tautan atur kata sandi akan dikirim ke email tujuan untuk
+            mengaktifkan akun.
+          </Alert>
+
+          <DialogFooter className="border-t border-border pt-4">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => handleOpenChange(false)}
+              disabled={createAccount.isPending}
+            >
+              Batal
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              isLoading={createAccount.isPending}
+            >
+              {createAccount.isPending
+                ? 'Mengirim undangan…'
+                : 'Kirim Undangan'}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
