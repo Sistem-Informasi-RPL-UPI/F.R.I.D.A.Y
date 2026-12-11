@@ -14,15 +14,16 @@ return new class extends Migration
     {
         Schema::table('users', function (Blueprint $table): void {
             $table->timestamp('activated_at')->nullable();
-            $table->string('role', 32)->default('student')->change();
+            $table->string('role', 32)->nullable()->default(null)->change();
         });
-        DB::table('users')->where('role', 'admin')->update(['role' => 'super_admin']);
         DB::table('users')->where('role', 'mahasiswa')->update(['role' => 'student']);
         // Legacy roles have no approved equivalent; require administrator review.
-        DB::table('users')->whereNotIn('role', ['student', 'organization', 'sarpras', 'super_admin'])
+        DB::table('users')
+            ->whereNotNull('role')
+            ->whereNotIn('role', ['student', 'organization', 'sarpras', 'super_admin', 'admin', 'pj_mata_kuliah', 'organisasi'])
             ->update(['role' => 'student', 'is_active' => false]);
         DB::table('users')->update(['activated_at' => now()]);
-        DB::statement("ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('student', 'organization', 'sarpras', 'super_admin'))");
+        DB::statement("ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IS NULL OR role IN ('student', 'organization', 'sarpras', 'super_admin', 'admin', 'pj_mata_kuliah', 'organisasi'))");
         Schema::create('organizations', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('user_id')->unique()->constrained()->restrictOnDelete();

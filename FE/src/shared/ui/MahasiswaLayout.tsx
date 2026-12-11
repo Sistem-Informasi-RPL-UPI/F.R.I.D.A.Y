@@ -33,6 +33,10 @@ export function MahasiswaLayout({
     '/organisasi/log-aktivitas': 'Log Aktivitas',
     '/pj/pengaturan-akun': 'Pengaturan Akun',
     '/organisasi/pengaturan-akun': 'Pengaturan Akun',
+    '/peminjaman-barang': 'Peminjaman Barang',
+    '/riwayat-peminjaman': 'Riwayat Peminjaman',
+    '/log-aktivitas': 'Log Aktivitas',
+    '/pengaturan-akun': 'Pengaturan Akun',
   };
 
   const currentTitle = pageTitles[location.pathname] ?? 'Portal Mahasiswa';
@@ -44,7 +48,11 @@ export function MahasiswaLayout({
         isBasketWorkspace ? 'mhs-container--workspace' : ''
       }`}
     >
-      <MahasiswaSidebar onLogout={onLogout} rolePrefix={rolePrefix} />
+      <MahasiswaSidebar
+        onLogout={onLogout}
+        rolePrefix={rolePrefix}
+        visibleGroups={[rolePrefix]}
+      />
 
       <div className="mhs-main-area">
         {/* Top Header / Navbar */}
@@ -55,7 +63,9 @@ export function MahasiswaLayout({
           </div>
 
           <div className="mhs-header__right">
-            {/* Shortcut switch to admin for convenience */}
+            <Link to="/organisasi/ruangan" className="mhs-header__admin-link">
+              <span className="mhs-header__admin-badge">Portal Organisasi</span>
+            </Link>
             <Link to="/admin/dashboard" className="mhs-header__admin-link">
               <span className="mhs-header__admin-badge">Area Admin Jadwal</span>
             </Link>

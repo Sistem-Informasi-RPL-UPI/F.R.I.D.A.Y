@@ -5,6 +5,8 @@ use App\Modules\Facilities\Models\Building;
 use App\Modules\Facilities\Models\Room;
 use Database\Seeders\CampusFacilitiesSeeder;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 
 uses(DatabaseTransactions::class);
 
@@ -19,16 +21,18 @@ it('seeds 3 active buildings and 41 bookable rooms idempotently', function () {
     $buildingE = Building::query()->where('code', 'GD-E')->firstOrFail();
 
     expect($buildingA->rooms()->count())->toBe(4);
-    expect($buildingB->rooms()->count())->toBe(25);
+    expect($buildingB->rooms()->count())->toBe(26);
     expect($buildingE->rooms()->count())->toBe(12);
-    expect(Room::query()->whereIn('building_id', [$buildingA->id, $buildingB->id, $buildingE->id])->count())->toBe(41);
+    expect(Room::query()->whereIn('building_id', [$buildingA->id, $buildingB->id, $buildingE->id])->count())->toBe(42);
 });
 
 it('returns seeded rooms with floorplan metadata and rejects bookings exceeding capacity', function () {
-    $this->seed(CampusFacilitiesSeeder::class);
-    $student = User::factory()->create(['role' => 'student', 'is_active' => true]);
+    Storage::fake('local');
 
-    $response = $this->actingAs($student)
+    $this->seed(CampusFacilitiesSeeder::class);
+    $organisasi = User::factory()->organisasi()->create(['is_active' => true]);
+
+    $response = $this->actingAs($organisasi)
         ->getJson('/api/v1/facilities/rooms?bookable_only=1')
         ->assertOk();
 
@@ -41,25 +45,37 @@ it('returns seeded rooms with floorplan metadata and rejects bookings exceeding 
     expect($smartclass['room_number'])->toBe(3);
     expect($smartclass['building']['code'])->toBe('GD-B');
 
-    $this->actingAs($student)
-        ->postJson('/api/v1/loans/rooms', [
+    $bookingDate = now()->addDays(7)->toDateString();
+    $pdfContent = "%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF";
+
+    $this->actingAs($organisasi)
+        ->postJson('/api/v1/organisasi/room-loans', [
             'room_id' => $smartclass['id'],
-            'purpose' => 'Seminar Mahasiswa Terlalu Banyak Peserta',
-            'start_at' => '2026-12-02 09:00:00',
-            'end_at' => '2026-12-02 11:00:00',
+            'event_name' => 'Seminar Mahasiswa Terlalu Banyak Peserta',
+            'pic_name' => 'Rafi Pratama',
+            'pic_phone' => '081299988877',
+            'booking_date' => $bookingDate,
+            'start_time' => '09:00',
+            'end_time' => '11:00',
             'attendee_count' => 90,
+            'spm_file' => UploadedFile::fake()->createWithContent('spm-90.pdf', $pdfContent),
         ])
         ->assertStatus(422)
-        ->assertJsonPath('code', 'CAPACITY_EXCEEDED');
+        ->assertJsonPath('code', 'room_capacity_exceeded');
 
-    $this->actingAs($student)
-        ->postJson('/api/v1/loans/rooms', [
+    $this->actingAs($organisasi)
+        ->postJson('/api/v1/organisasi/room-loans', [
             'room_id' => $smartclass['id'],
-            'purpose' => 'Rapat Proyek Perangkat Lunak',
-            'start_at' => '2026-12-02 09:00:00',
-            'end_at' => '2026-12-02 11:00:00',
+            'event_name' => 'Rapat Proyek Perangkat Lunak',
+            'pic_name' => 'Rafi Pratama',
+            'pic_phone' => '081299988877',
+            'booking_date' => $bookingDate,
+            'start_time' => '09:00',
+            'end_time' => '11:00',
             'attendee_count' => 25,
+            'spm_file' => UploadedFile::fake()->createWithContent('spm-25.pdf', $pdfContent),
         ])
         ->assertCreated()
-        ->assertJsonPath('data.status', 'pending');
+        ->assertJsonPath('data.status', 'pending_verification')
+        ->assertJsonPath('data.approval_code', null);
 });

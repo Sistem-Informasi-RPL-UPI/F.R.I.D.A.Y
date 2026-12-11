@@ -6,6 +6,7 @@ import {
   Building2,
   CalendarCheck2,
   CalendarRange,
+  ClipboardCheck,
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
@@ -178,6 +179,11 @@ export function AdminLayout({
       superAdminOnly: true,
     },
     {
+      to: '/admin/persetujuan-jadwal',
+      label: 'Persetujuan Perubahan Jadwal',
+      Icon: ClipboardCheck,
+    },
+    {
       to: '/admin/peminjaman-barang',
       label: 'Kelola Peminjaman Barang',
       Icon: Package,
@@ -227,6 +233,7 @@ export function AdminLayout({
     '/admin/dashboard': 'Dashboard Admin Akademik',
     '/admin/dosen': 'Master Data & Kelola Dosen',
     '/admin/daftar-mata-kuliah': 'Rekap Daftar Mata Kuliah',
+    '/admin/persetujuan-jadwal': 'Persetujuan Perubahan Jadwal & Gabung Kelas',
     '/admin/peminjaman-barang': 'Kelola Peminjaman Barang',
     '/admin/peminjaman-ruangan': 'Kelola Peminjaman Ruangan',
     '/admin/riwayat-layanan': 'Riwayat & Laporan Layanan',

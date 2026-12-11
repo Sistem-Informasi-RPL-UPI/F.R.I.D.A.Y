@@ -22,7 +22,7 @@ class AuthController extends Controller
 {
     public function me(Request $request): JsonResponse
     {
-        return (new UserResource($request->user()->loadMissing('organization')))
+        return (new UserResource($this->loadIdentityRelations($request->user())))
             ->response()
             ->header('Cache-Control', 'private, no-store');
     }
@@ -89,8 +89,12 @@ class AuthController extends Controller
             ...$data,
             'email' => strtolower($data['email']),
         ];
-        $status = Password::reset($credentials, function (User $user, string $password) use ($resetPassword, $credentials): void {
-            $resetPassword->reset($user, [...$credentials, 'password' => $password]);
+        $status = Password::reset($credentials, function (User $user, string $password) use ($resetPassword, $credentials, $request): void {
+            $resetPassword->reset($user, [
+                ...$credentials,
+                'password' => $password,
+                'password_confirmation' => $request->input('password_confirmation'),
+            ]);
         });
 
         if ($status !== Password::PASSWORD_RESET) {
@@ -127,16 +131,34 @@ class AuthController extends Controller
 
     public function updateProfile(Request $request): JsonResponse
     {
-        $validated = $request->validate([
-            'name' => ['sometimes', 'string', 'max:255'],
-            'phone' => ['nullable', 'string', 'max:24'],
-        ]);
-
         $user = $request->user();
+
+        if ($user->isPjMataKuliah()) {
+            $validated = $request->validate([
+                'phone' => ['nullable', 'string', 'max:24'],
+            ]);
+        } else {
+            $validated = $request->validate([
+                'name' => ['sometimes', 'string', 'max:255'],
+                'phone' => ['nullable', 'string', 'max:24'],
+            ]);
+        }
+
         $user->update($validated);
 
-        return (new UserResource($user->loadMissing('organization')))
+        return (new UserResource($this->loadIdentityRelations($user->fresh())))
             ->response()
             ->header('Cache-Control', 'private, no-store');
+    }
+
+    private function loadIdentityRelations(User $user): User
+    {
+        return $user->loadMissing([
+            'organization',
+            'studyProgram',
+            'activePjAssignment.scheduleRequirement.course',
+            'activePjAssignment.scheduleRequirement.studentClass',
+            'activePjAssignment.scheduleRequirement.lecturer',
+        ]);
     }
 }

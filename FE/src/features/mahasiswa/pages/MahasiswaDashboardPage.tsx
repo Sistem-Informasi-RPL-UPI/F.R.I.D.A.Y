@@ -162,18 +162,20 @@ export function MahasiswaDashboardPage() {
         </div>
 
         <div className="mhs-quick-access__cards">
-          {/* Card: Pinjam Ruangan */}
+          {/* Card: Perubahan Jadwal Ruangan PJ */}
           <Link
-            to="/peminjaman-ruangan"
+            to="/pj/ruangan"
             className="mhs-action-card mhs-action-card--primary"
           >
             <div className="mhs-action-card__icon-wrap">
               <Building2 size={20} strokeWidth={2} aria-hidden="true" />
             </div>
             <div className="mhs-action-card__info">
-              <span className="mhs-action-card__title">Pinjam Ruangan</span>
+              <span className="mhs-action-card__title">
+                Perubahan Jadwal Ruangan (PJ)
+              </span>
               <span className="mhs-action-card__sub">
-                Pilih gedung, lantai &amp; cek ketersediaan ruang
+                Pilih gedung, lantai &amp; ajukan pindah jadwal kuliah
               </span>
             </div>
             <ArrowRight

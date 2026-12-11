@@ -7,7 +7,12 @@ import { Link, useLocation, useNavigate } from 'react-router';
 import { z } from 'zod';
 import { ApiError } from '../../../shared/api/client';
 import { Alert, Button } from '../../../shared/ui';
-import { authQueryKey, login, type AuthUser } from '../api/authApi';
+import {
+  authQueryKey,
+  getDefaultHomeRoute,
+  login,
+  type AuthUser,
+} from '../api/authApi';
 
 const loginSchema = z.object({
   email: z.email('Masukkan alamat email yang valid.'),
@@ -35,7 +40,12 @@ const SUPER_ADMIN_ONLY_PREFIXES = [
 
 function isPathAllowedForRole(path: string, role: AuthUser['role']): boolean {
   const pathname = path.split(/[?#]/, 1)[0] ?? '/';
-  if (role === 'student' || role === 'organization') {
+  if (
+    role === 'student' ||
+    role === 'organization' ||
+    role === 'pj_mata_kuliah' ||
+    role === 'organisasi'
+  ) {
     return !pathname.startsWith('/admin');
   }
   if (
@@ -109,7 +119,7 @@ export function LoginPage() {
       const home =
         user.role === 'student' || user.role === 'organization'
           ? '/'
-          : '/admin/dashboard';
+          : getDefaultHomeRoute(user.role);
       const target =
         isLocalPath(from) && isPathAllowedForRole(from, user.role)
           ? from

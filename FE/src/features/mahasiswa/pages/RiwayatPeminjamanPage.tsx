@@ -8,7 +8,7 @@ import {
 } from '../api/roomBookingApi';
 import { DEMO_VERIFIED_USERS, loadLoanState } from '../data/peminjamanBarang';
 import type { ItemLoanRecord } from '../data/peminjamanBarang';
-import type { RoomBookingRecord } from '../data/campusBuildings';
+import type { RoomBookingRecord } from '../api/roomBookingApi';
 import './RiwayatPeminjamanPage.css';
 
 type HistoryRole = 'pj_mahasiswa' | 'organisasi_mahasiswa';

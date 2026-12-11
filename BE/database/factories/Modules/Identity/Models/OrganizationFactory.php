@@ -10,6 +10,8 @@ use Illuminate\Database\Eloquent\Factories\Factory;
  */
 class OrganizationFactory extends Factory
 {
+    protected $model = Organization::class;
+
     /**
      * Define the model's default state.
      *

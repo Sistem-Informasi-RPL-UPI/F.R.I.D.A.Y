@@ -38,7 +38,8 @@ export function AccountManagementPage() {
   const queryClient = useQueryClient();
   const accountFormRef = useRef<HTMLFormElement | null>(null);
   const domainFormRef = useRef<HTMLFormElement | null>(null);
-  const [role, setRole] = useState<AuthUser['role']>('organization');
+  const [role, setRole] =
+    useState<Exclude<AuthUser['role'], null>>('organization');
   const [formError, setFormError] = useState<string | null>(null);
   const accounts = useQuery({
     queryKey: accountKey,
@@ -234,7 +235,7 @@ export function AccountManagementPage() {
               id="account-role"
               value={role}
               onChange={(event) =>
-                setRole(event.target.value as AuthUser['role'])
+                setRole(event.target.value as Exclude<AuthUser['role'], null>)
               }
               disabled={createAccount.isPending}
             >

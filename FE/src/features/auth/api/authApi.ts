@@ -4,17 +4,70 @@ import {
   ensureCsrfCookie,
 } from '../../../shared/api/client';
 
+export type UserRole =
+  | 'student'
+  | 'organization'
+  | 'sarpras'
+  | 'super_admin'
+  | 'admin'
+  | 'pj_mata_kuliah'
+  | 'organisasi'
+  | null;
+
+export interface AuthStudyProgram {
+  id: number;
+  code: string;
+  name: string;
+  degree?: string;
+}
+
+export interface AuthActivePjAssignment {
+  id: number;
+  schedule_requirement_id: number;
+  status: 'pending' | 'approved' | 'rejected';
+  rejection_reason: string | null;
+  course_code: string | null;
+  course_name: string | null;
+  class_name: string | null;
+  lecturer_name: string | null;
+  lecturer_nip: string | null;
+}
+
 export interface AuthUser {
   id: number;
   name: string;
   email: string;
-  role: 'student' | 'organization' | 'sarpras' | 'super_admin';
+  role: UserRole;
   nim_nip: string | null;
+  study_program_id?: number | null;
+  study_program?: AuthStudyProgram | null;
   phone: string | null;
   is_active: boolean;
-  email_verified_at: string | null;
-  activated_at: string | null;
-  organization: OrganizationProfile | null;
+  email_verified_at?: string | null;
+  activated_at?: string | null;
+  organization?: OrganizationProfile | null;
+  active_pj_assignment?: AuthActivePjAssignment | null;
+}
+
+export const AUTH_ME_QUERY_KEY = ['auth', 'me'] as const;
+
+export function getDefaultHomeRoute(role: UserRole): string {
+  switch (role) {
+    case 'admin':
+    case 'super_admin':
+    case 'sarpras':
+      return '/admin/dashboard';
+    case 'pj_mata_kuliah':
+      return '/pj/jadwal';
+    case 'student':
+      return '/pj';
+    case 'organisasi':
+      return '/organisasi/ruangan';
+    case 'organization':
+      return '/organisasi';
+    default:
+      return '/login';
+  }
 }
 
 export interface OrganizationProfile {

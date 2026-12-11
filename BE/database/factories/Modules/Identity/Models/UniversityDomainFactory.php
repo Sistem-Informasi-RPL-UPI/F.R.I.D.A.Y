@@ -10,6 +10,8 @@ use Illuminate\Database\Eloquent\Factories\Factory;
  */
 class UniversityDomainFactory extends Factory
 {
+    protected $model = UniversityDomain::class;
+
     /**
      * Define the model's default state.
      *
