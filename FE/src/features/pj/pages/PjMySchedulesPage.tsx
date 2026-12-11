@@ -2,32 +2,70 @@ import { useQuery } from '@tanstack/react-query';
 import {
   ArrowRightLeft,
   Calendar,
+  CheckCircle2,
+  Clock,
   Loader2,
   MapPin,
+  RefreshCw,
   ShieldAlert,
   UserCheck,
 } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { ApiError, shouldUseBackendApi } from '../../../shared/api/client';
-import { Alert, Badge, Button, Card } from '../../../shared/ui';
+import { Alert, Badge, Button, Card, Skeleton } from '../../../shared/ui';
 import { useCurrentUser } from '../../auth';
 import {
   DEMO_PJ_USER,
+  fetchClaimedCourseSchedule,
   fetchMySchedules,
   PJ_QUERY_KEYS,
   type MyEffectiveScheduleItem,
 } from '../api/pjApi';
+import { PjClaimForm } from '../components/PjClaimForm';
+
+const DAY_LABELS: Record<string, string> = {
+  SENIN: 'Senin',
+  SELASA: 'Selasa',
+  RABU: 'Rabu',
+  KAMIS: 'Kamis',
+  JUMAT: 'Jumat',
+  SABTU: 'Sabtu',
+  MINGGU: 'Minggu',
+};
+
+function formatDayName(day: string): string {
+  const normalized = day.trim().toUpperCase();
+  return DAY_LABELS[normalized] ?? day;
+}
 
 export function PjMySchedulesPage() {
   const navigate = useNavigate();
   const useBackend = shouldUseBackendApi();
   const userQuery = useCurrentUser(useBackend);
   const user = useBackend ? (userQuery.data ?? DEMO_PJ_USER) : DEMO_PJ_USER;
+  const assignment = user.active_pj_assignment;
+  const hasClaimedCourse = assignment?.mata_kuliah_id != null;
+  const needsToken =
+    useBackend &&
+    (userQuery.data?.role === 'student' ||
+      userQuery.data?.role === 'pj_mata_kuliah') &&
+    !assignment;
 
   const schedulesQuery = useQuery({
     queryKey: PJ_QUERY_KEYS.mySchedules,
     queryFn: fetchMySchedules,
     retry: false,
+    enabled: !hasClaimedCourse && !needsToken,
+  });
+  const claimedSchedule = useQuery({
+    queryKey: [
+      'pj',
+      'claimed-course-schedule',
+      user.id,
+      assignment?.mata_kuliah_id,
+    ],
+    queryFn: fetchClaimedCourseSchedule,
+    enabled: useBackend && hasClaimedCourse,
   });
 
   function handleNavigateMove(item: MyEffectiveScheduleItem) {
@@ -41,6 +79,219 @@ export function PjMySchedulesPage() {
   const isUnapprovedError =
     schedulesQuery.error instanceof ApiError &&
     schedulesQuery.error.status === 403;
+
+  if (needsToken) {
+    return (
+      <div className="pj-page">
+        <PjClaimForm />
+      </div>
+    );
+  }
+
+  if (hasClaimedCourse && assignment) {
+    const metadataItems = [
+      assignment.prodi ? `Prodi ${assignment.prodi}` : null,
+      assignment.semester ? `Semester ${assignment.semester}` : null,
+      assignment.sks ? `${assignment.sks} SKS` : null,
+    ].filter((value): value is string => value !== null);
+
+    return (
+      <div className="pj-page">
+        <section className="pj-identity-strip" aria-label="Informasi PJ">
+          <div className="pj-identity-strip__items">
+            <div className="pj-identity-chip">
+              <span className="pj-identity-chip__label">PJ:</span>
+              <span className="pj-identity-chip__value">{user.name}</span>
+            </div>
+            <div className="pj-identity-chip">
+              <span className="pj-identity-chip__label">NIM:</span>
+              <span className="pj-identity-chip__value pj-mono">
+                {user.nim_nip ?? '-'}
+              </span>
+            </div>
+            <div className="pj-identity-chip">
+              <span className="pj-identity-chip__label">Email:</span>
+              <span className="pj-identity-chip__value">{user.email}</span>
+            </div>
+          </div>
+
+          <Badge tone="success">
+            <CheckCircle2 size={14} aria-hidden="true" />
+            <span>PJ Aktif</span>
+          </Badge>
+        </section>
+
+        <Card className="pj-active-course-card">
+          <div className="pj-active-course-card__badges">
+            <Badge tone="success">
+              <CheckCircle2 size={14} aria-hidden="true" />
+              <span>PJ Aktif</span>
+            </Badge>
+            {assignment.course_code ? (
+              <Badge tone="primary">
+                <span className="pj-mono">{assignment.course_code}</span>
+              </Badge>
+            ) : null}
+            {assignment.class_name ? (
+              <Badge tone="secondary">Kelas {assignment.class_name}</Badge>
+            ) : null}
+          </div>
+
+          <h2 className="pj-active-course-card__title">
+            {assignment.course_name ?? 'Mata Kuliah'}
+          </h2>
+
+          {metadataItems.length > 0 ? (
+            <p className="pj-active-course-card__meta">
+              {metadataItems.join(' · ')}
+            </p>
+          ) : null}
+
+          <p className="pj-active-course-card__note">
+            Status PJ Anda aktif tanpa perlu persetujuan admin. Hari, jam, dan
+            ruangan tampil otomatis begitu jadwal tersedia di Data Mata Kuliah.
+          </p>
+        </Card>
+
+        <section
+          className="pj-claimed-section"
+          aria-labelledby="pj-claimed-schedule-heading"
+        >
+          <div className="pj-toolbar-row">
+            <h3 id="pj-claimed-schedule-heading" className="pj-section-title">
+              Jadwal Kelas
+            </h3>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void claimedSchedule.refetch()}
+              disabled={claimedSchedule.isFetching}
+            >
+              <RefreshCw
+                size={15}
+                className={claimedSchedule.isFetching ? 'pj-spin' : undefined}
+                aria-hidden="true"
+              />
+              <span>Perbarui Jadwal</span>
+            </Button>
+          </div>
+
+          {claimedSchedule.isPending ? (
+            <div
+              role="status"
+              aria-live="polite"
+              className="pj-claimed-loading"
+            >
+              <p className="pj-page-subtitle">Memuat jadwal kelas...</p>
+              <div className="pj-cards-grid">
+                <Skeleton className="h-36 w-full rounded-[var(--radius-lg)]" />
+                <Skeleton className="h-36 w-full rounded-[var(--radius-lg)]" />
+              </div>
+            </div>
+          ) : claimedSchedule.isError ? (
+            <Alert tone="danger" role="alert">
+              <div className="pj-alert-row">
+                <span>Jadwal kelas belum dapat dimuat dari server.</span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void claimedSchedule.refetch()}
+                >
+                  Coba Lagi
+                </Button>
+              </div>
+            </Alert>
+          ) : claimedSchedule.data.length === 0 ? (
+            <Card className="pj-empty-schedule">
+              <div className="pj-empty-schedule__icon" aria-hidden="true">
+                <Calendar size={22} />
+              </div>
+              <h4 className="pj-empty-schedule__title">
+                Jadwal kelas belum tersedia
+              </h4>
+              <p className="pj-empty-schedule__desc">
+                Status PJ Anda tetap aktif. Hari, jam, dan ruangan akan tampil
+                di sini begitu jadwal tersedia di Data Mata Kuliah.
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void claimedSchedule.refetch()}
+              >
+                Periksa Ulang Jadwal
+              </Button>
+            </Card>
+          ) : (
+            <ul
+              className="pj-cards-grid pj-claimed-schedule-list"
+              aria-label="Jadwal kelas"
+            >
+              {claimedSchedule.data.map((segment) => (
+                <li key={segment.id}>
+                  <article className="pj-schedule-card">
+                    <div className="pj-schedule-card__top">
+                      <h4 className="pj-schedule-card__course">
+                        {formatDayName(segment.day)}
+                      </h4>
+                      {segment.badgeLabel ? (
+                        <Badge tone="secondary">
+                          Sesi {segment.badgeLabel}
+                        </Badge>
+                      ) : null}
+                    </div>
+
+                    <div className="pj-schedule-card__details">
+                      <div className="pj-schedule-card__detail-row">
+                        <Calendar size={15} aria-hidden="true" />
+                        <div>
+                          <span className="pj-claimed-detail-label">
+                            Hari:{' '}
+                          </span>
+                          <span>{formatDayName(segment.day)}</span>
+                        </div>
+                      </div>
+                      <div className="pj-schedule-card__detail-row">
+                        <Clock size={15} aria-hidden="true" />
+                        <div>
+                          <span className="pj-claimed-detail-label">Jam: </span>
+                          <span className="pj-mono">{segment.timeDisplay}</span>
+                        </div>
+                      </div>
+                      <div className="pj-schedule-card__detail-row">
+                        <MapPin size={15} aria-hidden="true" />
+                        <div>
+                          <span className="pj-claimed-detail-label">
+                            Ruangan:{' '}
+                          </span>
+                          {segment.roomKode ? (
+                            <>
+                              <strong className="pj-mono">
+                                {segment.roomKode}
+                              </strong>
+                              <span>
+                                {' '}
+                                · {segment.roomLabel}
+                                {segment.gedung ? ` (${segment.gedung})` : ''}
+                              </span>
+                            </>
+                          ) : (
+                            <span>{segment.roomLabel}</span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </article>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+    );
+  }
 
   return (
     <div className="pj-page">
@@ -96,8 +347,7 @@ export function PjMySchedulesPage() {
               }}
               aria-hidden="true"
             />
-            Akun PJ Anda belum memiliki penugasan kelas aktif. Silakan hubungi
-            admin untuk penetapan penugasan PJ mata kuliah.
+            Akun Anda belum memiliki penugasan PJ aktif.
           </Alert>
         </Card>
       ) : schedulesQuery.isError ? (
@@ -197,7 +447,7 @@ export function PjMySchedulesPage() {
                     <span>
                       {slot.day_name} •{' '}
                       <span className="pj-mono">
-                        {slot.start_time} – {slot.end_time}
+                        {slot.start_time} - {slot.end_time}
                       </span>
                     </span>
                   </div>
@@ -212,7 +462,7 @@ export function PjMySchedulesPage() {
                     </span>
                     , {item.original_slot.day_name}{' '}
                     <span className="pj-mono">
-                      {item.original_slot.start_time}–
+                      {item.original_slot.start_time}-
                       {item.original_slot.end_time}
                     </span>
                   </Alert>

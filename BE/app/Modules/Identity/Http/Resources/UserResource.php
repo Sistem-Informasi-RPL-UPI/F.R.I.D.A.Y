@@ -27,17 +27,23 @@ class UserResource extends JsonResource
             $assignment = $this->activePjAssignment;
             $requirement = $assignment->relationLoaded('scheduleRequirement') ? $assignment->scheduleRequirement : null;
             $course = $requirement && $requirement->relationLoaded('course') ? $requirement->course : null;
+            $courseStudyProgram = $course && $course->relationLoaded('studyProgram') ? $course->studyProgram : null;
             $studentClass = $requirement && $requirement->relationLoaded('studentClass') ? $requirement->studentClass : null;
             $lecturer = $requirement && $requirement->relationLoaded('lecturer') ? $requirement->lecturer : null;
+            $claimedCourse = $assignment->relationLoaded('mataKuliah') ? $assignment->mataKuliah : null;
 
             $activePjAssignment = [
                 'id' => $assignment->id,
                 'schedule_requirement_id' => $assignment->schedule_requirement_id,
+                'mata_kuliah_id' => $claimedCourse?->id,
                 'status' => $assignment->status,
                 'rejection_reason' => $assignment->rejection_reason,
-                'course_code' => $course?->code,
-                'course_name' => $course?->name,
-                'class_name' => $studentClass?->name,
+                'course_code' => $claimedCourse?->kode ?? $course?->code,
+                'course_name' => $claimedCourse?->nama ?? $course?->name,
+                'class_name' => $claimedCourse?->kelas ?? $studentClass?->name,
+                'prodi' => $claimedCourse?->prodi ?? $courseStudyProgram?->code,
+                'sks' => $claimedCourse?->sks !== null ? (int) $claimedCourse->sks : ($course?->sks !== null ? (int) $course->sks : null),
+                'semester' => $claimedCourse?->semester,
                 'lecturer_name' => $lecturer?->name,
                 'lecturer_nip' => $lecturer?->nip,
             ];

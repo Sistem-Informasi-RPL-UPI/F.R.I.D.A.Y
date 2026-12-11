@@ -10,6 +10,7 @@ use App\Modules\Identity\Models\UniversityDomain;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
@@ -280,6 +281,38 @@ class AccountController extends Controller
         });
 
         return response()->json(['data' => (new UserResource($user->fresh()->load('organization')))->resolve()]);
+    }
+
+    public function destroy(Request $request, User $user): Response|JsonResponse
+    {
+        Gate::authorize('delete', $user);
+        $actorId = $request->user()->id;
+        if ($user->id === $actorId) {
+            return response()->json(['message' => 'Anda tidak dapat menghapus akun sendiri.', 'code' => 'self_deletion_forbidden'], 403);
+        }
+
+        DB::transaction(function () use ($actorId, $user): void {
+            $accounts = User::query()->whereKey([$actorId, $user->id])
+                ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $actor = $accounts->get($actorId);
+            $target = $accounts->get($user->id);
+            abort_unless($actor?->canUseAccount(), 403);
+            abort_if($target === null, 404);
+            Gate::forUser($actor)->authorize('delete', $target);
+
+            $target->forceFill(['is_active' => false, 'remember_token' => null])->save();
+            $target->delete();
+            DB::table('sessions')->where('user_id', $target->id)->delete();
+            Password::deleteToken($target);
+            AuditLog::query()->create([
+                'actor_id' => $actorId,
+                'subject_id' => $target->id,
+                'action' => 'account.deleted',
+                'changes' => ['is_active' => false],
+            ]);
+        });
+
+        return response()->noContent();
     }
 
     public function resendInvite(Request $request, User $user): JsonResponse

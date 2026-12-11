@@ -15,7 +15,10 @@ export function StudentWorkspaceLayout() {
           ? auth.data.organization?.name
             ? `Ormawa • ${auth.data.organization.name}`
             : 'Ormawa'
-          : 'Mahasiswa';
+          : auth.data?.role === 'student' &&
+              auth.data.active_pj_assignment?.status === 'approved'
+            ? 'PJ Mata Kuliah'
+            : 'Mahasiswa';
 
   return (
     <MahasiswaLayout

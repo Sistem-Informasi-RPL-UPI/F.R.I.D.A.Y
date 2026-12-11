@@ -24,6 +24,7 @@ export { AdminWorkspaceLayout } from './components/AdminWorkspaceLayout';
 export { useAuth, useLogout } from './hooks/useAuth';
 export { useCurrentUser } from './hooks/useCurrentUser';
 export { LoginPage } from './pages/LoginPage';
+export { RegisterPage } from './pages/RegisterPage';
 export { CompleteProfilePage } from './pages/CompleteProfilePage';
 export { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 export { ResetPasswordPage } from './pages/ResetPasswordPage';

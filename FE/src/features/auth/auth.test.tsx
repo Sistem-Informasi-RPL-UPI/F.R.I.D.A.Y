@@ -18,6 +18,7 @@ import { StudentWorkspaceLayout } from './components/StudentWorkspaceLayout';
 import { AccountManagementPage } from './pages/AccountManagementPage';
 import { CompleteProfilePage } from './pages/CompleteProfilePage';
 import { LoginPage } from './pages/LoginPage';
+import { RegisterPage } from './pages/RegisterPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { UnauthorizedPage } from './pages/UnauthorizedPage';
 
@@ -95,10 +96,7 @@ function renderAuthRoutes(initialPath: string, initialUser?: AuthUser | null) {
               </Route>
             </Route>
             <Route path="/login" element={<LoginPage />} />
-            <Route
-              path="/register"
-              element={<Navigate to="/login" replace />}
-            />
+            <Route path="/register" element={<RegisterPage />} />
             <Route
               path="/verify-email"
               element={<Navigate to="/login" replace />}
@@ -316,23 +314,20 @@ describe('Identity authentication, route guards, and auth pages', () => {
     expect(screen.queryByText('Organisasi Home')).toBeNull();
   });
 
-  it('redirects /register and /verify-email to /login and hides self-registration links', async () => {
-    renderAuthRoutes('/register');
+  it('lets students open self-registration from the login page', async () => {
+    renderAuthRoutes('/login');
+    fireEvent.click(
+      screen.getByRole('link', { name: 'Daftar dengan email universitas' }),
+    );
     await waitFor(() => {
       expect(
-        screen.getByRole('heading', { name: 'Login Akun UPI' }),
+        screen.getByRole('heading', { name: 'Buat akun mahasiswa' }),
       ).toBeTruthy();
     });
-    expect(
-      screen.getByText(
-        'Akses Portal UPI hanya melalui undangan administrator.',
-      ),
-    ).toBeTruthy();
-    expect(screen.queryByRole('link', { name: /Daftar di sini/i })).toBeNull();
-    expect(
-      screen.queryByRole('link', { name: /Verifikasi di sini/i }),
-    ).toBeNull();
+    expect(screen.getByLabelText('Email universitas')).toBeTruthy();
+  });
 
+  it('redirects the old verification page to login', async () => {
     renderAuthRoutes('/verify-email');
     await waitFor(() => {
       expect(
@@ -788,5 +783,129 @@ describe('Identity authentication, route guards, and auth pages', () => {
         }),
       );
     });
+  });
+
+  it('validates email and course token, shows confirmation with course, and handles 422/409 errors on /register', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue({
+      status: 204,
+      data: undefined,
+    });
+    const reqSpy = vi
+      .spyOn(apiClient, 'request')
+      .mockResolvedValueOnce({
+        status: 202,
+        data: {
+          message: 'Tautan aktivasi telah dikirim ke email universitas Anda.',
+          course: {
+            id: 55,
+            code: 'RPL301',
+            name: 'Verifikasi dan Validasi Perangkat Lunak',
+            class_name: '3A',
+          },
+        },
+      })
+      .mockRejectedValueOnce(
+        new ApiError(
+          'Gunakan email universitas yang diizinkan untuk mendaftar.',
+          422,
+          'university_domain_not_allowed',
+        ),
+      )
+      .mockRejectedValueOnce(
+        new ApiError(
+          'Kelas ini sudah memiliki PJ.',
+          409,
+          'requirement_already_assigned',
+        ),
+      );
+
+    renderAuthRoutes('/register');
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /Kirim tautan aktivasi/i }),
+    );
+    expect(
+      await screen.findByText('Email universitas wajib diisi.'),
+    ).toBeTruthy();
+    expect(screen.getByText('Token mata kuliah wajib diisi.')).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('Email universitas'), {
+      target: { value: 'invalid-email' },
+    });
+    const tokenInput = screen.getByLabelText(
+      'Token mata kuliah',
+    ) as HTMLInputElement;
+    fireEvent.change(tokenInput, {
+      target: { value: 'abc' },
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: /Kirim tautan aktivasi/i }),
+    );
+    expect(
+      await screen.findByText('Masukkan alamat email universitas yang valid.'),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Token harus 8 karakter huruf kapital atau angka (tanpa I, O, 0, 1).',
+      ),
+    ).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('Email universitas'), {
+      target: { value: 'mahasiswa@upi.edu' },
+    });
+    fireEvent.change(tokenInput, {
+      target: { value: ' a7k9m2p4 ' },
+    });
+    expect(tokenInput.value).toBe('A7K9M2P4');
+    expect(screen.getByText('8/8')).toBeTruthy();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /Kirim tautan aktivasi/i }),
+    );
+
+    await waitFor(() => {
+      expect(reqSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: '/api/v1/auth/register',
+          method: 'POST',
+          data: { email: 'mahasiswa@upi.edu', token: 'A7K9M2P4' },
+        }),
+      );
+    });
+
+    expect(await screen.findByText('mahasiswa@upi.edu')).toBeTruthy();
+    expect(screen.getByText('PJ Langsung Aktif')).toBeTruthy();
+    expect(screen.getByText('RPL301')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Ke Halaman Masuk' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Gunakan email lain' }));
+    const emailInput = (await screen.findByLabelText(
+      'Email universitas',
+    )) as HTMLInputElement;
+    const resetTokenInput = screen.getByLabelText(
+      'Token mata kuliah',
+    ) as HTMLInputElement;
+    expect(emailInput.value).toBe('');
+    expect(resetTokenInput.value).toBe('');
+
+    fireEvent.change(emailInput, { target: { value: 'user@gmail.com' } });
+    fireEvent.change(resetTokenInput, { target: { value: 'A7K9M2P4' } });
+    fireEvent.click(
+      screen.getByRole('button', { name: /Kirim tautan aktivasi/i }),
+    );
+
+    expect(
+      await screen.findByText(
+        'Gunakan email universitas yang diizinkan untuk mendaftar.',
+      ),
+    ).toBeTruthy();
+
+    fireEvent.change(emailInput, { target: { value: 'lain@upi.edu' } });
+    fireEvent.click(
+      screen.getByRole('button', { name: /Kirim tautan aktivasi/i }),
+    );
+    expect(
+      await screen.findByText('Kelas ini sudah memiliki PJ.'),
+    ).toBeTruthy();
   });
 });

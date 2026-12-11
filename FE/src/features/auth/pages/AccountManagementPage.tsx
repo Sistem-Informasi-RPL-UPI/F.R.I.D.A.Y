@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { clsx } from 'clsx';
 import {
   Globe,
   Loader2,
@@ -10,6 +9,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
+import { ConfirmDialog } from '@/shared/components';
 import {
   ApiError,
   apiRequest,
@@ -22,6 +22,11 @@ import {
   FormField,
   Input,
   Pagination,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Tabs,
   TabsContent,
   TabsList,
@@ -42,6 +47,14 @@ import { useAuth } from '../hooks/useAuth';
 import '../styles/accountManagement.css';
 
 type RoleFilter = 'all' | ManagedAccountRole;
+
+const roleFilterOptions = [
+  { value: 'all' as const, label: 'Semua jenis akun' },
+  ...ACCOUNT_ROLE_OPTIONS.map(({ role, shortLabel }) => ({
+    value: role,
+    label: shortLabel,
+  })),
+];
 
 const PAGE_SIZE = 25;
 const accountKey = ['auth', 'accounts'] as const;
@@ -75,6 +88,7 @@ export function AccountManagementPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [domainError, setDomainError] = useState<string | null>(null);
   const [resendingUserId, setResendingUserId] = useState<number | null>(null);
+  const [accountToDelete, setAccountToDelete] = useState<AuthUser | null>(null);
 
   const accounts = useQuery({
     queryKey: accountKey,
@@ -202,6 +216,29 @@ export function AccountManagementPage() {
       setResendingUserId(null);
     },
   });
+
+  const deleteAccountMutation = useMutation({
+    mutationFn: async (userId: number) => {
+      await ensureCsrfCookie();
+      await apiRequest(`/api/v1/auth/users/${userId}`, { method: 'DELETE' });
+    },
+    onSuccess: async () => {
+      setAccountToDelete(null);
+      setActionError(null);
+      await queryClient.invalidateQueries({ queryKey: accountKey });
+      toast.success('Akun berhasil dihapus.');
+    },
+    onError: (error) => {
+      toast.error(
+        error instanceof ApiError ? error.message : 'Akun tidak dapat dihapus.',
+      );
+    },
+  });
+
+  const isAccountMutating =
+    statusMutation.isPending ||
+    resendInviteMutation.isPending ||
+    deleteAccountMutation.isPending;
 
   const allAccounts = useMemo(() => accounts.data?.data ?? [], [accounts.data]);
 
@@ -333,43 +370,30 @@ export function AccountManagementPage() {
               />
             </div>
 
-            <div
-              className="acc-filters"
-              role="group"
-              aria-label="Filter jenis akun"
-            >
-              <button
-                type="button"
-                className={clsx(
-                  'acc-filter-pill',
-                  roleFilter === 'all' && 'acc-filter-pill--active',
-                )}
-                aria-pressed={roleFilter === 'all'}
-                onClick={() => {
-                  setRoleFilter('all');
+            <Select<RoleFilter>
+              items={roleFilterOptions}
+              value={roleFilter}
+              onValueChange={(value) => {
+                if (value) {
+                  setRoleFilter(value);
                   setCurrentPage(1);
-                }}
+                }
+              }}
+            >
+              <SelectTrigger
+                className="acc-role-filter"
+                aria-label="Filter jenis akun"
               >
-                Semua
-              </button>
-              {ACCOUNT_ROLE_OPTIONS.map((option) => (
-                <button
-                  key={option.role}
-                  type="button"
-                  className={clsx(
-                    'acc-filter-pill',
-                    roleFilter === option.role && 'acc-filter-pill--active',
-                  )}
-                  aria-pressed={roleFilter === option.role}
-                  onClick={() => {
-                    setRoleFilter(option.role);
-                    setCurrentPage(1);
-                  }}
-                >
-                  {option.shortLabel}
-                </button>
-              ))}
-            </div>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {roleFilterOptions.map(({ value, label }) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
 
           {actionError ? (
@@ -498,21 +522,18 @@ export function AccountManagementPage() {
                           <td data-label="Status">
                             <Badge tone={status.tone}>{status.label}</Badge>
                           </td>
-                          <td data-label="Aksi">
+                          <td>
                             {isSelf ? (
                               <span className="acc-self-label">Akun Anda</span>
                             ) : (
-                              <div className="flex flex-wrap items-center justify-end gap-2">
+                              <div className="acc-table__actions flex flex-wrap items-center justify-end gap-2">
                                 {user.is_active && !user.activated_at ? (
                                   <Button
                                     type="button"
                                     size="sm"
                                     variant="outline"
                                     isLoading={resendingUserId === user.id}
-                                    disabled={
-                                      statusMutation.isPending ||
-                                      resendInviteMutation.isPending
-                                    }
+                                    disabled={isAccountMutating}
                                     onClick={() =>
                                       resendInviteMutation.mutate(user.id)
                                     }
@@ -526,10 +547,7 @@ export function AccountManagementPage() {
                                   variant={
                                     user.is_active ? 'danger' : 'primary'
                                   }
-                                  disabled={
-                                    statusMutation.isPending ||
-                                    resendInviteMutation.isPending
-                                  }
+                                  disabled={isAccountMutating}
                                   onClick={() =>
                                     statusMutation.mutate({
                                       userId: user.id,
@@ -538,6 +556,15 @@ export function AccountManagementPage() {
                                   }
                                 >
                                   {user.is_active ? 'Nonaktifkan' : 'Aktifkan'}
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  aria-label={`Hapus akun ${user.email}`}
+                                  disabled={isAccountMutating}
+                                  onClick={() => setAccountToDelete(user)}
+                                >
+                                  Hapus
                                 </Button>
                               </div>
                             )}
@@ -684,6 +711,29 @@ export function AccountManagementPage() {
           )}
         </TabsContent>
       </Tabs>
+
+      <ConfirmDialog
+        open={accountToDelete !== null}
+        onOpenChange={(open) => {
+          if (!open && !deleteAccountMutation.isPending) {
+            setAccountToDelete(null);
+          }
+        }}
+        title="Hapus akun?"
+        description={
+          accountToDelete
+            ? `Akun ${accountToDelete.name} (${accountToDelete.email}) akan kehilangan akses. Riwayat aktivitasnya tetap tersimpan.`
+            : undefined
+        }
+        tone="destructive"
+        confirmLabel="Hapus akun"
+        isLoading={deleteAccountMutation.isPending}
+        onConfirm={() => {
+          if (accountToDelete) {
+            deleteAccountMutation.mutate(accountToDelete.id);
+          }
+        }}
+      />
 
       <InviteAccountDialog
         open={inviteOpen}

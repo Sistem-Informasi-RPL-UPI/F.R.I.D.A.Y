@@ -519,15 +519,19 @@ class RoomAvailabilityService
             ])
             ->first();
 
-        if ($assignment === null || $assignment->scheduleRequirement === null) {
+        if ($assignment === null) {
             throw new ScheduleChangeDomainException(
-                'Akun Anda belum memiliki penugasan PJ yang disetujui admin.',
+                'Akun Anda belum memiliki penugasan PJ aktif.',
                 'pj_assignment_not_approved',
                 403,
             );
         }
 
         $requirement = $assignment->scheduleRequirement;
+        if ($requirement === null) {
+            return [];
+        }
+
         $approvedRun = $this->resolveApprovedRun(null, $requirement->academic_period_id);
         if ($approvedRun === null) {
             return [];

@@ -17,6 +17,7 @@ import {
   ForgotPasswordPage,
   LoginPage,
   ProtectedRoute,
+  RegisterPage,
   ResetPasswordPage,
   RoleGuard,
   StudentWorkspaceLayout,
@@ -104,6 +105,7 @@ export function App() {
   // Portal Mahasiswa, Area Admin Jadwal, dan halaman autentikasi memakai layout mandiri tanpa Navbar ganda
   const isAuthRoute =
     location.pathname === '/login' ||
+    location.pathname === '/register' ||
     location.pathname === '/complete-profile' ||
     location.pathname === '/forgot-password' ||
     location.pathname === '/reset-password' ||
@@ -378,7 +380,7 @@ export function App() {
         </Route>
 
         <Route path="/login" element={<LoginPage />} />
-        <Route path="/register" element={<Navigate to="/login" replace />} />
+        <Route path="/register" element={<RegisterPage />} />
         <Route
           path="/verify-email"
           element={<Navigate to="/login" replace />}

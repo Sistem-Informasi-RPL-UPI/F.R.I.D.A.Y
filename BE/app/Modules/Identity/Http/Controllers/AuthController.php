@@ -6,6 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Modules\Identity\Actions\ResetPassword;
 use App\Modules\Identity\Http\Resources\UserResource;
+use App\Modules\Identity\Models\UniversityDomain;
+use App\Modules\MataKuliah\Models\MataKuliah;
+use App\Modules\ScheduleChanges\Models\PjAssignment;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -17,6 +20,162 @@ use Symfony\Component\HttpFoundation\Response;
 
 class AuthController extends Controller
 {
+    public function register(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'email' => ['required', 'email', 'max:255'],
+            'token' => ['required', 'string', 'regex:/^[A-HJ-NP-Z2-9]{8}$/i'],
+        ], [
+            'email.required' => 'Email universitas wajib diisi.',
+            'email.email' => 'Masukkan alamat email universitas yang valid.',
+            'token.required' => 'Token mata kuliah wajib diisi.',
+            'token.regex' => 'Token mata kuliah harus terdiri dari 8 karakter yang valid.',
+        ]);
+        $email = strtolower(trim($data['email']));
+        $token = strtoupper(trim($data['token']));
+
+        if (! UniversityDomain::allows($email)) {
+            return response()->json([
+                'message' => 'Gunakan email universitas yang diizinkan untuk mendaftar.',
+                'code' => 'university_domain_not_allowed',
+                'errors' => [
+                    'email' => ['Gunakan email universitas yang diizinkan untuk mendaftar.'],
+                ],
+            ], 422);
+        }
+
+        /** @var array{status: int, should_send_link: bool, body: array<string, mixed>} $result */
+        $result = DB::transaction(function () use ($email, $token): array {
+            $course = MataKuliah::query()->where('pjmk_token', $token)->lockForUpdate()->first();
+            if ($course === null) {
+                return [
+                    'status' => 422,
+                    'should_send_link' => false,
+                    'body' => [
+                        'message' => 'Token mata kuliah tidak valid.',
+                        'code' => 'invalid_course_token',
+                        'errors' => [
+                            'token' => ['Token mata kuliah tidak valid.'],
+                        ],
+                    ],
+                ];
+            }
+
+            $coursePayload = [
+                'id' => $course->id,
+                'code' => $course->kode,
+                'name' => $course->nama,
+                'class_name' => $course->kelas,
+            ];
+
+            $activeAssignment = PjAssignment::query()
+                ->with('user')
+                ->where('mata_kuliah_id', $course->id)
+                ->where('status', PjAssignment::STATUS_APPROVED)
+                ->whereHas('user')
+                ->lockForUpdate()
+                ->first();
+
+            if ($activeAssignment !== null) {
+                $owner = $activeAssignment->user;
+                if (
+                    $owner !== null
+                    && $owner->email === $email
+                    && $owner->role === 'student'
+                    && $owner->is_active
+                    && $owner->activated_at === null
+                ) {
+                    return [
+                        'status' => 202,
+                        'should_send_link' => true,
+                        'body' => [
+                            'message' => 'Tautan aktivasi telah dikirim ke email universitas Anda.',
+                            'course' => $coursePayload,
+                        ],
+                    ];
+                }
+
+                return [
+                    'status' => 409,
+                    'should_send_link' => false,
+                    'body' => [
+                        'message' => 'Kelas ini sudah memiliki PJ.',
+                        'code' => 'requirement_already_assigned',
+                        'errors' => [
+                            'token' => ['Kelas ini sudah memiliki PJ.'],
+                        ],
+                    ],
+                ];
+            }
+
+            $existingUser = User::withTrashed()->where('email', $email)->lockForUpdate()->first();
+            if ($existingUser !== null) {
+                if (
+                    $existingUser->trashed()
+                    || ! $existingUser->is_active
+                    || $existingUser->role !== 'student'
+                    || $existingUser->activated_at !== null
+                ) {
+                    return [
+                        'status' => 409,
+                        'should_send_link' => false,
+                        'body' => [
+                            'message' => 'Email ini sudah terdaftar. Silakan masuk dengan akun Anda.',
+                            'code' => 'email_already_registered',
+                            'errors' => [
+                                'email' => ['Email ini sudah terdaftar. Silakan masuk dengan akun Anda.'],
+                            ],
+                        ],
+                    ];
+                }
+
+                if ($existingUser->activePjAssignment()->exists()) {
+                    return [
+                        'status' => 409,
+                        'should_send_link' => false,
+                        'body' => [
+                            'message' => 'Email ini sudah terdaftar sebagai PJ untuk kelas lain.',
+                            'code' => 'pj_assignment_already_exists',
+                            'errors' => [
+                                'email' => ['Email ini sudah terdaftar sebagai PJ untuk kelas lain.'],
+                            ],
+                        ],
+                    ];
+                }
+
+                $user = $existingUser;
+            } else {
+                $user = User::query()->create([
+                    'name' => strstr($email, '@', true) ?: 'Mahasiswa',
+                    'email' => $email,
+                    'password' => Hash::make(str()->random(64)),
+                    'role' => 'student',
+                    'is_active' => true,
+                ]);
+            }
+
+            $user->pjAssignments()->create([
+                'mata_kuliah_id' => $course->id,
+                'status' => PjAssignment::STATUS_APPROVED,
+            ]);
+
+            return [
+                'status' => 202,
+                'should_send_link' => true,
+                'body' => [
+                    'message' => 'Tautan aktivasi telah dikirim ke email universitas Anda.',
+                    'course' => $coursePayload,
+                ],
+            ];
+        });
+
+        if ($result['should_send_link']) {
+            Password::sendResetLink(['email' => $email]);
+        }
+
+        return response()->json($result['body'], $result['status']);
+    }
+
     public function me(Request $request): JsonResponse
     {
         return (new UserResource($this->loadIdentityRelations($request->user())))
@@ -192,6 +351,7 @@ class AuthController extends Controller
             'activePjAssignment.scheduleRequirement.course',
             'activePjAssignment.scheduleRequirement.studentClass',
             'activePjAssignment.scheduleRequirement.lecturer',
+            'activePjAssignment.mataKuliah',
         ]);
     }
 }

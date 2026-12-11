@@ -346,7 +346,8 @@ export function LoginPage() {
         </div>
 
         <p className="login-panel__note">
-          Akses Portal UPI hanya melalui undangan administrator.
+          PJ Mata Kuliah baru?{' '}
+          <Link to="/register">Daftar dengan email universitas</Link>
         </p>
       </section>
     </main>

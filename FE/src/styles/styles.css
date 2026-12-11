@@ -4563,15 +4563,10 @@
 }
 
 .login-card .ds-field__label {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  padding: 0;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-  border: 0;
+  display: block;
+  font-size: var(--text-body-sm-size);
+  font-weight: 600;
+  color: var(--color-ink-primary);
 }
 
 .login-card .ds-input {
@@ -4832,7 +4827,85 @@
 }
 
 .login-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   color: var(--color-primary);
+}
+
+.register-sent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background-color: var(--color-primary-tint);
+}
+
+.register-sent__label {
+  font-size: var(--text-caption-size);
+  font-weight: 600;
+  color: var(--color-ink-muted);
+}
+
+.register-sent__email {
+  font-family: var(--font-mono);
+  font-size: var(--text-body-sm-size);
+  font-weight: 700;
+  color: var(--color-ink-primary);
+  word-break: break-word;
+}
+
+.register-token-input {
+  padding-right: 4rem;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.register-token-count {
+  position: absolute;
+  right: var(--space-3);
+  font-family: var(--font-mono);
+  font-size: var(--text-caption-size);
+  font-weight: 600;
+  color: var(--color-ink-muted);
+  pointer-events: none;
+}
+
+.register-sent__course {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-border);
+}
+
+.register-sent__course-title {
+  font-size: var(--text-body-sm-size);
+  line-height: var(--text-body-sm-lh);
+  color: var(--color-ink-primary);
+}
+
+.register-sent__desc {
+  margin: 0;
+  font-size: var(--text-body-sm-size);
+  line-height: var(--text-body-sm-lh);
+  color: var(--color-ink-secondary);
+}
+
+.register-sent__actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.register-sent__actions .ds-btn {
+  min-height: 44px;
 }
 
 .login-links__dot {

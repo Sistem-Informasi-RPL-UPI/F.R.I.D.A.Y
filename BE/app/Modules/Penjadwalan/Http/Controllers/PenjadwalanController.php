@@ -631,7 +631,9 @@ class PenjadwalanController extends Controller
             ->get();
 
         $formattedCourses = $courses->map(
-            fn (MataKuliah $mk): array => TimeSlotCalculator::formatCourse($mk, $lecturers, $roomsById, $settings)
+            fn (MataKuliah $mk): array => TimeSlotCalculator::formatCourse(
+                $mk, $lecturers, $roomsById, $settings, includePjmkToken: request()->user()?->isAdmin() === true,
+            )
         )->values();
 
         $scheduledCourses = $formattedCourses->filter(fn (array $c): bool => count($c['segments']) > 0)->values();

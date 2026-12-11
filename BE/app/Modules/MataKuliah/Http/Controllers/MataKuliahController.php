@@ -14,7 +14,7 @@ use Illuminate\Http\Request;
 
 class MataKuliahController extends Controller
 {
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
         Ruangan::ensureSeeded();
         $settings = PengaturanWaktu::current();
@@ -29,8 +29,9 @@ class MataKuliahController extends Controller
             ->orderBy('kelas')
             ->get();
 
-        $formatted = $courses->map(function (MataKuliah $mk) use ($lecturers, $rooms, $settings): array {
-            return TimeSlotCalculator::formatCourse($mk, $lecturers, $rooms, $settings);
+        $includePjmkToken = $request->user()->isAdmin();
+        $formatted = $courses->map(function (MataKuliah $mk) use ($lecturers, $rooms, $settings, $includePjmkToken): array {
+            return TimeSlotCalculator::formatCourse($mk, $lecturers, $rooms, $settings, $includePjmkToken);
         })->values();
 
         $ready = $formatted->where('statusAntrean', 'ready');
@@ -169,7 +170,7 @@ class MataKuliahController extends Controller
 
         return response()->json([
             'data' => array_map(
-                fn (MataKuliah $mk): array => TimeSlotCalculator::formatCourse($mk->load('segments'), $lecturers, $rooms, $settings),
+                fn (MataKuliah $mk): array => TimeSlotCalculator::formatCourse($mk->load('segments'), $lecturers, $rooms, $settings, includePjmkToken: true),
                 $created
             ),
         ], 201);
@@ -244,7 +245,7 @@ class MataKuliahController extends Controller
         $rooms = Ruangan::query()->get()->keyBy('id');
 
         return response()->json([
-            'data' => TimeSlotCalculator::formatCourse($mk->fresh()->load('segments'), $lecturers, $rooms, $settings),
+            'data' => TimeSlotCalculator::formatCourse($mk->fresh()->load('segments'), $lecturers, $rooms, $settings, includePjmkToken: true),
         ]);
     }
 

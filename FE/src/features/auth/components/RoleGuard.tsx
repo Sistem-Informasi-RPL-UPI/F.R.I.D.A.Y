@@ -196,6 +196,10 @@ function AuthenticatedRoleGuard({
     return <ForbiddenView user={user} />;
   }
 
+  if (user.profile_completed_at === null) {
+    return <Navigate to="/complete-profile" replace />;
+  }
+
   return <>{children ?? <Outlet />}</>;
 }
 

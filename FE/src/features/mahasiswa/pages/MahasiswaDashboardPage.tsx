@@ -2,14 +2,20 @@ import {
   ArrowRight,
   Bell,
   Building2,
+  Calendar,
   Check,
+  CheckCircle2,
   ChevronRight,
   Clock,
   FileText,
   Package,
+  Settings,
   type LucideIcon,
 } from 'lucide-react';
 import { Link, useLocation } from 'react-router';
+import { Badge, Button, Card } from '../../../shared/ui';
+import { useCurrentUser } from '../../auth';
+import { PjClaimForm } from '../../pj';
 
 interface DashboardStatCard {
   id: string;
@@ -25,6 +31,185 @@ interface DashboardStatCard {
 export function MahasiswaDashboardPage() {
   const location = useLocation();
   const isOrganisasi = location.pathname.startsWith('/organisasi');
+  const { data: user } = useCurrentUser(!isOrganisasi);
+
+  if (!isOrganisasi && user?.role === 'student') {
+    const assignment = user.active_pj_assignment;
+    const todayLabel = new Intl.DateTimeFormat('id-ID', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    })
+      .format(new Date())
+      .toUpperCase();
+
+    if (!assignment) {
+      return (
+        <div className="pj-page">
+          <section
+            className="pj-identity-strip"
+            aria-label="Informasi Mahasiswa"
+          >
+            <div className="pj-identity-strip__items">
+              <div className="pj-identity-chip">
+                <span className="pj-identity-chip__label">Nama:</span>
+                <span className="pj-identity-chip__value">{user.name}</span>
+              </div>
+              <div className="pj-identity-chip">
+                <span className="pj-identity-chip__label">NIM:</span>
+                <span className="pj-identity-chip__value pj-mono">
+                  {user.nim_nip ?? '-'}
+                </span>
+              </div>
+              <div className="pj-identity-chip">
+                <span className="pj-identity-chip__label">Email:</span>
+                <span className="pj-identity-chip__value">{user.email}</span>
+              </div>
+            </div>
+
+            <Badge tone="secondary">Belum Klaim PJ</Badge>
+          </section>
+
+          <PjClaimForm />
+        </div>
+      );
+    }
+
+    return (
+      <div className="mhs-dashboard">
+        <section className="mhs-hero">
+          <div className="mhs-hero__content">
+            <div className="mhs-hero__date">{todayLabel}</div>
+            <h2 className="mhs-hero__title">Halo, {user.name}</h2>
+            <p className="mhs-hero__subtitle">
+              Status PJ Anda aktif. Pantau jadwal kelas dan ajukan perubahan
+              ruangan bila diperlukan.
+            </p>
+          </div>
+          <div className="mhs-hero__graphic" aria-hidden="true">
+            <div className="mhs-hero__circle">
+              <Calendar size={30} strokeWidth={1.8} />
+            </div>
+          </div>
+        </section>
+
+        <Card className="pj-active-course-card">
+          <div className="pj-active-course-card__badges">
+            <Badge tone="success">
+              <CheckCircle2 size={14} aria-hidden="true" />
+              <span>PJ Aktif</span>
+            </Badge>
+            {assignment.course_code ? (
+              <Badge tone="primary">
+                <span className="pj-mono">{assignment.course_code}</span>
+              </Badge>
+            ) : null}
+            {assignment.class_name ? (
+              <Badge tone="secondary">Kelas {assignment.class_name}</Badge>
+            ) : null}
+          </div>
+
+          <h3 className="pj-active-course-card__title">
+            {assignment.course_name ?? 'Mata Kuliah'}
+          </h3>
+
+          <p className="pj-active-course-card__note">
+            Hari, jam, dan ruangan tampil otomatis begitu jadwal tersedia di
+            Data Mata Kuliah.
+          </p>
+
+          <div className="pj-schedule-card__actions">
+            <Link to="/pj/jadwal">
+              <Button type="button" variant="primary" size="sm">
+                <span>Lihat Jadwal Kelas</span>
+                <ArrowRight size={15} aria-hidden="true" />
+              </Button>
+            </Link>
+          </div>
+        </Card>
+
+        <section className="mhs-quick-access" aria-label="Akses Cepat">
+          <div className="mhs-quick-access__intro">
+            <span className="mhs-quick-access__tag">AKSES CEPAT</span>
+            <h3 className="mhs-quick-access__heading">Menu Portal PJ</h3>
+            <p className="mhs-quick-access__desc">
+              Pilih layanan yang tersedia untuk kelas yang Anda kelola.
+            </p>
+          </div>
+
+          <div className="mhs-quick-access__cards">
+            <Link
+              to="/pj/jadwal"
+              className="mhs-action-card mhs-action-card--primary"
+            >
+              <div className="mhs-action-card__icon-wrap">
+                <Calendar size={20} strokeWidth={2} aria-hidden="true" />
+              </div>
+              <div className="mhs-action-card__info">
+                <span className="mhs-action-card__title">
+                  Jadwal Kelas Saya
+                </span>
+                <span className="mhs-action-card__sub">
+                  Lihat hari, jam, dan ruangan mata kuliah yang diklaim
+                </span>
+              </div>
+              <ArrowRight
+                size={18}
+                strokeWidth={2}
+                className="mhs-action-card__arrow"
+                aria-hidden="true"
+              />
+            </Link>
+
+            <Link
+              to="/pj/ruangan"
+              className="mhs-action-card mhs-action-card--outline"
+            >
+              <div className="mhs-action-card__icon-wrap">
+                <Building2 size={20} strokeWidth={2} aria-hidden="true" />
+              </div>
+              <div className="mhs-action-card__info">
+                <span className="mhs-action-card__title">
+                  Perubahan Jadwal Ruangan (PJ)
+                </span>
+                <span className="mhs-action-card__sub">
+                  Pilih gedung, lantai &amp; ajukan pindah jadwal kuliah
+                </span>
+              </div>
+              <ArrowRight
+                size={18}
+                strokeWidth={2}
+                className="mhs-action-card__arrow"
+                aria-hidden="true"
+              />
+            </Link>
+
+            <Link
+              to="/pj/pengaturan-akun"
+              className="mhs-action-card mhs-action-card--outline"
+            >
+              <div className="mhs-action-card__icon-wrap">
+                <Settings size={20} strokeWidth={2} aria-hidden="true" />
+              </div>
+              <div className="mhs-action-card__info">
+                <span className="mhs-action-card__title">Pengaturan Akun</span>
+                <span className="mhs-action-card__sub">
+                  Perbarui nomor kontak dan keamanan akun Anda
+                </span>
+              </div>
+              <ArrowRight
+                size={18}
+                strokeWidth={2}
+                className="mhs-action-card__arrow"
+                aria-hidden="true"
+              />
+            </Link>
+          </div>
+        </section>
+      </div>
+    );
+  }
 
   const statCards: readonly DashboardStatCard[] = [
     {
@@ -98,6 +283,11 @@ export function MahasiswaDashboardPage() {
 
   return (
     <div className="mhs-dashboard">
+      {!isOrganisasi &&
+      user?.role === 'student' &&
+      !user.active_pj_assignment ? (
+        <PjClaimForm />
+      ) : null}
       {/* 1. Hero / Welcome Banner */}
       <section className="mhs-hero">
         <div className="mhs-hero__content">

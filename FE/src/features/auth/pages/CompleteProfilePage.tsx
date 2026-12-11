@@ -135,7 +135,10 @@ export function CompleteProfilePage() {
     onSuccess: (updatedUser) => {
       queryClient.setQueryData(authQueryKey, updatedUser);
       toast.success('Profil berhasil dilengkapi.');
-      navigate(getDefaultHomeRoute(updatedUser.role), { replace: true });
+      const targetRoute = updatedUser.active_pj_assignment
+        ? '/pj/jadwal'
+        : getDefaultHomeRoute(updatedUser.role);
+      navigate(targetRoute, { replace: true });
     },
     onError: (error) => {
       if (error instanceof ApiError) {
@@ -163,7 +166,16 @@ export function CompleteProfilePage() {
   });
 
   if (user && user.profile_completed_at !== null) {
-    return <Navigate to={getDefaultHomeRoute(user.role)} replace />;
+    return (
+      <Navigate
+        to={
+          user.active_pj_assignment
+            ? '/pj/jadwal'
+            : getDefaultHomeRoute(user.role)
+        }
+        replace
+      />
+    );
   }
 
   function handleSubmit(values: CompleteProfileFormValues): void {
@@ -204,16 +216,36 @@ export function CompleteProfilePage() {
       cardTitle="Lengkapi Data Profil Anda"
       cardSubtitle="Sebelum masuk ke portal FRIDAY, lengkapi identitas akun Anda terlebih dahulu."
     >
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-border bg-primary-tint px-3.5 py-2.5">
-        <div className="min-w-0">
-          <div className="text-[length:var(--text-caption-size)] font-semibold text-ink-muted">
-            Email Akun
+      <div className="mb-4 flex flex-col gap-2 rounded-[var(--radius-sm)] border border-border bg-primary-tint px-3.5 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-[length:var(--text-caption-size)] font-semibold text-ink-muted">
+              Email Akun
+            </div>
+            <div className="truncate font-mono text-[length:var(--text-body-sm-size)] font-semibold text-ink-primary">
+              {user?.email}
+            </div>
           </div>
-          <div className="truncate font-mono text-[length:var(--text-body-sm-size)] font-semibold text-ink-primary">
-            {user?.email}
-          </div>
+          <Badge tone={roleMeta.badgeTone}>{roleMeta.label}</Badge>
         </div>
-        <Badge tone={roleMeta.badgeTone}>{roleMeta.label}</Badge>
+        {user?.active_pj_assignment ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2">
+            <div className="min-w-0 text-[length:var(--text-body-sm-size)] font-semibold text-ink-primary">
+              {user.active_pj_assignment.course_code ? (
+                <span className="font-mono">
+                  {user.active_pj_assignment.course_code} ·{' '}
+                </span>
+              ) : null}
+              <span>
+                {user.active_pj_assignment.course_name ?? 'Mata Kuliah'}
+              </span>
+              {user.active_pj_assignment.class_name ? (
+                <span> · Kelas {user.active_pj_assignment.class_name}</span>
+              ) : null}
+            </div>
+            <Badge tone="success">PJ Aktif</Badge>
+          </div>
+        ) : null}
       </div>
 
       {submitError ? (

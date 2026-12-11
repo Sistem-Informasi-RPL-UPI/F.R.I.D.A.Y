@@ -3,6 +3,9 @@
 namespace App\Modules\ScheduleChanges\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Penjadwalan\Models\PengaturanWaktu;
+use App\Modules\Penjadwalan\Services\TimeSlotCalculator;
+use App\Modules\Ruangan\Models\Ruangan;
 use App\Modules\ScheduleChanges\Http\Requests\ReviewPjAssignmentRequest;
 use App\Modules\ScheduleChanges\Http\Requests\StorePjAssignmentRequest;
 use App\Modules\ScheduleChanges\Http\Resources\PjAssignmentResource;
@@ -25,10 +28,39 @@ class PjAssignmentController extends Controller
         ]);
     }
 
+    public function claimToken(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'token' => ['required', 'string', 'regex:/^[A-HJ-NP-Z2-9]{8}$/i'],
+        ], [
+            'token.required' => 'Masukkan token mata kuliah.',
+            'token.regex' => 'Token mata kuliah harus terdiri dari 8 karakter yang valid.',
+        ]);
+        $assignment = $this->service->claimWithToken($request->user(), strtoupper($data['token']));
+
+        return (new PjAssignmentResource($assignment))->response();
+    }
+
+    public function claimedCourseSchedule(Request $request): JsonResponse
+    {
+        $course = $request->user()->approvedPjAssignment()
+            ->with('mataKuliah.segments')->first()?->mataKuliah;
+        if ($course === null || $course->segments->isEmpty()) {
+            return response()->json(['data' => []]);
+        }
+
+        Ruangan::ensureSeeded();
+        $rooms = Ruangan::query()->whereKey($course->segments->pluck('ruangan_id')->all())->get()->keyBy('id');
+        $formatted = TimeSlotCalculator::formatCourse($course, collect(), $rooms, PengaturanWaktu::current());
+
+        return response()->json(['data' => $formatted['segments']]);
+    }
+
     public function current(Request $request): PjAssignmentResource|JsonResponse
     {
         $assignment = PjAssignment::query()
             ->with([
+                'mataKuliah',
                 'user.studyProgram',
                 'reviewer:id,name',
                 'scheduleRequirement.academicPeriod',
@@ -70,6 +102,7 @@ class PjAssignmentController extends Controller
 
         $query = PjAssignment::query()
             ->with([
+                'mataKuliah',
                 'user.studyProgram',
                 'reviewer:id,name',
                 'scheduleRequirement.academicPeriod',

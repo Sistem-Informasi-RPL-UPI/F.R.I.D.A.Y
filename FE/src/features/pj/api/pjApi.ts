@@ -557,6 +557,37 @@ export async function fetchMySchedules(): Promise<MyEffectiveScheduleItem[]> {
   return res.data;
 }
 
+export async function claimPjWithToken(token: string): Promise<void> {
+  await ensureCsrfCookie();
+  await apiRequest('/api/v1/pj/claim-token', {
+    method: 'POST',
+    body: JSON.stringify({ token }),
+  });
+}
+
+export interface ClaimedCourseSegment {
+  id: number;
+  segmenKe?: number;
+  badgeLabel?: string | null;
+  day: string;
+  room?: number;
+  roomKode?: string;
+  roomLabel: string;
+  gedung?: string;
+  startTime?: string;
+  endTime?: string;
+  timeDisplay: string;
+}
+
+export async function fetchClaimedCourseSchedule(): Promise<
+  ClaimedCourseSegment[]
+> {
+  const response = await apiRequest<{ data: ClaimedCourseSegment[] }>(
+    '/api/v1/pj/claimed-course-schedule',
+  );
+  return response.data;
+}
+
 export async function fetchRoomAvailability(
   roomId: number,
   params: { date?: string; day_of_week?: number },

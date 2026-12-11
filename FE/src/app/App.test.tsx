@@ -333,4 +333,25 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
     fireEvent.click(screen.getByRole('link', { name: 'Area Admin Jadwal' }));
     expect(screen.getByText('Dashboard Admin Akademik')).toBeTruthy();
   });
+
+  it('renders /register with standalone AuthLayout without global Navbar', () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={['/register']}>
+          <App />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(
+      screen.getByRole('heading', { name: 'Buat akun mahasiswa' }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole('link', { name: 'Area Admin Jadwal' }),
+    ).toBeNull();
+  });
 });

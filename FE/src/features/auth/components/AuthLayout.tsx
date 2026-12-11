@@ -5,6 +5,7 @@ export interface AuthLayoutProps {
   heroTitle: ReactNode;
   cardTitle: string;
   cardSubtitle?: ReactNode;
+  footerNote?: ReactNode;
   children: ReactNode;
 }
 
@@ -12,6 +13,7 @@ export function AuthLayout({
   heroTitle,
   cardTitle,
   cardSubtitle,
+  footerNote,
   children,
 }: AuthLayoutProps) {
   const heroTitleId = useId();
@@ -65,6 +67,7 @@ export function AuthLayout({
 
           {children}
         </div>
+        {footerNote}
       </section>
     </main>
   );

@@ -132,7 +132,7 @@
   padding: var(--space-6);
   display: flex;
   flex-direction: column;
-  gap: var(--space-5);
+  gap: var(--space-4);
 }
 
 /* Toolbar: Search & Role Filter */
@@ -147,7 +147,7 @@
 .acc-search {
   position: relative;
   flex: 1 1 260px;
-  max-width: 380px;
+  max-width: 30rem;
 }
 
 .acc-search__icon {
@@ -163,55 +163,13 @@
   padding-left: calc(var(--space-3) + 18px + var(--space-2));
 }
 
-.acc-filters {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-.acc-filter-pill {
-  padding: var(--space-2) var(--space-3);
-  min-height: 36px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-pill);
-  background-color: var(--color-surface);
-  color: var(--color-ink-secondary);
-  font-family: var(--font-body);
-  font-size: var(--text-body-sm-size);
-  font-weight: 600;
-  cursor: pointer;
-  transition:
-    background-color var(--transition-fast),
-    border-color var(--transition-fast),
-    color var(--transition-fast);
-}
-
-.acc-filter-pill:hover {
-  background-color: var(--color-surface-muted);
-  border-color: var(--color-border-strong);
-  color: var(--color-ink-primary);
-}
-
-.acc-filter-pill:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
-}
-
-.acc-filter-pill--active {
-  background-color: var(--color-primary);
-  border-color: var(--color-primary);
-  color: var(--color-ink-inverse);
-}
-
-.acc-filter-pill--active:hover {
-  background-color: var(--color-primary-hover);
-  border-color: var(--color-primary-hover);
-  color: var(--color-ink-inverse);
+.acc-role-filter {
+  width: 12rem;
 }
 
 /* Accounts Table (Desktop & Tablet) */
 .acc-table-wrap {
+  container-type: inline-size;
   width: 100%;
   overflow-x: auto;
   border: 1px solid var(--color-border);
@@ -243,6 +201,21 @@
   border-bottom: 1px solid var(--color-border);
   vertical-align: middle;
   color: var(--color-ink-primary);
+}
+
+.acc-table th:last-child {
+  width: 1%;
+}
+
+.acc-table th:last-child,
+.acc-table td:last-child {
+  text-align: right;
+}
+
+@container (min-width: 52rem) {
+  .acc-table__actions {
+    flex-wrap: nowrap;
+  }
 }
 
 .acc-table tbody tr:last-child td {
@@ -386,7 +359,7 @@
 
 .acc-domain-form__field {
   flex: 1 1 260px;
-  max-width: 380px;
+  max-width: 30rem;
 }
 
 .acc-domain-list {
@@ -486,8 +459,8 @@
     flex-basis: 100%;
   }
 
-  .acc-filter-pill {
-    min-height: 44px;
+  .acc-role-filter {
+    width: 100%;
   }
 
   .acc-table-wrap {
@@ -576,8 +549,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .acc-tabs__trigger,
-  .acc-filter-pill {
+  .acc-tabs__trigger {
     transition: none;
   }
 

@@ -1,0 +1,224 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '../../shared/api/client';
+import * as apiClientModule from '../../shared/api/client';
+import { authQueryKey, RoleGuard, type AuthUser } from '../auth';
+import * as pjApi from './api/pjApi';
+import { PjClaimForm } from './components/PjClaimForm';
+import { PjMySchedulesPage } from './pages/PjMySchedulesPage';
+
+function makeStudent(overrides: Partial<AuthUser> = {}): AuthUser {
+  return {
+    id: 10,
+    name: 'Raden Mahasiswa',
+    email: 'raden@upi.edu',
+    role: 'student',
+    nim_nip: '2301024',
+    phone: '08123456789',
+    is_active: true,
+    email_verified_at: '2026-12-11T00:00:00.000Z',
+    activated_at: '2026-12-11T00:00:00.000Z',
+    profile_completed_at: '2026-12-11T00:05:00.000Z',
+    active_pj_assignment: null,
+    ...overrides,
+  };
+}
+
+function renderWithClient(
+  ui: React.ReactElement,
+  initialEntries: string[] = ['/pj'],
+  user?: AuthUser | null,
+) {
+  const client = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false },
+      mutations: { retry: false },
+    },
+  });
+  if (user !== undefined) {
+    client.setQueryData(authQueryKey, user);
+  }
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={initialEntries}>{ui}</MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+describe('PJ Token Claim & Schedule Flow', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
+
+  it('validates token format, normalizes uppercase, surfaces 409/422 errors, and navigates on claim success', async () => {
+    const claimSpy = vi
+      .spyOn(pjApi, 'claimPjWithToken')
+      .mockRejectedValueOnce(
+        new ApiError(
+          'Kelas ini sudah memiliki PJ.',
+          409,
+          'requirement_already_assigned',
+        ),
+      )
+      .mockRejectedValueOnce(
+        new ApiError(
+          'Token mata kuliah tidak valid.',
+          422,
+          'invalid_course_token',
+        ),
+      )
+      .mockResolvedValueOnce(undefined);
+
+    renderWithClient(
+      <Routes>
+        <Route path="/pj" element={<PjClaimForm />} />
+        <Route path="/pj/jadwal" element={<div>Jadwal PJ Tujuan</div>} />
+      </Routes>,
+      ['/pj'],
+      makeStudent(),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Aktifkan PJ Kelas' }));
+    expect(
+      await screen.findByText('Token mata kuliah wajib diisi.'),
+    ).toBeTruthy();
+
+    const input = screen.getByLabelText(
+      'Token Mata Kuliah',
+    ) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: 'abc' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Aktifkan PJ Kelas' }));
+    expect(
+      await screen.findByText(
+        'Token harus 8 karakter huruf kapital atau angka (tanpa I, O, 0, 1).',
+      ),
+    ).toBeTruthy();
+
+    fireEvent.change(input, { target: { value: ' a7k9m2p4 ' } });
+    expect(input.value).toBe('A7K9M2P4');
+    expect(screen.getByText('8/8 karakter')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Aktifkan PJ Kelas' }));
+    expect(
+      await screen.findByText('Kelas ini sudah memiliki PJ.'),
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Aktifkan PJ Kelas' }));
+    expect(
+      await screen.findByText('Token mata kuliah tidak valid.'),
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Aktifkan PJ Kelas' }));
+    await waitFor(() => {
+      expect(claimSpy).toHaveBeenCalledTimes(3);
+      expect(claimSpy).toHaveBeenLastCalledWith('A7K9M2P4');
+    });
+    expect(await screen.findByText('Jadwal PJ Tujuan')).toBeTruthy();
+  });
+
+  it('shows claim form before claiming, PJ Aktif when schedule is empty, and Hari/Jam/Ruangan when available', async () => {
+    vi.spyOn(apiClientModule, 'shouldUseBackendApi').mockReturnValue(true);
+    const scheduleSpy = vi
+      .spyOn(pjApi, 'fetchClaimedCourseSchedule')
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        {
+          id: 10,
+          day: 'SENIN',
+          timeDisplay: '07:00 - 08:40',
+          roomKode: 'B2.002',
+          roomLabel: 'Ruang Kelas',
+          gedung: 'Gedung B',
+        },
+      ]);
+
+    const unclaimedStudent = makeStudent({ active_pj_assignment: null });
+    const firstRender = renderWithClient(
+      <PjMySchedulesPage />,
+      ['/pj/jadwal'],
+      unclaimedStudent,
+    );
+    expect(
+      screen.getByRole('heading', {
+        name: 'Aktifkan Penugasan PJ Mata Kuliah',
+      }),
+    ).toBeTruthy();
+    firstRender.unmount();
+
+    const claimedStudent = makeStudent({
+      active_pj_assignment: {
+        id: 7,
+        schedule_requirement_id: null,
+        mata_kuliah_id: 55,
+        status: 'approved',
+        rejection_reason: null,
+        course_code: 'RPL301',
+        course_name: 'Verifikasi dan Validasi Perangkat Lunak',
+        class_name: '3A',
+        prodi: 'RPL',
+        sks: 3,
+        semester: '5',
+        lecturer_name: null,
+        lecturer_nip: null,
+      },
+    });
+
+    renderWithClient(<PjMySchedulesPage />, ['/pj/jadwal'], claimedStudent);
+
+    expect(screen.getAllByText('PJ Aktif').length).toBeGreaterThan(0);
+    expect(
+      screen.getByRole('heading', {
+        name: 'Verifikasi dan Validasi Perangkat Lunak',
+      }),
+    ).toBeTruthy();
+    expect(
+      await screen.findByRole('heading', {
+        name: 'Jadwal kelas belum tersedia',
+      }),
+    ).toBeTruthy();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Periksa Ulang Jadwal' }),
+    );
+
+    await waitFor(() => {
+      expect(scheduleSpy).toHaveBeenCalledTimes(2);
+    });
+    expect(await screen.findByText('07:00 - 08:40')).toBeTruthy();
+    expect(screen.getByText('B2.002')).toBeTruthy();
+    expect(screen.getByText(/Ruang Kelas \(Gedung B\)/)).toBeTruthy();
+  });
+
+  it('redirects student with incomplete profile to /complete-profile inside RoleGuard when API is enabled', async () => {
+    vi.stubEnv('VITE_API_ORIGIN', 'http://localhost:8000');
+
+    const incompleteStudent = makeStudent({
+      profile_completed_at: null,
+    });
+
+    renderWithClient(
+      <Routes>
+        <Route
+          path="/pj"
+          element={
+            <RoleGuard allowedRoles={['pj_mata_kuliah', 'student']}>
+              <div>Konten PJ</div>
+            </RoleGuard>
+          }
+        />
+        <Route
+          path="/complete-profile"
+          element={<div>Halaman Lengkapi Profil</div>}
+        />
+      </Routes>,
+      ['/pj'],
+      incompleteStudent,
+    );
+
+    expect(await screen.findByText('Halaman Lengkapi Profil')).toBeTruthy();
+    expect(screen.queryByText('Konten PJ')).toBeNull();
+  });
+});

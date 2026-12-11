@@ -3,6 +3,7 @@
 use App\Models\User;
 use App\Modules\Identity\Models\Organization;
 use App\Modules\Identity\Models\UniversityDomain;
+use App\Modules\MataKuliah\Models\MataKuliah;
 use Illuminate\Auth\Notifications\ResetPassword as ResetPasswordNotification;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -98,23 +99,167 @@ it('distinguishes invalid credentials from structural validation errors and thro
     expect($throttled->headers->has('Retry-After'))->toBeTrue();
 });
 
-it('disables public student self-registration and activates invited PJ Mata Kuliah accounts via single password setup email', function (): void {
+it('registers only students with an unclaimed course token and creates their approved PJ assignment', function (): void {
+    Notification::fake();
+    UniversityDomain::factory()->create(['domain' => 'student.example.edu', 'is_active' => true]);
+    $this->withHeaders(['Origin' => 'http://localhost:5173']);
+
+    $course = MataKuliah::query()->create([
+        'prodi' => 'RPL',
+        'kode' => 'REG-TOKEN',
+        'nama' => 'Rekayasa Kebutuhan',
+        'sks' => 3,
+        'semester' => '5',
+        'kelas' => '5A',
+    ]);
+    $secondCourse = MataKuliah::query()->create([
+        'prodi' => 'RPL',
+        'kode' => 'REG-TOKEN-2',
+        'nama' => 'Arsitektur Perangkat Lunak',
+        'sks' => 3,
+        'semester' => '5',
+        'kelas' => '5B',
+    ]);
+
+    // Missing token is rejected without creating a user
+    $this->postJson('/api/v1/auth/register', ['email' => 'student@student.example.edu'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['token']);
+    expect(User::query()->where('email', 'student@student.example.edu')->exists())->toBeFalse();
+
+    // Invalid token is rejected without creating a user
+    $this->postJson('/api/v1/auth/register', [
+        'email' => 'student@student.example.edu',
+        'token' => 'AAAAAAAA',
+    ])
+        ->assertUnprocessable()
+        ->assertJsonPath('code', 'invalid_course_token');
+    expect(User::query()->where('email', 'student@student.example.edu')->exists())->toBeFalse();
+
+    // Disallowed university domain is rejected even with valid token
+    $this->postJson('/api/v1/auth/register', [
+        'email' => 'outside@example.net',
+        'token' => $course->pjmk_token,
+    ])
+        ->assertUnprocessable()
+        ->assertJsonPath('code', 'university_domain_not_allowed');
+    expect(User::query()->where('email', 'outside@example.net')->exists())->toBeFalse();
+
+    // Valid university email + valid token creates student account + immediate approved PJ assignment
+    $this->postJson('/api/v1/auth/register', [
+        'email' => 'STUDENT@student.example.edu',
+        'token' => strtolower($course->pjmk_token),
+        'role' => 'super_admin',
+        'is_active' => false,
+    ])
+        ->assertAccepted()
+        ->assertJsonPath('course.code', 'REG-TOKEN')
+        ->assertJsonPath('course.class_name', '5A');
+
+    $student = User::query()->where('email', 'student@student.example.edu')->sole();
+    expect($student->role)->toBe('student')
+        ->and($student->activated_at)->toBeNull()
+        ->and($student->email_verified_at)->toBeNull()
+        ->and($student->profile_completed_at)->toBeNull()
+        ->and($student->activePjAssignment()->first()?->mata_kuliah_id)->toBe($course->id)
+        ->and($student->activePjAssignment()->first()?->status)->toBe('approved');
+    Notification::assertSentToTimes($student, ResetPasswordNotification::class, 1);
+
+    // Idempotent retry by same unactivated student re-sends activation link without duplicating user/assignment
+    $this->postJson('/api/v1/auth/register', [
+        'email' => 'student@student.example.edu',
+        'token' => $course->pjmk_token,
+    ])
+        ->assertAccepted()
+        ->assertJsonPath('course.id', $course->id);
+    expect($student->pjAssignments()->count())->toBe(1);
+
+    // Second student (from another IP) attempting to register with the same claimed token gets 409 and no user is created
+    $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.2'])
+        ->postJson('/api/v1/auth/register', [
+            'email' => 'other@student.example.edu',
+            'token' => $course->pjmk_token,
+        ])
+        ->assertConflict()
+        ->assertJsonPath('code', 'requirement_already_assigned');
+    expect(User::query()->where('email', 'other@student.example.edu')->exists())->toBeFalse();
+
+    // Activated student cannot re-register via /register even with another course token
+    $student->forceFill(['activated_at' => now(), 'email_verified_at' => now()])->save();
+    $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.3'])
+        ->postJson('/api/v1/auth/register', [
+            'email' => 'student@student.example.edu',
+            'token' => $secondCourse->pjmk_token,
+        ])
+        ->assertConflict()
+        ->assertJsonPath('code', 'email_already_registered');
+
+    // Soft-deleting the PJ frees the course token for a new student registration
+    $student->delete();
+    $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.4'])
+        ->postJson('/api/v1/auth/register', [
+            'email' => 'replacement@student.example.edu',
+            'token' => $course->pjmk_token,
+        ])->assertAccepted();
+    $replacement = User::query()->where('email', 'replacement@student.example.edu')->sole();
+    expect($replacement->activePjAssignment()->first()?->mata_kuliah_id)->toBe($course->id);
+});
+
+it('assigns a verified student to the class token before a schedule exists', function (): void {
+    $student = User::factory()->create(['role' => 'student']);
+    $class = MataKuliah::query()->create([
+        'prodi' => 'RPL',
+        'kode' => 'TOKEN-TEST',
+        'nama' => 'Mata Kuliah Uji Token',
+        'sks' => 3,
+        'semester' => '5',
+        'kelas' => '3A',
+    ]);
+    $claimEndpoint = '/api/v1/pj/claim-token';
+    $scheduleEndpoint = '/api/v1/pj/claimed-course-schedule';
+
+    $this->postJson($claimEndpoint, ['token' => $class->pjmk_token])->assertUnauthorized();
+    $this->actingAs($student)->postJson($claimEndpoint, ['token' => 'AAAAAAAA'])
+        ->assertUnprocessable()->assertJsonPath('code', 'invalid_course_token');
+    $claim = $this->postJson($claimEndpoint, ['token' => strtolower($class->pjmk_token)])
+        ->assertCreated()
+        ->assertJsonPath('data.status', 'approved')
+        ->assertJsonPath('data.mata_kuliah.class_name', '3A')
+        ->assertJsonPath('data.schedule_requirement', null);
+    $this->postJson($claimEndpoint, ['token' => $class->pjmk_token])
+        ->assertOk()->assertJsonPath('data.id', $claim->json('data.id'));
+    $this->getJson('/api/v1/auth/me')->assertOk()
+        ->assertJsonPath('data.active_pj_assignment.mata_kuliah_id', $class->id)
+        ->assertJsonPath('data.active_pj_assignment.prodi', 'RPL')
+        ->assertJsonPath('data.active_pj_assignment.sks', $class->sks)
+        ->assertJsonPath('data.active_pj_assignment.semester', $class->semester);
+    $this->getJson($scheduleEndpoint)->assertExactJson(['data' => []]);
+
+    $class->segments()->create(['hari' => 'SENIN', 'ruangan_id' => 1, 'pos_awal' => 1, 'panjang' => 2]);
+    $this->getJson($scheduleEndpoint)->assertOk()
+        ->assertJsonPath('data.0.day', 'SENIN')
+        ->assertJsonPath('data.0.roomKode', 'B2.002')
+        ->assertJsonPath('data.0.roomLabel', 'Ruang Kelas')
+        ->assertJsonPath('data.0.gedung', 'Gedung B');
+    $this->getJson('/api/v1/mata-kuliah')->assertOk()->assertDontSee($class->pjmk_token);
+    $this->getJson('/api/v1/jadwal')->assertOk()->assertDontSee($class->pjmk_token);
+
+    $otherStudent = User::factory()->create(['role' => 'student']);
+    $this->actingAs($otherStudent)->postJson($claimEndpoint, ['token' => $class->pjmk_token])
+        ->assertConflict()->assertJsonPath('code', 'requirement_already_assigned');
+    $this->getJson($scheduleEndpoint)->assertExactJson(['data' => []]);
+
+    $admin = User::factory()->create(['role' => 'super_admin']);
+    $this->actingAs($admin)->getJson('/api/v1/mata-kuliah')->assertOk()->assertSee($class->pjmk_token);
+});
+
+it('activates invited PJ Mata Kuliah accounts via a single password setup email', function (): void {
     Notification::fake();
     UniversityDomain::factory()->create([
         'domain' => 'upi.edu',
         'is_active' => true,
     ]);
     $superAdmin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
-
-    // Public self-registration endpoint is disabled (invite-only)
-    $this->withHeaders(['Origin' => 'http://localhost:5173'])
-        ->postJson('/api/v1/auth/register', [
-            'name' => 'Outside User',
-            'email' => 'user@upi.edu',
-            'password' => 'secret1234',
-            'password_confirmation' => 'secret1234',
-        ])
-        ->assertNotFound();
 
     // Disallowed university domain is rejected
     $this->actingAs($superAdmin)

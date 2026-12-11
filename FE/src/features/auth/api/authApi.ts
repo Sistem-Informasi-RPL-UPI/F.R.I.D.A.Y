@@ -23,12 +23,16 @@ export interface AuthStudyProgram {
 
 export interface AuthActivePjAssignment {
   id: number;
-  schedule_requirement_id: number;
+  schedule_requirement_id: number | null;
+  mata_kuliah_id?: number | null;
   status: 'pending' | 'approved' | 'rejected';
   rejection_reason: string | null;
   course_code: string | null;
   course_name: string | null;
   class_name: string | null;
+  prodi?: string | null;
+  sks?: number | null;
+  semester?: string | null;
   lecturer_name: string | null;
   lecturer_nip: string | null;
 }
@@ -172,6 +176,30 @@ export async function requestPasswordReset(email: string): Promise<void> {
   await apiRequest('/api/v1/auth/forgot-password', {
     method: 'POST',
     body: JSON.stringify({ email }),
+  });
+}
+
+export interface RegisterStudentResult {
+  message: string;
+  course?: {
+    id: number;
+    code: string;
+    name: string;
+    class_name: string;
+  } | null;
+}
+
+export async function registerStudent(input: {
+  email: string;
+  token: string;
+}): Promise<RegisterStudentResult> {
+  await ensureCsrfCookie();
+  return apiRequest<RegisterStudentResult>('/api/v1/auth/register', {
+    method: 'POST',
+    body: JSON.stringify({
+      email: input.email.trim(),
+      token: input.token.trim().toUpperCase(),
+    }),
   });
 }
 

@@ -95,7 +95,7 @@ class RoomLoanController extends Controller
             'rejection_reason' => $data['decision'] === 'rejected' ? ($data['rejection_reason'] ?? null) : null,
         ]);
 
-        $roomLoan->user->notify(new LoanStatusNotification(
+        $roomLoan->user?->notify(new LoanStatusNotification(
             'room',
             $roomLoan->id,
             $roomLoan->status,

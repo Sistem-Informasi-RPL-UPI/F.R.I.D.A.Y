@@ -7,6 +7,9 @@ use Illuminate\Support\Facades\Route;
 use Laravel\Fortify\Http\Controllers\AuthenticatedSessionController;
 
 Route::prefix('auth')->name('identity.')->group(function (): void {
+    Route::post('/register', [AuthController::class, 'register'])
+        ->middleware(['spa.session', 'throttle:5,1'])
+        ->name('register');
     Route::post('/login', [AuthenticatedSessionController::class, 'store'])
         ->middleware('spa.session')
         ->middleware('throttle:identity-login')
@@ -32,6 +35,7 @@ Route::prefix('auth')->name('identity.')->group(function (): void {
             Route::get('/', [AccountController::class, 'index'])->name('index');
             Route::post('/', [AccountController::class, 'store'])->name('store');
             Route::patch('/{user}', [AccountController::class, 'update'])->name('update');
+            Route::delete('/{user}', [AccountController::class, 'destroy'])->name('destroy');
             Route::post('/{user}/activate', [AccountController::class, 'activate'])->name('activate');
             Route::post('/{user}/deactivate', [AccountController::class, 'deactivate'])->name('deactivate');
             Route::post('/{user}/resend-invite', [AccountController::class, 'resendInvite'])->name('resend-invite');

@@ -4,6 +4,7 @@ export {
   type ScheduleChangeItem,
 } from './api/pjApi';
 export { PjLayout } from './components/PjLayout';
+export { PjClaimForm } from './components/PjClaimForm';
 export { PjHistoryPage } from './pages/PjHistoryPage';
 export { PjMergeInboxPage } from './pages/PjMergeInboxPage';
 export { PjMySchedulesPage } from './pages/PjMySchedulesPage';
