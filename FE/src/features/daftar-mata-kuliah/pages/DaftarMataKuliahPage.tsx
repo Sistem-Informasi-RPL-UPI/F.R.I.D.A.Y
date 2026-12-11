@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import {
   buildFilteredCoursesCsv,
+  buildFilteredCoursesXlsx,
   matchesProdiFilter,
   triggerBlobDownload,
   useJadwalStore,
@@ -66,11 +67,29 @@ export function DaftarMataKuliahPage() {
     [filteredCourses],
   );
 
+  const prodiFileSuffix = useMemo(
+    () =>
+      prodiFilter === 'ALL'
+        ? 'Semua_Prodi'
+        : prodiFilter.trim().replace(/\s+/g, '_'),
+    [prodiFilter],
+  );
+
+  function handleDownloadFilteredXlsx() {
+    const sheetTitle =
+      prodiFilter === 'ALL' ? 'Daftar Mata Kuliah' : `MK ${prodiFilter}`;
+    const bytes = buildFilteredCoursesXlsx(filteredCourses, sheetTitle);
+    const blob = new Blob([bytes.buffer as ArrayBuffer], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    triggerBlobDownload(blob, `Daftar_Mata_Kuliah_${prodiFileSuffix}.xlsx`);
+  }
+
   function handleDownloadFilteredCsv() {
     const csv = buildFilteredCoursesCsv(filteredCourses);
     triggerBlobDownload(
       csv,
-      'Daftar_Mata_Kuliah_Terfilter.csv',
+      `Daftar_Mata_Kuliah_${prodiFileSuffix}.csv`,
       'text/csv;charset=utf-8;',
     );
   }
@@ -108,13 +127,29 @@ export function DaftarMataKuliahPage() {
           </p>
         </div>
 
-        <Button
-          variant="secondary"
-          onClick={handleDownloadFilteredCsv}
-          disabled={filteredCourses.length === 0}
+        <div
+          style={{
+            display: 'flex',
+            gap: '0.5rem',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+          }}
         >
-          Unduh CSV Hasil Filter
-        </Button>
+          <Button
+            variant="secondary"
+            onClick={handleDownloadFilteredXlsx}
+            disabled={filteredCourses.length === 0}
+          >
+            Unduh Excel (.xlsx)
+          </Button>
+          <Button
+            variant="outline"
+            onClick={handleDownloadFilteredCsv}
+            disabled={filteredCourses.length === 0}
+          >
+            Unduh CSV
+          </Button>
+        </div>
       </header>
 
       {/* FR-L5: Empty state guidance */}
@@ -265,6 +300,7 @@ export function DaftarMataKuliahPage() {
                 <th>Jam</th>
                 <th>Ruang</th>
                 <th>Status</th>
+                <th>Token PJMK</th>
                 <th>Aksi</th>
               </tr>
             </thead>
@@ -272,7 +308,7 @@ export function DaftarMataKuliahPage() {
               {filteredCourses.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={13}
+                    colSpan={14}
                     style={{
                       textAlign: 'center',
                       color: 'var(--color-ink-muted)',
@@ -338,6 +374,21 @@ export function DaftarMataKuliahPage() {
                       ) : (
                         <Badge tone="secondary">Diparkir</Badge>
                       )}
+                    </td>
+                    <td>
+                      <code
+                        style={{
+                          fontFamily: 'monospace',
+                          fontWeight: 700,
+                          letterSpacing: '0.04em',
+                          padding: '0.15rem 0.45rem',
+                          borderRadius: 'var(--radius-sm)',
+                          backgroundColor: 'var(--color-surface-muted)',
+                          border: '1px solid var(--color-border)',
+                        }}
+                      >
+                        {mk.pjmkToken}
+                      </code>
                     </td>
                     <td>
                       <Button

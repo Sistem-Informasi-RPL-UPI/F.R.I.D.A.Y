@@ -12,6 +12,7 @@ import {
   ALL_DAYS,
   buildDayTimeSlots,
   DEFAULT_RUANGAN,
+  generatePjmkToken,
   getDosenDayTimeWindow,
   getEffectiveDosenCodes,
   getMorningMaxPos,
@@ -20,6 +21,7 @@ import {
   getTotalPosForDay,
   isKbkPos,
   isKbkRoom,
+  isValidPjmkToken,
   KBK_ONLINE_ROOMS,
   KBK_POS_END,
   KBK_POS_START,
@@ -90,6 +92,7 @@ interface RawCourseRecord {
   segments: CandidateSegmentInput[];
   parkedReason: string | null;
   sourceFile: string | null;
+  pjmkToken: string;
 }
 
 interface RawDosenRecord {
@@ -293,6 +296,7 @@ const INITIAL_COURSES: RawCourseRecord[] = [
     segments: [{ day: 'SENIN', room: 1, pos: 1, len: 3 }],
     parkedReason: null,
     sourceFile: 'Template_RPL.xlsx',
+    pjmkToken: 'RPL3A7K2',
   },
   {
     id: 2,
@@ -311,6 +315,7 @@ const INITIAL_COURSES: RawCourseRecord[] = [
     segments: [{ day: 'SENIN', room: 2, pos: 1, len: 3 }],
     parkedReason: null,
     sourceFile: 'Template_PGSD.xlsx',
+    pjmkToken: 'PGSD2M9X',
   },
   {
     id: 3,
@@ -329,6 +334,7 @@ const INITIAL_COURSES: RawCourseRecord[] = [
     segments: [],
     parkedReason: 'Siap diatur di matriks atau digenerate',
     sourceFile: 'Template_TEKKOM.xlsx',
+    pjmkToken: 'TK5B4P8N',
   },
   {
     id: 4,
@@ -347,6 +353,7 @@ const INITIAL_COURSES: RawCourseRecord[] = [
     segments: [],
     parkedReason: 'Mata kuliah Online/Daring',
     sourceFile: 'Template_PMM.xlsx',
+    pjmkToken: 'PMM4C6W3',
   },
 ];
 
@@ -471,6 +478,7 @@ function hydrateCourse(
     ruangDisplay,
     parkedReason: raw.parkedReason,
     sourceFile: raw.sourceFile,
+    pjmkToken: raw.pjmkToken,
   };
 }
 
@@ -907,6 +915,18 @@ function loadInitialState(): {
     });
     dosen = nextDosen;
   }
+
+  // Backfill immutable PJMK claim tokens for any legacy saved courses missing one
+  const usedTokens = new Set<string>();
+  courses = courses.map((mk) => {
+    if (isValidPjmkToken(mk.pjmkToken) && !usedTokens.has(mk.pjmkToken)) {
+      usedTokens.add(mk.pjmkToken);
+      return mk;
+    }
+    const token = generatePjmkToken(usedTokens);
+    usedTokens.add(token);
+    return { ...mk, pjmkToken: token };
+  });
 
   return { dosen, courses, pengaturanWaktu };
 }
@@ -1488,6 +1508,10 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
       }
 
       const newRecords: RawCourseRecord[] = [];
+      const syncRows: Array<Record<string, unknown>> = [];
+      const usedTokens = new Set(
+        rawCourses.map((c) => c.pjmkToken).filter((t) => isValidPjmkToken(t)),
+      );
       let acceptedCount = 0;
       const pendingDosenCount = 0;
       const rejectedReasons: string[] = [];
@@ -1541,6 +1565,10 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
             parkedReason = 'Mata kuliah 0 SKS';
           }
 
+          const pjmkToken = generatePjmkToken(usedTokens);
+          usedTokens.add(pjmkToken);
+          const resolvedSourceFile = row.sourceFile || fileName;
+
           newRecords.push({
             id: nextId++,
             prodi,
@@ -1557,7 +1585,21 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
             statusAntrean: 'ready',
             segments: [],
             parkedReason,
-            sourceFile: row.sourceFile || fileName,
+            sourceFile: resolvedSourceFile,
+            pjmkToken,
+          });
+          syncRows.push({
+            prodi,
+            kode,
+            nama,
+            sks,
+            semester,
+            kelas,
+            kodeDosen1,
+            kodeDosen2,
+            kebutuhanRuang,
+            pjmkToken,
+            sourceFile: resolvedSourceFile,
           });
 
           acceptedCount++;
@@ -1576,10 +1618,10 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
         ]);
       }
 
-      if (shouldSyncWithBackend()) {
+      if (shouldSyncWithBackend() && syncRows.length > 0) {
         void apiRequest('/api/v1/mata-kuliah/impor', {
           method: 'POST',
-          body: JSON.stringify({ rows, sourceFile: fileName }),
+          body: JSON.stringify({ rows: syncRows, sourceFile: fileName }),
         }).catch(() => {});
       }
 
@@ -1647,6 +1689,9 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
 
       const splitClasses = splitCombinedClasses(input.kelas);
       let nextId = rawCourses.reduce((max, c) => Math.max(max, c.id), 0) + 1;
+      const usedTokens = new Set(
+        rawCourses.map((c) => c.pjmkToken).filter((t) => isValidPjmkToken(t)),
+      );
       const toAdd: RawCourseRecord[] = [];
 
       for (const kelas of splitClasses) {
@@ -1672,6 +1717,9 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
           parkedReason = 'Mata kuliah 0 SKS';
         }
 
+        const pjmkToken = generatePjmkToken(usedTokens);
+        usedTokens.add(pjmkToken);
+
         toAdd.push({
           id: nextId++,
           prodi,
@@ -1689,6 +1737,7 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
           segments: [],
           parkedReason,
           sourceFile: 'Input Manual',
+          pjmkToken,
         });
       }
 

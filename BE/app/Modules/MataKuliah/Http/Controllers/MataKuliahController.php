@@ -133,7 +133,13 @@ class MataKuliahController extends Controller
                 $parkedReason = 'Mata kuliah 0 SKS';
             }
 
-            $mk = MataKuliah::query()->create([
+            $candidateToken = count($classes) === 1
+                ? MataKuliah::normalizeCandidatePjmkToken(
+                    $request->input('pjmkToken') ?? $request->input('pjmk_token')
+                )
+                : null;
+
+            $attributes = [
                 'prodi' => $prodi,
                 'kode' => $kode,
                 'nama' => $nama,
@@ -145,7 +151,12 @@ class MataKuliahController extends Controller
                 'kebutuhan_ruang' => $kebutuhanRuang,
                 'status_antrean' => 'ready',
                 'parked_reason' => $parkedReason,
-            ]);
+            ];
+            if ($candidateToken !== null) {
+                $attributes['pjmk_token'] = $candidateToken;
+            }
+
+            $mk = MataKuliah::query()->create($attributes);
 
             $created[] = $mk;
         }
@@ -420,7 +431,15 @@ class MataKuliahController extends Controller
                     $parkedReason = 'Mata kuliah 0 SKS';
                 }
 
-                $mk = MataKuliah::query()->create([
+                $candidateToken = count($classes) === 1
+                    ? MataKuliah::normalizeCandidatePjmkToken(
+                        isset($row['pjmkToken'])
+                            ? (string) $row['pjmkToken']
+                            : (isset($row['pjmk_token']) ? (string) $row['pjmk_token'] : null)
+                    )
+                    : null;
+
+                $attributes = [
                     'prodi' => $prodi,
                     'kode' => $kode,
                     'nama' => $nama,
@@ -435,7 +454,12 @@ class MataKuliahController extends Controller
                     'status_antrean' => $isPending ? 'pending_dosen' : 'ready',
                     'source_file' => (string) ($row['sourceFile'] ?? $sourceFile),
                     'parked_reason' => $parkedReason,
-                ]);
+                ];
+                if ($candidateToken !== null) {
+                    $attributes['pjmk_token'] = $candidateToken;
+                }
+
+                $mk = MataKuliah::query()->create($attributes);
 
                 if ($isPending) {
                     $pendingLecturers[] = $mk->id;

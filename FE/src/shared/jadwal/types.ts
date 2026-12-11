@@ -168,6 +168,7 @@ export interface MataKuliah {
   ruangDisplay: string;
   parkedReason: string | null;
   sourceFile: string | null;
+  pjmkToken: string;
 }
 
 export interface TimeSlotRow {
@@ -995,4 +996,42 @@ export function getProdiCardClass(prodi: string): string {
   if (norm === 'TEKNIK KOMPUTER') return 'ds-course-card--tekkom';
   if (norm === 'MKDU') return 'ds-course-card--mkdu';
   return 'ds-course-card--rpl';
+}
+
+export const PJMK_TOKEN_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+export const PJMK_TOKEN_LENGTH = 8;
+
+export function isValidPjmkToken(token: string | undefined | null): boolean {
+  return typeof token === 'string' && /^[A-HJ-NP-Z2-9]{8}$/.test(token);
+}
+
+/**
+ * Menghasilkan token unik 8 karakter uppercase tanpa karakter ambigu (0/O/1/I)
+ * untuk klaim akun Penanggung Jawab Mata Kuliah (PJMK).
+ */
+export function generatePjmkToken(
+  existingTokens?: ReadonlySet<string>,
+): string {
+  const alphabetLen = PJMK_TOKEN_ALPHABET.length;
+  for (;;) {
+    let token = '';
+    if (
+      typeof globalThis.crypto !== 'undefined' &&
+      typeof globalThis.crypto.getRandomValues === 'function'
+    ) {
+      const randomBytes = new Uint8Array(PJMK_TOKEN_LENGTH);
+      globalThis.crypto.getRandomValues(randomBytes);
+      for (let i = 0; i < PJMK_TOKEN_LENGTH; i++) {
+        token += PJMK_TOKEN_ALPHABET[(randomBytes[i] ?? 0) % alphabetLen]!;
+      }
+    } else {
+      for (let i = 0; i < PJMK_TOKEN_LENGTH; i++) {
+        token +=
+          PJMK_TOKEN_ALPHABET[Math.floor(Math.random() * alphabetLen)] ?? 'A';
+      }
+    }
+    if (!existingTokens || !existingTokens.has(token)) {
+      return token;
+    }
+  }
 }
