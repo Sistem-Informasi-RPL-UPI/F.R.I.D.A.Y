@@ -94,6 +94,8 @@ export function MahasiswaSidebar({
   );
   const basePrefix = rolePrefix ? `/${rolePrefix}` : '';
 
+  const showItemLoan = resolvedGroups.includes('organisasi');
+
   const topNavItems: readonly SidebarNavItem[] = [
     {
       to: basePrefix || '/',
@@ -101,11 +103,15 @@ export function MahasiswaSidebar({
       Icon: LayoutGrid,
       end: true,
     },
-    {
-      to: `${basePrefix}/peminjaman-barang`,
-      label: 'Peminjaman Barang',
-      Icon: Package,
-    },
+    ...(showItemLoan
+      ? [
+          {
+            to: '/organisasi/peminjaman-barang',
+            label: 'Peminjaman Barang',
+            Icon: Package,
+          },
+        ]
+      : []),
   ];
 
   const bottomNavItems: readonly SidebarNavItem[] = [

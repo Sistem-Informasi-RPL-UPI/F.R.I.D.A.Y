@@ -63,12 +63,11 @@ import { Button, Navbar } from '../shared/ui';
 
 function PeminjamanBarangRoute() {
   const auth = useAuth();
-  const route =
-    auth.data?.role === 'organization'
-      ? '/organisasi/peminjaman-barang'
-      : '/pj/peminjaman-barang';
+  if (auth.data?.role === 'organization' || auth.data?.role === 'organisasi') {
+    return <Navigate to="/organisasi/peminjaman-barang" replace />;
+  }
 
-  return <Navigate to={route} replace />;
+  return <Navigate to="/unauthorized" replace />;
 }
 
 function RiwayatPeminjamanRoute() {
@@ -149,6 +148,24 @@ export function App() {
 
         <Route
           element={
+            <ProtectedRoute allowedRoles={['organization', 'organisasi']} />
+          }
+        >
+          <Route element={<StudentWorkspaceLayout />}>
+            <Route
+              path="organisasi/peminjaman-barang"
+              element={
+                <PeminjamanBarangPage
+                  key="organisasi"
+                  verifiedRole="organisasi_mahasiswa"
+                />
+              }
+            />
+          </Route>
+        </Route>
+
+        <Route
+          element={
             <ProtectedRoute
               allowedRoles={[
                 'student',
@@ -169,21 +186,6 @@ export function App() {
             <Route path="pj/" element={<MahasiswaDashboardPage />} />
             <Route path="organisasi" element={<MahasiswaDashboardPage />} />
             <Route path="organisasi/" element={<MahasiswaDashboardPage />} />
-            <Route
-              path="pj/peminjaman-barang"
-              element={
-                <PeminjamanBarangPage key="pj" verifiedRole="pj_mahasiswa" />
-              }
-            />
-            <Route
-              path="organisasi/peminjaman-barang"
-              element={
-                <PeminjamanBarangPage
-                  key="organisasi"
-                  verifiedRole="organisasi_mahasiswa"
-                />
-              }
-            />
             <Route
               path="pj/peminjaman-ruangan"
               element={<Navigate to="/pj/ruangan" replace />}

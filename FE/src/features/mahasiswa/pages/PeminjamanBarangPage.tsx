@@ -6,7 +6,7 @@ export interface PeminjamanBarangPageProps {
 }
 
 export function PeminjamanBarangPage({
-  verifiedRole = 'pj_mahasiswa',
+  verifiedRole = 'organisasi_mahasiswa',
 }: PeminjamanBarangPageProps) {
   return <LoanBasketView key={verifiedRole} verifiedRole={verifiedRole} />;
 }

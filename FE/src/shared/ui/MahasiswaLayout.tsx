@@ -23,7 +23,6 @@ export function MahasiswaLayout({
     '/pj/': 'Dashboard',
     '/organisasi': 'Dashboard',
     '/organisasi/': 'Dashboard',
-    '/pj/peminjaman-barang': 'Peminjaman Barang Kuliah',
     '/organisasi/peminjaman-barang': 'Peminjaman Barang Kegiatan',
     '/pj/peminjaman-ruangan': 'Peminjaman Ruangan',
     '/organisasi/peminjaman-ruangan': 'Peminjaman Ruangan',

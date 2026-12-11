@@ -208,14 +208,17 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
     expect(screen.getByText('Ormawa • HIMA RPL')).toBeTruthy();
   });
 
-  it('routes user item-loan and history URLs according to the authenticated account role', () => {
+  it('hides item-loan history for student PJ and shows both item and room history for organization', () => {
     const studentRender = renderApp('/pj/riwayat-peminjaman', 'student');
 
     expect(
       screen.getAllByRole('heading', { name: 'Riwayat Peminjaman' }),
     ).toHaveLength(2);
     expect(
-      screen.getByRole('heading', { name: 'Riwayat Peminjaman Barang' }),
+      screen.queryByRole('heading', { name: 'Riwayat Peminjaman Barang' }),
+    ).toBeNull();
+    expect(
+      screen.getByRole('heading', { name: 'Riwayat Peminjaman Ruangan' }),
     ).toBeTruthy();
     studentRender.unmount();
 
@@ -227,32 +230,40 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
     expect(screen.getAllByText('Organisasi · HIMARPL')).toHaveLength(2);
   });
 
-  it('routes role-prefixed item-loan URLs to the PJ basket and organization catalog', () => {
-    const pjRender = renderApp('/pj/peminjaman-barang', 'student');
+  it('restricts item-loan navigation, routes, and catalog strictly to organization accounts', () => {
+    const pjDashboardRender = renderApp('/pj', 'student');
+    expect(
+      screen.queryByRole('link', { name: 'Peminjaman Barang' }),
+    ).toBeNull();
+    expect(screen.queryByText('Pinjam Barang & Alat')).toBeNull();
+    pjDashboardRender.unmount();
 
-    expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).toBeNull();
+    const pjRouteRender = renderApp('/pj/peminjaman-barang', 'student');
     expect(
-      screen.getByRole('heading', {
-        name: 'Peminjaman Barang Kuliah',
-      }),
+      screen.getByRole('heading', { name: 'Page not found' }),
     ).toBeTruthy();
+    pjRouteRender.unmount();
+
+    const pjToOrgRouteRender = renderApp(
+      '/organisasi/peminjaman-barang',
+      'student',
+    );
     expect(
-      screen.getByRole('link', { name: 'Area Admin Jadwal' }),
-    ).toBeTruthy();
-    expect(screen.getByText('Test User')).toBeTruthy();
-    expect(screen.getByText('Mahasiswa')).toBeTruthy();
+      screen.queryByRole('heading', { name: 'Peminjaman Barang Kegiatan' }),
+    ).toBeNull();
     expect(
-      screen.getByRole('heading', { name: 'Katalog Inventaris' }),
+      screen.getByRole('heading', { name: 'Akses tidak diizinkan' }),
     ).toBeTruthy();
+    pjToOrgRouteRender.unmount();
+
+    const pjGenericRouteRender = renderApp('/peminjaman-barang', 'student');
     expect(
-      screen.getByRole('heading', { name: 'Proyektor Epson EB-X06' }),
-    ).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Kabel HDMI' })).toBeTruthy();
+      screen.queryByRole('heading', { name: 'Peminjaman Barang Kegiatan' }),
+    ).toBeNull();
     expect(
-      screen.getByRole('heading', { name: 'Terminal Listrik' }),
+      screen.getByRole('heading', { name: 'Akses tidak diizinkan' }),
     ).toBeTruthy();
-    expect(screen.queryByRole('heading', { name: 'Speaker' })).toBeNull();
-    pjRender.unmount();
+    pjGenericRouteRender.unmount();
 
     const organizationRender = renderApp(
       '/organisasi/peminjaman-barang',
@@ -264,6 +275,9 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
         name: 'Peminjaman Barang Kegiatan',
       }),
     ).toBeTruthy();
+    expect(
+      screen.getByRole('link', { name: 'Peminjaman Barang' }),
+    ).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Kabel HDMI' })).toBeTruthy();
     expect(
       screen.getByRole('heading', { name: 'Proyektor Epson EB-X06' }),
@@ -271,10 +285,10 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
     expect(screen.getByRole('heading', { name: 'Speaker' })).toBeTruthy();
     organizationRender.unmount();
 
-    renderApp('/pj/peminjaman-barang', 'organization');
+    renderApp('/peminjaman-barang', 'organization');
 
     expect(
-      screen.getByRole('heading', { name: 'Peminjaman Barang Kuliah' }),
+      screen.getByRole('heading', { name: 'Peminjaman Barang Kegiatan' }),
     ).toBeTruthy();
   });
 
