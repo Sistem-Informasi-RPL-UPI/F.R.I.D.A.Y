@@ -1,0 +1,792 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
+import { MemoryRouter, Navigate, Route, Routes } from 'react-router';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { apiClient } from '../../shared/api/axios';
+import { ApiError } from '../../shared/api/client';
+import { JadwalProvider } from '../../shared/jadwal';
+import { authQueryKey, type AuthUser } from './api/authApi';
+import { AdminWorkspaceLayout } from './components/AdminWorkspaceLayout';
+import { ProtectedRoute } from './components/ProtectedRoute';
+import { StudentWorkspaceLayout } from './components/StudentWorkspaceLayout';
+import { AccountManagementPage } from './pages/AccountManagementPage';
+import { CompleteProfilePage } from './pages/CompleteProfilePage';
+import { LoginPage } from './pages/LoginPage';
+import { ResetPasswordPage } from './pages/ResetPasswordPage';
+import { UnauthorizedPage } from './pages/UnauthorizedPage';
+
+function makeUser(overrides: Partial<AuthUser> = {}): AuthUser {
+  return {
+    id: 1,
+    name: 'Test User',
+    email: 'user@upi.edu',
+    role: 'student',
+    nim_nip: null,
+    phone: null,
+    is_active: true,
+    email_verified_at: '2026-01-01T00:00:00.000Z',
+    activated_at: '2026-01-01T00:00:00.000Z',
+    organization: null,
+    ...overrides,
+  };
+}
+
+function renderAuthRoutes(initialPath: string, initialUser?: AuthUser | null) {
+  const queryClient = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false },
+      mutations: { retry: false },
+    },
+  });
+  if (initialUser !== undefined) {
+    queryClient.setQueryData(authQueryKey, initialUser);
+  }
+  const view = render(
+    <QueryClientProvider client={queryClient}>
+      <JadwalProvider>
+        <MemoryRouter initialEntries={[initialPath]}>
+          <Routes>
+            <Route element={<ProtectedRoute />}>
+              <Route
+                path="/complete-profile"
+                element={<CompleteProfilePage />}
+              />
+            </Route>
+            <Route
+              element={
+                <ProtectedRoute
+                  allowedRoles={[
+                    'student',
+                    'organization',
+                    'super_admin',
+                    'sarpras',
+                  ]}
+                />
+              }
+            >
+              <Route element={<StudentWorkspaceLayout />}>
+                <Route index element={<div>Borrower Home</div>} />
+                <Route path="pj" element={<div>PJ Home</div>} />
+                <Route path="organisasi" element={<div>Organisasi Home</div>} />
+                <Route
+                  path="peminjaman-ruangan"
+                  element={<div>Room Loan</div>}
+                />
+              </Route>
+            </Route>
+            <Route
+              element={
+                <ProtectedRoute allowedRoles={['super_admin', 'sarpras']} />
+              }
+            >
+              <Route path="/admin" element={<AdminWorkspaceLayout />}>
+                <Route path="dashboard" element={<div>Admin Home</div>} />
+                <Route
+                  element={<ProtectedRoute allowedRoles={['super_admin']} />}
+                >
+                  <Route path="users" element={<AccountManagementPage />} />
+                </Route>
+              </Route>
+            </Route>
+            <Route path="/login" element={<LoginPage />} />
+            <Route
+              path="/register"
+              element={<Navigate to="/login" replace />}
+            />
+            <Route
+              path="/verify-email"
+              element={<Navigate to="/login" replace />}
+            />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
+            <Route path="/unauthorized" element={<UnauthorizedPage />} />
+          </Routes>
+        </MemoryRouter>
+      </JadwalProvider>
+    </QueryClientProvider>,
+  );
+  return { queryClient, ...view };
+}
+
+describe('Identity authentication, route guards, and auth pages', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('shows loading state while session resolves, then redirects guest to /login', async () => {
+    vi.spyOn(apiClient, 'request').mockRejectedValueOnce({
+      isAxiosError: true,
+      response: {
+        status: 401,
+        data: { message: 'Unauthenticated', code: 'unauthenticated' },
+      },
+    });
+
+    renderAuthRoutes('/peminjaman-ruangan');
+    const status = screen.getByRole('status', { name: 'Memuat' });
+    expect(status).toBeTruthy();
+    expect(status.textContent).toBe('');
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: 'Login Akun UPI' }),
+      ).toBeTruthy();
+    });
+  });
+
+  it('shows recoverable connectivity error when /auth/me fails with network error', async () => {
+    vi.spyOn(apiClient, 'request').mockRejectedValueOnce(
+      new Error('Network down'),
+    );
+
+    renderAuthRoutes('/');
+
+    await waitFor(() => {
+      expect(screen.getByText(/Gagal terhubung ke server/i)).toBeTruthy();
+    });
+    expect(screen.getByRole('button', { name: 'Coba lagi' })).toBeTruthy();
+  });
+
+  it('redirects to /login when 403 account_inactive is thrown during session check', async () => {
+    vi.spyOn(apiClient, 'request').mockRejectedValueOnce(
+      new ApiError('Akun tidak aktif.', 403, 'account_inactive'),
+    );
+
+    renderAuthRoutes('/');
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: 'Login Akun UPI' }),
+      ).toBeTruthy();
+    });
+  });
+
+  it('handles login submission, CSRF bootstrap, and role-based home redirect', async () => {
+    const getSpy = vi
+      .spyOn(apiClient, 'get')
+      .mockResolvedValue({ status: 204, data: undefined });
+    const reqSpy = vi.spyOn(apiClient, 'request').mockResolvedValueOnce({
+      status: 200,
+      data: { data: makeUser({ role: 'sarpras', name: 'Sarpras UPI' }) },
+    });
+
+    const { queryClient } = renderAuthRoutes('/login');
+
+    fireEvent.change(screen.getByLabelText('Email'), {
+      target: { value: 'sarpras@upi.edu' },
+    });
+    fireEvent.change(screen.getByLabelText('Kata Sandi'), {
+      target: { value: 'secret123' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Masuk' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Admin Home')).toBeTruthy();
+    });
+    expect(getSpy).toHaveBeenCalledWith('/sanctum/csrf-cookie');
+    expect(reqSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ url: '/api/v1/auth/login', method: 'POST' }),
+    );
+    expect(queryClient.getQueryData<AuthUser>(authQueryKey)?.role).toBe(
+      'sarpras',
+    );
+  });
+
+  it('redirects super_admin straight to /admin/dashboard even when login originated from /', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue({
+      status: 204,
+      data: undefined,
+    });
+    vi.spyOn(apiClient, 'request')
+      .mockRejectedValueOnce({
+        isAxiosError: true,
+        response: {
+          status: 401,
+          data: { message: 'Unauthenticated', code: 'unauthenticated' },
+        },
+      })
+      .mockResolvedValueOnce({
+        status: 200,
+        data: {
+          data: makeUser({ role: 'super_admin', name: 'Super Admin UPI' }),
+        },
+      });
+
+    renderAuthRoutes('/');
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: 'Login Akun UPI' }),
+      ).toBeTruthy();
+    });
+
+    fireEvent.change(screen.getByLabelText('Email'), {
+      target: { value: 'admin@upi.edu' },
+    });
+    fireEvent.change(screen.getByLabelText('Kata Sandi'), {
+      target: { value: 'secret123' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Masuk' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Admin Home')).toBeTruthy();
+    });
+    expect(screen.queryByText('Borrower Home')).toBeNull();
+  });
+
+  it('redirects organization accounts to /organisasi and student accounts to /pj after login', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue({
+      status: 204,
+      data: undefined,
+    });
+    vi.spyOn(apiClient, 'request')
+      .mockRejectedValueOnce({
+        isAxiosError: true,
+        response: {
+          status: 401,
+          data: { message: 'Unauthenticated', code: 'unauthenticated' },
+        },
+      })
+      .mockResolvedValueOnce({
+        status: 200,
+        data: {
+          data: makeUser({ role: 'organization', name: 'Ketua HIMARPL' }),
+        },
+      });
+
+    const orgView = renderAuthRoutes('/pj');
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: 'Login Akun UPI' }),
+      ).toBeTruthy();
+    });
+
+    fireEvent.change(screen.getByLabelText('Email'), {
+      target: { value: 'himarpl@upi.edu' },
+    });
+    fireEvent.change(screen.getByLabelText('Kata Sandi'), {
+      target: { value: 'secret123' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Masuk' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Organisasi Home')).toBeTruthy();
+    });
+    expect(screen.queryByText('PJ Home')).toBeNull();
+    orgView.unmount();
+
+    vi.spyOn(apiClient, 'request')
+      .mockRejectedValueOnce({
+        isAxiosError: true,
+        response: {
+          status: 401,
+          data: { message: 'Unauthenticated', code: 'unauthenticated' },
+        },
+      })
+      .mockResolvedValueOnce({
+        status: 200,
+        data: {
+          data: makeUser({ role: 'student', name: 'Alya Mahasiswa' }),
+        },
+      });
+
+    renderAuthRoutes('/');
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: 'Login Akun UPI' }),
+      ).toBeTruthy();
+    });
+
+    fireEvent.change(screen.getByLabelText('Email'), {
+      target: { value: 'alya@upi.edu' },
+    });
+    fireEvent.change(screen.getByLabelText('Kata Sandi'), {
+      target: { value: 'secret123' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Masuk' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('PJ Home')).toBeTruthy();
+    });
+    expect(screen.queryByText('Organisasi Home')).toBeNull();
+  });
+
+  it('redirects /register and /verify-email to /login and hides self-registration links', async () => {
+    renderAuthRoutes('/register');
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: 'Login Akun UPI' }),
+      ).toBeTruthy();
+    });
+    expect(
+      screen.getByText(
+        'Akses Portal UPI hanya melalui undangan administrator.',
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /Daftar di sini/i })).toBeNull();
+    expect(
+      screen.queryByRole('link', { name: /Verifikasi di sini/i }),
+    ).toBeNull();
+
+    renderAuthRoutes('/verify-email');
+    await waitFor(() => {
+      expect(
+        screen.getAllByRole('heading', { name: 'Login Akun UPI' }).length,
+      ).toBeGreaterThan(0);
+    });
+  });
+
+  it('enforces 8-character minimum password on reset password', async () => {
+    renderAuthRoutes('/reset-password?token=abc&email=mhs@upi.edu');
+    fireEvent.change(screen.getByLabelText('Kata sandi baru'), {
+      target: { value: 'short7' },
+    });
+    fireEvent.change(screen.getByLabelText('Konfirmasi kata sandi'), {
+      target: { value: 'short7' },
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Simpan kata sandi baru' }),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Kata sandi minimal 8 karakter.')).toBeTruthy();
+    });
+  });
+
+  it('parses HTML-escaped &amp;email in ResetPasswordPage and supports Kirim Ulang Tautan', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue({
+      status: 204,
+      data: undefined,
+    });
+    const reqSpy = vi
+      .spyOn(apiClient, 'request')
+      .mockResolvedValue({ status: 202, data: {} });
+
+    const { unmount } = renderAuthRoutes(
+      '/reset-password?token=tok123&amp;email=raden%40upi.edu',
+    );
+    expect(
+      screen.queryByText(/Tautan pengaturan ulang tidak lengkap/i),
+    ).toBeNull();
+    unmount();
+
+    // Incomplete link (missing token, email present) shows Kirim Ulang Tautan button and triggers resend
+    renderAuthRoutes('/reset-password?email=raden%40upi.edu');
+    expect(
+      screen.getByText(/Tautan pengaturan ulang tidak lengkap/i),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Kirim Ulang Tautan' }));
+    await waitFor(() => {
+      expect(reqSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: '/api/v1/auth/forgot-password',
+          method: 'POST',
+          data: { email: 'raden@upi.edu' },
+        }),
+      );
+    });
+  });
+
+  it('uses invite-only flow for PJ Mata Kuliah and admin-filled fields (without logo) for Ormawa/Sarpras', async () => {
+    const superAdmin = makeUser({ role: 'super_admin', name: 'Super Admin' });
+    vi.spyOn(apiClient, 'get').mockResolvedValue({
+      status: 204,
+      data: undefined,
+    });
+    const reqSpy = vi
+      .spyOn(apiClient, 'request')
+      .mockImplementation(async (config) => {
+        if (config.url === '/api/v1/auth/users' && config.method === 'GET') {
+          return { status: 200, data: { data: [superAdmin] } };
+        }
+        if (
+          config.url === '/api/v1/auth/university-domains' &&
+          config.method === 'GET'
+        ) {
+          return {
+            status: 200,
+            data: {
+              data: [
+                {
+                  id: null,
+                  domain: 'upi.edu',
+                  is_active: true,
+                  source: 'environment',
+                },
+              ],
+            },
+          };
+        }
+        if (config.url === '/api/v1/auth/users' && config.method === 'POST') {
+          return { status: 201, data: { data: {} } };
+        }
+        return { status: 200, data: { data: {} } };
+      });
+
+    renderAuthRoutes('/admin/users', superAdmin);
+
+    await screen.findByText('Super Admin');
+    fireEvent.click(screen.getByRole('button', { name: 'Undang Akun' }));
+
+    const dialog = await screen.findByRole('dialog');
+    const roleTrigger = within(dialog).getByRole('combobox', {
+      name: /Jenis Akun/i,
+    });
+    expect(roleTrigger.textContent).toContain('PJ Mata Kuliah');
+    // PJ Mata Kuliah: invite-only (no Nama/NIM/Profil Organisasi)
+    expect(within(dialog).queryByLabelText(/Nama Lengkap/i)).toBeNull();
+    expect(within(dialog).queryByLabelText(/NIM|NIP/i)).toBeNull();
+    expect(within(dialog).queryByText('Profil Organisasi')).toBeNull();
+
+    // Validate required email and submit PJ invite
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Kirim Undangan' }),
+    );
+    await waitFor(() => {
+      expect(within(dialog).getByText('Email wajib diisi.')).toBeTruthy();
+    });
+
+    fireEvent.change(within(dialog).getByLabelText(/Email Tujuan Undangan/i), {
+      target: { value: 'alya.pj@upi.edu' },
+    });
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Kirim Undangan' }),
+    );
+
+    await waitFor(() => {
+      expect(reqSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: '/api/v1/auth/users',
+          method: 'POST',
+          data: {
+            email: 'alya.pj@upi.edu',
+            role: 'student',
+          },
+        }),
+      );
+    });
+
+    // Re-open -> switch to Organisasi Mahasiswa: shows Profil Organisasi, hides URL Logo
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Undang Akun' }));
+    const dialog2 = await screen.findByRole('dialog');
+    const roleTrigger2 = within(dialog2).getByRole('combobox', {
+      name: /Jenis Akun/i,
+    });
+    fireEvent.click(roleTrigger2);
+    const ormawaOption = await screen.findByRole('option', {
+      name: /Organisasi Mahasiswa \(Ormawa\)/i,
+    });
+    fireEvent.pointerDown(ormawaOption);
+    fireEvent.click(ormawaOption);
+
+    expect(within(dialog2).getByText('Profil Organisasi')).toBeTruthy();
+    expect(within(dialog2).queryByLabelText(/URL Logo/i)).toBeNull();
+
+    fireEvent.change(within(dialog2).getByLabelText(/Nama Penanggung Jawab/i), {
+      target: { value: 'Ketua HIMA' },
+    });
+    fireEvent.change(within(dialog2).getByLabelText(/^Email \*/i), {
+      target: { value: 'himarpl@upi.edu' },
+    });
+    fireEvent.change(within(dialog2).getByLabelText(/Kode Organisasi/i), {
+      target: { value: 'HIMARPL' },
+    });
+    fireEvent.change(within(dialog2).getByLabelText(/Nama Organisasi/i), {
+      target: { value: 'Himpunan Mahasiswa RPL' },
+    });
+    fireEvent.click(
+      within(dialog2).getByRole('button', { name: 'Kirim Undangan' }),
+    );
+
+    await waitFor(() => {
+      expect(reqSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: '/api/v1/auth/users',
+          method: 'POST',
+          data: {
+            name: 'Ketua HIMA',
+            email: 'himarpl@upi.edu',
+            role: 'organization',
+            organization: {
+              code: 'HIMARPL',
+              name: 'Himpunan Mahasiswa RPL',
+            },
+          },
+        }),
+      );
+    });
+
+    // Re-open -> switch to Petugas Sarpras: optional NIP, submits cleanly
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Undang Akun' }));
+    const dialog3 = await screen.findByRole('dialog');
+    fireEvent.click(
+      within(dialog3).getByRole('combobox', { name: /Jenis Akun/i }),
+    );
+    const sarprasOption = await screen.findByRole('option', {
+      name: /Petugas Sarpras/i,
+    });
+    fireEvent.pointerDown(sarprasOption);
+    fireEvent.click(sarprasOption);
+
+    expect(within(dialog3).getByLabelText(/NIP \(Opsional\)/i)).toBeTruthy();
+    fireEvent.change(within(dialog3).getByLabelText(/Nama Lengkap/i), {
+      target: { value: 'Budi Sarpras' },
+    });
+    fireEvent.change(within(dialog3).getByLabelText(/^Email \*/i), {
+      target: { value: 'budi.sarpras@upi.edu' },
+    });
+    fireEvent.click(
+      within(dialog3).getByRole('button', { name: 'Kirim Undangan' }),
+    );
+
+    await waitFor(() => {
+      expect(reqSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: '/api/v1/auth/users',
+          method: 'POST',
+          data: {
+            name: 'Budi Sarpras',
+            email: 'budi.sarpras@upi.edu',
+            role: 'sarpras',
+          },
+        }),
+      );
+    });
+  });
+
+  it('redirects first-login user with incomplete profile to CompleteProfilePage and saves profile', async () => {
+    const incompleteStudent = makeUser({
+      role: 'student',
+      name: 'alya.pj',
+      email: 'alya.pj@upi.edu',
+      nim_nip: null,
+      profile_completed_at: null,
+    });
+    vi.spyOn(apiClient, 'get').mockResolvedValue({
+      status: 204,
+      data: undefined,
+    });
+    const reqSpy = vi
+      .spyOn(apiClient, 'request')
+      .mockImplementation(async (config) => {
+        if (
+          config.url === '/api/v1/auth/profile' &&
+          config.method === 'PATCH'
+        ) {
+          return {
+            status: 200,
+            data: {
+              data: makeUser({
+                role: 'student',
+                name: 'Alya Mahasiswa',
+                email: 'alya.pj@upi.edu',
+                nim_nip: '2301099',
+                phone: '081234567890',
+                profile_completed_at: '2026-12-11T09:00:00.000Z',
+              }),
+            },
+          };
+        }
+        return { status: 200, data: { data: {} } };
+      });
+
+    renderAuthRoutes('/', incompleteStudent);
+
+    expect(
+      await screen.findByRole('heading', {
+        name: 'Lengkapi Data Profil Anda',
+      }),
+    ).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText(/Nama Lengkap/i), {
+      target: { value: 'Alya Mahasiswa' },
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: /Simpan & Lanjutkan ke Portal/i }),
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('NIM wajib diisi untuk akun PJ Mata Kuliah.'),
+      ).toBeTruthy();
+    });
+
+    fireEvent.change(screen.getByLabelText(/NIM/i), {
+      target: { value: '2301099' },
+    });
+    fireEvent.change(screen.getByLabelText(/Nomor Kontak/i), {
+      target: { value: '081234567890' },
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: /Simpan & Lanjutkan ke Portal/i }),
+    );
+
+    await waitFor(() => {
+      expect(reqSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: '/api/v1/auth/profile',
+          method: 'PATCH',
+          data: {
+            name: 'Alya Mahasiswa',
+            nim_nip: '2301099',
+            phone: '081234567890',
+          },
+        }),
+      );
+    });
+  });
+
+  it('uses POST to add domain and PATCH to toggle domain in AccountManagementPage', async () => {
+    const superAdmin = makeUser({ role: 'super_admin', name: 'Super Admin' });
+    vi.spyOn(apiClient, 'get').mockResolvedValue({
+      status: 204,
+      data: undefined,
+    });
+    const reqSpy = vi
+      .spyOn(apiClient, 'request')
+      .mockImplementation(async (config) => {
+        if (config.url === '/api/v1/auth/users' && config.method === 'GET') {
+          return { status: 200, data: { data: [superAdmin] } };
+        }
+        if (
+          config.url === '/api/v1/auth/university-domains' &&
+          config.method === 'GET'
+        ) {
+          return {
+            status: 200,
+            data: {
+              data: [
+                {
+                  id: null,
+                  domain: 'upi.edu',
+                  is_active: true,
+                  source: 'environment',
+                },
+              ],
+            },
+          };
+        }
+        return { status: 200, data: { data: {} } };
+      });
+
+    renderAuthRoutes('/admin/users', superAdmin);
+
+    const domainTab = await screen.findByRole('tab', {
+      name: /Domain Universitas/i,
+    });
+    fireEvent.mouseDown(domainTab, { button: 0 });
+    fireEvent.click(domainTab);
+
+    const domainLabel = await screen.findByText('upi.edu');
+    fireEvent.click(
+      within(domainLabel.closest('li')!).getByRole('button', {
+        name: 'Nonaktifkan',
+      }),
+    );
+    await waitFor(() => {
+      expect(reqSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: '/api/v1/auth/university-domains/upi.edu',
+          method: 'PATCH',
+          data: { is_active: false },
+        }),
+      );
+    });
+
+    fireEvent.change(screen.getByLabelText('Domain email'), {
+      target: { value: 'student.upi.edu' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Tambahkan domain' }));
+    await waitFor(() => {
+      expect(reqSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: '/api/v1/auth/university-domains',
+          method: 'POST',
+          data: { domain: 'student.upi.edu' },
+        }),
+      );
+    });
+  });
+
+  it('clears query cache on logout success and redirects to /login', async () => {
+    const student = makeUser({ role: 'student', name: 'Alya' });
+    vi.spyOn(apiClient, 'get').mockResolvedValue({
+      status: 204,
+      data: undefined,
+    });
+    vi.spyOn(apiClient, 'request').mockResolvedValueOnce({
+      status: 204,
+      data: undefined,
+    });
+
+    const { queryClient } = renderAuthRoutes('/', student);
+    expect(queryClient.getQueryData(authQueryKey)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Keluar' }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: 'Login Akun UPI' }),
+      ).toBeTruthy();
+    });
+    expect(queryClient.getQueryData(authQueryKey)).toBeUndefined();
+  });
+
+  it('allows super_admin to resend activation link from AccountManagementPage', async () => {
+    const superAdmin = makeUser({ role: 'super_admin', name: 'Super Admin' });
+    const unactivatedStudent = makeUser({
+      id: 99,
+      name: 'raden',
+      email: 'raden@upi.edu',
+      role: 'student',
+      activated_at: null,
+      profile_completed_at: null,
+    });
+    vi.spyOn(apiClient, 'get').mockResolvedValue({
+      status: 204,
+      data: undefined,
+    });
+    const reqSpy = vi
+      .spyOn(apiClient, 'request')
+      .mockImplementation(async (config) => {
+        if (config.url === '/api/v1/auth/users' && config.method === 'GET') {
+          return {
+            status: 200,
+            data: { data: [superAdmin, unactivatedStudent] },
+          };
+        }
+        if (
+          config.url === '/api/v1/auth/university-domains' &&
+          config.method === 'GET'
+        ) {
+          return { status: 200, data: { data: [] } };
+        }
+        return { status: 200, data: { message: 'Tautan dikirim ulang.' } };
+      });
+
+    renderAuthRoutes('/admin/users', superAdmin);
+
+    await screen.findByText('raden@upi.edu');
+    fireEvent.click(screen.getByRole('button', { name: 'Kirim Ulang Tautan' }));
+
+    await waitFor(() => {
+      expect(reqSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: '/api/v1/auth/users/99/resend-invite',
+          method: 'POST',
+        }),
+      );
+    });
+  });
+});

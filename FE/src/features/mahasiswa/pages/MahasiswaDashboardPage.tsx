@@ -9,7 +9,7 @@ import {
   Package,
   type LucideIcon,
 } from 'lucide-react';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 
 interface DashboardStatCard {
   id: string;
@@ -23,6 +23,9 @@ interface DashboardStatCard {
 }
 
 export function MahasiswaDashboardPage() {
+  const location = useLocation();
+  const isOrganisasi = location.pathname.startsWith('/organisasi');
+
   const statCards: readonly DashboardStatCard[] = [
     {
       id: 'surat-aktif',
@@ -162,18 +165,20 @@ export function MahasiswaDashboardPage() {
         </div>
 
         <div className="mhs-quick-access__cards">
-          {/* Card: Pinjam Ruangan */}
+          {/* Card: Perubahan Jadwal Ruangan PJ */}
           <Link
-            to="/peminjaman-ruangan"
+            to="/pj/ruangan"
             className="mhs-action-card mhs-action-card--primary"
           >
             <div className="mhs-action-card__icon-wrap">
               <Building2 size={20} strokeWidth={2} aria-hidden="true" />
             </div>
             <div className="mhs-action-card__info">
-              <span className="mhs-action-card__title">Pinjam Ruangan</span>
+              <span className="mhs-action-card__title">
+                Perubahan Jadwal Ruangan (PJ)
+              </span>
               <span className="mhs-action-card__sub">
-                Pilih gedung, lantai &amp; cek ketersediaan ruang
+                Pilih gedung, lantai &amp; ajukan pindah jadwal kuliah
               </span>
             </div>
             <ArrowRight
@@ -184,29 +189,31 @@ export function MahasiswaDashboardPage() {
             />
           </Link>
 
-          {/* Card: Pinjam Barang / Alat */}
-          <Link
-            to="/peminjaman-barang"
-            className="mhs-action-card mhs-action-card--outline"
-          >
-            <div className="mhs-action-card__icon-wrap">
-              <Package size={20} strokeWidth={2} aria-hidden="true" />
-            </div>
-            <div className="mhs-action-card__info">
-              <span className="mhs-action-card__title">
-                Pinjam Barang &amp; Alat
-              </span>
-              <span className="mhs-action-card__sub">
-                Cek inventaris peralatan laboratorium
-              </span>
-            </div>
-            <ArrowRight
-              size={18}
-              strokeWidth={2}
-              className="mhs-action-card__arrow"
-              aria-hidden="true"
-            />
-          </Link>
+          {/* Card: Pinjam Barang / Alat (khusus Organisasi) */}
+          {isOrganisasi ? (
+            <Link
+              to="/organisasi/peminjaman-barang"
+              className="mhs-action-card mhs-action-card--outline"
+            >
+              <div className="mhs-action-card__icon-wrap">
+                <Package size={20} strokeWidth={2} aria-hidden="true" />
+              </div>
+              <div className="mhs-action-card__info">
+                <span className="mhs-action-card__title">
+                  Pinjam Barang &amp; Alat
+                </span>
+                <span className="mhs-action-card__sub">
+                  Cek inventaris peralatan laboratorium
+                </span>
+              </div>
+              <ArrowRight
+                size={18}
+                strokeWidth={2}
+                className="mhs-action-card__arrow"
+                aria-hidden="true"
+              />
+            </Link>
+          ) : null}
         </div>
       </section>
 

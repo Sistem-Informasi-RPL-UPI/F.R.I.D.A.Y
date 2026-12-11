@@ -3,10 +3,27 @@ import type { Ruangan } from '../../../shared/jadwal';
 import type {
   BookableBuildingId,
   BookableRoom,
-  RoomBookingRecord,
-  RoomBookingStatus,
   RoomCategory,
-} from '../data/campusBuildings';
+} from '../../../shared/campus-map/campusBuildings';
+
+export type RoomBookingStatus =
+  'Menunggu Persetujuan' | 'Disetujui' | 'Ditolak' | 'Dibatalkan';
+
+export interface RoomBookingRecord {
+  id: string;
+  roomCode: string;
+  roomName: string;
+  buildingId: BookableBuildingId;
+  floor: number;
+  date: string;
+  startTime: string;
+  endTime: string;
+  attendeeCount: number;
+  purpose: string;
+  organizer: string;
+  status: RoomBookingStatus;
+  submittedAt: string;
+}
 
 export interface ApiBuilding {
   id: number;

@@ -15,7 +15,7 @@ use Illuminate\Foundation\Testing\DatabaseTransactions;
 uses(DatabaseTransactions::class);
 
 it('generates, validates, approves schedule and exports self-contained offline html', function () {
-    $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+    $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
 
     $building = Building::query()->create(['code' => 'GD-B', 'name' => 'Gedung B']);
     Room::query()->create([

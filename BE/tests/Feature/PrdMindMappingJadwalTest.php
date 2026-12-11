@@ -1,12 +1,16 @@
 <?php
 
+use App\Models\User;
 use App\Modules\Dosen\Models\Dosen;
+use App\Modules\Facilities\Models\Building;
+use App\Modules\Facilities\Models\Room;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 
 uses(DatabaseTransactions::class);
 
 it('returns 37 reference rooms matching PRD Lampiran A', function (): void {
-    $response = $this->getJson('/api/v1/ruangan')->assertOk();
+    $user = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
+    $response = $this->actingAs($user)->getJson('/api/v1/ruangan')->assertOk();
 
     $rooms = $response->json('data');
     expect($rooms)->toHaveCount(37);
@@ -20,6 +24,9 @@ it('returns 37 reference rooms matching PRD Lampiran A', function (): void {
 });
 
 it('manages dosen CRUD, duplicate code rejection, duplicate name warning, and delete confirmation', function (): void {
+    $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
+    $this->actingAs($admin);
+
     // Create lecturer
     $this->postJson('/api/v1/dosen', [
         'kode' => ' dsn101 ',
@@ -74,6 +81,9 @@ it('manages dosen CRUD, duplicate code rejection, duplicate name warning, and de
 });
 
 it('imports courses with combined classes, zero SKS fallback, and holds unregistered lecturers until mapped', function (): void {
+    $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
+    $this->actingAs($admin);
+
     Dosen::query()->create([
         'kode' => 'DSN201',
         'nama' => 'Prof. Hendra Kusuma',
@@ -136,6 +146,9 @@ it('imports courses with combined classes, zero SKS fallback, and holds unregist
 });
 
 it('generates conflict-free schedule, enforces hard constraints, splits across break on confirmation, and recalculates time settings', function (): void {
+    $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
+    $this->actingAs($admin);
+
     Dosen::query()->create(['kode' => 'DSN301', 'nama' => 'Dr. Raka', 'status' => 'Dosen Tetap']);
     Dosen::query()->create(['kode' => 'DSN302', 'nama' => 'Dr. Maya', 'status' => 'Dosen Luar']);
 
@@ -236,4 +249,229 @@ it('generates conflict-free schedule, enforces hard constraints, splits across b
 
     expect($timeUpdate->json('data.pengaturanWaktu.durasiSks'))->toBe(40);
     expect($timeUpdate->json('data.pengaturanWaktu.slotsByDay.SENIN.0.label'))->toBe('07:00 - 07:40');
+});
+
+it('imports distinct courses sharing placeholder code across multiple prodi without unique constraint failure', function (): void {
+    $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
+    $this->actingAs($admin);
+
+    $res = $this->postJson('/api/v1/mata-kuliah/impor', [
+        'sourceFile' => 'JADWAL_KAPRODI_MULTI_PRODI.xlsx',
+        'rows' => [
+            [
+                'prodi' => 'PGSD',
+                'kode' => '[DATA BELUM TERSEDIA]',
+                'nama' => 'Konsep Dasar IPA',
+                'sks' => 3,
+                'semester' => '1',
+                'kelas' => 'A',
+                'dosen1' => 'Dosen PGSD 1',
+                'kebutuhanRuang' => 'Ruang Kelas Biasa',
+            ],
+            [
+                'prodi' => 'PGSD',
+                'kode' => '[DATA BELUM TERSEDIA]',
+                'nama' => 'Konsep Dasar Bahasa Indonesia',
+                'sks' => 4,
+                'semester' => '1',
+                'kelas' => 'A',
+                'dosen1' => 'Dosen PGSD 2',
+                'kebutuhanRuang' => 'Ruang Kelas Biasa',
+            ],
+            [
+                'prodi' => 'PGPAUD',
+                'kode' => '[DATA BELUM TERSEDIA]',
+                'nama' => 'Perkembangan Anak Usia Dini',
+                'sks' => 3,
+                'semester' => '1',
+                'kelas' => 'A',
+                'dosen1' => 'Dosen PGPAUD',
+                'kebutuhanRuang' => 'Ruang Kelas Biasa',
+            ],
+            [
+                'prodi' => 'PMM',
+                'kode' => 'PM101',
+                'nama' => 'Multimedia Pembelajaran',
+                'sks' => 2,
+                'semester' => '3',
+                'kelas' => 'A',
+                'dosen1' => 'Dosen PMM',
+                'kebutuhanRuang' => 'Laboratorium Praktikum',
+            ],
+            [
+                'prodi' => 'RPL',
+                'kode' => 'RL201',
+                'nama' => 'Pemrograman Web',
+                'sks' => 3,
+                'semester' => '3',
+                'kelas' => 'A',
+                'dosen1' => 'Dosen RPL',
+                'kebutuhanRuang' => 'Laboratorium Praktikum',
+            ],
+            [
+                'prodi' => 'TEKKOM',
+                'kode' => 'TK101',
+                'nama' => 'Arsitektur Komputer',
+                'sks' => 3,
+                'semester' => '1',
+                'kelas' => 'A',
+                'dosen1' => 'Dosen TEKKOM',
+                'kebutuhanRuang' => 'Ruang Kelas Biasa',
+            ],
+        ],
+    ])->assertOk();
+
+    expect($res->json('data.accepted_count'))->toBe(6)
+        ->and($res->json('data.rejected_count'))->toBe(0);
+
+    $courses = collect($this->getJson('/api/v1/mata-kuliah')->assertOk()->json('data'));
+    expect($courses->pluck('prodi')->unique()->sort()->values()->all())
+        ->toBe(['PGPAUD', 'PGSD', 'PMM', 'RPL', 'Teknik Komputer']);
+});
+
+it('atomically syncs multi-prodi schedule snapshot via /api/v1/jadwal/sync and reflects in room availability', function (): void {
+    $admin = User::factory()->admin()->create();
+    $student = User::factory()->create(['role' => 'student', 'is_active' => true]);
+    $sarpras = User::factory()->create(['role' => 'sarpras', 'is_active' => true]);
+    $pj = User::factory()->pjMataKuliah()->create();
+
+    foreach ([$sarpras, $student, $pj] as $unauthorized) {
+        $this->actingAs($unauthorized)
+            ->postJson('/api/v1/jadwal/sync', ['courses' => []])
+            ->assertForbidden();
+    }
+
+    $buildingB = Building::query()->create(['code' => 'GD-B-SYNC', 'name' => 'Gedung B Sync']);
+    $buildingE = Building::query()->create(['code' => 'GD-E-SYNC', 'name' => 'Gedung E Sync']);
+    $roomB2002 = Room::query()->create([
+        'building_id' => $buildingB->id,
+        'code' => 'B.02.002-SYNC',
+        'short_code' => 'B2.002',
+        'name' => 'Ruang Perkuliahan B2.002',
+        'floor' => 2,
+        'capacity' => 36,
+        'room_type' => 'kelas',
+        'is_schedulable' => true,
+    ]);
+    $roomE2005 = Room::query()->create([
+        'building_id' => $buildingE->id,
+        'code' => '20.4E.02.005-SYNC',
+        'short_code' => 'E2.005',
+        'name' => 'Ruang Lab IMAC RPL',
+        'floor' => 2,
+        'capacity' => 36,
+        'room_type' => 'lab',
+        'is_schedulable' => true,
+    ]);
+
+    $syncPayload = [
+        'pengaturanWaktu' => [
+            'durasiSks' => 50,
+            'mulaiPagi' => '07:00',
+            'istirahat' => 60,
+            'istirahatMulai' => '12:00',
+            'istirahatSelesai' => '13:00',
+            'mulaiPagiJumat' => '07:00',
+            'istirahatMulaiJumat' => '12:00',
+            'mulaiSiangJumat' => '13:00',
+        ],
+        'dosen' => [
+            [
+                'kode' => 'DSN-S1',
+                'nama' => 'Dr. Multi Prodi Satu',
+                'status' => 'Dosen Tetap',
+                'ketersediaan' => [
+                    'hari' => ['SENIN', 'SELASA', 'RABU', 'KAMIS', 'JUMAT'],
+                    'startTime' => '07:00',
+                    'endTime' => '18:00',
+                    'isCustom' => false,
+                ],
+            ],
+            [
+                'kode' => 'DSN-S2',
+                'nama' => 'Ir. Multi Prodi Dua',
+                'status' => 'Dosen Tetap',
+            ],
+        ],
+        'courses' => [
+            [
+                'prodi' => 'PGSD',
+                'kode' => '[DATA BELUM TERSEDIA]',
+                'nama' => 'Kajian IPA SD',
+                'sks' => 2,
+                'semester' => '1',
+                'kelas' => 'A',
+                'kodeDosen1' => 'DSN-S1',
+                'kebutuhanRuang' => 'Ruang Kelas Biasa',
+                'statusAntrean' => 'ready',
+                'segments' => [
+                    ['day' => 'SENIN', 'room' => 1, 'pos' => 1, 'len' => 2],
+                ],
+            ],
+            [
+                'prodi' => 'RPL',
+                'kode' => 'RL305',
+                'nama' => 'Rekayasa Kebutuhan Perangkat Lunak',
+                'sks' => 3,
+                'semester' => '5',
+                'kelas' => '5A',
+                'kodeDosen1' => 'DSN-S2',
+                'kebutuhanRuang' => 'Laboratorium Praktikum',
+                'statusAntrean' => 'ready',
+                'segments' => [
+                    ['day' => 'SENIN', 'room' => 24, 'pos' => 7, 'len' => 3],
+                ],
+            ],
+            [
+                'prodi' => 'PGPAUD',
+                'kode' => '[DATA BELUM TERSEDIA]',
+                'nama' => 'Bermain dan Permainan Anak',
+                'sks' => 2,
+                'semester' => '1',
+                'kelas' => 'A',
+                'kodeDosen1' => 'DSN-S1',
+                'kebutuhanRuang' => 'Ruang Kelas Biasa',
+                'statusAntrean' => 'ready',
+                'segments' => [
+                    ['day' => 'SELASA', 'room' => 1, 'pos' => 1, 'len' => 2],
+                ],
+            ],
+        ],
+        'lastAudit' => [
+            'scheduled_count' => 3,
+            'parked_count' => 0,
+            'conflicts_count' => 0,
+        ],
+    ];
+
+    $syncRes = $this->actingAs($admin)
+        ->postJson('/api/v1/jadwal/sync', $syncPayload)
+        ->assertOk();
+
+    expect($syncRes->json('data.scheduled_courses'))->toHaveCount(3);
+
+    $this->actingAs($student)
+        ->getJson("/api/v1/rooms/{$roomB2002->id}/availability?date=2026-12-07")
+        ->assertOk()
+        ->assertJsonCount(1, 'data.blocks')
+        ->assertJsonPath('data.blocks.0.course.name', 'Kajian IPA SD')
+        ->assertJsonPath('data.blocks.0.course.study_program.code', 'PGSD')
+        ->assertJsonPath('data.blocks.0.start_time', '07:00')
+        ->assertJsonPath('data.blocks.0.end_time', '08:40');
+
+    $this->actingAs($pj)
+        ->getJson("/api/v1/rooms/{$roomE2005->id}/availability?date=2026-12-07")
+        ->assertOk()
+        ->assertJsonCount(1, 'data.blocks')
+        ->assertJsonPath('data.blocks.0.course.code', 'RL305')
+        ->assertJsonPath('data.blocks.0.course.study_program.code', 'RPL')
+        ->assertJsonPath('data.blocks.0.start_time', '13:00')
+        ->assertJsonPath('data.blocks.0.end_time', '15:30');
+
+    $this->actingAs($student)
+        ->getJson("/api/v1/rooms/{$roomB2002->id}/availability?date=2026-12-08")
+        ->assertOk()
+        ->assertJsonCount(1, 'data.blocks')
+        ->assertJsonPath('data.blocks.0.course.name', 'Bermain dan Permainan Anak')
+        ->assertJsonPath('data.blocks.0.course.study_program.code', 'PGPAUD');
 });

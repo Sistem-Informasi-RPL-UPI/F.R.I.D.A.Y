@@ -16,7 +16,7 @@ class RoomLoanController extends Controller
         $user = $request->user();
         $query = RoomLoan::query()->with(['room.building', 'user:id,name,nim_nip'])->latest();
 
-        if (! $user->isAdmin()) {
+        if (! $user->canManageLoans()) {
             $query->where('user_id', $user->id);
         } elseif ($request->filled('status')) {
             $query->where('status', $request->string('status'));
@@ -108,7 +108,7 @@ class RoomLoanController extends Controller
     public function cancel(Request $request, RoomLoan $roomLoan): JsonResponse
     {
         $user = $request->user();
-        if (! $user->isAdmin() && $roomLoan->user_id !== $user->id) {
+        if (! $user->canManageLoans() && $roomLoan->user_id !== $user->id) {
             return response()->json(['message' => 'Forbidden.', 'code' => 'FORBIDDEN'], 403);
         }
 

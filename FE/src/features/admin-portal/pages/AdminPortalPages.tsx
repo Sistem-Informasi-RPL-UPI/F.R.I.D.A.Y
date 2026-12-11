@@ -10,8 +10,9 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
+import { useAuth } from '../../auth';
 import { useJadwalStore } from '../../../shared/jadwal';
-import { Badge, Button, Card, Input } from '../../../shared/ui';
+import { Badge, Button, Card } from '../../../shared/ui';
 
 interface AdminStatCard {
   id: string;
@@ -84,6 +85,8 @@ const INITIAL_SUBMISSIONS: LoanSubmission[] = [
 ];
 
 export function AdminDashboardPage() {
+  const auth = useAuth();
+  const isSarpras = auth.data?.role === 'sarpras';
   const { dosenList, readyCourses, scheduledCourses, parkedCourses, rooms } =
     useJadwalStore();
   const [submissions, setSubmissions] =
@@ -206,29 +209,31 @@ export function AdminDashboardPage() {
         </div>
 
         <div className="mhs-quick-access__cards">
-          <Link
-            to="/admin/integrator"
-            className="mhs-action-card mhs-action-card--primary"
-          >
-            <div className="mhs-action-card__icon-wrap">
-              <Grid3x3 size={20} strokeWidth={2} aria-hidden="true" />
-            </div>
-            <div className="mhs-action-card__info">
-              <span className="mhs-action-card__title">
-                Penjadwalan &amp; Mind Mapping
-              </span>
-              <span className="mhs-action-card__sub">
-                Integrator, ketersediaan dosen, setting waktu &amp; matriks 37
-                ruang
-              </span>
-            </div>
-            <ArrowRight
-              size={18}
-              strokeWidth={2}
-              className="mhs-action-card__arrow"
-              aria-hidden="true"
-            />
-          </Link>
+          {!isSarpras ? (
+            <Link
+              to="/admin/integrator"
+              className="mhs-action-card mhs-action-card--primary"
+            >
+              <div className="mhs-action-card__icon-wrap">
+                <Grid3x3 size={20} strokeWidth={2} aria-hidden="true" />
+              </div>
+              <div className="mhs-action-card__info">
+                <span className="mhs-action-card__title">
+                  Penjadwalan &amp; Mind Mapping
+                </span>
+                <span className="mhs-action-card__sub">
+                  Integrator, ketersediaan dosen, setting waktu &amp; matriks 37
+                  ruang
+                </span>
+              </div>
+              <ArrowRight
+                size={18}
+                strokeWidth={2}
+                className="mhs-action-card__arrow"
+                aria-hidden="true"
+              />
+            </Link>
+          ) : null}
 
           <Link
             to="/admin/peminjaman-ruangan"
@@ -400,179 +405,6 @@ export function AdminDashboardPage() {
           </div>
         </section>
       </div>
-    </div>
-  );
-}
-
-export function AdminPeminjamanBarangPage() {
-  const [search, setSearch] = useState('');
-  const [items, setItems] = useState([
-    {
-      id: 'RPL/BRG/2025/001',
-      mahasiswa: 'Bima Sakti Pratama (2201041)',
-      barang: 'Proyektor Epson EB-X500 + HDMI',
-      qty: '1 Unit',
-      tanggal: '19 Jun 2025 • 08:40–11:10',
-      keperluan: 'Seminar Proposal Tugas Akhir',
-      status: 'Menunggu Persetujuan',
-    },
-    {
-      id: 'RPL/BRG/2025/002',
-      mahasiswa: 'Alya Rahmadani (2201024)',
-      barang: 'Kit IoT Arduino & Sensor Jaringan',
-      qty: '2 Set',
-      tanggal: '20 Jun 2025 • 13:00–15:30',
-      keperluan: 'Praktikum Sistem Tertanam',
-      status: 'Disetujui',
-    },
-    {
-      id: 'RPL/BRG/2025/003',
-      mahasiswa: 'Dinda Kirana (2104812)',
-      barang: 'Kamera Sony Alpha A6400 (Lab Studio Foto)',
-      qty: '1 Unit',
-      tanggal: '02 Jun 2025 • 07:50–12:00',
-      keperluan: 'Dokumentasi Pameran Inovasi Digital',
-      status: 'Dikembalikan',
-    },
-  ]);
-
-  const filtered = items.filter(
-    (i) =>
-      !search.trim() ||
-      i.mahasiswa.toLowerCase().includes(search.toLowerCase()) ||
-      i.barang.toLowerCase().includes(search.toLowerCase()),
-  );
-
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-      <header
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: '1rem',
-        }}
-      >
-        <div>
-          <Badge tone="primary">Terintegrasi Portal Mahasiswa</Badge>
-          <h4 style={{ marginTop: '0.35rem', marginBottom: '0.25rem' }}>
-            Kelola Peminjaman Barang &amp; Alat Lab
-          </h4>
-          <p style={{ color: 'var(--color-ink-secondary)', margin: 0 }}>
-            Verifikasi pengajuan peminjaman perangkat laboratorium dari
-            mahasiswa dan pantau pengembalian stok barang.
-          </p>
-        </div>
-
-        <div style={{ minWidth: '260px' }}>
-          <Input
-            placeholder="Cari mahasiswa atau nama barang..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </div>
-      </header>
-
-      <Card>
-        <div className="ds-table-wrap">
-          <table className="ds-table">
-            <thead>
-              <tr>
-                <th>No. Referensi</th>
-                <th>Mahasiswa Peminjam</th>
-                <th>Barang &amp; Jumlah</th>
-                <th>Waktu Peminjaman</th>
-                <th>Keperluan</th>
-                <th>Status</th>
-                <th>Aksi Admin</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((item) => (
-                <tr key={item.id}>
-                  <td>
-                    <strong>{item.id}</strong>
-                  </td>
-                  <td>{item.mahasiswa}</td>
-                  <td>
-                    <strong>{item.barang}</strong> ({item.qty})
-                  </td>
-                  <td>{item.tanggal}</td>
-                  <td>{item.keperluan}</td>
-                  <td>
-                    <Badge
-                      tone={
-                        item.status === 'Disetujui'
-                          ? 'success'
-                          : item.status === 'Menunggu Persetujuan'
-                            ? 'accent'
-                            : 'secondary'
-                      }
-                    >
-                      {item.status}
-                    </Badge>
-                  </td>
-                  <td>
-                    {item.status === 'Menunggu Persetujuan' ? (
-                      <div style={{ display: 'flex', gap: '0.4rem' }}>
-                        <Button
-                          size="sm"
-                          variant="primary"
-                          onClick={() =>
-                            setItems((prev) =>
-                              prev.map((x) =>
-                                x.id === item.id
-                                  ? { ...x, status: 'Disetujui' }
-                                  : x,
-                              ),
-                            )
-                          }
-                        >
-                          Setujui
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="danger"
-                          onClick={() =>
-                            setItems((prev) =>
-                              prev.map((x) =>
-                                x.id === item.id
-                                  ? { ...x, status: 'Ditolak' }
-                                  : x,
-                              ),
-                            )
-                          }
-                        >
-                          Tolak
-                        </Button>
-                      </div>
-                    ) : item.status === 'Disetujui' ? (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() =>
-                          setItems((prev) =>
-                            prev.map((x) =>
-                              x.id === item.id
-                                ? { ...x, status: 'Dikembalikan' }
-                                : x,
-                            ),
-                          )
-                        }
-                      >
-                        Tandai Dikembalikan
-                      </Button>
-                    ) : (
-                      <span>Selesai</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Card>
     </div>
   );
 }

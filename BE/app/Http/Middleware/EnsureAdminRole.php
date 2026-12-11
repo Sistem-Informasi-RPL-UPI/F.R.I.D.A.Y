@@ -12,10 +12,10 @@ class EnsureAdminRole
     {
         $user = $request->user();
 
-        if (! $user || ! $user->isAdmin()) {
+        if (! $user || ! $user->canManageLoans()) {
             return response()->json([
                 'message' => 'This action requires administrator privileges.',
-                'code' => 'FORBIDDEN',
+                'code' => 'forbidden',
             ], 403);
         }
 

@@ -1,24 +1,57 @@
 import { Link, Outlet, useLocation } from 'react-router';
 import { MahasiswaSidebar } from './MahasiswaSidebar';
 
-export function MahasiswaLayout() {
+export interface MahasiswaLayoutProps {
+  displayName?: string;
+  roleLabel?: string;
+  onLogout?: () => void;
+  rolePrefix?: 'pj' | 'organisasi';
+}
+
+export function MahasiswaLayout({
+  displayName = 'Mahasiswa',
+  roleLabel = 'Mahasiswa',
+  onLogout,
+  rolePrefix = 'pj',
+}: MahasiswaLayoutProps) {
   const location = useLocation();
 
   // Dynamic header titles based on pathname
   const pageTitles: Record<string, string> = {
     '/': 'Dashboard',
+    '/pj': 'Dashboard',
+    '/pj/': 'Dashboard',
+    '/organisasi': 'Dashboard',
+    '/organisasi/': 'Dashboard',
+    '/organisasi/peminjaman-barang': 'Peminjaman Barang Kegiatan',
+    '/pj/peminjaman-ruangan': 'Peminjaman Ruangan',
+    '/organisasi/peminjaman-ruangan': 'Peminjaman Ruangan',
+    '/pj/riwayat-peminjaman': 'Riwayat Peminjaman',
+    '/organisasi/riwayat-peminjaman': 'Riwayat Peminjaman',
+    '/pj/log-aktivitas': 'Log Aktivitas',
+    '/organisasi/log-aktivitas': 'Log Aktivitas',
+    '/pj/pengaturan-akun': 'Pengaturan Akun',
+    '/organisasi/pengaturan-akun': 'Pengaturan Akun',
     '/peminjaman-barang': 'Peminjaman Barang',
-    '/peminjaman-ruangan': 'Peminjaman Ruangan',
     '/riwayat-peminjaman': 'Riwayat Peminjaman',
     '/log-aktivitas': 'Log Aktivitas',
     '/pengaturan-akun': 'Pengaturan Akun',
   };
 
   const currentTitle = pageTitles[location.pathname] ?? 'Portal Mahasiswa';
+  const isBasketWorkspace = location.pathname.endsWith('/peminjaman-barang');
 
   return (
-    <div className="mhs-container">
-      <MahasiswaSidebar />
+    <div
+      className={`mhs-container ${
+        isBasketWorkspace ? 'mhs-container--workspace' : ''
+      }`}
+    >
+      <MahasiswaSidebar
+        onLogout={onLogout}
+        rolePrefix={rolePrefix}
+        visibleGroups={[rolePrefix]}
+      />
 
       <div className="mhs-main-area">
         {/* Top Header / Navbar */}
@@ -29,21 +62,21 @@ export function MahasiswaLayout() {
           </div>
 
           <div className="mhs-header__right">
-            {/* Shortcut switch to admin for convenience */}
-            <Link to="/admin/dosen" className="mhs-header__admin-link">
+            <Link to="/organisasi/ruangan" className="mhs-header__admin-link">
+              <span className="mhs-header__admin-badge">Portal Organisasi</span>
+            </Link>
+            <Link to="/admin/dashboard" className="mhs-header__admin-link">
               <span className="mhs-header__admin-badge">Area Admin Jadwal</span>
             </Link>
 
             {/* User Profile Pill */}
             <div className="mhs-header__profile">
               <div className="mhs-header__avatar" aria-hidden="true">
-                AR
+                {displayName.slice(0, 2).toUpperCase()}
               </div>
               <div className="mhs-header__user-info">
-                <span className="mhs-header__user-name">Alya Rahmadani</span>
-                <span className="mhs-header__user-meta">
-                  Mahasiswa - 2201024
-                </span>
+                <span className="mhs-header__user-name">{displayName}</span>
+                <span className="mhs-header__user-meta">{roleLabel}</span>
               </div>
             </div>
           </div>

@@ -6,6 +6,8 @@ Dokumen ini merangkum skema database MySQL 8.4 untuk **Sistem Informasi Akademik
 
 ```mermaid
 erDiagram
+    users ||--o| organizations : owns
+    users ||--o{ audit_logs : performs
     users ||--o{ room_loans : requests
     users ||--o{ item_loans : requests
     users ||--o{ lecturers : linked_to
@@ -35,7 +37,7 @@ erDiagram
 
 | Urutan Migrasi | Tabel | Modul | Fungsi Utama |
 | --- | --- | --- | --- |
-| `000000`–`000003` | `users`, `sessions`, `password_reset_tokens` | Identity | Autentikasi Sanctum SPA, peran (`admin`, `mahasiswa`, `dosen`, `staff`), `nim_nip`, status aktif |
+| `000000`–`000003`, `2026_11_30_091129` | `users`, `sessions`, `password_reset_tokens`, `organizations`, `university_domains`, `audit_logs` | Identity | Autentikasi Sanctum SPA + Fortify, peran (`student`, `organization`, `sarpras`, `super_admin`), `nim_nip`, `activated_at`, profil Ormawa, allowlist domain universitas, dan audit log akun |
 | `000004` | `buildings`, `rooms`, `items` | Facilities | Master gedung (untuk Mind Mapping per gedung), ruangan, kapasitas, dan stok barang |
 | `000005` | `room_loans`, `item_loans` | Loans | Pengajuan, persetujuan, penolakan, dan riwayat peminjaman ruangan & barang |
 | `000006` | `study_programs`, `academic_periods`, `lecturers`, `courses`, `student_classes`, `time_slots` | Academic | Data master akademik, warna prodi (`color_hex`), preferensi hari dosen, dan slot waktu |
@@ -56,7 +58,7 @@ erDiagram
 ## Langkah Setup Tim (Lokal)
 
 1. **Backend (`BE/`)**
-   - Salin `BE/.env.example` menjadi `BE/.env` dan sesuaikan `DB_DATABASE=friday_dev`, `DB_USERNAME`, serta `DB_PASSWORD`.
+   - Salin `BE/.env.example` menjadi `BE/.env` dan sesuaikan `DB_DATABASE=friday_dev`, `DB_USERNAME`, `DB_PASSWORD`, serta konfigurasi Sanctum/CORS (`FRONTEND_URL`, `SANCTUM_STATEFUL_DOMAINS`, `CORS_ALLOWED_ORIGINS`, `UNIVERSITY_EMAIL_DOMAINS`).
    - Buat database MySQL `friday_dev` dan `friday_test`.
    - Jalankan:
      ```bash
@@ -65,6 +67,7 @@ erDiagram
      php artisan key:generate
      php artisan migrate
      ```
+   - Untuk membuat akun `super_admin` pertama kali secara aman, aktifkan `IDENTITY_BOOTSTRAP_ENABLED=true` sementara, jalankan `php artisan app:bootstrap-admin`, lalu kembalikan `IDENTITY_BOOTSTRAP_ENABLED=false`.
 2. **Frontend (`FE/`)**
    - Salin `FE/.env.example` menjadi `FE/.env` (jika ada konfigurasi `VITE_API_ORIGIN=http://localhost:8000`).
    - Jalankan:

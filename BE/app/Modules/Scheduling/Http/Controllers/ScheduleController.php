@@ -3,12 +3,14 @@
 namespace App\Modules\Scheduling\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Modules\ScheduleChanges\Services\ScheduleRunArchiveHandler;
 use App\Modules\Scheduling\Models\ScheduleRequirement;
 use App\Modules\Scheduling\Models\ScheduleRun;
 use App\Modules\Scheduling\Services\ScheduleGeneratorService;
 use App\Modules\Scheduling\Services\ScheduleValidatorService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class ScheduleController extends Controller
 {
@@ -78,8 +80,12 @@ class ScheduleController extends Controller
         ]);
     }
 
-    public function approve(Request $request, ScheduleRun $scheduleRun, ScheduleValidatorService $validator): JsonResponse
-    {
+    public function approve(
+        Request $request,
+        ScheduleRun $scheduleRun,
+        ScheduleValidatorService $validator,
+        ScheduleRunArchiveHandler $archiveHandler,
+    ): JsonResponse {
         $validation = $validator->validate($scheduleRun);
 
         if ($validation['hard_conflicts'] > 0) {
@@ -90,11 +96,15 @@ class ScheduleController extends Controller
             ], 422);
         }
 
-        $scheduleRun->update([
-            'status' => 'approved',
-            'approved_by' => $request->user()->id,
-            'approved_at' => now(),
-        ]);
+        DB::transaction(function () use ($request, $scheduleRun, $archiveHandler): void {
+            $archiveHandler->archivePreviousApprovedRuns($scheduleRun);
+
+            $scheduleRun->update([
+                'status' => 'approved',
+                'approved_by' => $request->user()->id,
+                'approved_at' => now(),
+            ]);
+        });
 
         return response()->json(['data' => $scheduleRun->fresh(['academicPeriod'])]);
     }

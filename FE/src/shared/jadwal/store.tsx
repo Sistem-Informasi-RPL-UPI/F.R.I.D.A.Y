@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -943,6 +944,51 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
     initialState.pengaturanWaktu,
   );
 
+  const rawDosenRef = useRef<RawDosenRecord[]>(initialState.dosen);
+  const rawCoursesRef = useRef<RawCourseRecord[]>(initialState.courses);
+  const pengaturanWaktuRef = useRef<PengaturanWaktu>(
+    initialState.pengaturanWaktu,
+  );
+
+  const updateRawDosen = useCallback(
+    (
+      updater:
+        RawDosenRecord[] | ((prev: RawDosenRecord[]) => RawDosenRecord[]),
+    ): RawDosenRecord[] => {
+      const next =
+        typeof updater === 'function' ? updater(rawDosenRef.current) : updater;
+      rawDosenRef.current = next;
+      setRawDosen(next);
+      return next;
+    },
+    [],
+  );
+
+  const updateRawCourses = useCallback(
+    (
+      updater:
+        RawCourseRecord[] | ((prev: RawCourseRecord[]) => RawCourseRecord[]),
+    ): RawCourseRecord[] => {
+      const next =
+        typeof updater === 'function'
+          ? updater(rawCoursesRef.current)
+          : updater;
+      rawCoursesRef.current = next;
+      setRawCourses(next);
+      return next;
+    },
+    [],
+  );
+
+  const updatePengaturanWaktuState = useCallback(
+    (next: PengaturanWaktu): PengaturanWaktu => {
+      pengaturanWaktuRef.current = next;
+      setPengaturanWaktu(next);
+      return next;
+    },
+    [],
+  );
+
   const [lastAudit, setLastAudit] = useState<AuditReport | null>(null);
   const [uploadedFiles, setUploadedFiles] = useState<UploadedFileChip[]>([]);
   const [strictConflictValidation, setStrictConflictValidation] =
@@ -950,6 +996,22 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
   const [dedicatedLabRouting, setDedicatedLabRouting] = useState<boolean>(true);
   const [undoStack, setUndoStack] = useState<UndoEntry[]>([]);
   const [lastUndoMessage, setLastUndoMessage] = useState<string | null>(null);
+
+  const syncSnapshotToBackend = useCallback(
+    (snapshot: {
+      dosen: RawDosenRecord[];
+      courses: RawCourseRecord[];
+      pengaturanWaktu: PengaturanWaktu;
+      lastAudit?: AuditReport | null;
+    }) => {
+      if (!shouldSyncWithBackend()) return;
+      void apiRequest('/api/v1/jadwal/sync', {
+        method: 'POST',
+        body: JSON.stringify(snapshot),
+      }).catch(() => {});
+    },
+    [],
+  );
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -1073,13 +1135,14 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
       if (!kode || !nama) {
         return { ok: false, error: 'Kode Dosen dan Nama Dosen wajib diisi.' };
       }
-      if (rawDosen.some((d) => d.kode === kode)) {
+      const currentDosen = rawDosenRef.current;
+      if (currentDosen.some((d) => d.kode === kode)) {
         return {
           ok: false,
           error: `Kode dosen ${kode} sudah terdaftar. Gunakan kode unik yang lain.`,
         };
       }
-      const duplicateName = rawDosen.some(
+      const duplicateName = currentDosen.some(
         (d) => d.nama.trim().toLowerCase() === nama.toLowerCase(),
       );
       const newRecord: RawDosenRecord = {
@@ -1094,9 +1157,10 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
           isCustom: false,
         },
       };
-      const nextDosen = [...rawDosen, newRecord];
-      setRawDosen(nextDosen);
-      setRawCourses((prev) => resolvePendingCoursesWithDosen(nextDosen, prev));
+      const nextDosen = updateRawDosen((prev) => [...prev, newRecord]);
+      updateRawCourses((prev) =>
+        resolvePendingCoursesWithDosen(nextDosen, prev),
+      );
 
       if (shouldSyncWithBackend()) {
         void apiRequest('/api/v1/dosen', {
@@ -1112,7 +1176,7 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
           : undefined,
       };
     },
-    [rawDosen, resolvePendingCoursesWithDosen],
+    [resolvePendingCoursesWithDosen, updateRawCourses, updateRawDosen],
   );
 
   const updateDosen = useCallback(
@@ -1126,31 +1190,33 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
       if (!newKode || !nama) {
         return { ok: false, error: 'Kode Dosen dan Nama Dosen wajib diisi.' };
       }
-      if (newKode !== normOld && rawDosen.some((d) => d.kode === newKode)) {
+      const currentDosen = rawDosenRef.current;
+      if (newKode !== normOld && currentDosen.some((d) => d.kode === newKode)) {
         return {
           ok: false,
           error: `Kode dosen ${newKode} sudah digunakan oleh dosen lain.`,
         };
       }
-      const duplicateName = rawDosen.some(
+      const duplicateName = currentDosen.some(
         (d) =>
           d.kode !== normOld &&
           d.nama.trim().toLowerCase() === nama.toLowerCase(),
       );
 
-      const nextDosen = rawDosen.map((d) =>
-        d.kode === normOld
-          ? {
-              ...d,
-              kode: newKode,
-              nama,
-              status: input.status,
-              ketersediaan: { ...d.ketersediaan, kodeDosen: newKode },
-            }
-          : d,
+      updateRawDosen((prev) =>
+        prev.map((d) =>
+          d.kode === normOld
+            ? {
+                ...d,
+                kode: newKode,
+                nama,
+                status: input.status,
+                ketersediaan: { ...d.ketersediaan, kodeDosen: newKode },
+              }
+            : d,
+        ),
       );
-      setRawDosen(nextDosen);
-      setRawCourses((prev) =>
+      updateRawCourses((prev) =>
         prev.map((mk) => ({
           ...mk,
           kodeDosen1: mk.kodeDosen1 === normOld ? newKode : mk.kodeDosen1,
@@ -1172,13 +1238,13 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
           : undefined,
       };
     },
-    [rawDosen],
+    [updateRawCourses, updateRawDosen],
   );
 
   const deleteDosen = useCallback(
     (kode: string, force = false) => {
       const target = normalizeKodeDosen(kode);
-      const affected = rawCourses.filter(
+      const affected = rawCoursesRef.current.filter(
         (mk) => mk.kodeDosen1 === target || mk.kodeDosen2 === target,
       );
       if (affected.length > 0 && !force) {
@@ -1189,9 +1255,9 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
         };
       }
 
-      setRawDosen((prev) => prev.filter((d) => d.kode !== target));
+      updateRawDosen((prev) => prev.filter((d) => d.kode !== target));
       if (affected.length > 0) {
-        setRawCourses((prev) =>
+        updateRawCourses((prev) =>
           prev.map((mk) => {
             if (mk.kodeDosen1 !== target && mk.kodeDosen2 !== target) {
               return mk;
@@ -1220,12 +1286,12 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
 
       return { ok: true, affectedCount: affected.length };
     },
-    [rawCourses],
+    [updateRawCourses, updateRawDosen],
   );
 
   const importDosenRows = useCallback(
     (rows: ParsedDosenRow[]) => {
-      const existingCodes = new Set(rawDosen.map((d) => d.kode));
+      const existingCodes = new Set(rawDosenRef.current.map((d) => d.kode));
       const added: RawDosenRecord[] = [];
       const duplicates: string[] = [];
 
@@ -1253,9 +1319,8 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
       }
 
       if (added.length > 0) {
-        const nextDosen = [...rawDosen, ...added];
-        setRawDosen(nextDosen);
-        setRawCourses((prev) =>
+        const nextDosen = updateRawDosen((prev) => [...prev, ...added]);
+        updateRawCourses((prev) =>
           resolvePendingCoursesWithDosen(nextDosen, prev),
         );
       }
@@ -1273,7 +1338,7 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
         duplicates,
       };
     },
-    [rawDosen, resolvePendingCoursesWithDosen],
+    [resolvePendingCoursesWithDosen, updateRawCourses, updateRawDosen],
   );
 
   const updateKetersediaanDosen = useCallback(
@@ -1289,7 +1354,7 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
     ) => {
       const target = normalizeKodeDosen(kodeDosen);
       if (input.reset) {
-        setRawDosen((prev) =>
+        updateRawDosen((prev) =>
           prev.map((d) =>
             d.kode === target
               ? {
@@ -1365,7 +1430,7 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
           return dw?.startTime === '07:00' && dw?.endTime === '18:00';
         });
 
-      setRawDosen((prev) =>
+      updateRawDosen((prev) =>
         prev.map((d) =>
           d.kode === target
             ? {
@@ -1400,19 +1465,22 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
 
       return { ok: true };
     },
-    [],
+    [updateRawDosen],
   );
 
   const importCourseRows = useCallback(
     (rows: ParsedCourseRow[], fileName = 'Berkas_Kaprodi.xlsx') => {
-      let nextId = rawCourses.reduce((max, c) => Math.max(max, c.id), 0) + 1;
+      const currentCourses = rawCoursesRef.current;
+      const currentDosen = rawDosenRef.current;
+      let nextId =
+        currentCourses.reduce((max, c) => Math.max(max, c.id), 0) + 1;
       const existingKeys = new Set(
-        rawCourses.map((c) =>
+        currentCourses.map((c) =>
           buildCourseUniqueKey(c.prodi, c.kode, c.nama, c.semester, c.kelas),
         ),
       );
 
-      const nextDosenList = [...rawDosen];
+      const nextDosenList = [...currentDosen];
       const usedDosenCodes = new Set(
         nextDosenList.map((d) => d.kode.toUpperCase()),
       );
@@ -1508,9 +1576,10 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
       }
 
       const newRecords: RawCourseRecord[] = [];
-      const syncRows: Array<Record<string, unknown>> = [];
       const usedTokens = new Set(
-        rawCourses.map((c) => c.pjmkToken).filter((t) => isValidPjmkToken(t)),
+        currentCourses
+          .map((c) => c.pjmkToken)
+          .filter((t) => isValidPjmkToken(t)),
       );
       let acceptedCount = 0;
       const pendingDosenCount = 0;
@@ -1588,41 +1657,34 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
             sourceFile: resolvedSourceFile,
             pjmkToken,
           });
-          syncRows.push({
-            prodi,
-            kode,
-            nama,
-            sks,
-            semester,
-            kelas,
-            kodeDosen1,
-            kodeDosen2,
-            kebutuhanRuang,
-            pjmkToken,
-            sourceFile: resolvedSourceFile,
-          });
 
           acceptedCount++;
         }
       }
 
-      if (autoRegisteredDosenCount > 0) {
-        setRawDosen(nextDosenList);
-      }
+      const syncedDosen =
+        autoRegisteredDosenCount > 0
+          ? updateRawDosen(nextDosenList)
+          : rawDosenRef.current;
+
+      const syncedCourses =
+        newRecords.length > 0
+          ? updateRawCourses((prev) => [...prev, ...newRecords])
+          : rawCoursesRef.current;
 
       if (newRecords.length > 0) {
-        setRawCourses((prev) => [...prev, ...newRecords]);
         setUploadedFiles((prev) => [
           ...prev.filter((f) => f.fileName !== fileName),
           { fileName, courseCount: newRecords.length },
         ]);
       }
 
-      if (shouldSyncWithBackend() && syncRows.length > 0) {
-        void apiRequest('/api/v1/mata-kuliah/impor', {
-          method: 'POST',
-          body: JSON.stringify({ rows: syncRows, sourceFile: fileName }),
-        }).catch(() => {});
+      if (autoRegisteredDosenCount > 0 || newRecords.length > 0) {
+        syncSnapshotToBackend({
+          dosen: syncedDosen,
+          courses: syncedCourses,
+          pengaturanWaktu: pengaturanWaktuRef.current,
+        });
       }
 
       return {
@@ -1633,7 +1695,7 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
         rejectedReasons,
       };
     },
-    [rawCourses, rawDosen],
+    [syncSnapshotToBackend, updateRawCourses, updateRawDosen],
   );
 
   const addManualCourse = useCallback(
@@ -1672,14 +1734,16 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
           createdCount: 0,
         };
       }
-      if (!rawDosen.some((d) => d.kode === kodeDosen1)) {
+      const currentDosen = rawDosenRef.current;
+      const currentCourses = rawCoursesRef.current;
+      if (!currentDosen.some((d) => d.kode === kodeDosen1)) {
         return {
           ok: false,
           error: `Kode dosen ${kodeDosen1} tidak ditemukan di Data Dosen.`,
           createdCount: 0,
         };
       }
-      if (kodeDosen2 && !rawDosen.some((d) => d.kode === kodeDosen2)) {
+      if (kodeDosen2 && !currentDosen.some((d) => d.kode === kodeDosen2)) {
         return {
           ok: false,
           error: `Kode dosen ${kodeDosen2} tidak ditemukan di Data Dosen.`,
@@ -1688,14 +1752,17 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
       }
 
       const splitClasses = splitCombinedClasses(input.kelas);
-      let nextId = rawCourses.reduce((max, c) => Math.max(max, c.id), 0) + 1;
+      let nextId =
+        currentCourses.reduce((max, c) => Math.max(max, c.id), 0) + 1;
       const usedTokens = new Set(
-        rawCourses.map((c) => c.pjmkToken).filter((t) => isValidPjmkToken(t)),
+        currentCourses
+          .map((c) => c.pjmkToken)
+          .filter((t) => isValidPjmkToken(t)),
       );
       const toAdd: RawCourseRecord[] = [];
 
       for (const kelas of splitClasses) {
-        const dup = rawCourses.some(
+        const dup = currentCourses.some(
           (c) =>
             c.prodi.toUpperCase() === prodi.toUpperCase() &&
             c.kode.toUpperCase() === kode &&
@@ -1741,10 +1808,15 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
         });
       }
 
-      setRawCourses((prev) => [...prev, ...toAdd]);
+      const nextCourses = updateRawCourses((prev) => [...prev, ...toAdd]);
+      syncSnapshotToBackend({
+        dosen: rawDosenRef.current,
+        courses: nextCourses,
+        pengaturanWaktu: pengaturanWaktuRef.current,
+      });
       return { ok: true, createdCount: toAdd.length };
     },
-    [rawCourses, rawDosen],
+    [syncSnapshotToBackend, updateRawCourses],
   );
 
   const mapPendingCourseLecturers = useCallback(
@@ -1757,17 +1829,18 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
         ? normalizeKodeDosen(input.kodeDosen2)
         : null;
 
-      if (!d1 || !rawDosen.some((d) => d.kode === d1)) {
+      const currentDosen = rawDosenRef.current;
+      if (!d1 || !currentDosen.some((d) => d.kode === d1)) {
         return { ok: false, error: 'Pilih Dosen 1 yang terdaftar.' };
       }
       if (d2 && d1 === d2) {
         return { ok: false, error: 'Dosen 1 dan Dosen 2 tidak boleh sama.' };
       }
-      if (d2 && !rawDosen.some((d) => d.kode === d2)) {
+      if (d2 && !currentDosen.some((d) => d.kode === d2)) {
         return { ok: false, error: 'Pilih Dosen 2 yang terdaftar.' };
       }
 
-      setRawCourses((prev) =>
+      const nextCourses = updateRawCourses((prev) =>
         prev.map((mk) =>
           mk.id === courseId
             ? {
@@ -1776,18 +1849,23 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
                 kodeDosen2: d2,
                 rawDosen1: null,
                 rawDosen2: null,
-                statusAntrean: 'ready',
+                statusAntrean: 'ready' as const,
               }
             : mk,
         ),
       );
+      syncSnapshotToBackend({
+        dosen: rawDosenRef.current,
+        courses: nextCourses,
+        pengaturanWaktu: pengaturanWaktuRef.current,
+      });
       return { ok: true };
     },
-    [rawDosen],
+    [syncSnapshotToBackend, updateRawCourses],
   );
 
   const autoRegisterAllPendingLecturers = useCallback(() => {
-    const nextDosen = [...rawDosen];
+    const nextDosen = [...rawDosenRef.current];
     const usedCodes = new Set(nextDosen.map((d) => d.kode.toUpperCase()));
     let seq = nextDosen.length + 1;
     let registeredLecturersCount = 0;
@@ -1830,49 +1908,75 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
     }
 
     let resolvedCoursesCount = 0;
-    const nextCourses = rawCourses.map((mk) => {
-      if (mk.statusAntrean !== 'pending_dosen') return mk;
-      const kode1 =
-        mk.kodeDosen1 ??
-        ensureLecturerRegistered(mk.rawDosen1) ??
-        nextDosen[0]?.kode ??
-        null;
-      const kode2 =
-        mk.kodeDosen2 ??
-        (mk.rawDosen2 ? ensureLecturerRegistered(mk.rawDosen2) : null);
+    const syncedDosen = updateRawDosen(nextDosen);
+    const nextCourses = updateRawCourses((prev) =>
+      prev.map((mk) => {
+        if (mk.statusAntrean !== 'pending_dosen') return mk;
+        const kode1 =
+          mk.kodeDosen1 ??
+          ensureLecturerRegistered(mk.rawDosen1) ??
+          nextDosen[0]?.kode ??
+          null;
+        const kode2 =
+          mk.kodeDosen2 ??
+          (mk.rawDosen2 ? ensureLecturerRegistered(mk.rawDosen2) : null);
 
-      if (kode1) {
-        resolvedCoursesCount++;
-        return {
-          ...mk,
-          kodeDosen1: kode1,
-          kodeDosen2: kode2 && kode2 !== kode1 ? kode2 : null,
-          rawDosen1: null,
-          rawDosen2: null,
-          statusAntrean: 'ready' as const,
-        };
-      }
-      return mk;
+        if (kode1) {
+          resolvedCoursesCount++;
+          return {
+            ...mk,
+            kodeDosen1: kode1,
+            kodeDosen2: kode2 && kode2 !== kode1 ? kode2 : null,
+            rawDosen1: null,
+            rawDosen2: null,
+            statusAntrean: 'ready' as const,
+          };
+        }
+        return mk;
+      }),
+    );
+
+    if (registeredLecturersCount > 0) {
+      updateRawDosen(nextDosen);
+    }
+
+    syncSnapshotToBackend({
+      dosen: registeredLecturersCount > 0 ? nextDosen : syncedDosen,
+      courses: nextCourses,
+      pengaturanWaktu: pengaturanWaktuRef.current,
     });
-
-    setRawDosen(nextDosen);
-    setRawCourses(nextCourses);
 
     return {
       registeredLecturersCount,
       resolvedCoursesCount,
     };
-  }, [rawCourses, rawDosen]);
+  }, [syncSnapshotToBackend, updateRawCourses, updateRawDosen]);
 
-  const deleteCourse = useCallback((courseId: number) => {
-    setRawCourses((prev) => prev.filter((c) => c.id !== courseId));
-  }, []);
+  const deleteCourse = useCallback(
+    (courseId: number) => {
+      const nextCourses = updateRawCourses((prev) =>
+        prev.filter((c) => c.id !== courseId),
+      );
+      syncSnapshotToBackend({
+        dosen: rawDosenRef.current,
+        courses: nextCourses,
+        pengaturanWaktu: pengaturanWaktuRef.current,
+      });
+    },
+    [syncSnapshotToBackend, updateRawCourses],
+  );
 
   const clearAllCourses = useCallback(() => {
-    setRawCourses([]);
+    updateRawCourses([]);
     setUploadedFiles([]);
     setLastAudit(null);
-  }, []);
+    syncSnapshotToBackend({
+      dosen: rawDosenRef.current,
+      courses: [],
+      pengaturanWaktu: pengaturanWaktuRef.current,
+      lastAudit: null,
+    });
+  }, [syncSnapshotToBackend, updateRawCourses]);
 
   const validatePlacementAgainstList = useCallback(
     (
@@ -1882,18 +1986,21 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
       strict: boolean,
       ignoreCourseIds?: number | number[],
     ): PlacementValidationResult => {
+      const currentDosenMap = new Map(
+        rawDosenRef.current.map((d) => [d.kode, d]),
+      );
       return evaluatePlacementAgainstList(
         targetCourse,
         candidateSegments,
         allCoursesList,
         strict,
-        dosenMap,
+        currentDosenMap,
         roomsMap,
-        pengaturanWaktu,
+        pengaturanWaktuRef.current,
         ignoreCourseIds,
       );
     },
-    [dosenMap, pengaturanWaktu, roomsMap],
+    [roomsMap],
   );
 
   const validatePlacement = useCallback(
@@ -1902,19 +2009,20 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
       candidateSegments: CandidateSegmentInput[],
       ignoreCourseIds?: number | number[],
     ): PlacementValidationResult => {
-      const target = rawCourses.find((c) => c.id === courseId);
+      const currentCourses = rawCoursesRef.current;
+      const target = currentCourses.find((c) => c.id === courseId);
       if (!target) {
         return { valid: false, reason: 'Mata kuliah tidak ditemukan.' };
       }
       return validatePlacementAgainstList(
         target,
         candidateSegments,
-        rawCourses,
+        currentCourses,
         strictConflictValidation,
         ignoreCourseIds,
       );
     },
-    [rawCourses, strictConflictValidation, validatePlacementAgainstList],
+    [strictConflictValidation, validatePlacementAgainstList],
   );
 
   const pushUndo = useCallback(
@@ -1941,7 +2049,8 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
       confirmSplit = false,
       displacedCourseIds: number[] = [],
     ): PlacementValidationResult => {
-      const target = rawCourses.find((c) => c.id === courseId);
+      const currentCourses = rawCoursesRef.current;
+      const target = currentCourses.find((c) => c.id === courseId);
       if (!target) {
         return { valid: false, reason: 'Mata kuliah tidak ditemukan.' };
       }
@@ -1949,7 +2058,7 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
       const check = validatePlacementAgainstList(
         target,
         candidateSegments,
-        rawCourses,
+        currentCourses,
         strictConflictValidation,
         displacedCourseIds,
       );
@@ -1969,8 +2078,11 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
       }
 
       const displacedSet = new Set(displacedCourseIds);
-      pushUndo(`Memindahkan MK ${target.kode} (${target.kelas})`, rawCourses);
-      setRawCourses((prev) =>
+      pushUndo(
+        `Memindahkan MK ${target.kode} (${target.kelas})`,
+        currentCourses,
+      );
+      const nextCourses = updateRawCourses((prev) =>
         prev.map((c) => {
           if (c.id === courseId) {
             return {
@@ -1989,33 +2101,19 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
           return c;
         }),
       );
-
-      if (shouldSyncWithBackend()) {
-        for (const dId of displacedCourseIds) {
-          void apiRequest(`/api/v1/mata-kuliah/${dId}/jadwal`, {
-            method: 'PUT',
-            body: JSON.stringify({
-              segments: [],
-              parkedReason: `Digantikan oleh MK ${target.kode} (${target.kelas})`,
-            }),
-          }).catch(() => {});
-        }
-        void apiRequest(`/api/v1/mata-kuliah/${courseId}/jadwal`, {
-          method: 'PUT',
-          body: JSON.stringify({
-            segments: finalSegments,
-            strictConflict: strictConflictValidation,
-            confirmSplit,
-          }),
-        }).catch(() => {});
-      }
+      syncSnapshotToBackend({
+        dosen: rawDosenRef.current,
+        courses: nextCourses,
+        pengaturanWaktu: pengaturanWaktuRef.current,
+      });
 
       return { valid: true, reason: null };
     },
     [
       pushUndo,
-      rawCourses,
       strictConflictValidation,
+      syncSnapshotToBackend,
+      updateRawCourses,
       validatePlacementAgainstList,
     ],
   );
@@ -2027,8 +2125,11 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
       relocateCourseId: number,
       relocateSegments: CandidateSegmentInput[],
     ): PlacementValidationResult => {
-      const target = rawCourses.find((c) => c.id === courseId);
-      const relocateTarget = rawCourses.find((c) => c.id === relocateCourseId);
+      const currentCourses = rawCoursesRef.current;
+      const target = currentCourses.find((c) => c.id === courseId);
+      const relocateTarget = currentCourses.find(
+        (c) => c.id === relocateCourseId,
+      );
       if (!target || !relocateTarget) {
         return { valid: false, reason: 'Mata kuliah tidak ditemukan.' };
       }
@@ -2036,7 +2137,7 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
       const checkPrimary = validatePlacementAgainstList(
         target,
         candidateSegments,
-        rawCourses,
+        currentCourses,
         strictConflictValidation,
         [relocateCourseId],
       );
@@ -2044,7 +2145,7 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
         return checkPrimary;
       }
 
-      const simulatedList = rawCourses.map((c) =>
+      const simulatedList = currentCourses.map((c) =>
         c.id === courseId
           ? {
               ...c,
@@ -2065,9 +2166,9 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
 
       pushUndo(
         `Relokasi MK ${relocateTarget.kode} & tempatkan MK ${target.kode}`,
-        rawCourses,
+        currentCourses,
       );
-      setRawCourses((prev) =>
+      const nextCourses = updateRawCourses((prev) =>
         prev.map((c) => {
           if (c.id === courseId) {
             return {
@@ -2086,42 +2187,30 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
           return c;
         }),
       );
-
-      if (shouldSyncWithBackend()) {
-        void apiRequest(`/api/v1/mata-kuliah/${relocateCourseId}/jadwal`, {
-          method: 'PUT',
-          body: JSON.stringify({
-            segments: relocateSegments,
-            strictConflict: strictConflictValidation,
-            confirmSplit: false,
-          }),
-        }).catch(() => {});
-        void apiRequest(`/api/v1/mata-kuliah/${courseId}/jadwal`, {
-          method: 'PUT',
-          body: JSON.stringify({
-            segments: candidateSegments,
-            strictConflict: strictConflictValidation,
-            confirmSplit: false,
-          }),
-        }).catch(() => {});
-      }
+      syncSnapshotToBackend({
+        dosen: rawDosenRef.current,
+        courses: nextCourses,
+        pengaturanWaktu: pengaturanWaktuRef.current,
+      });
 
       return { valid: true, reason: null };
     },
     [
       pushUndo,
-      rawCourses,
       strictConflictValidation,
+      syncSnapshotToBackend,
+      updateRawCourses,
       validatePlacementAgainstList,
     ],
   );
 
   const parkCourse = useCallback(
     (courseId: number, reason = 'Diparkir manual oleh Admin') => {
-      const target = rawCourses.find((c) => c.id === courseId);
+      const currentCourses = rawCoursesRef.current;
+      const target = currentCourses.find((c) => c.id === courseId);
       if (!target) return;
-      pushUndo(`Memarkir MK ${target.kode} (${target.kelas})`, rawCourses);
-      setRawCourses((prev) =>
+      pushUndo(`Memarkir MK ${target.kode} (${target.kelas})`, currentCourses);
+      const nextCourses = updateRawCourses((prev) =>
         prev.map((c) =>
           c.id === courseId
             ? {
@@ -2132,15 +2221,13 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
             : c,
         ),
       );
-
-      if (shouldSyncWithBackend()) {
-        void apiRequest(`/api/v1/mata-kuliah/${courseId}/jadwal`, {
-          method: 'PUT',
-          body: JSON.stringify({ parked: true, parkedReason: reason }),
-        }).catch(() => {});
-      }
+      syncSnapshotToBackend({
+        dosen: rawDosenRef.current,
+        courses: nextCourses,
+        pengaturanWaktu: pengaturanWaktuRef.current,
+      });
     },
-    [pushUndo, rawCourses],
+    [pushUndo, syncSnapshotToBackend, updateRawCourses],
   );
 
   const swapCourses = useCallback(
@@ -2148,8 +2235,9 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
       courseIdA: number,
       courseIdB: number,
     ): { valid: boolean; reason: string | null } => {
-      const courseA = rawCourses.find((c) => c.id === courseIdA);
-      const courseB = rawCourses.find((c) => c.id === courseIdB);
+      const currentCourses = rawCoursesRef.current;
+      const courseA = currentCourses.find((c) => c.id === courseIdA);
+      const courseB = currentCourses.find((c) => c.id === courseIdB);
       if (!courseA || !courseB) {
         return { valid: false, reason: 'Mata kuliah tidak ditemukan.' };
       }
@@ -2202,7 +2290,7 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
       const checkA = validatePlacementAgainstList(
         courseA,
         nextForA,
-        rawCourses,
+        currentCourses,
         strictConflictValidation,
         courseB.id,
       );
@@ -2216,7 +2304,7 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
       const checkB = validatePlacementAgainstList(
         courseB,
         nextForB,
-        rawCourses,
+        currentCourses,
         strictConflictValidation,
         courseA.id,
       );
@@ -2229,10 +2317,10 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
 
       pushUndo(
         `Menukar jadwal MK ${courseA.kode} dengan ${courseB.kode}`,
-        rawCourses,
+        currentCourses,
       );
 
-      setRawCourses((prev) =>
+      const nextCourses = updateRawCourses((prev) =>
         prev.map((c) => {
           if (c.id === courseA.id) {
             return { ...c, segments: nextForA, parkedReason: null };
@@ -2243,24 +2331,19 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
           return c;
         }),
       );
-
-      if (shouldSyncWithBackend()) {
-        void apiRequest('/api/v1/jadwal/swap', {
-          method: 'POST',
-          body: JSON.stringify({
-            courseIdA,
-            courseIdB,
-            strictConflict: strictConflictValidation,
-          }),
-        }).catch(() => {});
-      }
+      syncSnapshotToBackend({
+        dosen: rawDosenRef.current,
+        courses: nextCourses,
+        pengaturanWaktu: pengaturanWaktuRef.current,
+      });
 
       return { valid: true, reason: null };
     },
     [
       pushUndo,
-      rawCourses,
       strictConflictValidation,
+      syncSnapshotToBackend,
+      updateRawCourses,
       validatePlacementAgainstList,
     ],
   );
@@ -2269,14 +2352,19 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
     if (undoStack.length === 0) return false;
     const last = undoStack[undoStack.length - 1]!;
     setUndoStack((prev) => prev.slice(0, -1));
-    setRawCourses(last.coursesSnapshot);
+    const restored = updateRawCourses(last.coursesSnapshot);
     setLastUndoMessage(`Undo berhasil: ${last.description}`);
+    syncSnapshotToBackend({
+      dosen: rawDosenRef.current,
+      courses: restored,
+      pengaturanWaktu: pengaturanWaktuRef.current,
+    });
     return true;
-  }, [undoStack]);
+  }, [syncSnapshotToBackend, undoStack, updateRawCourses]);
 
   const setCourseActiveDosenMode = useCallback(
     (courseId: number, mode: ActiveDosenMode) => {
-      setRawCourses((prev) =>
+      const nextCourses = updateRawCourses((prev) =>
         prev.map((c) => {
           if (c.id !== courseId) return c;
           const nextReason =
@@ -2292,15 +2380,13 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
           };
         }),
       );
-
-      if (shouldSyncWithBackend()) {
-        void apiRequest(`/api/v1/mata-kuliah/${courseId}/jadwal`, {
-          method: 'PUT',
-          body: JSON.stringify({ activeDosenMode: mode }),
-        }).catch(() => {});
-      }
+      syncSnapshotToBackend({
+        dosen: rawDosenRef.current,
+        courses: nextCourses,
+        pengaturanWaktu: pengaturanWaktuRef.current,
+      });
     },
-    [],
+    [syncSnapshotToBackend, updateRawCourses],
   );
 
   /**
@@ -2311,9 +2397,14 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
    * Soft constraints: daily SKS balancing per lecturer (target diff <= 2 SKS), matrix daily SKS balance, room variety per lecturer.
    */
   const generateSchedule = useCallback((): AuditReport => {
-    pushUndo('Menjalankan Generator Jadwal Otomatis', rawCourses);
+    const currentCourses = rawCoursesRef.current;
+    const currentDosen = rawDosenRef.current;
+    const currentSettings = pengaturanWaktuRef.current;
+    const currentDosenMap = new Map(currentDosen.map((d) => [d.kode, d]));
 
-    const readyList = rawCourses.filter((c) => c.statusAntrean === 'ready');
+    pushUndo('Menjalankan Generator Jadwal Otomatis', currentCourses);
+
+    const readyList = currentCourses.filter((c) => c.statusAntrean === 'ready');
 
     const slotTimesByDay: Record<
       DayName,
@@ -2327,7 +2418,7 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
     };
 
     for (const day of ALL_DAYS) {
-      for (const s of buildDayTimeSlots(day, pengaturanWaktu)) {
+      for (const s of buildDayTimeSlots(day, currentSettings)) {
         if (!s.isBreak && s.pos !== null) {
           slotTimesByDay[day][s.pos] = {
             start: timeToMinutes(s.startTime),
@@ -2340,7 +2431,7 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
     const computeDayWindowsForCodes = (codes: string[]) => {
       let candidateDays: DayName[] = [...WORK_DAYS];
       codes.forEach((code, idx) => {
-        const k = dosenMap.get(code)?.ketersediaan;
+        const k = currentDosenMap.get(code)?.ketersediaan;
         const dDays = k?.hari ?? [...WORK_DAYS];
         if (idx === 0) {
           candidateDays = [...dDays];
@@ -2358,7 +2449,7 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
         let winStart = timeToMinutes('07:00');
         let winEnd = timeToMinutes('18:00');
         for (const code of codes) {
-          const k = dosenMap.get(code)?.ketersediaan;
+          const k = currentDosenMap.get(code)?.ketersediaan;
           const dw = getDosenDayTimeWindow(k, day);
           winStart = Math.max(winStart, timeToMinutes(dw.startTime));
           winEnd = Math.min(winEnd, timeToMinutes(dw.endTime));
@@ -2380,7 +2471,7 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
       for (const day of allowedDays) {
         const dayWin = dayWindows[day];
         if (!dayWin) continue;
-        const morningMax = getMorningMaxPos(day, pengaturanWaktu);
+        const morningMax = getMorningMaxPos(day, currentSettings);
         const maxAutoPos = getTotalPosForDay(day);
         for (let pos = 1; pos <= maxAutoPos; pos++) {
           const endPos = pos + sks - 1;
@@ -2484,7 +2575,7 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
 
     const hasCustom = (mk: RawCourseRecord): number => {
       for (const code of getCourseEffectiveCodes(mk)) {
-        if (dosenMap.get(code)?.ketersediaan.isCustom) return 1;
+        if (currentDosenMap.get(code)?.ketersediaan.isCustom) return 1;
       }
       return 0;
     };
@@ -2588,7 +2679,7 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
           lecturerBusy.set(`${code}|${cand.day}|${p}`, mk.id);
         }
       }
-      const morningMax = getMorningMaxPos(cand.day, pengaturanWaktu);
+      const morningMax = getMorningMaxPos(cand.day, currentSettings);
       const chosenSession = cand.pos <= morningMax ? 'pagi' : 'siang';
       matrixDailySks[cand.day] += mk.sks;
       matrixSessionSks[chosenSession] += mk.sks;
@@ -2623,7 +2714,7 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
           lecturerBusy.delete(`${code}|${cand.day}|${p}`);
         }
       }
-      const morningMax = getMorningMaxPos(cand.day, pengaturanWaktu);
+      const morningMax = getMorningMaxPos(cand.day, currentSettings);
       const chosenSession = cand.pos <= morningMax ? 'pagi' : 'siang';
       matrixDailySks[cand.day] = Math.max(0, matrixDailySks[cand.day] - mk.sks);
       matrixSessionSks[chosenSession] = Math.max(
@@ -2668,7 +2759,7 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
       for (const day of allowedDays) {
         const dayWin = dayWindows[day];
         if (!dayWin) continue;
-        const morningMax = getMorningMaxPos(day, pengaturanWaktu);
+        const morningMax = getMorningMaxPos(day, currentSettings);
         const maxAutoPos = getTotalPosForDay(day);
         for (let pos = 1; pos <= maxAutoPos; pos++) {
           const endPos = pos + mk.sks - 1;
@@ -2784,7 +2875,7 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
         if (repaired) break;
         const dayWin = dayWindows[day];
         if (!dayWin) continue;
-        const morningMax = getMorningMaxPos(day, pengaturanWaktu);
+        const morningMax = getMorningMaxPos(day, currentSettings);
         const maxAutoPos = getTotalPosForDay(day);
         for (let pos = 1; pos <= maxAutoPos; pos++) {
           if (repaired) break;
@@ -2842,7 +2933,7 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
       }
     }
 
-    setRawCourses((prev) =>
+    const nextCourses = updateRawCourses((prev) =>
       prev.map((c) => {
         if (c.statusAntrean !== 'ready') return c;
         const nextMode =
@@ -2871,7 +2962,7 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
     let singleRoomLecturersCount = 0;
 
     for (const [code, byDay] of Object.entries(lecturerDailySks)) {
-      const d = dosenMap.get(code);
+      const d = currentDosenMap.get(code);
       const allowed = d?.ketersediaan.hari ?? [...WORK_DAYS];
       const allVals = allowed.map((day) => byDay[day] ?? 0);
       const activeVals = allVals.filter((v) => v > 0);
@@ -2945,20 +3036,20 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
 
     setLastAudit(audit);
 
-    if (shouldSyncWithBackend()) {
-      void apiRequest('/api/v1/jadwal/generate', {
-        method: 'POST',
-        body: JSON.stringify({ dedicatedLabRouting }),
-      }).catch(() => {});
-    }
+    syncSnapshotToBackend({
+      dosen: currentDosen,
+      courses: nextCourses,
+      pengaturanWaktu: currentSettings,
+      lastAudit: audit,
+    });
 
     return audit;
-  }, [dedicatedLabRouting, dosenMap, pengaturanWaktu, pushUndo, rawCourses]);
+  }, [dedicatedLabRouting, pushUndo, syncSnapshotToBackend, updateRawCourses]);
 
   const updatePengaturanWaktu = useCallback(
     (next: Partial<PengaturanWaktu>) => {
       const merged: PengaturanWaktu = {
-        ...pengaturanWaktu,
+        ...pengaturanWaktuRef.current,
         ...next,
       };
       if (merged.durasiSks < 15 || merged.durasiSks > 120) {
@@ -3021,18 +3112,17 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      setPengaturanWaktu(merged);
+      updatePengaturanWaktuState(merged);
 
-      if (shouldSyncWithBackend()) {
-        void apiRequest('/api/v1/pengaturan-waktu', {
-          method: 'PUT',
-          body: JSON.stringify(merged),
-        }).catch(() => {});
-      }
+      syncSnapshotToBackend({
+        dosen: rawDosenRef.current,
+        courses: rawCoursesRef.current,
+        pengaturanWaktu: merged,
+      });
 
       return { ok: true };
     },
-    [pengaturanWaktu],
+    [syncSnapshotToBackend, updatePengaturanWaktuState],
   );
 
   const value: JadwalStoreContextValue = {

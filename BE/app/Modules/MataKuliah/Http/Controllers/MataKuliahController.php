@@ -112,9 +112,11 @@ class MataKuliahController extends Controller
         $created = [];
 
         foreach ($classes as $kelas) {
+            $isPlaceholderCode = $kode === '' || $kode === '-' || str_contains($kode, 'BELUM TERSEDIA');
             $exists = MataKuliah::query()
                 ->where('prodi', $prodi)
                 ->where('kode', $kode)
+                ->when($isPlaceholderCode, fn ($q) => $q->where('nama', $nama))
                 ->where('semester', $semester)
                 ->where('kelas', $kelas)
                 ->exists();
@@ -306,6 +308,7 @@ class MataKuliahController extends Controller
             }
 
             if ($cleanKode !== '') {
+                $cleanKode = mb_substr($cleanKode, 0, 32);
                 $byCode = $allDosen->first(fn (Dosen $d): bool => mb_strtoupper($d->kode) === $cleanKode);
                 if ($byCode !== null || ! $autoRegister) {
                     return $byCode;
@@ -313,7 +316,7 @@ class MataKuliahController extends Controller
 
                 $newDosen = Dosen::query()->create([
                     'kode' => $cleanKode,
-                    'nama' => $clean !== '' ? $clean : $cleanKode,
+                    'nama' => mb_substr($clean !== '' ? $clean : $cleanKode, 0, 150),
                     'status' => 'Dosen Tetap',
                 ]);
                 $allDosen->push($newDosen);
@@ -343,8 +346,8 @@ class MataKuliahController extends Controller
             }
 
             $newDosen = Dosen::query()->create([
-                'kode' => $kode,
-                'nama' => $nama,
+                'kode' => mb_substr($kode, 0, 32),
+                'nama' => mb_substr($nama, 0, 150),
                 'status' => 'Dosen Tetap',
             ]);
 
@@ -359,11 +362,11 @@ class MataKuliahController extends Controller
                 continue;
             }
 
-            $prodi = CourseNormalizer::normalizeProdi((string) ($row['prodi'] ?? $row['program_studi'] ?? ''));
-            $kode = mb_strtoupper(trim((string) ($row['kode'] ?? $row['kode_mata_kuliah'] ?? '')));
-            $nama = trim((string) ($row['nama'] ?? $row['nama_mata_kuliah'] ?? ''));
-            $sks = CourseNormalizer::normalizeSks($row['sks'] ?? 0);
-            $semester = CourseNormalizer::normalizeDecimal($row['semester'] ?? '1');
+            $prodi = mb_substr(CourseNormalizer::normalizeProdi((string) ($row['prodi'] ?? $row['program_studi'] ?? '')), 0, 64);
+            $kode = mb_substr(mb_strtoupper(trim((string) ($row['kode'] ?? $row['kode_mata_kuliah'] ?? ''))), 0, 32);
+            $nama = mb_substr(trim((string) ($row['nama'] ?? $row['nama_mata_kuliah'] ?? '')), 0, 180);
+            $sks = max(0, min(255, CourseNormalizer::normalizeSks($row['sks'] ?? 0)));
+            $semester = mb_substr(CourseNormalizer::normalizeDecimal($row['semester'] ?? '1'), 0, 16);
             $rawKelas = (string) ($row['kelas'] ?? 'A');
             $rawKodeDosen1 = trim((string) ($row['kodeDosen1'] ?? $row['kode_dosen_1'] ?? ''));
             $rawKodeDosen2 = trim((string) ($row['kodeDosen2'] ?? $row['kode_dosen_2'] ?? ''));
@@ -372,9 +375,9 @@ class MataKuliahController extends Controller
             if ($rawDosen2 === '-') {
                 $rawDosen2 = '';
             }
-            $kebutuhanRuang = CourseNormalizer::normalizeKebutuhanRuang(
+            $kebutuhanRuang = mb_substr(CourseNormalizer::normalizeKebutuhanRuang(
                 (string) ($row['kebutuhanRuang'] ?? $row['kebutuhan_ruang_kelas'] ?? 'Ruang Kelas Biasa')
-            );
+            ), 0, 64);
 
             if ($kode === '' || $nama === '') {
                 $rejected[] = [
@@ -400,7 +403,12 @@ class MataKuliahController extends Controller
             $isPending = $d1Missing || $d2Missing;
 
             $classes = CourseNormalizer::splitCombinedClasses($rawKelas);
-            foreach ($classes as $kelas) {
+            foreach ($classes as $rawClassItem) {
+                $kelas = mb_substr(trim($rawClassItem), 0, 32);
+                if ($kelas === '') {
+                    $kelas = 'A';
+                }
+
                 $isPlaceholderCode = $kode === '' || $kode === '-' || str_contains($kode, 'BELUM TERSEDIA');
                 $duplicate = MataKuliah::query()
                     ->where('prodi', $prodi)
@@ -448,12 +456,12 @@ class MataKuliahController extends Controller
                     'kelas' => $kelas,
                     'kode_dosen_1' => $matchedDosen1?->kode,
                     'kode_dosen_2' => $matchedDosen2?->kode,
-                    'raw_dosen_1' => $d1Missing ? ($rawDosen1 !== '' ? $rawDosen1 : 'Dosen 1 kosong') : null,
-                    'raw_dosen_2' => $d2Missing ? $rawDosen2 : null,
+                    'raw_dosen_1' => $d1Missing ? mb_substr($rawDosen1 !== '' ? $rawDosen1 : 'Dosen 1 kosong', 0, 150) : null,
+                    'raw_dosen_2' => $d2Missing ? mb_substr($rawDosen2, 0, 150) : null,
                     'kebutuhan_ruang' => $kebutuhanRuang,
                     'status_antrean' => $isPending ? 'pending_dosen' : 'ready',
-                    'source_file' => (string) ($row['sourceFile'] ?? $sourceFile),
-                    'parked_reason' => $parkedReason,
+                    'source_file' => mb_substr((string) ($row['sourceFile'] ?? $sourceFile), 0, 180),
+                    'parked_reason' => $parkedReason !== null ? mb_substr($parkedReason, 0, 255) : null,
                 ];
                 if ($candidateToken !== null) {
                     $attributes['pjmk_token'] = $candidateToken;

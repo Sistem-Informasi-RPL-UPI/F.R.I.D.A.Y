@@ -5,12 +5,16 @@ use App\Modules\Facilities\Models\Building;
 use App\Modules\Facilities\Models\Item;
 use App\Modules\Facilities\Models\Room;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 
 uses(DatabaseTransactions::class);
 
-it('allows admin to create facilities and prevents room loan overlap', function () {
-    $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
-    $student = User::factory()->create(['role' => 'mahasiswa', 'is_active' => true]);
+it('allows admin to create facilities and prevents organization room loan overlap', function () {
+    Storage::fake('local');
+
+    $admin = User::factory()->admin()->create(['is_active' => true]);
+    $organisasi = User::factory()->organisasi()->create(['is_active' => true]);
 
     $building = Building::query()->create(['code' => 'GD-A', 'name' => 'Gedung A', 'floor_count' => 3]);
     $room = Room::query()->create([
@@ -21,26 +25,39 @@ it('allows admin to create facilities and prevents room loan overlap', function 
         'room_type' => 'kelas',
     ]);
 
-    $this->actingAs($student)
-        ->postJson('/api/v1/loans/rooms', [
-            'room_id' => $room->id,
-            'purpose' => 'Rapat Himpunan',
-            'start_at' => '2026-12-01 09:00:00',
-            'end_at' => '2026-12-01 11:00:00',
-            'attendee_count' => 25,
-        ])
-        ->assertCreated();
+    $bookingDate = now()->addDays(7)->toDateString();
+    $pdfContent = "%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF";
 
-    $this->actingAs($student)
-        ->postJson('/api/v1/loans/rooms', [
+    $this->actingAs($organisasi)
+        ->postJson('/api/v1/organisasi/room-loans', [
             'room_id' => $room->id,
-            'purpose' => 'Bentrok',
-            'start_at' => '2026-12-01 10:00:00',
-            'end_at' => '2026-12-01 12:00:00',
-            'attendee_count' => 10,
+            'event_name' => 'Rapat Himpunan',
+            'pic_name' => 'Budi Santoso',
+            'pic_phone' => '081234567890',
+            'booking_date' => $bookingDate,
+            'start_time' => '09:00',
+            'end_time' => '11:00',
+            'attendee_count' => 25,
+            'spm_file' => UploadedFile::fake()->createWithContent('spm.pdf', $pdfContent),
         ])
-        ->assertStatus(422)
-        ->assertJsonPath('code', 'ROOM_BOOKING_CONFLICT');
+        ->assertCreated()
+        ->assertJsonPath('data.status', 'pending_verification')
+        ->assertJsonPath('data.approval_code', null);
+
+    $this->actingAs($organisasi)
+        ->postJson('/api/v1/organisasi/room-loans', [
+            'room_id' => $room->id,
+            'event_name' => 'Bentrok',
+            'pic_name' => 'Siti Aminah',
+            'pic_phone' => '081234567891',
+            'booking_date' => $bookingDate,
+            'start_time' => '10:00',
+            'end_time' => '12:00',
+            'attendee_count' => 10,
+            'spm_file' => UploadedFile::fake()->createWithContent('spm-bentrok.pdf', $pdfContent),
+        ])
+        ->assertStatus(409)
+        ->assertJsonPath('code', 'slot_already_taken');
 
     $item = Item::query()->create([
         'code' => 'PRJ-01',
@@ -50,13 +67,13 @@ it('allows admin to create facilities and prevents room loan overlap', function 
         'available_stock' => 5,
     ]);
 
-    $loanId = $this->actingAs($student)
+    $loanId = $this->actingAs($organisasi)
         ->postJson('/api/v1/loans/items', [
             'item_id' => $item->id,
             'quantity' => 2,
             'purpose' => 'Seminar',
-            'borrowed_at' => '2026-12-01 08:00:00',
-            'due_at' => '2026-12-01 17:00:00',
+            'borrowed_at' => $bookingDate.' 08:00:00',
+            'due_at' => $bookingDate.' 17:00:00',
         ])
         ->assertCreated()
         ->json('data.id');
