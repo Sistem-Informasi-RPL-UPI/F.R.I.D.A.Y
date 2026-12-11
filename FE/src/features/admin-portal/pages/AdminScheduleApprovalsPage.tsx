@@ -1,6 +1,4 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import * as Dialog from '@radix-ui/react-dialog';
-import * as Tabs from '@radix-ui/react-tabs';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Archive,
@@ -16,7 +14,6 @@ import {
   ShieldAlert,
   UserCheck,
   Users,
-  X,
   XCircle,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -29,8 +26,17 @@ import {
   Badge,
   Button,
   Card,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
   FormField,
   Input,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
 } from '../../../shared/ui';
 import {
   formatIsoDateId,
@@ -593,34 +599,34 @@ export function AdminScheduleApprovalsPage() {
         </div>
       </section>
 
-      <Tabs.Root defaultValue="schedule-changes">
-        <Tabs.List
+      <Tabs defaultValue="schedule-changes">
+        <TabsList
           className="admin-sc-tabs-list"
           aria-label="Kategori persetujuan dan pengaturan"
         >
-          <Tabs.Trigger
+          <TabsTrigger
             value="schedule-changes"
             className="admin-sc-tab-trigger"
           >
             <CalendarClock size={16} aria-hidden="true" />
             <span>Perubahan Jadwal ({kpi.pendingChanges})</span>
-          </Tabs.Trigger>
-          <Tabs.Trigger value="merge-requests" className="admin-sc-tab-trigger">
+          </TabsTrigger>
+          <TabsTrigger value="merge-requests" className="admin-sc-tab-trigger">
             <GitMerge size={16} aria-hidden="true" />
             <span>Penggabungan Kelas ({kpi.pendingMerges})</span>
-          </Tabs.Trigger>
-          <Tabs.Trigger value="settings" className="admin-sc-tab-trigger">
+          </TabsTrigger>
+          <TabsTrigger value="settings" className="admin-sc-tab-trigger">
             <Settings2 size={16} aria-hidden="true" />
             <span>Pengaturan Batas Hari</span>
-          </Tabs.Trigger>
-          <Tabs.Trigger value="room-mapping" className="admin-sc-tab-trigger">
+          </TabsTrigger>
+          <TabsTrigger value="room-mapping" className="admin-sc-tab-trigger">
             <Building2 size={16} aria-hidden="true" />
             <span>Denah &amp; Okupansi Ruangan</span>
-          </Tabs.Trigger>
-        </Tabs.List>
+          </TabsTrigger>
+        </TabsList>
 
         {/* Tab 1: Perubahan Jadwal */}
-        <Tabs.Content value="schedule-changes" className="admin-sc-tab-panel">
+        <TabsContent value="schedule-changes" className="admin-sc-tab-panel">
           <div className="admin-sc-filter-bar">
             <div
               style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}
@@ -717,10 +723,10 @@ export function AdminScheduleApprovalsPage() {
               ))}
             </div>
           )}
-        </Tabs.Content>
+        </TabsContent>
 
         {/* Tab 3: Penggabungan Kelas */}
-        <Tabs.Content value="merge-requests" className="admin-sc-tab-panel">
+        <TabsContent value="merge-requests" className="admin-sc-tab-panel">
           <div className="admin-sc-filter-bar">
             <div
               style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}
@@ -791,10 +797,10 @@ export function AdminScheduleApprovalsPage() {
               ))}
             </div>
           )}
-        </Tabs.Content>
+        </TabsContent>
 
         {/* Tab 4: Pengaturan Batas Hari */}
-        <Tabs.Content value="settings" className="admin-sc-tab-panel">
+        <TabsContent value="settings" className="admin-sc-tab-panel">
           <Card>
             <h4 style={{ margin: '0 0 var(--space-2)' }}>
               Pengaturan Batas Waktu Persetujuan (Hari Kerja)
@@ -892,16 +898,16 @@ export function AdminScheduleApprovalsPage() {
               </div>
             </form>
           </Card>
-        </Tabs.Content>
+        </TabsContent>
 
         {/* Tab 4: Pemetaan Visual & Okupansi Ruangan */}
-        <Tabs.Content value="room-mapping" className="admin-sc-tab-panel">
+        <TabsContent value="room-mapping" className="admin-sc-tab-panel">
           <RoomMappingBoard />
-        </Tabs.Content>
-      </Tabs.Root>
+        </TabsContent>
+      </Tabs>
 
       {/* Dialog Penolakan Terpadu Admin */}
-      <Dialog.Root
+      <Dialog
         open={rejectTarget !== null}
         onOpenChange={(isOpen) => {
           if (!isOpen && !isAnyRejectionPending) {
@@ -909,59 +915,34 @@ export function AdminScheduleApprovalsPage() {
           }
         }}
       >
-        <Dialog.Portal>
-          <Dialog.Overlay className="admin-sc-dialog-overlay" />
-          <Dialog.Content className="admin-sc-dialog-content">
-            <div className="admin-sc-dialog-header">
-              <div>
-                <Dialog.Title
-                  style={{
-                    margin: 0,
-                    fontFamily: 'var(--font-heading)',
-                    fontSize: 'var(--text-h6-size)',
-                  }}
-                >
-                  Tolak Pengajuan Perubahan Jadwal
-                </Dialog.Title>
-                <Dialog.Description
-                  style={{
-                    margin: 'var(--space-1) 0 0',
-                    color: 'var(--color-ink-secondary)',
-                    fontSize: 'var(--text-body-sm-size)',
-                  }}
-                >
-                  Alasan penolakan wajib diisi agar pemohon mendapat kejelasan.
-                </Dialog.Description>
-              </div>
-              <Dialog.Close asChild>
-                <button
-                  type="button"
-                  className="admin-sc-dialog-close"
-                  aria-label="Tutup dialog penolakan"
-                >
-                  <X size={16} />
-                </button>
-              </Dialog.Close>
-            </div>
+        <DialogContent
+          className="max-w-lg"
+          showCloseButton={!isAnyRejectionPending}
+        >
+          <DialogHeader>
+            <DialogTitle>Tolak Pengajuan Perubahan Jadwal</DialogTitle>
+            <DialogDescription>
+              Alasan penolakan wajib diisi agar pemohon mendapat kejelasan.
+            </DialogDescription>
+          </DialogHeader>
 
-            {rejectTarget && (
-              <AdminRejectDialogContent
-                key={`change-${rejectTarget.id}`}
-                target={rejectTarget}
-                isPending={isAnyRejectionPending}
-                onCancel={() => setRejectTarget(null)}
-                onConfirm={(reason) => {
-                  reviewChangeMutation.mutate({
-                    id: rejectTarget.id,
-                    decision: 'rejected',
-                    rejectionReason: reason,
-                  });
-                }}
-              />
-            )}
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>
+          {rejectTarget && (
+            <AdminRejectDialogContent
+              key={`change-${rejectTarget.id}`}
+              target={rejectTarget}
+              isPending={isAnyRejectionPending}
+              onCancel={() => setRejectTarget(null)}
+              onConfirm={(reason) => {
+                reviewChangeMutation.mutate({
+                  id: rejectTarget.id,
+                  decision: 'rejected',
+                  rejectionReason: reason,
+                });
+              }}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

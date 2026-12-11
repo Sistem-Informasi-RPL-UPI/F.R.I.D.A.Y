@@ -13,6 +13,7 @@ import {
   AdminWorkspaceLayout,
   AccountManagementPage,
   ChangePasswordPage,
+  CompleteProfilePage,
   ForgotPasswordPage,
   LoginPage,
   ProtectedRoute,
@@ -86,6 +87,7 @@ export function App() {
   // Portal Mahasiswa, Area Admin Jadwal, dan halaman autentikasi memakai layout mandiri tanpa Navbar ganda
   const isAuthRoute =
     location.pathname === '/login' ||
+    location.pathname === '/complete-profile' ||
     location.pathname === '/forgot-password' ||
     location.pathname === '/reset-password' ||
     location.pathname === '/unauthorized';
@@ -141,6 +143,10 @@ export function App() {
       )}
 
       <Routes>
+        <Route element={<ProtectedRoute />}>
+          <Route path="/complete-profile" element={<CompleteProfilePage />} />
+        </Route>
+
         <Route
           element={
             <ProtectedRoute

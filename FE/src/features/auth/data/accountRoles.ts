@@ -30,7 +30,8 @@ export const ACCOUNT_ROLE_OPTIONS: readonly AccountRoleOption[] = [
     Icon: GraduationCap,
     description:
       'Perwakilan mahasiswa penanggung jawab mata kuliah untuk peminjaman ruang dan barang.',
-    requirement: 'Wajib NIM dan email domain universitas.',
+    requirement:
+      'Email domain universitas; nama & NIM diisi mandiri saat masuk pertama kali.',
   },
   {
     role: 'organization',
@@ -39,7 +40,8 @@ export const ACCOUNT_ROLE_OPTIONS: readonly AccountRoleOption[] = [
     badgeTone: 'secondary',
     Icon: Users,
     description: 'Akun resmi BEM, himpunan, atau UKM dengan profil organisasi.',
-    requirement: 'Wajib kode dan nama organisasi.',
+    requirement:
+      'Wajib kode & nama organisasi; foto/logo profil diisi pemilik akun.',
   },
   {
     role: 'sarpras',

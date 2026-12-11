@@ -76,6 +76,12 @@ export function ProtectedRoute({ allowedRoles }: ProtectedRouteProps) {
   ) {
     return <UnauthorizedPage />;
   }
+  if (
+    auth.data.profile_completed_at === null &&
+    location.pathname !== '/complete-profile'
+  ) {
+    return <Navigate to="/complete-profile" replace />;
+  }
   return <Outlet />;
 }
 

@@ -34,6 +34,7 @@ Route::prefix('auth')->name('identity.')->group(function (): void {
             Route::patch('/{user}', [AccountController::class, 'update'])->name('update');
             Route::post('/{user}/activate', [AccountController::class, 'activate'])->name('activate');
             Route::post('/{user}/deactivate', [AccountController::class, 'deactivate'])->name('deactivate');
+            Route::post('/{user}/resend-invite', [AccountController::class, 'resendInvite'])->name('resend-invite');
         });
         Route::middleware('role:super_admin')->group(function (): void {
             Route::get('/university-domains', [DomainController::class, 'index'])->name('university-domains.index');

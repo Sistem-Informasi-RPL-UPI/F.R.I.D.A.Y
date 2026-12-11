@@ -104,7 +104,7 @@
   color: var(--color-ink-primary);
 }
 
-.admin-sc-tab-trigger[data-state='active'] {
+.admin-sc-tab-trigger[data-active] {
   background: var(--color-primary);
   color: var(--color-ink-inverse);
 }

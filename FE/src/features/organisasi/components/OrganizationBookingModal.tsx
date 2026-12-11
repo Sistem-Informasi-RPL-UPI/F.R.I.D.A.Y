@@ -1,7 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import * as Dialog from '@radix-ui/react-dialog';
 import clsx from 'clsx';
-import { CalendarClock, Loader2, Upload, X } from 'lucide-react';
+import { CalendarClock, Loader2, Upload } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { toast } from 'sonner';
@@ -15,7 +14,18 @@ import {
   type BookableRoom,
   type RoomScheduleBlock,
 } from '../../../shared/campus-map';
-import { Alert, Button, FormField, Input } from '../../../shared/ui';
+import {
+  Alert,
+  Button,
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  FormField,
+  Input,
+} from '../../../shared/ui';
 import type { AuthUser } from '../../auth';
 import type { SubmitOrgRoomLoanPayload } from '../api/organisasiApi';
 import {
@@ -215,54 +225,24 @@ function OrganizationBookingModalContent({
   }
 
   return (
-    <Dialog.Content
-      className="pj-dialog-content"
+    <DialogContent
+      className="max-w-2xl"
       aria-describedby="org-booking-modal-desc"
     >
-      <div className="pj-dialog-header">
-        <div>
-          <Dialog.Title
-            style={{
-              margin: 0,
-              fontFamily: 'var(--font-heading)',
-              fontSize: 'var(--text-h6-size)',
-            }}
-          >
-            <CalendarClock
-              size={18}
-              style={{
-                display: 'inline',
-                verticalAlign: '-3px',
-                marginRight: '8px',
-                color: 'var(--color-primary)',
-              }}
-              aria-hidden="true"
-            />
-            Ajukan Peminjaman Ruangan Organisasi
-          </Dialog.Title>
-          <Dialog.Description
-            id="org-booking-modal-desc"
-            style={{
-              margin: 'var(--space-1) 0 0',
-              fontSize: 'var(--text-body-sm-size)',
-              color: 'var(--color-ink-secondary)',
-            }}
-          >
-            Slot langsung ditahan dengan status Menunggu Verifikasi setelah SPM
-            berhasil diunggah.
-          </Dialog.Description>
-        </div>
-
-        <Dialog.Close asChild>
-          <button
-            type="button"
-            className="pj-dialog-close"
-            aria-label="Tutup dialog pengajuan"
-          >
-            <X size={18} aria-hidden="true" />
-          </button>
-        </Dialog.Close>
-      </div>
+      <DialogHeader>
+        <DialogTitle className="flex items-center gap-2">
+          <CalendarClock
+            size={18}
+            className="text-primary shrink-0"
+            aria-hidden="true"
+          />
+          <span>Ajukan Peminjaman Ruangan Organisasi</span>
+        </DialogTitle>
+        <DialogDescription id="org-booking-modal-desc">
+          Slot langsung ditahan dengan status Menunggu Verifikasi setelah SPM
+          berhasil diunggah.
+        </DialogDescription>
+      </DialogHeader>
 
       {/* Ringkasan Ruangan & Tanggal Terkunci */}
       <div className="pj-locked-box">
@@ -595,11 +575,9 @@ function OrganizationBookingModalContent({
         </div>
 
         <div className="pj-dialog-footer">
-          <Dialog.Close asChild>
-            <Button type="button" variant="outline">
-              Batal
-            </Button>
-          </Dialog.Close>
+          <DialogClose render={<Button type="button" variant="outline" />}>
+            Batal
+          </DialogClose>
           <Button
             type="submit"
             variant="primary"
@@ -616,7 +594,7 @@ function OrganizationBookingModalContent({
           </Button>
         </div>
       </form>
-    </Dialog.Content>
+    </DialogContent>
   );
 }
 
@@ -631,7 +609,7 @@ export function OrganizationBookingModal({
   const modalKey = `${rest.room.id}-${rest.bookingDate}-${rest.initialSlotId ?? 'manual'}`;
 
   return (
-    <Dialog.Root
+    <Dialog
       open={open}
       onOpenChange={(nextOpen) => {
         if (!nextOpen) {
@@ -639,10 +617,7 @@ export function OrganizationBookingModal({
         }
       }}
     >
-      <Dialog.Portal>
-        <Dialog.Overlay className="pj-dialog-overlay" />
-        <OrganizationBookingModalContent key={modalKey} {...rest} />
-      </Dialog.Portal>
-    </Dialog.Root>
+      <OrganizationBookingModalContent key={modalKey} {...rest} />
+    </Dialog>
   );
 }

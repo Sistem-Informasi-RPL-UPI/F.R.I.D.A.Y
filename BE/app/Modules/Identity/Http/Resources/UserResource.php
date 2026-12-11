@@ -55,6 +55,7 @@ class UserResource extends JsonResource
             'is_active' => $this->is_active,
             'email_verified_at' => $this->email_verified_at?->toISOString(),
             'activated_at' => $this->activated_at?->toISOString(),
+            'profile_completed_at' => $this->profile_completed_at?->toISOString(),
             'organization' => $this->relationLoaded('organization') && $this->organization ? [
                 'id' => $this->organization->id,
                 'code' => $this->organization->code,

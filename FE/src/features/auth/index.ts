@@ -8,11 +8,13 @@ export {
   logout,
   requestPasswordReset,
   resetPassword,
+  updateProfile,
   type ApiResource,
   type AuthActivePjAssignment,
   type AuthStudyProgram,
   type AuthUser,
   type OrganizationProfile,
+  type ProfileCompletionInput,
   type UserRole,
 } from './api/authApi';
 export { RoleGuard, type RoleGuardProps } from './components/RoleGuard';
@@ -22,6 +24,7 @@ export { AdminWorkspaceLayout } from './components/AdminWorkspaceLayout';
 export { useAuth, useLogout } from './hooks/useAuth';
 export { useCurrentUser } from './hooks/useCurrentUser';
 export { LoginPage } from './pages/LoginPage';
+export { CompleteProfilePage } from './pages/CompleteProfilePage';
 export { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 export { ResetPasswordPage } from './pages/ResetPasswordPage';
 export { ChangePasswordPage } from './pages/ChangePasswordPage';

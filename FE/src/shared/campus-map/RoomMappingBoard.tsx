@@ -135,7 +135,8 @@ export function RoomMappingBoard({
   }, [buildingRooms, floorRooms, searchQuery]);
 
   const occupiedRoomIds = useMemo(
-    () => computeOccupiedRoomIdsForDate(effectiveScheduledCourses, selectedDate),
+    () =>
+      computeOccupiedRoomIdsForDate(effectiveScheduledCourses, selectedDate),
     [effectiveScheduledCourses, selectedDate],
   );
 

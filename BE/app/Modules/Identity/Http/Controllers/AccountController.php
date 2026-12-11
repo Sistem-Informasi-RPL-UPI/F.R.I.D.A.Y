@@ -61,11 +61,15 @@ class AccountController extends Controller
         }
 
         $data = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
+            'name' => [
+                Rule::requiredIf(fn (): bool => $request->input('role') !== 'student'),
+                'nullable',
+                'string',
+                'max:255',
+            ],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'role' => ['required', Rule::in(['student', 'organization', 'sarpras', 'super_admin'])],
             'nim_nip' => [
-                Rule::requiredIf(fn (): bool => $request->input('role') === 'student'),
                 'nullable',
                 'string',
                 'max:32',
@@ -80,7 +84,6 @@ class AccountController extends Controller
             'organization.contact_email' => ['nullable', 'email', 'max:255'],
             'organization.contact_phone' => ['nullable', 'string', 'max:24'],
         ], [
-            'nim_nip.required' => 'NIM wajib diisi untuk akun PJ Mata Kuliah.',
             'nim_nip.unique' => 'NIM/NIP sudah terdaftar.',
         ]);
         if ($data['role'] === 'student' && ! UniversityDomain::allows(strtolower($data['email']))) {
@@ -90,19 +93,26 @@ class AccountController extends Controller
                 'errors' => ['email' => ['Domain email belum diizinkan.']],
             ], 422);
         }
+        $normalizedEmail = strtolower($data['email']);
+        $trimmedName = isset($data['name']) ? trim($data['name']) : '';
         $nimNip = $data['role'] === 'organization' ? null : ($data['nim_nip'] ?? null);
-        $user = DB::transaction(function () use ($data, $nimNip, $request): User {
+        $hasOrganization = $data['role'] === 'organization' && ! empty($data['organization']);
+        $isStudentPendingProfile = $data['role'] === 'student' && ($trimmedName === '' || $nimNip === null || $nimNip === '');
+        $resolvedName = $trimmedName !== '' ? $trimmedName : (explode('@', $normalizedEmail)[0] ?: 'Pengguna Baru');
+
+        $user = DB::transaction(function () use ($data, $normalizedEmail, $resolvedName, $nimNip, $hasOrganization, $isStudentPendingProfile, $request): User {
             $user = User::query()->create([
-                'name' => $data['name'],
-                'email' => strtolower($data['email']),
+                'name' => $resolvedName,
+                'email' => $normalizedEmail,
                 'password' => Hash::make(str()->random(64)),
                 'role' => $data['role'],
                 'nim_nip' => $nimNip,
                 'phone' => $data['phone'] ?? null,
                 'is_active' => true,
                 'activated_at' => null,
+                'profile_completed_at' => $isStudentPendingProfile ? null : now(),
             ]);
-            if ($data['role'] === 'organization') {
+            if ($hasOrganization) {
                 $user->organization()->create($data['organization']);
             }
             AuditLog::query()->create([
@@ -270,5 +280,36 @@ class AccountController extends Controller
         });
 
         return response()->json(['data' => (new UserResource($user->fresh()->load('organization')))->resolve()]);
+    }
+
+    public function resendInvite(Request $request, User $user): JsonResponse
+    {
+        Gate::authorize('update', $user);
+        if (! $user->is_active) {
+            return response()->json([
+                'message' => 'Aktifkan akun terlebih dahulu sebelum mengirim ulang tautan.',
+                'code' => 'account_inactive',
+            ], 422);
+        }
+        if ($user->activated_at !== null) {
+            return response()->json([
+                'message' => 'Akun ini sudah aktif dan tidak memerlukan tautan aktivasi ulang.',
+                'code' => 'account_already_activated',
+            ], 422);
+        }
+
+        Password::sendResetLink(['email' => $user->email]);
+
+        AuditLog::query()->create([
+            'actor_id' => $request->user()->id,
+            'subject_id' => $user->id,
+            'action' => 'account.invite_resent',
+            'changes' => ['email' => $user->email],
+        ]);
+
+        return response()->json([
+            'message' => 'Tautan aktivasi berhasil dikirim ulang.',
+            'code' => 'invite_resent',
+        ]);
     }
 }

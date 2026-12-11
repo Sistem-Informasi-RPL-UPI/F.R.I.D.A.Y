@@ -933,8 +933,7 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
   const updateRawDosen = useCallback(
     (
       updater:
-        | RawDosenRecord[]
-        | ((prev: RawDosenRecord[]) => RawDosenRecord[]),
+        RawDosenRecord[] | ((prev: RawDosenRecord[]) => RawDosenRecord[]),
     ): RawDosenRecord[] => {
       const next =
         typeof updater === 'function' ? updater(rawDosenRef.current) : updater;
@@ -948,11 +947,12 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
   const updateRawCourses = useCallback(
     (
       updater:
-        | RawCourseRecord[]
-        | ((prev: RawCourseRecord[]) => RawCourseRecord[]),
+        RawCourseRecord[] | ((prev: RawCourseRecord[]) => RawCourseRecord[]),
     ): RawCourseRecord[] => {
       const next =
-        typeof updater === 'function' ? updater(rawCoursesRef.current) : updater;
+        typeof updater === 'function'
+          ? updater(rawCoursesRef.current)
+          : updater;
       rawCoursesRef.current = next;
       setRawCourses(next);
       return next;
@@ -1138,7 +1138,9 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
         },
       };
       const nextDosen = updateRawDosen((prev) => [...prev, newRecord]);
-      updateRawCourses((prev) => resolvePendingCoursesWithDosen(nextDosen, prev));
+      updateRawCourses((prev) =>
+        resolvePendingCoursesWithDosen(nextDosen, prev),
+      );
 
       if (shouldSyncWithBackend()) {
         void apiRequest('/api/v1/dosen', {
@@ -1450,7 +1452,8 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
     (rows: ParsedCourseRow[], fileName = 'Berkas_Kaprodi.xlsx') => {
       const currentCourses = rawCoursesRef.current;
       const currentDosen = rawDosenRef.current;
-      let nextId = currentCourses.reduce((max, c) => Math.max(max, c.id), 0) + 1;
+      let nextId =
+        currentCourses.reduce((max, c) => Math.max(max, c.id), 0) + 1;
       const existingKeys = new Set(
         currentCourses.map((c) =>
           buildCourseUniqueKey(c.prodi, c.kode, c.nama, c.semester, c.kelas),
@@ -1719,7 +1722,8 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
       }
 
       const splitClasses = splitCombinedClasses(input.kelas);
-      let nextId = currentCourses.reduce((max, c) => Math.max(max, c.id), 0) + 1;
+      let nextId =
+        currentCourses.reduce((max, c) => Math.max(max, c.id), 0) + 1;
       const toAdd: RawCourseRecord[] = [];
 
       for (const kelas of splitClasses) {
@@ -2035,7 +2039,10 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
       }
 
       const displacedSet = new Set(displacedCourseIds);
-      pushUndo(`Memindahkan MK ${target.kode} (${target.kelas})`, currentCourses);
+      pushUndo(
+        `Memindahkan MK ${target.kode} (${target.kelas})`,
+        currentCourses,
+      );
       const nextCourses = updateRawCourses((prev) =>
         prev.map((c) => {
           if (c.id === courseId) {

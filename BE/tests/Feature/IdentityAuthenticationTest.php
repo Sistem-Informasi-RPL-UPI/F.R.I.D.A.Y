@@ -128,33 +128,21 @@ it('disables public student self-registration and activates invited PJ Mata Kuli
         ->assertStatus(422)
         ->assertJsonPath('code', 'university_domain_not_allowed');
 
-    // Missing NIM for PJ Mata Kuliah (student) is rejected
-    $this->actingAs($superAdmin)
-        ->withHeaders(['Origin' => 'http://localhost:5173'])
-        ->postJson('/api/v1/auth/users', [
-            'name' => 'Alya Mahasiswa',
-            'email' => 'alya@upi.edu',
-            'role' => 'student',
-        ])
-        ->assertStatus(422)
-        ->assertJsonPath('code', 'validation_failed');
-
-    // Valid invite creates unactivated student and sends only 1 password setup email
+    // Valid invite-only creates unactivated student with null profile_completed_at and sends only 1 password setup email
     $invited = $this->actingAs($superAdmin)
         ->withHeaders(['Origin' => 'http://localhost:5173'])
         ->postJson('/api/v1/auth/users', [
-            'name' => 'Alya Mahasiswa',
             'email' => 'ALYA@upi.edu',
             'role' => 'student',
-            'nim_nip' => '2301099',
         ])
         ->assertCreated();
 
     $student = User::query()->where('email', 'alya@upi.edu')->firstOrFail();
     expect($student->role)->toBe('student');
-    expect($student->nim_nip)->toBe('2301099');
+    expect($student->nim_nip)->toBeNull();
     expect($student->email_verified_at)->toBeNull();
     expect($student->activated_at)->toBeNull();
+    expect($student->profile_completed_at)->toBeNull();
     Notification::assertNotSentTo($student, VerifyEmail::class);
 
     $resetToken = null;
@@ -173,6 +161,19 @@ it('disables public student self-registration and activates invited PJ Mata Kuli
         ->assertStatus(422)
         ->assertJsonPath('code', 'invalid_credentials');
 
+    // Admin can resend activation link while account is still unactivated
+    $this->actingAs($superAdmin)
+        ->withHeaders(['Origin' => 'http://localhost:5173'])
+        ->postJson("/api/v1/auth/users/{$student->id}/resend-invite")
+        ->assertOk()
+        ->assertJsonPath('code', 'invite_resent');
+
+    Notification::assertSentTo($student, ResetPasswordNotification::class, function (ResetPasswordNotification $notification) use (&$resetToken): bool {
+        $resetToken = $notification->token;
+
+        return true;
+    });
+
     // Setting password verifies email and activates account in one step
     $this->withHeaders(['Origin' => 'http://localhost:5173'])
         ->postJson('/api/v1/auth/reset-password', [
@@ -187,8 +188,9 @@ it('disables public student self-registration and activates invited PJ Mata Kuli
     $student->refresh();
     expect($student->hasVerifiedEmail())->toBeTrue();
     expect($student->activated_at)->not->toBeNull();
+    expect($student->profile_completed_at)->toBeNull();
     $invited->assertJsonPath('data.email', 'alya@upi.edu');
-    $invited->assertJsonPath('data.nim_nip', '2301099');
+    $invited->assertJsonPath('data.profile_completed_at', null);
 
     $this->withHeaders(['Origin' => 'http://localhost:5173'])
         ->postJson('/api/v1/auth/login', [
@@ -196,7 +198,30 @@ it('disables public student self-registration and activates invited PJ Mata Kuli
             'password' => 'secret1234',
         ])
         ->assertOk()
-        ->assertJsonPath('data.role', 'student');
+        ->assertJsonPath('data.role', 'student')
+        ->assertJsonPath('data.profile_completed_at', null);
+
+    // Completing profile on first login requires NIM for student
+    $this->actingAs($student)
+        ->withHeaders(['Origin' => 'http://localhost:5173'])
+        ->patchJson('/api/v1/auth/profile', [
+            'name' => 'Alya Mahasiswa',
+        ])
+        ->assertStatus(422)
+        ->assertJsonPath('code', 'validation_failed');
+
+    $completed = $this->actingAs($student)
+        ->withHeaders(['Origin' => 'http://localhost:5173'])
+        ->patchJson('/api/v1/auth/profile', [
+            'name' => 'Alya Mahasiswa',
+            'nim_nip' => '2301099',
+            'phone' => '081234567890',
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.name', 'Alya Mahasiswa')
+        ->assertJsonPath('data.nim_nip', '2301099');
+
+    expect($completed->json('data.profile_completed_at'))->not->toBeNull();
 });
 
 it('supports forgot password, reset password, and change password with session invalidation', function (): void {

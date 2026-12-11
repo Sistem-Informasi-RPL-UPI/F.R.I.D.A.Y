@@ -45,6 +45,7 @@ export interface AuthUser {
   is_active: boolean;
   email_verified_at?: string | null;
   activated_at?: string | null;
+  profile_completed_at?: string | null;
   organization?: OrganizationProfile | null;
   active_pj_assignment?: AuthActivePjAssignment | null;
 }
@@ -88,11 +89,25 @@ export interface UniversityDomain {
 }
 
 export interface AccountInput {
-  name: string;
+  name?: string;
   email: string;
   role: AuthUser['role'];
   nim_nip?: string;
   phone?: string;
+  organization?: {
+    code: string;
+    name: string;
+    faculty?: string;
+    logo_url?: string;
+    contact_email?: string;
+    contact_phone?: string;
+  };
+}
+
+export interface ProfileCompletionInput {
+  name: string;
+  phone?: string;
+  nim_nip?: string;
   organization?: {
     code: string;
     name: string;
@@ -183,4 +198,15 @@ export async function changePassword(input: {
     method: 'POST',
     body: JSON.stringify(input),
   });
+}
+
+export async function updateProfile(
+  input: ProfileCompletionInput,
+): Promise<AuthUser> {
+  await ensureCsrfCookie();
+  const res = await apiRequest<{ data: AuthUser }>('/api/v1/auth/profile', {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  });
+  return res.data;
 }

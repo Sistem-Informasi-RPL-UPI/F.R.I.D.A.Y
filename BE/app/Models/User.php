@@ -17,7 +17,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
-#[Fillable(['name', 'email', 'password', 'role', 'nim_nip', 'study_program_id', 'phone', 'is_active', 'activated_at'])]
+#[Fillable(['name', 'email', 'password', 'role', 'nim_nip', 'study_program_id', 'phone', 'is_active', 'activated_at', 'profile_completed_at'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable implements MustVerifyEmail
 {
@@ -120,6 +120,7 @@ class User extends Authenticatable implements MustVerifyEmail
             'password' => 'hashed',
             'is_active' => 'boolean',
             'activated_at' => 'datetime',
+            'profile_completed_at' => 'datetime',
         ];
     }
 }

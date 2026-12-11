@@ -1,5 +1,4 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import * as Dialog from '@radix-ui/react-dialog';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   CheckCircle2,
@@ -9,14 +8,23 @@ import {
   ShieldAlert,
   UserCheck,
   Users,
-  X,
   XCircle,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { ApiError } from '../../../shared/api/client';
-import { Alert, Badge, Button, Card } from '../../../shared/ui';
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '../../../shared/ui';
 import {
   fetchMergeRequests,
   PJ_QUERY_KEYS,
@@ -500,7 +508,7 @@ export function PjMergeInboxPage() {
       />
 
       {/* Dialog Penolakan Gabung Kelas */}
-      <Dialog.Root
+      <Dialog
         open={rejectTarget !== null}
         onOpenChange={(isOpen) => {
           if (!isOpen && !respondMutation.isPending) {
@@ -508,59 +516,32 @@ export function PjMergeInboxPage() {
           }
         }}
       >
-        <Dialog.Portal>
-          <Dialog.Overlay className="pj-dialog-overlay" />
-          <Dialog.Content className="pj-dialog-content">
-            <div className="pj-dialog-header">
-              <div>
-                <Dialog.Title
-                  style={{
-                    margin: 0,
-                    fontFamily: 'var(--font-heading)',
-                    fontSize: 'var(--text-h6-size)',
-                  }}
-                >
-                  Tolak Permintaan Gabung Kelas
-                </Dialog.Title>
-                <Dialog.Description
-                  style={{
-                    margin: 'var(--space-1) 0 0',
-                    color: 'var(--color-ink-secondary)',
-                    fontSize: 'var(--text-body-sm-size)',
-                  }}
-                >
-                  Alasan penolakan wajib diisi.
-                </Dialog.Description>
-              </div>
-              <Dialog.Close asChild>
-                <button
-                  type="button"
-                  className="pj-dialog-close"
-                  aria-label="Tutup dialog penolakan"
-                >
-                  <X size={16} />
-                </button>
-              </Dialog.Close>
-            </div>
+        <DialogContent
+          className="max-w-lg"
+          showCloseButton={!respondMutation.isPending}
+        >
+          <DialogHeader>
+            <DialogTitle>Tolak Permintaan Gabung Kelas</DialogTitle>
+            <DialogDescription>Alasan penolakan wajib diisi.</DialogDescription>
+          </DialogHeader>
 
-            {rejectTarget && (
-              <RejectMergeDialogContent
-                key={rejectTarget.id}
-                target={rejectTarget}
-                isPending={respondMutation.isPending}
-                onCancel={() => setRejectTarget(null)}
-                onSubmitReason={(reason) => {
-                  respondMutation.mutate({
-                    id: rejectTarget.id,
-                    decision: 'rejected',
-                    rejectionReason: reason,
-                  });
-                }}
-              />
-            )}
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>
+          {rejectTarget && (
+            <RejectMergeDialogContent
+              key={rejectTarget.id}
+              target={rejectTarget}
+              isPending={respondMutation.isPending}
+              onCancel={() => setRejectTarget(null)}
+              onSubmitReason={(reason) => {
+                respondMutation.mutate({
+                  id: rejectTarget.id,
+                  decision: 'rejected',
+                  rejectionReason: reason,
+                });
+              }}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

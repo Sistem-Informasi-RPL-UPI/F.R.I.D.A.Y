@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password as PasswordRule;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -87,20 +88,96 @@ class AuthController extends Controller
 
     public function updateProfile(Request $request): JsonResponse
     {
+        /** @var User $user */
         $user = $request->user();
+        $isCompletingProfile = $user->profile_completed_at === null;
 
-        if ($user->isPjMataKuliah()) {
-            $validated = $request->validate([
-                'phone' => ['nullable', 'string', 'max:24'],
-            ]);
-        } else {
-            $validated = $request->validate([
-                'name' => ['sometimes', 'string', 'max:255'],
-                'phone' => ['nullable', 'string', 'max:24'],
-            ]);
+        if ($request->has('nim_nip') && is_string($request->input('nim_nip'))) {
+            $trimmedNimNip = trim($request->input('nim_nip'));
+            $request->merge(['nim_nip' => $trimmedNimNip === '' ? null : $trimmedNimNip]);
         }
 
-        $user->update($validated);
+        if ($user->isPjMataKuliah() && ! $isCompletingProfile) {
+            $validated = $request->validate([
+                'phone' => ['nullable', 'string', 'max:24'],
+            ]);
+            $user->update($validated);
+        } else {
+            $rules = [
+                'name' => [$isCompletingProfile ? 'required' : 'sometimes', 'string', 'max:255'],
+                'phone' => ['nullable', 'string', 'max:24'],
+            ];
+
+            if ($user->hasRole('student')) {
+                $rules['nim_nip'] = [
+                    $isCompletingProfile ? 'required' : 'sometimes',
+                    'nullable',
+                    'string',
+                    'max:32',
+                    Rule::unique('users', 'nim_nip')->ignore($user->id),
+                ];
+            } elseif (! $user->hasRole('organization')) {
+                $rules['nim_nip'] = [
+                    'sometimes',
+                    'nullable',
+                    'string',
+                    'max:32',
+                    Rule::unique('users', 'nim_nip')->ignore($user->id),
+                ];
+            }
+
+            if ($user->hasRole('organization')) {
+                $rules['organization'] = [$isCompletingProfile ? 'required' : 'sometimes', 'array'];
+                $rules['organization.code'] = [
+                    $isCompletingProfile ? 'required_with:organization' : 'sometimes',
+                    'string',
+                    'max:64',
+                    Rule::unique('organizations', 'code')->ignore($user->organization?->id),
+                ];
+                $rules['organization.name'] = [
+                    $isCompletingProfile ? 'required_with:organization' : 'sometimes',
+                    'string',
+                    'max:255',
+                    Rule::unique('organizations', 'name')->ignore($user->organization?->id),
+                ];
+                $rules['organization.faculty'] = ['nullable', 'string', 'max:255'];
+                $rules['organization.logo_url'] = ['nullable', 'url', 'max:2048'];
+                $rules['organization.contact_email'] = ['nullable', 'email', 'max:255'];
+                $rules['organization.contact_phone'] = ['nullable', 'string', 'max:24'];
+            }
+
+            $validated = $request->validate($rules, [
+                'nim_nip.required' => 'NIM wajib diisi untuk akun PJ Mata Kuliah.',
+                'nim_nip.unique' => 'NIM/NIP sudah terdaftar.',
+            ]);
+
+            DB::transaction(function () use ($user, $validated, $isCompletingProfile): void {
+                $userAttributes = [];
+                if (array_key_exists('name', $validated)) {
+                    $userAttributes['name'] = trim($validated['name']);
+                }
+                if (array_key_exists('phone', $validated)) {
+                    $userAttributes['phone'] = $validated['phone'];
+                }
+                if (array_key_exists('nim_nip', $validated)) {
+                    $userAttributes['nim_nip'] = $validated['nim_nip'];
+                }
+                if ($isCompletingProfile) {
+                    $userAttributes['profile_completed_at'] = now();
+                }
+
+                if ($userAttributes !== []) {
+                    $user->update($userAttributes);
+                }
+
+                if ($user->hasRole('organization') && isset($validated['organization'])) {
+                    $user->organization()->updateOrCreate(
+                        ['user_id' => $user->id],
+                        $validated['organization'],
+                    );
+                }
+            });
+        }
 
         return (new UserResource($this->loadIdentityRelations($user->fresh())))
             ->response()

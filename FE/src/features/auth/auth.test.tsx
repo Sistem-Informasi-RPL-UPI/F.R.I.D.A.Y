@@ -16,6 +16,7 @@ import { AdminWorkspaceLayout } from './components/AdminWorkspaceLayout';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { StudentWorkspaceLayout } from './components/StudentWorkspaceLayout';
 import { AccountManagementPage } from './pages/AccountManagementPage';
+import { CompleteProfilePage } from './pages/CompleteProfilePage';
 import { LoginPage } from './pages/LoginPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { UnauthorizedPage } from './pages/UnauthorizedPage';
@@ -51,6 +52,12 @@ function renderAuthRoutes(initialPath: string, initialUser?: AuthUser | null) {
       <JadwalProvider>
         <MemoryRouter initialEntries={[initialPath]}>
           <Routes>
+            <Route element={<ProtectedRoute />}>
+              <Route
+                path="/complete-profile"
+                element={<CompleteProfilePage />}
+              />
+            </Route>
             <Route
               element={
                 <ProtectedRoute
@@ -272,7 +279,41 @@ describe('Identity authentication, route guards, and auth pages', () => {
     });
   });
 
-  it('uses single-view InviteAccountDialog with role dropdown and dynamic fields', async () => {
+  it('parses HTML-escaped &amp;email in ResetPasswordPage and supports Kirim Ulang Tautan', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue({
+      status: 204,
+      data: undefined,
+    });
+    const reqSpy = vi
+      .spyOn(apiClient, 'request')
+      .mockResolvedValue({ status: 202, data: {} });
+
+    const { unmount } = renderAuthRoutes(
+      '/reset-password?token=tok123&amp;email=raden%40upi.edu',
+    );
+    expect(
+      screen.queryByText(/Tautan pengaturan ulang tidak lengkap/i),
+    ).toBeNull();
+    unmount();
+
+    // Incomplete link (missing token, email present) shows Kirim Ulang Tautan button and triggers resend
+    renderAuthRoutes('/reset-password?email=raden%40upi.edu');
+    expect(
+      screen.getByText(/Tautan pengaturan ulang tidak lengkap/i),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Kirim Ulang Tautan' }));
+    await waitFor(() => {
+      expect(reqSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: '/api/v1/auth/forgot-password',
+          method: 'POST',
+          data: { email: 'raden@upi.edu' },
+        }),
+      );
+    });
+  });
+
+  it('uses invite-only flow for PJ Mata Kuliah and admin-filled fields (without logo) for Ormawa/Sarpras', async () => {
     const superAdmin = makeUser({ role: 'super_admin', name: 'Super Admin' });
     vi.spyOn(apiClient, 'get').mockResolvedValue({
       status: 204,
@@ -314,25 +355,24 @@ describe('Identity authentication, route guards, and auth pages', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Undang Akun' }));
 
     const dialog = await screen.findByRole('dialog');
-    expect(
-      within(dialog).queryByRole('button', { name: 'Lanjut isi data' }),
-    ).toBeNull();
-    expect(
-      within(dialog).queryByRole('button', { name: 'Ganti Jenis Akun' }),
-    ).toBeNull();
-
-    // Defaults to PJ Mata Kuliah (student) -> NIM required, Profil Organisasi hidden
     const roleTrigger = within(dialog).getByRole('combobox', {
       name: /Jenis Akun/i,
     });
     expect(roleTrigger.textContent).toContain('PJ Mata Kuliah');
-    expect(within(dialog).getByLabelText(/NIM/i)).toBeTruthy();
+    // PJ Mata Kuliah: invite-only (no Nama/NIM/Profil Organisasi)
+    expect(within(dialog).queryByLabelText(/Nama Lengkap/i)).toBeNull();
+    expect(within(dialog).queryByLabelText(/NIM|NIP/i)).toBeNull();
     expect(within(dialog).queryByText('Profil Organisasi')).toBeNull();
 
-    fireEvent.change(within(dialog).getByLabelText(/Nama Lengkap/i), {
-      target: { value: 'Alya PJ' },
+    // Validate required email and submit PJ invite
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Kirim Undangan' }),
+    );
+    await waitFor(() => {
+      expect(within(dialog).getByText('Email wajib diisi.')).toBeTruthy();
     });
-    fireEvent.change(within(dialog).getByLabelText(/Email/i), {
+
+    fireEvent.change(within(dialog).getByLabelText(/Email Tujuan Undangan/i), {
       target: { value: 'alya.pj@upi.edu' },
     });
     fireEvent.click(
@@ -340,37 +380,95 @@ describe('Identity authentication, route guards, and auth pages', () => {
     );
 
     await waitFor(() => {
-      expect(
-        within(dialog).getByText('NIM wajib diisi untuk akun PJ Mata Kuliah.'),
-      ).toBeTruthy();
+      expect(reqSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: '/api/v1/auth/users',
+          method: 'POST',
+          data: {
+            email: 'alya.pj@upi.edu',
+            role: 'student',
+          },
+        }),
+      );
     });
 
-    // Switch dropdown to Ormawa -> shows Profil Organisasi immediately, hides NIM/NIP
-    fireEvent.click(roleTrigger);
+    // Re-open -> switch to Organisasi Mahasiswa: shows Profil Organisasi, hides URL Logo
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Undang Akun' }));
+    const dialog2 = await screen.findByRole('dialog');
+    const roleTrigger2 = within(dialog2).getByRole('combobox', {
+      name: /Jenis Akun/i,
+    });
+    fireEvent.click(roleTrigger2);
     const ormawaOption = await screen.findByRole('option', {
       name: /Organisasi Mahasiswa \(Ormawa\)/i,
     });
     fireEvent.pointerDown(ormawaOption);
     fireEvent.click(ormawaOption);
-    expect(within(dialog).getByText('Profil Organisasi')).toBeTruthy();
-    expect(within(dialog).queryByLabelText(/NIM|NIP/i)).toBeNull();
 
-    // Switch dropdown to Petugas Sarpras -> shows optional NIP, submits cleanly without NIP
-    fireEvent.click(roleTrigger);
+    expect(within(dialog2).getByText('Profil Organisasi')).toBeTruthy();
+    expect(within(dialog2).queryByLabelText(/URL Logo/i)).toBeNull();
+
+    fireEvent.change(within(dialog2).getByLabelText(/Nama Penanggung Jawab/i), {
+      target: { value: 'Ketua HIMA' },
+    });
+    fireEvent.change(within(dialog2).getByLabelText(/^Email \*/i), {
+      target: { value: 'himarpl@upi.edu' },
+    });
+    fireEvent.change(within(dialog2).getByLabelText(/Kode Organisasi/i), {
+      target: { value: 'HIMARPL' },
+    });
+    fireEvent.change(within(dialog2).getByLabelText(/Nama Organisasi/i), {
+      target: { value: 'Himpunan Mahasiswa RPL' },
+    });
+    fireEvent.click(
+      within(dialog2).getByRole('button', { name: 'Kirim Undangan' }),
+    );
+
+    await waitFor(() => {
+      expect(reqSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: '/api/v1/auth/users',
+          method: 'POST',
+          data: {
+            name: 'Ketua HIMA',
+            email: 'himarpl@upi.edu',
+            role: 'organization',
+            organization: {
+              code: 'HIMARPL',
+              name: 'Himpunan Mahasiswa RPL',
+            },
+          },
+        }),
+      );
+    });
+
+    // Re-open -> switch to Petugas Sarpras: optional NIP, submits cleanly
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Undang Akun' }));
+    const dialog3 = await screen.findByRole('dialog');
+    fireEvent.click(
+      within(dialog3).getByRole('combobox', { name: /Jenis Akun/i }),
+    );
     const sarprasOption = await screen.findByRole('option', {
       name: /Petugas Sarpras/i,
     });
     fireEvent.pointerDown(sarprasOption);
     fireEvent.click(sarprasOption);
-    expect(within(dialog).getByLabelText(/NIP \(Opsional\)/i)).toBeTruthy();
-    fireEvent.change(within(dialog).getByLabelText(/Nama Lengkap/i), {
+
+    expect(within(dialog3).getByLabelText(/NIP \(Opsional\)/i)).toBeTruthy();
+    fireEvent.change(within(dialog3).getByLabelText(/Nama Lengkap/i), {
       target: { value: 'Budi Sarpras' },
     });
-    fireEvent.change(within(dialog).getByLabelText(/Email/i), {
+    fireEvent.change(within(dialog3).getByLabelText(/^Email \*/i), {
       target: { value: 'budi.sarpras@upi.edu' },
     });
     fireEvent.click(
-      within(dialog).getByRole('button', { name: 'Kirim Undangan' }),
+      within(dialog3).getByRole('button', { name: 'Kirim Undangan' }),
     );
 
     await waitFor(() => {
@@ -386,40 +484,84 @@ describe('Identity authentication, route guards, and auth pages', () => {
         }),
       );
     });
+  });
 
-    // Re-open -> resets to PJ Mata Kuliah and submits with NIM
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog')).toBeNull();
+  it('redirects first-login user with incomplete profile to CompleteProfilePage and saves profile', async () => {
+    const incompleteStudent = makeUser({
+      role: 'student',
+      name: 'alya.pj',
+      email: 'alya.pj@upi.edu',
+      nim_nip: null,
+      profile_completed_at: null,
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Undang Akun' }));
-    const dialog2 = await screen.findByRole('dialog');
+    vi.spyOn(apiClient, 'get').mockResolvedValue({
+      status: 204,
+      data: undefined,
+    });
+    const reqSpy = vi
+      .spyOn(apiClient, 'request')
+      .mockImplementation(async (config) => {
+        if (
+          config.url === '/api/v1/auth/profile' &&
+          config.method === 'PATCH'
+        ) {
+          return {
+            status: 200,
+            data: {
+              data: makeUser({
+                role: 'student',
+                name: 'Alya Mahasiswa',
+                email: 'alya.pj@upi.edu',
+                nim_nip: '2301099',
+                phone: '081234567890',
+                profile_completed_at: '2026-12-11T09:00:00.000Z',
+              }),
+            },
+          };
+        }
+        return { status: 200, data: { data: {} } };
+      });
+
+    renderAuthRoutes('/', incompleteStudent);
+
     expect(
-      within(dialog2).getByRole('combobox', { name: /Jenis Akun/i })
-        .textContent,
-    ).toContain('PJ Mata Kuliah');
-    fireEvent.change(within(dialog2).getByLabelText(/Nama Lengkap/i), {
-      target: { value: 'Alya PJ' },
-    });
-    fireEvent.change(within(dialog2).getByLabelText(/Email/i), {
-      target: { value: 'alya.pj@upi.edu' },
-    });
-    fireEvent.change(within(dialog2).getByLabelText(/NIM/i), {
-      target: { value: '2301099' },
+      await screen.findByRole('heading', {
+        name: 'Lengkapi Data Profil Anda',
+      }),
+    ).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText(/Nama Lengkap/i), {
+      target: { value: 'Alya Mahasiswa' },
     });
     fireEvent.click(
-      within(dialog2).getByRole('button', { name: 'Kirim Undangan' }),
+      screen.getByRole('button', { name: /Simpan & Lanjutkan ke Portal/i }),
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('NIM wajib diisi untuk akun PJ Mata Kuliah.'),
+      ).toBeTruthy();
+    });
+
+    fireEvent.change(screen.getByLabelText(/NIM/i), {
+      target: { value: '2301099' },
+    });
+    fireEvent.change(screen.getByLabelText(/Nomor Kontak/i), {
+      target: { value: '081234567890' },
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: /Simpan & Lanjutkan ke Portal/i }),
     );
 
     await waitFor(() => {
       expect(reqSpy).toHaveBeenCalledWith(
         expect.objectContaining({
-          url: '/api/v1/auth/users',
-          method: 'POST',
+          url: '/api/v1/auth/profile',
+          method: 'PATCH',
           data: {
-            name: 'Alya PJ',
-            email: 'alya.pj@upi.edu',
-            role: 'student',
+            name: 'Alya Mahasiswa',
             nim_nip: '2301099',
+            phone: '081234567890',
           },
         }),
       );
@@ -520,5 +662,52 @@ describe('Identity authentication, route guards, and auth pages', () => {
       ).toBeTruthy();
     });
     expect(queryClient.getQueryData(authQueryKey)).toBeUndefined();
+  });
+
+  it('allows super_admin to resend activation link from AccountManagementPage', async () => {
+    const superAdmin = makeUser({ role: 'super_admin', name: 'Super Admin' });
+    const unactivatedStudent = makeUser({
+      id: 99,
+      name: 'raden',
+      email: 'raden@upi.edu',
+      role: 'student',
+      activated_at: null,
+      profile_completed_at: null,
+    });
+    vi.spyOn(apiClient, 'get').mockResolvedValue({
+      status: 204,
+      data: undefined,
+    });
+    const reqSpy = vi
+      .spyOn(apiClient, 'request')
+      .mockImplementation(async (config) => {
+        if (config.url === '/api/v1/auth/users' && config.method === 'GET') {
+          return {
+            status: 200,
+            data: { data: [superAdmin, unactivatedStudent] },
+          };
+        }
+        if (
+          config.url === '/api/v1/auth/university-domains' &&
+          config.method === 'GET'
+        ) {
+          return { status: 200, data: { data: [] } };
+        }
+        return { status: 200, data: { message: 'Tautan dikirim ulang.' } };
+      });
+
+    renderAuthRoutes('/admin/users', superAdmin);
+
+    await screen.findByText('raden@upi.edu');
+    fireEvent.click(screen.getByRole('button', { name: 'Kirim Ulang Tautan' }));
+
+    await waitFor(() => {
+      expect(reqSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: '/api/v1/auth/users/99/resend-invite',
+          method: 'POST',
+        }),
+      );
+    });
   });
 });

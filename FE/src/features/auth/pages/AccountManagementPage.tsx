@@ -1,4 +1,3 @@
-import * as Tabs from '@radix-ui/react-tabs';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { clsx } from 'clsx';
 import {
@@ -23,6 +22,10 @@ import {
   FormField,
   Input,
   Pagination,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
 } from '../../../shared/ui';
 import type {
   AccountListResponse,
@@ -46,13 +49,16 @@ const domainKey = ['auth', 'university-domains'] as const;
 
 function getAccountStatus(user: AuthUser): {
   label: string;
-  tone: 'success' | 'accent' | 'danger';
+  tone: 'success' | 'accent' | 'secondary' | 'danger';
 } {
   if (!user.is_active) {
     return { label: 'Nonaktif', tone: 'danger' };
   }
   if (!user.activated_at) {
     return { label: 'Menunggu Aktivasi', tone: 'accent' };
+  }
+  if (user.profile_completed_at === null) {
+    return { label: 'Menunggu Profil', tone: 'secondary' };
   }
   return { label: 'Aktif', tone: 'success' };
 }
@@ -68,6 +74,7 @@ export function AccountManagementPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [actionError, setActionError] = useState<string | null>(null);
   const [domainError, setDomainError] = useState<string | null>(null);
+  const [resendingUserId, setResendingUserId] = useState<number | null>(null);
 
   const accounts = useQuery({
     queryKey: accountKey,
@@ -172,6 +179,30 @@ export function AccountManagementPage() {
     },
   });
 
+  const resendInviteMutation = useMutation({
+    mutationFn: async (userId: number) => {
+      setResendingUserId(userId);
+      await ensureCsrfCookie();
+      return apiRequest(`/api/v1/auth/users/${userId}/resend-invite`, {
+        method: 'POST',
+      });
+    },
+    onSuccess: () => {
+      setActionError(null);
+      toast.success('Tautan aktivasi berhasil dikirim ulang.');
+    },
+    onError: (error) => {
+      const message =
+        error instanceof ApiError
+          ? error.message
+          : 'Tautan aktivasi tidak dapat dikirim ulang.';
+      setActionError(message);
+    },
+    onSettled: () => {
+      setResendingUserId(null);
+    },
+  });
+
   const allAccounts = useMemo(() => accounts.data?.data ?? [], [accounts.data]);
 
   const filteredAccounts = useMemo(() => {
@@ -262,28 +293,25 @@ export function AccountManagementPage() {
         </Button>
       </header>
 
-      <Tabs.Root defaultValue="accounts" className="acc-tabs">
-        <Tabs.List
-          className="acc-tabs__list"
-          aria-label="Bagian manajemen akun"
-        >
-          <Tabs.Trigger value="accounts" className="acc-tabs__trigger">
+      <Tabs defaultValue="accounts" className="acc-tabs">
+        <TabsList className="acc-tabs__list" aria-label="Bagian manajemen akun">
+          <TabsTrigger value="accounts" className="acc-tabs__trigger">
             <Users size={16} strokeWidth={1.75} aria-hidden="true" />
             <span>Daftar Akun</span>
             {accounts.data ? (
               <span className="acc-tabs__count">{allAccounts.length}</span>
             ) : null}
-          </Tabs.Trigger>
-          <Tabs.Trigger value="domains" className="acc-tabs__trigger">
+          </TabsTrigger>
+          <TabsTrigger value="domains" className="acc-tabs__trigger">
             <Globe size={16} strokeWidth={1.75} aria-hidden="true" />
             <span>Domain Universitas</span>
             {domains.data ? (
               <span className="acc-tabs__count">{activeDomainList.length}</span>
             ) : null}
-          </Tabs.Trigger>
-        </Tabs.List>
+          </TabsTrigger>
+        </TabsList>
 
-        <Tabs.Content value="accounts" className="acc-card">
+        <TabsContent value="accounts" className="acc-card">
           <div className="acc-toolbar">
             <div className="acc-search">
               <Search
@@ -474,20 +502,44 @@ export function AccountManagementPage() {
                             {isSelf ? (
                               <span className="acc-self-label">Akun Anda</span>
                             ) : (
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant={user.is_active ? 'danger' : 'primary'}
-                                disabled={statusMutation.isPending}
-                                onClick={() =>
-                                  statusMutation.mutate({
-                                    userId: user.id,
-                                    active: !user.is_active,
-                                  })
-                                }
-                              >
-                                {user.is_active ? 'Nonaktifkan' : 'Aktifkan'}
-                              </Button>
+                              <div className="flex flex-wrap items-center justify-end gap-2">
+                                {user.is_active && !user.activated_at ? (
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    isLoading={resendingUserId === user.id}
+                                    disabled={
+                                      statusMutation.isPending ||
+                                      resendInviteMutation.isPending
+                                    }
+                                    onClick={() =>
+                                      resendInviteMutation.mutate(user.id)
+                                    }
+                                  >
+                                    Kirim Ulang Tautan
+                                  </Button>
+                                ) : null}
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant={
+                                    user.is_active ? 'danger' : 'primary'
+                                  }
+                                  disabled={
+                                    statusMutation.isPending ||
+                                    resendInviteMutation.isPending
+                                  }
+                                  onClick={() =>
+                                    statusMutation.mutate({
+                                      userId: user.id,
+                                      active: !user.is_active,
+                                    })
+                                  }
+                                >
+                                  {user.is_active ? 'Nonaktifkan' : 'Aktifkan'}
+                                </Button>
+                              </div>
                             )}
                           </td>
                         </tr>
@@ -509,9 +561,9 @@ export function AccountManagementPage() {
               ) : null}
             </>
           )}
-        </Tabs.Content>
+        </TabsContent>
 
-        <Tabs.Content value="domains" className="acc-card">
+        <TabsContent value="domains" className="acc-card">
           <div className="acc-domain-header">
             <h3 className="acc-domain-header__title">
               Whitelist Domain Universitas
@@ -630,8 +682,8 @@ export function AccountManagementPage() {
               ))}
             </ul>
           )}
-        </Tabs.Content>
-      </Tabs.Root>
+        </TabsContent>
+      </Tabs>
 
       <InviteAccountDialog
         open={inviteOpen}

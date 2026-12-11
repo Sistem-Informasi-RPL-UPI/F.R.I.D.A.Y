@@ -6,11 +6,6 @@ import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import {
-  ApiError,
-  apiRequest,
-  ensureCsrfCookie,
-} from '../../../shared/api/client';
-import {
   Alert,
   Button,
   Dialog,
@@ -29,6 +24,11 @@ import {
   Separator,
   Text,
 } from '@/shared/ui';
+import {
+  ApiError,
+  apiRequest,
+  ensureCsrfCookie,
+} from '../../../shared/api/client';
 import type { AccountInput } from '../api/authApi';
 import {
   ACCOUNT_ROLE_OPTIONS,
@@ -53,7 +53,6 @@ interface InviteFormValues {
   faculty: string;
   contact_email: string;
   contact_phone: string;
-  logo_url: string;
 }
 
 const DEFAULT_VALUES: InviteFormValues = {
@@ -66,7 +65,6 @@ const DEFAULT_VALUES: InviteFormValues = {
   faculty: '',
   contact_email: '',
   contact_phone: '',
-  logo_url: '',
 };
 
 const SERVER_FIELD_MAP: Record<string, keyof InviteFormValues> = {
@@ -79,16 +77,18 @@ const SERVER_FIELD_MAP: Record<string, keyof InviteFormValues> = {
   'organization.faculty': 'faculty',
   'organization.contact_email': 'contact_email',
   'organization.contact_phone': 'contact_phone',
-  'organization.logo_url': 'logo_url',
 };
 
 function createInviteSchema(role: ManagedAccountRole) {
   return z.object({
-    name: z
-      .string()
-      .trim()
-      .min(1, 'Nama lengkap wajib diisi.')
-      .max(255, 'Nama maksimal 255 karakter.'),
+    name:
+      role === 'student'
+        ? z.string()
+        : z
+            .string()
+            .trim()
+            .min(1, 'Nama lengkap wajib diisi.')
+            .max(255, 'Nama maksimal 255 karakter.'),
     email: z
       .string()
       .trim()
@@ -98,14 +98,7 @@ function createInviteSchema(role: ManagedAccountRole) {
         message: 'Masukkan alamat email yang valid.',
       }),
     phone: z.string().trim().max(24, 'Nomor kontak maksimal 24 karakter.'),
-    nim_nip:
-      role === 'student'
-        ? z
-            .string()
-            .trim()
-            .min(1, 'NIM wajib diisi untuk akun PJ Mata Kuliah.')
-            .max(32, 'NIM maksimal 32 karakter.')
-        : z.string().trim().max(32, 'NIP maksimal 32 karakter.'),
+    nim_nip: z.string().trim().max(32, 'NIP maksimal 32 karakter.'),
     organization_code:
       role === 'organization'
         ? z
@@ -134,13 +127,6 @@ function createInviteSchema(role: ManagedAccountRole) {
       .string()
       .trim()
       .max(24, 'Telepon kontak maksimal 24 karakter.'),
-    logo_url: z
-      .string()
-      .trim()
-      .max(2048, 'URL logo maksimal 2048 karakter.')
-      .refine((val) => val === '' || z.url().safeParse(val).success, {
-        message: 'Format URL logo tidak valid.',
-      }),
   });
 }
 
@@ -190,7 +176,7 @@ export function InviteAccountDialog({
     },
     onSuccess: async () => {
       await onCreated();
-      toast.success('Undangan akun berhasil dikirim.');
+      toast.success('Undangan aktivasi akun berhasil dikirim.');
       resetDialogState();
       onOpenChange(false);
     },
@@ -212,6 +198,7 @@ export function InviteAccountDialog({
   });
 
   const selectedMeta = getAccountRoleMeta(selectedRole);
+  const isStudentInviteOnly = selectedRole === 'student';
 
   function handleSelectRole(role: ManagedAccountRole): void {
     setSelectedRole(role);
@@ -221,6 +208,14 @@ export function InviteAccountDialog({
 
   function handleSubmitForm(values: InviteFormValues): void {
     setSubmitError(null);
+
+    if (selectedRole === 'student') {
+      createAccount.mutate({
+        email: values.email.trim(),
+        role: 'student',
+      });
+      return;
+    }
 
     const payload: AccountInput = {
       name: values.name.trim(),
@@ -234,7 +229,6 @@ export function InviteAccountDialog({
         code: values.organization_code.trim(),
         name: values.organization_name.trim(),
         faculty: values.faculty.trim() || undefined,
-        logo_url: values.logo_url.trim() || undefined,
         contact_email: values.contact_email.trim() || undefined,
         contact_phone: values.contact_phone.trim() || undefined,
       };
@@ -253,13 +247,15 @@ export function InviteAccountDialog({
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
-        className="max-w-2xl"
+        className={isStudentInviteOnly ? 'max-w-lg' : 'max-w-2xl'}
         showCloseButton={!createAccount.isPending}
       >
         <DialogHeader>
           <DialogTitle>Undang Akun Baru</DialogTitle>
           <DialogDescription>
-            Pilih jenis akun dan lengkapi data untuk mengirim tautan aktivasi.
+            {isStudentInviteOnly
+              ? 'Kirim tautan aktivasi ke email PJ Mata Kuliah. Data profil akan diisi mandiri saat masuk pertama kali.'
+              : 'Pilih jenis akun dan lengkapi data untuk mengirim tautan aktivasi.'}
           </DialogDescription>
         </DialogHeader>
 
@@ -333,108 +329,108 @@ export function InviteAccountDialog({
             </Alert>
           ) : null}
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="sm:col-span-2">
-              <FormField
-                id="invite-name"
-                label="Nama Lengkap *"
-                error={form.formState.errors.name?.message}
-              >
-                <Input
-                  id="invite-name"
-                  placeholder={
-                    selectedRole === 'organization'
-                      ? 'Nama penanggung jawab akun'
-                      : 'Masukkan nama lengkap'
-                  }
-                  hasError={Boolean(form.formState.errors.name)}
-                  disabled={createAccount.isPending}
-                  {...form.register('name')}
-                />
-              </FormField>
-            </div>
-
-            <div className="sm:col-span-2">
-              <FormField
-                id="invite-email"
-                label="Email *"
-                hint={
-                  selectedRole === 'student' && activeDomains.length > 0
-                    ? `Domain universitas aktif: ${activeDomains.join(', ')}`
-                    : undefined
-                }
-                error={form.formState.errors.email?.message}
-              >
-                <Input
-                  id="invite-email"
-                  type="email"
-                  placeholder={
-                    selectedRole === 'student'
-                      ? 'nama@upi.edu'
-                      : 'email@upi.edu'
-                  }
-                  hasError={Boolean(form.formState.errors.email)}
-                  disabled={createAccount.isPending}
-                  {...form.register('email')}
-                />
-              </FormField>
-            </div>
-
-            {selectedRole === 'student' ? (
-              <FormField
-                id="invite-nim-nip"
-                label="NIM *"
-                error={form.formState.errors.nim_nip?.message}
-              >
-                <Input
-                  id="invite-nim-nip"
-                  className="font-mono"
-                  placeholder="Contoh: 2301024"
-                  hasError={Boolean(form.formState.errors.nim_nip)}
-                  disabled={createAccount.isPending}
-                  {...form.register('nim_nip')}
-                />
-              </FormField>
-            ) : null}
-
-            {selectedRole === 'sarpras' || selectedRole === 'super_admin' ? (
-              <FormField
-                id="invite-nim-nip"
-                label="NIP (Opsional)"
-                error={form.formState.errors.nim_nip?.message}
-              >
-                <Input
-                  id="invite-nim-nip"
-                  className="font-mono"
-                  placeholder="Opsional, isi jika tersedia"
-                  hasError={Boolean(form.formState.errors.nim_nip)}
-                  disabled={createAccount.isPending}
-                  {...form.register('nim_nip')}
-                />
-              </FormField>
-            ) : null}
-
-            <div
-              className={
-                selectedRole === 'organization' ? 'sm:col-span-2' : undefined
+          {isStudentInviteOnly ? (
+            <FormField
+              id="invite-email"
+              label="Email Tujuan Undangan *"
+              hint={
+                activeDomains.length > 0
+                  ? `Domain universitas aktif: ${activeDomains.join(', ')}`
+                  : undefined
               }
+              error={form.formState.errors.email?.message}
             >
-              <FormField
-                id="invite-phone"
-                label="Nomor Kontak"
-                error={form.formState.errors.phone?.message}
+              <Input
+                id="invite-email"
+                type="email"
+                placeholder="nama@upi.edu"
+                hasError={Boolean(form.formState.errors.email)}
+                disabled={createAccount.isPending}
+                {...form.register('email')}
+              />
+            </FormField>
+          ) : (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <FormField
+                  id="invite-name"
+                  label={
+                    selectedRole === 'organization'
+                      ? 'Nama Penanggung Jawab *'
+                      : 'Nama Lengkap *'
+                  }
+                  error={form.formState.errors.name?.message}
+                >
+                  <Input
+                    id="invite-name"
+                    placeholder={
+                      selectedRole === 'organization'
+                        ? 'Nama penanggung jawab akun'
+                        : 'Masukkan nama lengkap'
+                    }
+                    hasError={Boolean(form.formState.errors.name)}
+                    disabled={createAccount.isPending}
+                    {...form.register('name')}
+                  />
+                </FormField>
+              </div>
+
+              <div className="sm:col-span-2">
+                <FormField
+                  id="invite-email"
+                  label="Email *"
+                  error={form.formState.errors.email?.message}
+                >
+                  <Input
+                    id="invite-email"
+                    type="email"
+                    placeholder="email@upi.edu"
+                    hasError={Boolean(form.formState.errors.email)}
+                    disabled={createAccount.isPending}
+                    {...form.register('email')}
+                  />
+                </FormField>
+              </div>
+
+              {selectedRole === 'sarpras' || selectedRole === 'super_admin' ? (
+                <FormField
+                  id="invite-nim-nip"
+                  label="NIP (Opsional)"
+                  error={form.formState.errors.nim_nip?.message}
+                >
+                  <Input
+                    id="invite-nim-nip"
+                    className="font-mono"
+                    placeholder="Opsional, isi jika tersedia"
+                    hasError={Boolean(form.formState.errors.nim_nip)}
+                    disabled={createAccount.isPending}
+                    {...form.register('nim_nip')}
+                  />
+                </FormField>
+              ) : null}
+
+              <div
+                className={
+                  selectedRole === 'organization' ? 'sm:col-span-2' : undefined
+                }
               >
-                <Input
+                <FormField
                   id="invite-phone"
-                  type="tel"
-                  placeholder="Contoh: 081234567890"
-                  hasError={Boolean(form.formState.errors.phone)}
-                  disabled={createAccount.isPending}
-                  {...form.register('phone')}
-                />
-              </FormField>
+                  label="Nomor Kontak"
+                  error={form.formState.errors.phone?.message}
+                >
+                  <Input
+                    id="invite-phone"
+                    type="tel"
+                    placeholder="Contoh: 081234567890"
+                    hasError={Boolean(form.formState.errors.phone)}
+                    disabled={createAccount.isPending}
+                    {...form.register('phone')}
+                  />
+                </FormField>
+              </div>
             </div>
-          </div>
+          )}
 
           {selectedRole === 'organization' ? (
             <motion.fieldset
@@ -506,36 +502,27 @@ export function InviteAccountDialog({
                   />
                 </FormField>
 
-                <FormField
-                  id="invite-org-contact-phone"
-                  label="Telepon Kontak"
-                  error={form.formState.errors.contact_phone?.message}
-                >
-                  <Input
+                <div className="sm:col-span-2">
+                  <FormField
                     id="invite-org-contact-phone"
-                    type="tel"
-                    placeholder="081234567890"
-                    hasError={Boolean(form.formState.errors.contact_phone)}
-                    disabled={createAccount.isPending}
-                    {...form.register('contact_phone')}
-                  />
-                </FormField>
-
-                <FormField
-                  id="invite-org-logo"
-                  label="URL Logo"
-                  error={form.formState.errors.logo_url?.message}
-                >
-                  <Input
-                    id="invite-org-logo"
-                    type="url"
-                    placeholder="https://..."
-                    hasError={Boolean(form.formState.errors.logo_url)}
-                    disabled={createAccount.isPending}
-                    {...form.register('logo_url')}
-                  />
-                </FormField>
+                    label="Telepon Kontak"
+                    error={form.formState.errors.contact_phone?.message}
+                  >
+                    <Input
+                      id="invite-org-contact-phone"
+                      type="tel"
+                      placeholder="081234567890"
+                      hasError={Boolean(form.formState.errors.contact_phone)}
+                      disabled={createAccount.isPending}
+                      {...form.register('contact_phone')}
+                    />
+                  </FormField>
+                </div>
               </div>
+              <Text size="sm" tone="muted">
+                Foto atau logo profil organisasi dapat dilengkapi sendiri oleh
+                pemilik akun setelah aktivasi.
+              </Text>
             </motion.fieldset>
           ) : null}
 
@@ -543,8 +530,9 @@ export function InviteAccountDialog({
             tone="info"
             className="py-3 text-[length:var(--text-body-sm-size)]"
           >
-            Tautan atur kata sandi akan dikirim ke email tujuan untuk
-            mengaktifkan akun.
+            {isStudentInviteOnly
+              ? 'Tautan aktivasi dan atur kata sandi akan dikirim ke email tujuan. Mahasiswa akan diminta mengisi nama, NIM, dan kontak saat pertama kali masuk.'
+              : 'Tautan atur kata sandi akan dikirim ke email tujuan untuk mengaktifkan akun.'}
           </Alert>
 
           <DialogFooter className="border-t border-border pt-4">
