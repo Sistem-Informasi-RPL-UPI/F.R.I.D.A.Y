@@ -4,10 +4,17 @@ namespace App\Modules\ScheduleChanges\Services;
 
 use App\Models\User;
 use App\Modules\Academic\Models\AcademicPeriod;
+use App\Modules\Academic\Models\StudyProgram;
 use App\Modules\Academic\Models\TimeSlot;
+use App\Modules\Dosen\Models\Dosen;
 use App\Modules\Facilities\Models\Room;
 use App\Modules\Loans\Enums\RoomLoanStatus;
 use App\Modules\Loans\Models\RoomLoan;
+use App\Modules\MataKuliah\Models\JadwalSegmen;
+use App\Modules\MataKuliah\Models\MataKuliah;
+use App\Modules\Penjadwalan\Models\PengaturanWaktu;
+use App\Modules\Penjadwalan\Services\TimeSlotCalculator;
+use App\Modules\Ruangan\Models\Ruangan;
 use App\Modules\ScheduleChanges\Exceptions\ScheduleChangeDomainException;
 use App\Modules\ScheduleChanges\Models\ScheduleChange;
 use App\Modules\Scheduling\Models\ScheduleEntry;
@@ -169,6 +176,10 @@ class RoomAvailabilityService
         $timeSlotsByDay = $this->loadActiveTimeSlotsByDay();
         $daySlots = $timeSlotsByDay->get($dayOfWeek)?->values() ?? collect();
 
+        if ($daySlots->isEmpty() && $timeSlotsByDay->isEmpty() && $dayOfWeek >= 1 && $dayOfWeek <= 6) {
+            $daySlots = $this->buildFallbackTimeSlotsForDay($dayOfWeek);
+        }
+
         $blocks = [];
 
         if ($approvedRun !== null) {
@@ -271,6 +282,8 @@ class RoomAvailabilityService
             foreach ($temporaryPending as $tempPending) {
                 $blocks[] = $this->buildChangeBlock($tempPending, 'pending', $timeSlotsByDay);
             }
+        } else {
+            $blocks = array_merge($blocks, $this->loadPenjadwalanBlocksForRoomAndDay($room, $dayOfWeek));
         }
 
         foreach ($this->loadHoldingRoomLoansForDate($room->id, $dateString, $ignoreRoomLoanId) as $roomLoan) {
@@ -306,6 +319,10 @@ class RoomAvailabilityService
         $approvedRun = $this->resolveApprovedRun(null);
         $timeSlotsByDay = $this->loadActiveTimeSlotsByDay();
         $daySlots = $timeSlotsByDay->get($dayOfWeek)?->values() ?? collect();
+
+        if ($daySlots->isEmpty() && $timeSlotsByDay->isEmpty() && $dayOfWeek >= 1 && $dayOfWeek <= 6) {
+            $daySlots = $this->buildFallbackTimeSlotsForDay($dayOfWeek);
+        }
 
         $blocks = [];
 
@@ -399,6 +416,8 @@ class RoomAvailabilityService
                     $blocks[] = $this->buildChangeBlock($tempChange, $slotType, $timeSlotsByDay);
                 }
             }
+        } else {
+            $blocks = array_merge($blocks, $this->loadPenjadwalanBlocksForRoomAndDay($room, $dayOfWeek));
         }
 
         foreach ($this->loadUpcomingHoldingRoomLoansForDayOfWeek($room->id, $dayOfWeek, $refDateString, $ignoreRoomLoanId) as $roomLoan) {
@@ -1115,5 +1134,266 @@ class RoomAvailabilityService
             ])->values()->all(),
             'blocks' => $blocks,
         ];
+    }
+
+    private function resolveReadOnlyPengaturanWaktu(): PengaturanWaktu
+    {
+        $row = PengaturanWaktu::query()->first();
+        if ($row !== null) {
+            return $row;
+        }
+
+        return new PengaturanWaktu([
+            'durasi_sks' => 50,
+            'mulai_pagi' => '07:00',
+            'istirahat' => 60,
+            'istirahat_mulai' => '12:00',
+            'istirahat_selesai' => '13:00',
+            'mulai_pagi_jumat' => '07:00',
+            'istirahat_mulai_jumat' => '12:00',
+            'mulai_siang_jumat' => '13:00',
+        ]);
+    }
+
+    /**
+     * Build read-only fallback TimeSlot models from PengaturanWaktu when `time_slots` table is empty.
+     *
+     * @return Collection<int, TimeSlot>
+     */
+    private function buildFallbackTimeSlotsForDay(int $dayOfWeek): Collection
+    {
+        $dayName = self::DAY_NAMES[$dayOfWeek] ?? null;
+        if ($dayName === null) {
+            return collect();
+        }
+
+        $settings = $this->resolveReadOnlyPengaturanWaktu();
+        $slots = TimeSlotCalculator::buildDaySlots(mb_strtoupper($dayName), $settings);
+
+        return collect($slots)->values()->map(function (array $slot, int $index) use ($dayOfWeek): TimeSlot {
+            $slotOrder = $index + 1;
+            $isBreak = (bool) $slot['isBreak'];
+            $label = $isBreak
+                ? "Istirahat {$slot['startTime']} - {$slot['endTime']}"
+                : "{$slot['startTime']} - {$slot['endTime']}";
+
+            $model = new TimeSlot([
+                'day_of_week' => $dayOfWeek,
+                'slot_order' => $slotOrder,
+                'start_time' => $slot['startTime'].':00',
+                'end_time' => $slot['endTime'].':00',
+                'label' => $label,
+                'is_break' => $isBreak,
+                'is_active' => true,
+            ]);
+            $model->id = ($dayOfWeek * 100) + $slotOrder;
+
+            return $model;
+        });
+    }
+
+    /**
+     * Match a facilities `Room` to one or more `ruangan` IDs from the Penjadwalan module.
+     *
+     * @return list<int>
+     */
+    private function resolveMatchingRuanganIds(Room $room): array
+    {
+        $candidates = [];
+
+        foreach ([$room->short_code, $room->code] as $raw) {
+            if (! is_string($raw)) {
+                continue;
+            }
+            $upper = mb_strtoupper(trim($raw));
+            if ($upper === '') {
+                continue;
+            }
+            $candidates[] = $upper;
+
+            if (preg_match('/^([A-Z])\.0?(\d+)\.(\d+)$/', $upper, $matches) === 1) {
+                $candidates[] = "{$matches[1]}{$matches[2]}.{$matches[3]}";
+            } elseif (preg_match('/^20\.4([A-Z])\.0?(\d+)\.(\d+)$/', $upper, $matches) === 1) {
+                $candidates[] = "{$matches[1]}{$matches[2]}.{$matches[3]}";
+            }
+        }
+
+        $candidates = array_values(array_unique($candidates));
+        if ($candidates === []) {
+            return [];
+        }
+
+        return Ruangan::query()
+            ->get(['id', 'kode'])
+            ->filter(fn (Ruangan $r): bool => in_array(mb_strtoupper(trim((string) $r->kode)), $candidates, true))
+            ->pluck('id')
+            ->map(fn (mixed $id): int => (int) $id)
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Load Admin-generated `jadwal_segmen` blocks for a room & day when no approved `ScheduleRun` exists.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function loadPenjadwalanBlocksForRoomAndDay(Room $room, int $dayOfWeek): array
+    {
+        if ($dayOfWeek < 1 || $dayOfWeek > 6) {
+            return [];
+        }
+
+        $dayUpper = mb_strtoupper(self::DAY_NAMES[$dayOfWeek] ?? '');
+        if ($dayUpper === '') {
+            return [];
+        }
+
+        $ruanganIds = $this->resolveMatchingRuanganIds($room);
+        if ($ruanganIds === []) {
+            return [];
+        }
+
+        $segments = JadwalSegmen::query()
+            ->with('mataKuliah')
+            ->whereIn('ruangan_id', $ruanganIds)
+            ->where('hari', $dayUpper)
+            ->orderBy('pos_awal')
+            ->orderBy('id')
+            ->get();
+
+        if ($segments->isEmpty()) {
+            return [];
+        }
+
+        $settings = $this->resolveReadOnlyPengaturanWaktu();
+
+        $dosenCodes = $segments
+            ->flatMap(function (JadwalSegmen $seg): array {
+                $mk = $seg->mataKuliah;
+                if ($mk === null) {
+                    return [];
+                }
+
+                return array_filter([$mk->kode_dosen_1, $mk->kode_dosen_2], fn (?string $c): bool => $c !== null && $c !== '');
+            })
+            ->unique()
+            ->values()
+            ->all();
+
+        $lecturersByCode = $dosenCodes !== []
+            ? Dosen::query()->whereIn('kode', $dosenCodes)->get()->keyBy('kode')
+            : collect();
+
+        $studyProgramsByCode = StudyProgram::query()
+            ->get()
+            ->keyBy(fn (StudyProgram $p): string => mb_strtoupper(trim((string) $p->code)));
+
+        $blocks = [];
+
+        foreach ($segments as $seg) {
+            /** @var MataKuliah|null $mk */
+            $mk = $seg->mataKuliah;
+            if ($mk === null) {
+                continue;
+            }
+
+            $range = TimeSlotCalculator::getSegmentTimeRange(
+                $seg->hari,
+                $seg->pos_awal,
+                $seg->panjang,
+                $settings,
+                (bool) $seg->include_break,
+            );
+            $startFull = $this->normalizeTime($range['startTime']);
+            $endFull = $this->normalizeTime($range['endTime']);
+
+            $effectiveCodes = $mk->getEffectiveDosenCodes();
+            $primaryCode = $effectiveCodes[0] ?? null;
+            /** @var Dosen|null $primaryDosen */
+            $primaryDosen = $primaryCode !== null ? $lecturersByCode->get($primaryCode) : null;
+
+            $lecturerNames = collect($effectiveCodes)
+                ->map(fn (string $code): string => $lecturersByCode->get($code)?->nama ?? $code)
+                ->filter(fn (string $name): bool => trim($name) !== '')
+                ->values()
+                ->all();
+
+            $resolvedLecturerName = $lecturerNames !== []
+                ? implode(' / ', $lecturerNames)
+                : (trim((string) ($mk->raw_dosen_1 ?? '')) ?: '-');
+
+            $semesterText = trim((string) $mk->semester);
+            $kelasText = trim((string) $mk->kelas);
+            if ($semesterText !== '' && $kelasText !== '' && ! str_starts_with(mb_strtoupper($kelasText), mb_strtoupper($semesterText))) {
+                $className = "{$semesterText}{$kelasText}";
+            } else {
+                $className = $kelasText !== '' ? $kelasText : ($semesterText !== '' ? $semesterText : '-');
+            }
+
+            /** @var StudyProgram|null $prodi */
+            $prodi = $studyProgramsByCode->get(mb_strtoupper(trim((string) $mk->prodi)));
+
+            $courseSummary = [
+                'id' => $mk->id,
+                'code' => $mk->kode,
+                'name' => $mk->nama,
+                'sks' => (int) $mk->sks,
+                'study_program' => $prodi ? [
+                    'id' => $prodi->id,
+                    'code' => $prodi->code,
+                    'name' => $prodi->name,
+                    'color_hex' => $prodi->color_hex,
+                ] : [
+                    'id' => 0,
+                    'code' => $mk->prodi,
+                    'name' => $mk->prodi,
+                    'color_hex' => '#0101B7',
+                ],
+            ];
+
+            $lecturerSummary = [
+                'id' => $primaryDosen?->id ?? 0,
+                'nip' => $primaryCode ?? '-',
+                'name' => $resolvedLecturerName,
+            ];
+
+            $studentClassSummary = [
+                'id' => $mk->id,
+                'name' => $className,
+                'student_count' => 0,
+            ];
+
+            $classSummary = [
+                'schedule_entry_id' => null,
+                'schedule_change_id' => null,
+                'course' => $courseSummary,
+                'lecturer' => $lecturerSummary,
+                'student_class' => $studentClassSummary,
+            ];
+
+            $blocks[] = [
+                'slot_type' => 'permanent',
+                'status' => ScheduleChange::STATUS_APPROVED,
+                'change_type' => null,
+                'schedule_entry_id' => null,
+                'schedule_change_id' => null,
+                'schedule_requirement_id' => null,
+                'jadwal_segmen_id' => $seg->id,
+                'start_time' => $this->formatShortTime($startFull),
+                'end_time' => $this->formatShortTime($endFull),
+                'start_time_full' => $startFull,
+                'end_time_full' => $endFull,
+                'target_date' => null,
+                'origin_label' => null,
+                'is_merge' => false,
+                'course' => $courseSummary,
+                'lecturer' => $lecturerSummary,
+                'student_class' => $studentClassSummary,
+                'merged_classes' => [$classSummary],
+                'total_student_count' => 0,
+            ];
+        }
+
+        return $blocks;
     }
 }
