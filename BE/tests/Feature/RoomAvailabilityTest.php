@@ -7,8 +7,14 @@ use App\Modules\Academic\Models\Lecturer;
 use App\Modules\Academic\Models\StudentClass;
 use App\Modules\Academic\Models\StudyProgram;
 use App\Modules\Academic\Models\TimeSlot;
+use App\Modules\Dosen\Models\Dosen;
 use App\Modules\Facilities\Models\Building;
 use App\Modules\Facilities\Models\Room;
+use App\Modules\MataKuliah\Models\JadwalSegmen;
+use App\Modules\MataKuliah\Models\MataKuliah;
+use App\Modules\Penjadwalan\Models\PengaturanWaktu;
+use App\Modules\Penjadwalan\Services\TimeSlotCalculator;
+use App\Modules\Ruangan\Models\Ruangan;
 use App\Modules\ScheduleChanges\Models\PjAssignment;
 use App\Modules\ScheduleChanges\Models\ScheduleChange;
 use App\Modules\ScheduleChanges\Notifications\ScheduleRunArchivedNotification;
@@ -555,4 +561,139 @@ it('enforces approval and role rules on /api/v1/pj/my-schedules while allowing r
         ->assertJsonPath('data.0.student_class.name', '5A')
         ->assertJsonPath('data.0.original_slot.start_time', '07:00')
         ->assertJsonPath('data.0.effective_slot.room.short_code', 'B3.001');
+});
+
+it('falls back to Penjadwalan jadwal_segmen blocks when no approved ScheduleRun exists', function (): void {
+    $pj = User::factory()->pjMataKuliah()->create();
+    $building = Building::query()->create([
+        'code' => 'GD-B-PJ',
+        'name' => 'Gedung B PJ',
+    ]);
+    $room = Room::query()->create([
+        'building_id' => $building->id,
+        'code' => 'B.02.002-PJ',
+        'short_code' => 'B2.002',
+        'name' => 'Ruang Perkuliahan B2.002',
+        'floor' => 2,
+        'capacity' => 36,
+        'room_type' => 'kelas',
+        'is_schedulable' => true,
+    ]);
+
+    Ruangan::ensureSeeded();
+    $ruanganB2002 = Ruangan::query()->where('kode', 'B2.002')->firstOrFail();
+
+    PengaturanWaktu::query()->delete();
+    PengaturanWaktu::query()->create([
+        'durasi_sks' => 50,
+        'mulai_pagi' => '07:00',
+        'istirahat' => 60,
+        'istirahat_mulai' => '12:00',
+        'istirahat_selesai' => '13:00',
+        'mulai_pagi_jumat' => '07:00',
+        'istirahat_mulai_jumat' => '12:00',
+        'mulai_siang_jumat' => '13:00',
+    ]);
+
+    Dosen::query()->updateOrCreate(
+        ['kode' => 'DSN901'],
+        ['nama' => 'Dr. Engkos Koswara, M.Pd.', 'status' => 'Dosen Tetap'],
+    );
+
+    $mk = MataKuliah::query()->create([
+        'prodi' => 'PGSD',
+        'kode' => 'DK301-T',
+        'nama' => 'Psikologi Pendidikan dan Bimbingan',
+        'sks' => 2,
+        'semester' => '1',
+        'kelas' => 'A',
+        'kode_dosen_1' => 'DSN901',
+        'active_dosen_mode' => 'dosen1',
+        'kebutuhan_ruang' => 'Kelas',
+        'status_antrean' => 'ready',
+    ]);
+
+    JadwalSegmen::query()->create([
+        'mata_kuliah_id' => $mk->id,
+        'segmen_ke' => 1,
+        'hari' => 'SENIN',
+        'ruangan_id' => $ruanganB2002->id,
+        'pos_awal' => 1,
+        'panjang' => 2,
+        'include_break' => false,
+    ]);
+
+    $dateResponse = $this->actingAs($pj)
+        ->getJson("/api/v1/rooms/{$room->id}/availability?date=2026-12-07")
+        ->assertOk()
+        ->assertJsonPath('data.mode', 'date')
+        ->assertJsonPath('data.day_of_week', 1)
+        ->assertJsonCount(1, 'data.blocks')
+        ->assertJsonPath('data.blocks.0.slot_type', 'permanent')
+        ->assertJsonPath('data.blocks.0.start_time', '07:00')
+        ->assertJsonPath('data.blocks.0.end_time', '08:40')
+        ->assertJsonPath('data.blocks.0.course.code', 'DK301-T')
+        ->assertJsonPath('data.blocks.0.student_class.name', '1A')
+        ->assertJsonPath('data.blocks.0.lecturer.name', 'Dr. Engkos Koswara, M.Pd.');
+
+    expect($dateResponse->json('data.time_slots'))->not->toBeEmpty();
+
+    $this->actingAs($pj)
+        ->getJson("/api/v1/rooms/{$room->id}/availability?day_of_week=1")
+        ->assertOk()
+        ->assertJsonPath('data.mode', 'day_of_week')
+        ->assertJsonCount(1, 'data.blocks')
+        ->assertJsonPath('data.blocks.0.course.code', 'DK301-T');
+
+    $service = app(RoomAvailabilityService::class);
+    $overlappingLoanCheck = $service->checkRoomLoanConflicts(
+        room: $room,
+        bookingDate: Carbon::parse('2026-12-07'),
+        startTime: '08:00',
+        endTime: '09:30',
+    );
+    expect($overlappingLoanCheck['has_conflict'])->toBeTrue()
+        ->and($overlappingLoanCheck['conflicts'])->toHaveCount(1);
+
+    $freeLoanCheck = $service->checkRoomLoanConflicts(
+        room: $room,
+        bookingDate: Carbon::parse('2026-12-07'),
+        startTime: '09:00',
+        endTime: '11:00',
+    );
+    expect($freeLoanCheck['has_conflict'])->toBeFalse();
+});
+
+it('syncs time_slots idempotently from PengaturanWaktu for days 1 to 6 including break slot', function (): void {
+    PengaturanWaktu::query()->delete();
+    $settings = PengaturanWaktu::query()->create([
+        'durasi_sks' => 50,
+        'mulai_pagi' => '07:00',
+        'istirahat' => 60,
+        'istirahat_mulai' => '12:00',
+        'istirahat_selesai' => '13:00',
+        'mulai_pagi_jumat' => '07:00',
+        'istirahat_mulai_jumat' => '12:00',
+        'mulai_siang_jumat' => '13:00',
+    ]);
+
+    TimeSlotCalculator::syncTimeSlots($settings);
+    $firstCount = TimeSlot::query()->where('is_active', true)->count();
+
+    TimeSlotCalculator::syncTimeSlots($settings);
+    $secondCount = TimeSlot::query()->where('is_active', true)->count();
+
+    expect($firstCount)->toBe($secondCount)
+        ->and($firstCount)->toBeGreaterThan(0);
+
+    for ($day = 1; $day <= 6; $day++) {
+        $daySlots = TimeSlot::query()
+            ->where('day_of_week', $day)
+            ->where('is_active', true)
+            ->orderBy('slot_order')
+            ->get();
+
+        expect($daySlots)->not->toBeEmpty()
+            ->and($daySlots->where('is_break', true))->toHaveCount(1);
+    }
 });

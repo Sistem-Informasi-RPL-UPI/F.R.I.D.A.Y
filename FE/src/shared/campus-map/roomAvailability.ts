@@ -478,6 +478,13 @@ export async function fetchSharedRoomAvailability(
   return res.data;
 }
 
+export async function fetchBackendScheduledCourses(): Promise<MataKuliah[]> {
+  const res = await apiRequest<{
+    data?: { scheduled_courses?: MataKuliah[] };
+  }>('/api/v1/jadwal');
+  return res.data?.scheduled_courses ?? [];
+}
+
 const DAY_NUMBER_TO_NAME: Record<number, DayName | undefined> = {
   1: 'SENIN',
   2: 'SELASA',

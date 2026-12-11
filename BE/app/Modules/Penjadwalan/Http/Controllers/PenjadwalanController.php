@@ -3,13 +3,17 @@
 namespace App\Modules\Penjadwalan\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Academic\Models\TimeSlot;
 use App\Modules\Dosen\Models\Dosen;
+use App\Modules\Dosen\Models\KetersediaanDosen;
 use App\Modules\MataKuliah\Models\JadwalSegmen;
 use App\Modules\MataKuliah\Models\MataKuliah;
+use App\Modules\MataKuliah\Services\CourseNormalizer;
 use App\Modules\Penjadwalan\Models\PengaturanWaktu;
 use App\Modules\Penjadwalan\Services\PrdScheduleEngine;
 use App\Modules\Penjadwalan\Services\TimeSlotCalculator;
 use App\Modules\Ruangan\Models\Ruangan;
+use App\Modules\Scheduling\Models\ScheduleEntry;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -27,10 +31,229 @@ class PenjadwalanController extends Controller
         ]);
     }
 
+    public function sync(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'courses' => ['present', 'array'],
+            'dosen' => ['nullable', 'array'],
+            'pengaturanWaktu' => ['nullable', 'array'],
+            'lastAudit' => ['nullable', 'array'],
+        ]);
+
+        DB::transaction(function () use ($request, $validated): void {
+            Ruangan::ensureSeeded();
+
+            $settings = PengaturanWaktu::current();
+            $pw = $validated['pengaturanWaktu'] ?? null;
+            if (is_array($pw)) {
+                $durasiSks = max(15, min(120, (int) ($pw['durasiSks'] ?? $settings->durasi_sks)));
+                $istirahat = max(15, min(240, (int) ($pw['istirahat'] ?? $settings->istirahat)));
+                $settingsUpdate = [
+                    'durasi_sks' => $durasiSks,
+                    'mulai_pagi' => mb_substr(trim((string) ($pw['mulaiPagi'] ?? $settings->mulai_pagi)) ?: $settings->mulai_pagi, 0, 8),
+                    'istirahat' => $istirahat,
+                    'istirahat_mulai' => array_key_exists('istirahatMulai', $pw)
+                        ? ($pw['istirahatMulai'] !== null ? mb_substr(trim((string) $pw['istirahatMulai']), 0, 8) : null)
+                        : $settings->istirahat_mulai,
+                    'istirahat_selesai' => array_key_exists('istirahatSelesai', $pw)
+                        ? ($pw['istirahatSelesai'] !== null ? mb_substr(trim((string) $pw['istirahatSelesai']), 0, 8) : null)
+                        : $settings->istirahat_selesai,
+                    'mulai_pagi_jumat' => mb_substr(trim((string) ($pw['mulaiPagiJumat'] ?? $settings->mulai_pagi_jumat)) ?: $settings->mulai_pagi_jumat, 0, 8),
+                    'istirahat_mulai_jumat' => array_key_exists('istirahatMulaiJumat', $pw)
+                        ? ($pw['istirahatMulaiJumat'] !== null ? mb_substr(trim((string) $pw['istirahatMulaiJumat']), 0, 8) : null)
+                        : $settings->istirahat_mulai_jumat,
+                    'mulai_siang_jumat' => mb_substr(trim((string) ($pw['mulaiSiangJumat'] ?? $settings->mulai_siang_jumat)) ?: $settings->mulai_siang_jumat, 0, 8),
+                ];
+
+                if ($request->has('lastAudit')) {
+                    $settingsUpdate['last_audit'] = is_array($validated['lastAudit'] ?? null) ? $validated['lastAudit'] : null;
+                }
+
+                $settings->update($settingsUpdate);
+            } elseif ($request->has('lastAudit')) {
+                $settings->update([
+                    'last_audit' => is_array($validated['lastAudit'] ?? null) ? $validated['lastAudit'] : null,
+                ]);
+            }
+
+            $dosenList = $validated['dosen'] ?? [];
+            if (is_array($dosenList)) {
+                foreach ($dosenList as $d) {
+                    if (! is_array($d)) {
+                        continue;
+                    }
+
+                    $kode = mb_substr(CourseNormalizer::normalizeKodeDosen((string) ($d['kode'] ?? '')), 0, 32);
+                    if ($kode === '' || $kode === '-') {
+                        continue;
+                    }
+
+                    $namaRaw = trim((string) ($d['nama'] ?? ''));
+                    $nama = mb_substr($namaRaw !== '' ? $namaRaw : $kode, 0, 150);
+                    $statusRaw = trim((string) ($d['status'] ?? ''));
+                    $status = mb_substr($statusRaw !== '' ? $statusRaw : 'Dosen Tetap', 0, 32);
+
+                    Dosen::query()->updateOrCreate(
+                        ['kode' => $kode],
+                        ['nama' => $nama, 'status' => $status],
+                    );
+
+                    if (isset($d['ketersediaan']) && is_array($d['ketersediaan'])) {
+                        $avail = $d['ketersediaan'];
+                        $hari = is_array($avail['hari'] ?? null)
+                            ? array_values(array_unique(array_map(fn (mixed $day): string => mb_strtoupper(trim((string) $day)), $avail['hari'])))
+                            : KetersediaanDosen::DEFAULT_DAYS;
+
+                        KetersediaanDosen::query()->updateOrCreate(
+                            ['kode_dosen' => $kode],
+                            [
+                                'hari' => $hari !== [] ? $hari : KetersediaanDosen::DEFAULT_DAYS,
+                                'start_time' => mb_substr(trim((string) ($avail['startTime'] ?? KetersediaanDosen::DEFAULT_START_TIME)) ?: KetersediaanDosen::DEFAULT_START_TIME, 0, 8),
+                                'end_time' => mb_substr(trim((string) ($avail['endTime'] ?? KetersediaanDosen::DEFAULT_END_TIME)) ?: KetersediaanDosen::DEFAULT_END_TIME, 0, 8),
+                                'jam_per_hari' => is_array($avail['jamPerHari'] ?? null) ? $avail['jamPerHari'] : null,
+                                'is_custom' => (bool) ($avail['isCustom'] ?? false),
+                            ],
+                        );
+                    }
+                }
+            }
+
+            JadwalSegmen::query()->delete();
+            MataKuliah::query()->delete();
+
+            $seenKeys = [];
+            foreach ($validated['courses'] as $course) {
+                if (! is_array($course)) {
+                    continue;
+                }
+
+                $prodi = mb_substr(CourseNormalizer::normalizeProdi((string) ($course['prodi'] ?? '')), 0, 64);
+                $kode = mb_substr(mb_strtoupper(trim((string) ($course['kode'] ?? ''))), 0, 32);
+                $nama = mb_substr(trim((string) ($course['nama'] ?? '')), 0, 180);
+
+                if ($kode === '' || $nama === '') {
+                    continue;
+                }
+
+                $semester = mb_substr(CourseNormalizer::normalizeDecimal($course['semester'] ?? '1'), 0, 16);
+                if ($semester === '') {
+                    $semester = '1';
+                }
+
+                $kelas = mb_substr(trim((string) ($course['kelas'] ?? 'A')), 0, 32);
+                if ($kelas === '') {
+                    $kelas = 'A';
+                }
+
+                $uniqueKey = mb_strtoupper("{$prodi}|{$kode}|{$nama}|{$semester}|{$kelas}");
+                if (isset($seenKeys[$uniqueKey])) {
+                    continue;
+                }
+                $seenKeys[$uniqueKey] = true;
+
+                $rawD1 = trim((string) ($course['kodeDosen1'] ?? ''));
+                $kodeDosen1 = ($rawD1 !== '' && $rawD1 !== '-')
+                    ? mb_substr(CourseNormalizer::normalizeKodeDosen($rawD1), 0, 32)
+                    : null;
+
+                $rawD2 = trim((string) ($course['kodeDosen2'] ?? ''));
+                $kodeDosen2 = ($rawD2 !== '' && $rawD2 !== '-')
+                    ? mb_substr(CourseNormalizer::normalizeKodeDosen($rawD2), 0, 32)
+                    : null;
+                if ($kodeDosen1 !== null && $kodeDosen2 === $kodeDosen1) {
+                    $kodeDosen2 = null;
+                }
+
+                $activeMode = trim((string) ($course['activeDosenMode'] ?? 'both'));
+                if (! in_array($activeMode, ['both', 'dosen1', 'dosen2'], true)) {
+                    $activeMode = 'both';
+                }
+
+                $statusAntrean = trim((string) ($course['statusAntrean'] ?? 'ready'));
+                if (! in_array($statusAntrean, ['ready', 'pending_dosen'], true)) {
+                    $statusAntrean = 'ready';
+                }
+
+                $rawDosen1 = isset($course['rawDosen1']) && trim((string) $course['rawDosen1']) !== ''
+                    ? mb_substr(trim((string) $course['rawDosen1']), 0, 150)
+                    : null;
+                $rawDosen2 = isset($course['rawDosen2']) && trim((string) $course['rawDosen2']) !== ''
+                    ? mb_substr(trim((string) $course['rawDosen2']), 0, 150)
+                    : null;
+
+                $sourceFile = isset($course['sourceFile']) && trim((string) $course['sourceFile']) !== ''
+                    ? mb_substr(trim((string) $course['sourceFile']), 0, 180)
+                    : null;
+                $parkedReason = isset($course['parkedReason']) && trim((string) $course['parkedReason']) !== ''
+                    ? mb_substr(trim((string) $course['parkedReason']), 0, 255)
+                    : null;
+
+                $mk = MataKuliah::query()->create([
+                    'prodi' => $prodi,
+                    'kode' => $kode,
+                    'nama' => $nama,
+                    'sks' => max(0, min(255, CourseNormalizer::normalizeSks($course['sks'] ?? 0))),
+                    'semester' => $semester,
+                    'kelas' => $kelas,
+                    'kode_dosen_1' => $kodeDosen1,
+                    'kode_dosen_2' => $kodeDosen2,
+                    'active_dosen_mode' => $activeMode,
+                    'raw_dosen_1' => $rawDosen1,
+                    'raw_dosen_2' => $rawDosen2,
+                    'kebutuhan_ruang' => mb_substr(CourseNormalizer::normalizeKebutuhanRuang((string) ($course['kebutuhanRuang'] ?? 'Ruang Kelas Biasa')), 0, 64),
+                    'status_antrean' => $statusAntrean,
+                    'source_file' => $sourceFile,
+                    'parked_reason' => $parkedReason,
+                ]);
+
+                $segments = $course['segments'] ?? [];
+                if (is_array($segments)) {
+                    $segNum = 1;
+                    foreach ($segments as $seg) {
+                        if (! is_array($seg)) {
+                            continue;
+                        }
+
+                        $hari = mb_strtoupper(trim((string) ($seg['day'] ?? '')));
+                        $ruanganId = (int) ($seg['room'] ?? 0);
+                        $posAwal = (int) ($seg['pos'] ?? -1);
+                        $panjang = (int) ($seg['len'] ?? 0);
+
+                        if ($hari === '' || $ruanganId < 1 || $ruanganId > 255 || $posAwal < 0 || $posAwal > 255 || $panjang < 1 || $panjang > 255) {
+                            continue;
+                        }
+
+                        JadwalSegmen::query()->create([
+                            'mata_kuliah_id' => $mk->id,
+                            'segmen_ke' => $segNum++,
+                            'hari' => mb_substr($hari, 0, 16),
+                            'ruangan_id' => $ruanganId,
+                            'pos_awal' => $posAwal,
+                            'panjang' => $panjang,
+                            'include_break' => (bool) ($seg['includeBreak'] ?? false),
+                        ]);
+                    }
+                }
+            }
+        });
+
+        if (ScheduleEntry::query()->doesntExist() || TimeSlot::query()->doesntExist()) {
+            TimeSlotCalculator::syncTimeSlots(PengaturanWaktu::current());
+        }
+
+        return response()->json([
+            'data' => $this->buildJadwalState(),
+        ]);
+    }
+
     public function generate(Request $request): JsonResponse
     {
         $dedicatedLabRouting = $request->boolean('dedicatedLabRouting', true);
         $audit = $this->engine->generate($dedicatedLabRouting);
+
+        if (TimeSlot::query()->doesntExist()) {
+            TimeSlotCalculator::syncTimeSlots(PengaturanWaktu::current());
+        }
 
         return response()->json([
             'data' => [
@@ -351,6 +574,10 @@ class PenjadwalanController extends Controller
             'istirahat_mulai_jumat' => $istirahatMulaiJumat,
             'mulai_siang_jumat' => $mulaiSiangJumat,
         ]);
+
+        if (ScheduleEntry::query()->doesntExist()) {
+            TimeSlotCalculator::syncTimeSlots($s->fresh());
+        }
 
         return response()->json([
             'data' => [

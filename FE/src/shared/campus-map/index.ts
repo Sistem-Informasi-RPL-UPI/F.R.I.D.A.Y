@@ -36,6 +36,7 @@ export {
   computeOccupiedRoomIdsForDate,
   computeRoomSessionCountsForDate,
   deriveTimeRangeFromSlots,
+  fetchBackendScheduledCourses,
   fetchSharedRoomAvailability,
   findBlockConflicts,
   formatIsoDateId,

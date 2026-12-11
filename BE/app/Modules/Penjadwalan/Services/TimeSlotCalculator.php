@@ -2,6 +2,7 @@
 
 namespace App\Modules\Penjadwalan\Services;
 
+use App\Modules\Academic\Models\TimeSlot;
 use App\Modules\Dosen\Models\Dosen;
 use App\Modules\MataKuliah\Models\JadwalSegmen;
 use App\Modules\MataKuliah\Models\MataKuliah;
@@ -12,6 +13,15 @@ use Illuminate\Support\Collection;
 class TimeSlotCalculator
 {
     public const DAYS = ['SENIN', 'SELASA', 'RABU', 'KAMIS', 'JUMAT'];
+
+    public const DAY_MAP = [
+        1 => 'SENIN',
+        2 => 'SELASA',
+        3 => 'RABU',
+        4 => 'KAMIS',
+        5 => 'JUMAT',
+        6 => 'SABTU',
+    ];
 
     public const MORNING_MAX_POS = 6;
 
@@ -189,6 +199,45 @@ class TimeSlotCalculator
         }
 
         return $slots;
+    }
+
+    /**
+     * Synchronize the academic `time_slots` table with the active PengaturanWaktu settings.
+     */
+    public static function syncTimeSlots(?PengaturanWaktu $settings = null): void
+    {
+        $resolvedSettings = $settings ?? PengaturanWaktu::current();
+
+        foreach (self::DAY_MAP as $dayOfWeek => $dayName) {
+            $slots = self::buildDaySlots($dayName, $resolvedSettings);
+
+            foreach ($slots as $index => $slot) {
+                $slotOrder = $index + 1;
+                $isBreak = (bool) $slot['isBreak'];
+                $label = $isBreak
+                    ? "Istirahat {$slot['startTime']} - {$slot['endTime']}"
+                    : "{$slot['startTime']} - {$slot['endTime']}";
+
+                TimeSlot::query()->updateOrCreate(
+                    [
+                        'day_of_week' => $dayOfWeek,
+                        'slot_order' => $slotOrder,
+                    ],
+                    [
+                        'start_time' => $slot['startTime'].':00',
+                        'end_time' => $slot['endTime'].':00',
+                        'label' => $label,
+                        'is_break' => $isBreak,
+                        'is_active' => true,
+                    ],
+                );
+            }
+
+            TimeSlot::query()
+                ->where('day_of_week', $dayOfWeek)
+                ->where('slot_order', '>', count($slots))
+                ->update(['is_active' => false]);
+        }
     }
 
     /**
