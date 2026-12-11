@@ -38,7 +38,10 @@ export function ResetPasswordPage() {
     onSuccess: () =>
       navigate('/login', {
         replace: true,
-        state: { notice: 'Kata sandi berhasil diatur ulang.' },
+        state: {
+          notice:
+            'Kata sandi berhasil disimpan. Silakan masuk dengan email dan kata sandi baru Anda.',
+        },
       }),
   });
 
@@ -52,7 +55,7 @@ export function ResetPasswordPage() {
         </>
       }
       cardTitle="Atur ulang kata sandi"
-      cardSubtitle="Buat kata sandi baru untuk akun UPI Anda."
+      cardSubtitle="Buat kata sandi baru untuk mengaktifkan akun atau mengatur ulang akses Portal UPI Anda."
     >
       {!token || !email ? (
         <Alert tone="warning" className="login-card__alert">

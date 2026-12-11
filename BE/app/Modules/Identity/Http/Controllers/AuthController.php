@@ -4,17 +4,13 @@ namespace App\Modules\Identity\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
-use App\Modules\Identity\Actions\CreateStudent;
 use App\Modules\Identity\Actions\ResetPassword;
 use App\Modules\Identity\Http\Resources\UserResource;
-use Illuminate\Auth\Events\Registered;
-use Illuminate\Auth\Events\Verified;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
-use Illuminate\Support\Facades\URL;
 use Illuminate\Validation\Rules\Password as PasswordRule;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -25,46 +21,6 @@ class AuthController extends Controller
         return (new UserResource($this->loadIdentityRelations($request->user())))
             ->response()
             ->header('Cache-Control', 'private, no-store');
-    }
-
-    public function register(Request $request, CreateStudent $createStudent): JsonResponse
-    {
-        $user = $createStudent->create($request->only(['name', 'email', 'password', 'password_confirmation']));
-        event(new Registered($user));
-
-        return (new UserResource($user))->response()->setStatusCode(201);
-    }
-
-    public function resendVerification(Request $request): JsonResponse
-    {
-        $data = $request->validate(['email' => ['required', 'email']]);
-        $user = User::query()->where('email', strtolower($data['email']))->first();
-        if ($user && $user->is_active && in_array($user->role, ['student', 'mahasiswa'], true) && ! $user->hasVerifiedEmail()) {
-            $user->sendEmailVerificationNotification();
-        }
-
-        return response()->json(['message' => 'Jika akun memerlukan verifikasi, instruksi telah dikirim.'], 202);
-    }
-
-    public function verifyEmail(Request $request): Response
-    {
-        $user = User::query()->findOrFail($request->route('id'));
-        abort_unless(
-            URL::hasValidSignature($request)
-            && hash_equals((string) $request->route('hash'), sha1($user->getEmailForVerification())),
-            403,
-            'Tautan verifikasi tidak valid atau sudah kedaluwarsa.',
-        );
-        if ($user->hasVerifiedEmail()) {
-            return redirect()->to(rtrim(config('identity.frontend_url'), '/').'/verify-email?verified=1');
-        }
-
-        if ($user->markEmailAsVerified()) {
-            $user->forceFill(['activated_at' => now()])->save();
-            event(new Verified($user));
-        }
-
-        return redirect()->to(rtrim(config('identity.frontend_url'), '/').'/verify-email?verified=1');
     }
 
     public function forgotPassword(Request $request): JsonResponse

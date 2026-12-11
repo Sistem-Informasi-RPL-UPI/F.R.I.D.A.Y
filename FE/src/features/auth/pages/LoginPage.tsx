@@ -346,11 +346,7 @@ export function LoginPage() {
         </div>
 
         <p className="login-panel__note">
-          Belum punya akun? <Link to="/register">Daftar di sini</Link>
-        </p>
-        <p className="login-panel__note">
-          Belum menerima email verifikasi?{' '}
-          <Link to="/verify-email">Verifikasi di sini</Link>
+          Akses Portal UPI hanya melalui undangan administrator.
         </p>
       </section>
     </main>

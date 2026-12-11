@@ -9,7 +9,6 @@ use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
-use Illuminate\Support\Facades\URL;
 
 uses(DatabaseTransactions::class);
 
@@ -99,39 +98,73 @@ it('distinguishes invalid credentials from structural validation errors and thro
     expect($throttled->headers->has('Retry-After'))->toBeTrue();
 });
 
-it('enforces university email domain allowlist during registration and completes verification lifecycle', function (): void {
+it('disables public student self-registration and activates invited PJ Mata Kuliah accounts via single password setup email', function (): void {
     Notification::fake();
     UniversityDomain::factory()->create([
         'domain' => 'upi.edu',
         'is_active' => true,
     ]);
+    $superAdmin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
 
+    // Public self-registration endpoint is disabled (invite-only)
     $this->withHeaders(['Origin' => 'http://localhost:5173'])
         ->postJson('/api/v1/auth/register', [
             'name' => 'Outside User',
-            'email' => 'user@gmail.com',
+            'email' => 'user@upi.edu',
             'password' => 'secret1234',
             'password_confirmation' => 'secret1234',
+        ])
+        ->assertNotFound();
+
+    // Disallowed university domain is rejected
+    $this->actingAs($superAdmin)
+        ->withHeaders(['Origin' => 'http://localhost:5173'])
+        ->postJson('/api/v1/auth/users', [
+            'name' => 'Outside User',
+            'email' => 'user@gmail.com',
+            'role' => 'student',
+            'nim_nip' => '2301001',
+        ])
+        ->assertStatus(422)
+        ->assertJsonPath('code', 'university_domain_not_allowed');
+
+    // Missing NIM for PJ Mata Kuliah (student) is rejected
+    $this->actingAs($superAdmin)
+        ->withHeaders(['Origin' => 'http://localhost:5173'])
+        ->postJson('/api/v1/auth/users', [
+            'name' => 'Alya Mahasiswa',
+            'email' => 'alya@upi.edu',
+            'role' => 'student',
         ])
         ->assertStatus(422)
         ->assertJsonPath('code', 'validation_failed');
 
-    $registered = $this->withHeaders(['Origin' => 'http://localhost:5173'])
-        ->postJson('/api/v1/auth/register', [
+    // Valid invite creates unactivated student and sends only 1 password setup email
+    $invited = $this->actingAs($superAdmin)
+        ->withHeaders(['Origin' => 'http://localhost:5173'])
+        ->postJson('/api/v1/auth/users', [
             'name' => 'Alya Mahasiswa',
             'email' => 'ALYA@upi.edu',
-            'password' => 'secret1234',
-            'password_confirmation' => 'secret1234',
+            'role' => 'student',
+            'nim_nip' => '2301099',
         ])
         ->assertCreated();
 
     $student = User::query()->where('email', 'alya@upi.edu')->firstOrFail();
     expect($student->role)->toBe('student');
+    expect($student->nim_nip)->toBe('2301099');
     expect($student->email_verified_at)->toBeNull();
     expect($student->activated_at)->toBeNull();
-    Notification::assertSentTo($student, VerifyEmail::class);
+    Notification::assertNotSentTo($student, VerifyEmail::class);
 
-    // Unverified student cannot log in yet
+    $resetToken = null;
+    Notification::assertSentTo($student, ResetPasswordNotification::class, function (ResetPasswordNotification $notification) use (&$resetToken): bool {
+        $resetToken = $notification->token;
+
+        return true;
+    });
+
+    // Invited student cannot log in before setting password
     $this->withHeaders(['Origin' => 'http://localhost:5173'])
         ->postJson('/api/v1/auth/login', [
             'email' => 'alya@upi.edu',
@@ -140,24 +173,30 @@ it('enforces university email domain allowlist during registration and completes
         ->assertStatus(422)
         ->assertJsonPath('code', 'invalid_credentials');
 
-    // Resend verification is non-enumerating
+    // Setting password verifies email and activates account in one step
     $this->withHeaders(['Origin' => 'http://localhost:5173'])
-        ->postJson('/api/v1/auth/verification/resend', ['email' => 'unknown@upi.edu'])
-        ->assertStatus(202);
-
-    $verifyUrl = URL::temporarySignedRoute(
-        'v1.identity.verification.verify',
-        now()->addMinutes(30),
-        ['id' => $student->id, 'hash' => sha1($student->email)],
-    );
-
-    $this->get($verifyUrl)
-        ->assertRedirect(rtrim(config('identity.frontend_url'), '/').'/verify-email?verified=1');
+        ->postJson('/api/v1/auth/reset-password', [
+            'token' => $resetToken,
+            'email' => 'ALYA@upi.edu',
+            'password' => 'secret1234',
+            'password_confirmation' => 'secret1234',
+        ])
+        ->assertOk()
+        ->assertJsonPath('code', 'password_reset');
 
     $student->refresh();
     expect($student->hasVerifiedEmail())->toBeTrue();
     expect($student->activated_at)->not->toBeNull();
-    $registered->assertJsonPath('data.email', 'alya@upi.edu');
+    $invited->assertJsonPath('data.email', 'alya@upi.edu');
+    $invited->assertJsonPath('data.nim_nip', '2301099');
+
+    $this->withHeaders(['Origin' => 'http://localhost:5173'])
+        ->postJson('/api/v1/auth/login', [
+            'email' => 'alya@upi.edu',
+            'password' => 'secret1234',
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.role', 'student');
 });
 
 it('supports forgot password, reset password, and change password with session invalidation', function (): void {

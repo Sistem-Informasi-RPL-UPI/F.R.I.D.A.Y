@@ -7,7 +7,7 @@ use App\Models\User;
 use App\Modules\Identity\Http\Resources\UserResource;
 use App\Modules\Identity\Models\AuditLog;
 use App\Modules\Identity\Models\UniversityDomain;
-use Illuminate\Auth\Events\Registered;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -24,19 +24,53 @@ class AccountController extends Controller
         $filters = $request->validate([
             'page' => ['sometimes', 'integer', 'min:1'],
             'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
+            'role' => ['sometimes', Rule::in(['student', 'organization', 'sarpras', 'super_admin'])],
+            'search' => ['sometimes', 'nullable', 'string', 'max:120'],
         ]);
         $perPage = (int) ($filters['per_page'] ?? 25);
+        $query = User::query()->with('organization')->orderBy('id');
 
-        return UserResource::collection(User::query()->with('organization')->orderBy('id')->paginate($perPage))->response();
+        if (! empty($filters['role'])) {
+            $query->where('role', $filters['role']);
+        }
+
+        $search = isset($filters['search']) ? trim($filters['search']) : '';
+        if ($search !== '') {
+            $like = '%'.addcslashes($search, '%_\\').'%';
+            $query->where(function (Builder $sub) use ($like): void {
+                $sub->where('name', 'like', $like)
+                    ->orWhere('email', 'like', $like)
+                    ->orWhere('nim_nip', 'like', $like)
+                    ->orWhereHas('organization', function (Builder $org) use ($like): void {
+                        $org->where('code', 'like', $like)
+                            ->orWhere('name', 'like', $like);
+                    });
+            });
+        }
+
+        return UserResource::collection($query->paginate($perPage))->response();
     }
 
     public function store(Request $request): JsonResponse
     {
         Gate::authorize('create', User::class);
+        $rawNimNip = $request->input('nim_nip');
+        if (is_string($rawNimNip)) {
+            $trimmedNimNip = trim($rawNimNip);
+            $request->merge(['nim_nip' => $trimmedNimNip === '' ? null : $trimmedNimNip]);
+        }
+
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'role' => ['required', Rule::in(['student', 'organization', 'sarpras', 'super_admin'])],
+            'nim_nip' => [
+                Rule::requiredIf(fn (): bool => $request->input('role') === 'student'),
+                'nullable',
+                'string',
+                'max:32',
+                'unique:users,nim_nip',
+            ],
             'phone' => ['nullable', 'string', 'max:24'],
             'organization' => ['required_if:role,organization', 'array'],
             'organization.code' => ['required_if:role,organization', 'string', 'max:64', 'unique:organizations,code'],
@@ -45,6 +79,9 @@ class AccountController extends Controller
             'organization.logo_url' => ['nullable', 'url', 'max:2048'],
             'organization.contact_email' => ['nullable', 'email', 'max:255'],
             'organization.contact_phone' => ['nullable', 'string', 'max:24'],
+        ], [
+            'nim_nip.required' => 'NIM wajib diisi untuk akun PJ Mata Kuliah.',
+            'nim_nip.unique' => 'NIM/NIP sudah terdaftar.',
         ]);
         if ($data['role'] === 'student' && ! UniversityDomain::allows(strtolower($data['email']))) {
             return response()->json([
@@ -53,12 +90,14 @@ class AccountController extends Controller
                 'errors' => ['email' => ['Domain email belum diizinkan.']],
             ], 422);
         }
-        $user = DB::transaction(function () use ($data, $request): User {
+        $nimNip = $data['role'] === 'organization' ? null : ($data['nim_nip'] ?? null);
+        $user = DB::transaction(function () use ($data, $nimNip, $request): User {
             $user = User::query()->create([
                 'name' => $data['name'],
                 'email' => strtolower($data['email']),
                 'password' => Hash::make(str()->random(64)),
                 'role' => $data['role'],
+                'nim_nip' => $nimNip,
                 'phone' => $data['phone'] ?? null,
                 'is_active' => true,
                 'activated_at' => null,
@@ -75,9 +114,6 @@ class AccountController extends Controller
 
             return $user;
         });
-        if ($user->role === 'student') {
-            event(new Registered($user));
-        }
         Password::sendResetLink(['email' => $user->email]);
 
         return (new UserResource($user->load('organization')))->response()->setStatusCode(201);
@@ -86,10 +122,16 @@ class AccountController extends Controller
     public function update(Request $request, User $user): UserResource|JsonResponse
     {
         Gate::authorize('update', $user);
+        if ($request->has('nim_nip') && is_string($request->input('nim_nip'))) {
+            $trimmedNimNip = trim($request->input('nim_nip'));
+            $request->merge(['nim_nip' => $trimmedNimNip === '' ? null : $trimmedNimNip]);
+        }
+
         $data = $request->validate([
             'name' => ['sometimes', 'string', 'max:255'],
             'email' => ['sometimes', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
             'role' => ['sometimes', Rule::in(['student', 'organization', 'sarpras', 'super_admin'])],
+            'nim_nip' => ['sometimes', 'nullable', 'string', 'max:32', Rule::unique('users', 'nim_nip')->ignore($user->id)],
             'phone' => ['sometimes', 'nullable', 'string', 'max:24'],
             'organization' => ['sometimes', 'array'],
             'organization.code' => ['required_if:role,organization', 'string', 'max:64', Rule::unique('organizations', 'code')->ignore($user->organization?->id)],
@@ -107,6 +149,14 @@ class AccountController extends Controller
             return response()->json(['message' => 'Setidaknya satu Admin Utama aktif harus tetap tersedia.', 'code' => 'last_super_admin'], 409);
         }
         $targetRole = $data['role'] ?? $user->role;
+        $resultingNimNip = array_key_exists('nim_nip', $data) ? $data['nim_nip'] : $user->nim_nip;
+        if ($targetRole === 'student' && ($resultingNimNip === null || trim((string) $resultingNimNip) === '')) {
+            return response()->json([
+                'message' => 'NIM wajib diisi untuk akun PJ Mata Kuliah.',
+                'code' => 'nim_required',
+                'errors' => ['nim_nip' => ['NIM wajib diisi untuk akun PJ Mata Kuliah.']],
+            ], 422);
+        }
         $targetEmail = strtolower($data['email'] ?? $user->email);
         if ($targetRole === 'student'
             && ($targetRole !== $user->role || $targetEmail !== $user->email)
@@ -147,8 +197,6 @@ class AccountController extends Controller
             $changes['fields'] = array_keys($data);
         }
         $previousRole = $user->role;
-        $needsVerification = ($previousRole !== 'student' && $targetRole === 'student')
-            || ($emailChanged && in_array($previousRole, ['student', 'mahasiswa'], true));
         $needsPasswordSetup = isset($data['role']) && $data['role'] !== $previousRole;
         DB::transaction(function () use ($user, $data, $changes, $request, $previousRole): void {
             $user->fill(collect($data)->except(['organization', 'email_verified_at'])->all());
@@ -174,9 +222,6 @@ class AccountController extends Controller
                 ]);
             }
         });
-        if ($needsVerification) {
-            event(new Registered($user->fresh()));
-        }
         if ($needsPasswordSetup || $emailChanged) {
             Password::sendResetLink(['email' => $user->email]);
         }

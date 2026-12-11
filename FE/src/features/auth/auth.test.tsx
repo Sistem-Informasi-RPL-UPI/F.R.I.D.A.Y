@@ -6,7 +6,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { MemoryRouter, Navigate, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { apiClient } from '../../shared/api/axios';
 import { ApiError } from '../../shared/api/client';
@@ -17,7 +17,6 @@ import { ProtectedRoute } from './components/ProtectedRoute';
 import { StudentWorkspaceLayout } from './components/StudentWorkspaceLayout';
 import { AccountManagementPage } from './pages/AccountManagementPage';
 import { LoginPage } from './pages/LoginPage';
-import { RegisterPage } from './pages/RegisterPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { UnauthorizedPage } from './pages/UnauthorizedPage';
 
@@ -87,7 +86,14 @@ function renderAuthRoutes(initialPath: string, initialUser?: AuthUser | null) {
               </Route>
             </Route>
             <Route path="/login" element={<LoginPage />} />
-            <Route path="/register" element={<RegisterPage />} />
+            <Route
+              path="/register"
+              element={<Navigate to="/login" replace />}
+            />
+            <Route
+              path="/verify-email"
+              element={<Navigate to="/login" replace />}
+            />
             <Route path="/reset-password" element={<ResetPasswordPage />} />
             <Route path="/unauthorized" element={<UnauthorizedPage />} />
           </Routes>
@@ -224,29 +230,37 @@ describe('Identity authentication, route guards, and auth pages', () => {
     expect(screen.queryByText('Borrower Home')).toBeNull();
   });
 
-  it('enforces 8-character minimum password on registration and reset password', async () => {
+  it('redirects /register and /verify-email to /login and hides self-registration links', async () => {
     renderAuthRoutes('/register');
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: 'Login Akun UPI' }),
+      ).toBeTruthy();
+    });
+    expect(
+      screen.getByText(
+        'Akses Portal UPI hanya melalui undangan administrator.',
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /Daftar di sini/i })).toBeNull();
+    expect(
+      screen.queryByRole('link', { name: /Verifikasi di sini/i }),
+    ).toBeNull();
 
-    fireEvent.change(screen.getByLabelText('Nama'), {
-      target: { value: 'Mahasiswa Uji' },
+    renderAuthRoutes('/verify-email');
+    await waitFor(() => {
+      expect(
+        screen.getAllByRole('heading', { name: 'Login Akun UPI' }).length,
+      ).toBeGreaterThan(0);
     });
-    fireEvent.change(screen.getByLabelText('Email universitas'), {
-      target: { value: 'mhs@upi.edu' },
-    });
-    fireEvent.change(screen.getByLabelText('Kata sandi'), {
+  });
+
+  it('enforces 8-character minimum password on reset password', async () => {
+    renderAuthRoutes('/reset-password?token=abc&email=mhs@upi.edu');
+    fireEvent.change(screen.getByLabelText('Kata sandi baru'), {
       target: { value: 'short7' },
     });
     fireEvent.change(screen.getByLabelText('Konfirmasi kata sandi'), {
-      target: { value: 'short7' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Daftar' }));
-
-    await waitFor(() => {
-      expect(screen.getByText('Kata sandi minimal 8 karakter.')).toBeTruthy();
-    });
-
-    renderAuthRoutes('/reset-password?token=abc&email=mhs@upi.edu');
-    fireEvent.change(screen.getByLabelText('Kata sandi baru'), {
       target: { value: 'short7' },
     });
     fireEvent.click(
@@ -255,6 +269,171 @@ describe('Identity authentication, route guards, and auth pages', () => {
 
     await waitFor(() => {
       expect(screen.getByText('Kata sandi minimal 8 karakter.')).toBeTruthy();
+    });
+  });
+
+  it('uses 2-step role-first InviteAccountDialog flow with role-specific fields', async () => {
+    const superAdmin = makeUser({ role: 'super_admin', name: 'Super Admin' });
+    vi.spyOn(apiClient, 'get').mockResolvedValue({
+      status: 204,
+      data: undefined,
+    });
+    const reqSpy = vi
+      .spyOn(apiClient, 'request')
+      .mockImplementation(async (config) => {
+        if (config.url === '/api/v1/auth/users' && config.method === 'GET') {
+          return { status: 200, data: { data: [superAdmin] } };
+        }
+        if (
+          config.url === '/api/v1/auth/university-domains' &&
+          config.method === 'GET'
+        ) {
+          return {
+            status: 200,
+            data: {
+              data: [
+                {
+                  id: null,
+                  domain: 'upi.edu',
+                  is_active: true,
+                  source: 'environment',
+                },
+              ],
+            },
+          };
+        }
+        if (config.url === '/api/v1/auth/users' && config.method === 'POST') {
+          return { status: 201, data: { data: {} } };
+        }
+        return { status: 200, data: { data: {} } };
+      });
+
+    renderAuthRoutes('/admin/users', superAdmin);
+
+    await screen.findByText('Super Admin');
+    fireEvent.click(screen.getByRole('button', { name: 'Undang Akun' }));
+
+    const dialog = await screen.findByRole('dialog');
+    const continueBtn = within(dialog).getByRole('button', {
+      name: 'Lanjut isi data',
+    }) as HTMLButtonElement;
+    expect(continueBtn.disabled).toBe(true);
+
+    // Step 1 -> select PJ Mata Kuliah (student)
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: /PJ Mata Kuliah/i }),
+    );
+    expect(continueBtn.disabled).toBe(false);
+    fireEvent.click(continueBtn);
+
+    // Step 2 -> student requires NIM and hides organization fields
+    expect(within(dialog).getByLabelText(/NIM/i)).toBeTruthy();
+    expect(within(dialog).queryByText('Profil Organisasi')).toBeNull();
+
+    fireEvent.change(within(dialog).getByLabelText(/Nama Lengkap/i), {
+      target: { value: 'Alya PJ' },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/Email/i), {
+      target: { value: 'alya.pj@upi.edu' },
+    });
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Kirim Undangan' }),
+    );
+
+    await waitFor(() => {
+      expect(
+        within(dialog).getByText('NIM wajib diisi untuk akun PJ Mata Kuliah.'),
+      ).toBeTruthy();
+    });
+
+    // Switch to Ormawa via Ganti Jenis Akun -> shows Profil Organisasi, hides NIM
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Ganti Jenis Akun' }),
+    );
+    fireEvent.click(
+      within(dialog).getByRole('button', {
+        name: /Organisasi Mahasiswa \(Ormawa\)/i,
+      }),
+    );
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Lanjut isi data' }),
+    );
+    expect(within(dialog).getByText('Profil Organisasi')).toBeTruthy();
+    expect(within(dialog).queryByLabelText(/NIM|NIP/i)).toBeNull();
+
+    // Switch to Sarpras -> optional NIP, submits cleanly without NIP
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Ganti Jenis Akun' }),
+    );
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: /Petugas Sarpras/i }),
+    );
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Lanjut isi data' }),
+    );
+    expect(within(dialog).getByLabelText(/NIP \(Opsional\)/i)).toBeTruthy();
+    fireEvent.change(within(dialog).getByLabelText(/Nama Lengkap/i), {
+      target: { value: 'Budi Sarpras' },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/Email/i), {
+      target: { value: 'budi.sarpras@upi.edu' },
+    });
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Kirim Undangan' }),
+    );
+
+    await waitFor(() => {
+      expect(reqSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: '/api/v1/auth/users',
+          method: 'POST',
+          data: {
+            name: 'Budi Sarpras',
+            email: 'budi.sarpras@upi.edu',
+            role: 'sarpras',
+          },
+        }),
+      );
+    });
+
+    // Re-open and submit PJ Mata Kuliah with NIM
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Undang Akun' }));
+    const dialog2 = await screen.findByRole('dialog');
+    fireEvent.click(
+      within(dialog2).getByRole('button', { name: /PJ Mata Kuliah/i }),
+    );
+    fireEvent.click(
+      within(dialog2).getByRole('button', { name: 'Lanjut isi data' }),
+    );
+    fireEvent.change(within(dialog2).getByLabelText(/Nama Lengkap/i), {
+      target: { value: 'Alya PJ' },
+    });
+    fireEvent.change(within(dialog2).getByLabelText(/Email/i), {
+      target: { value: 'alya.pj@upi.edu' },
+    });
+    fireEvent.change(within(dialog2).getByLabelText(/NIM/i), {
+      target: { value: '2301099' },
+    });
+    fireEvent.click(
+      within(dialog2).getByRole('button', { name: 'Kirim Undangan' }),
+    );
+
+    await waitFor(() => {
+      expect(reqSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: '/api/v1/auth/users',
+          method: 'POST',
+          data: {
+            name: 'Alya PJ',
+            email: 'alya.pj@upi.edu',
+            role: 'student',
+            nim_nip: '2301099',
+          },
+        }),
+      );
     });
   });
 
@@ -293,11 +472,15 @@ describe('Identity authentication, route guards, and auth pages', () => {
 
     renderAuthRoutes('/admin/users', superAdmin);
 
-    const domainRow = await screen.findByText(
-      /upi\.edu — Diizinkan \(environment\)/i,
-    );
+    const domainTab = await screen.findByRole('tab', {
+      name: /Domain Universitas/i,
+    });
+    fireEvent.mouseDown(domainTab, { button: 0 });
+    fireEvent.click(domainTab);
+
+    const domainLabel = await screen.findByText('upi.edu');
     fireEvent.click(
-      within(domainRow.closest('li')!).getByRole('button', {
+      within(domainLabel.closest('li')!).getByRole('button', {
         name: 'Nonaktifkan',
       }),
     );

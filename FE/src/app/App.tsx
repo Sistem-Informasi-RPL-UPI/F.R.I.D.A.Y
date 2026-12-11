@@ -13,11 +13,9 @@ import {
   AdminWorkspaceLayout,
   AccountManagementPage,
   ChangePasswordPage,
-  EmailVerificationPage,
   ForgotPasswordPage,
   LoginPage,
   ProtectedRoute,
-  RegisterPage,
   ResetPasswordPage,
   RoleGuard,
   StudentWorkspaceLayout,
@@ -88,8 +86,6 @@ export function App() {
   // Portal Mahasiswa, Area Admin Jadwal, dan halaman autentikasi memakai layout mandiri tanpa Navbar ganda
   const isAuthRoute =
     location.pathname === '/login' ||
-    location.pathname === '/register' ||
-    location.pathname === '/verify-email' ||
     location.pathname === '/forgot-password' ||
     location.pathname === '/reset-password' ||
     location.pathname === '/unauthorized';
@@ -282,7 +278,9 @@ export function App() {
 
         <Route
           element={
-            <ProtectedRoute allowedRoles={['super_admin', 'sarpras', 'admin']} />
+            <ProtectedRoute
+              allowedRoles={['super_admin', 'sarpras', 'admin']}
+            />
           }
         >
           <Route path="/admin" element={<AdminWorkspaceLayout />}>
@@ -292,10 +290,7 @@ export function App() {
               path="peminjaman-barang"
               element={<AdminPeminjamanBarangPage />}
             />
-            <Route
-              path="peminjaman-ruangan"
-              element={<AdminRoomLoansPage />}
-            />
+            <Route path="peminjaman-ruangan" element={<AdminRoomLoansPage />} />
             <Route
               path="persetujuan-jadwal"
               element={<AdminScheduleApprovalsPage />}
@@ -312,7 +307,9 @@ export function App() {
             <Route path="ubah-kata-sandi" element={<ChangePasswordPage />} />
 
             <Route
-              element={<ProtectedRoute allowedRoles={['super_admin', 'admin']} />}
+              element={
+                <ProtectedRoute allowedRoles={['super_admin', 'admin']} />
+              }
             >
               <Route path="users" element={<AccountManagementPage />} />
               <Route path="dosen" element={<KelolaDosenPage />} />
@@ -355,8 +352,11 @@ export function App() {
         </Route>
 
         <Route path="/login" element={<LoginPage />} />
-        <Route path="/register" element={<RegisterPage />} />
-        <Route path="/verify-email" element={<EmailVerificationPage />} />
+        <Route path="/register" element={<Navigate to="/login" replace />} />
+        <Route
+          path="/verify-email"
+          element={<Navigate to="/login" replace />}
+        />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/unauthorized" element={<UnauthorizedPage />} />

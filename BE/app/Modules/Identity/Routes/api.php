@@ -11,10 +11,6 @@ Route::prefix('auth')->name('identity.')->group(function (): void {
         ->middleware('spa.session')
         ->middleware('throttle:identity-login')
         ->name('login');
-    Route::post('/register', [AuthController::class, 'register'])
-        ->middleware('spa.session')
-        ->middleware('throttle:10,1')
-        ->name('register');
     Route::post('/forgot-password', [AuthController::class, 'forgotPassword'])
         ->middleware('spa.session')
         ->middleware('throttle:5,1')
@@ -23,11 +19,6 @@ Route::prefix('auth')->name('identity.')->group(function (): void {
         ->middleware('spa.session')
         ->middleware('throttle:5,1')
         ->name('password.reset');
-
-    Route::post('/verification/resend', [AuthController::class, 'resendVerification'])
-        ->middleware('spa.session')
-        ->middleware('throttle:6,1')
-        ->name('verification.resend');
     Route::middleware(['auth:sanctum', 'active.account'])->group(function (): void {
         Route::get('/me', [AuthController::class, 'me'])->name('me');
         Route::patch('/profile', [AuthController::class, 'updateProfile'])->name('profile.update');
@@ -50,8 +41,4 @@ Route::prefix('auth')->name('identity.')->group(function (): void {
             Route::patch('/university-domains/{universityDomain}', [DomainController::class, 'update'])->name('university-domains.update');
         });
     });
-
-    Route::get('/verification/{id}/{hash}', [AuthController::class, 'verifyEmail'])
-        ->middleware(['signed', 'throttle:6,1'])
-        ->name('verification.verify');
 });

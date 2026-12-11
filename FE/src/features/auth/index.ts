@@ -6,9 +6,7 @@ export {
   getDefaultHomeRoute,
   login,
   logout,
-  registerStudent,
   requestPasswordReset,
-  resendVerification,
   resetPassword,
   type ApiResource,
   type AuthActivePjAssignment,
@@ -24,8 +22,6 @@ export { AdminWorkspaceLayout } from './components/AdminWorkspaceLayout';
 export { useAuth, useLogout } from './hooks/useAuth';
 export { useCurrentUser } from './hooks/useCurrentUser';
 export { LoginPage } from './pages/LoginPage';
-export { RegisterPage } from './pages/RegisterPage';
-export { EmailVerificationPage } from './pages/EmailVerificationPage';
 export { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 export { ResetPasswordPage } from './pages/ResetPasswordPage';
 export { ChangePasswordPage } from './pages/ChangePasswordPage';

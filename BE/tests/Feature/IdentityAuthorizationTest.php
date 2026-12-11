@@ -244,6 +244,58 @@ it('allows super_admin to manage accounts, organizations, university domains, an
         ->assertOk()
         ->assertJsonPath('data.is_active', false);
 
+    // Create student (PJ Mata Kuliah) with required NIM and sarpras with optional NIP
+    UniversityDomain::factory()->create(['domain' => 'upi.edu', 'is_active' => true]);
+    $this->actingAs($superAdmin)
+        ->postJson('/api/v1/auth/users', [
+            'name' => 'PJ Matkul RPL',
+            'email' => 'pj.rpl@upi.edu',
+            'role' => 'student',
+            'nim_nip' => '2301234',
+        ])
+        ->assertCreated()
+        ->assertJsonPath('data.role', 'student')
+        ->assertJsonPath('data.nim_nip', '2301234');
+
+    $this->actingAs($superAdmin)
+        ->postJson('/api/v1/auth/users', [
+            'name' => 'Petugas Sarpras 1',
+            'email' => 'sarpras1@upi.edu',
+            'role' => 'sarpras',
+        ])
+        ->assertCreated()
+        ->assertJsonPath('data.role', 'sarpras')
+        ->assertJsonPath('data.nim_nip', null);
+
+    $this->actingAs($superAdmin)
+        ->postJson('/api/v1/auth/users', [
+            'name' => 'Petugas Sarpras 2',
+            'email' => 'sarpras2@upi.edu',
+            'role' => 'sarpras',
+            'nim_nip' => '198801012019031001',
+        ])
+        ->assertCreated()
+        ->assertJsonPath('data.nim_nip', '198801012019031001');
+
+    // Reject duplicate NIM/NIP
+    $this->actingAs($superAdmin)
+        ->postJson('/api/v1/auth/users', [
+            'name' => 'PJ Duplikat',
+            'email' => 'pj.dup@upi.edu',
+            'role' => 'student',
+            'nim_nip' => '2301234',
+        ])
+        ->assertStatus(422)
+        ->assertJsonPath('code', 'validation_failed');
+
+    // Filter users by role and search query
+    $filtered = $this->actingAs($superAdmin)
+        ->getJson('/api/v1/auth/users?role=student&search=2301234')
+        ->assertOk()
+        ->json('data');
+    expect($filtered)->toHaveCount(1);
+    expect($filtered[0]['email'])->toBe('pj.rpl@upi.edu');
+
     // Super admin can mutate scheduling resources
     Dosen::query()->create(['kode' => 'DSN900', 'nama' => 'Dr. Super', 'status' => 'Dosen Tetap']);
     $this->actingAs($superAdmin)->getJson('/api/v1/dosen')->assertOk();

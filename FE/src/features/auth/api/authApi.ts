@@ -80,6 +80,41 @@ export interface OrganizationProfile {
   contact_phone: string | null;
 }
 
+export interface UniversityDomain {
+  id: number | null;
+  domain: string;
+  is_active: boolean;
+  source: 'environment' | 'database';
+}
+
+export interface AccountInput {
+  name: string;
+  email: string;
+  role: AuthUser['role'];
+  nim_nip?: string;
+  phone?: string;
+  organization?: {
+    code: string;
+    name: string;
+    faculty?: string;
+    logo_url?: string;
+    contact_email?: string;
+    contact_phone?: string;
+  };
+}
+
+export interface AccountListMeta {
+  current_page: number;
+  last_page: number;
+  per_page: number;
+  total: number;
+}
+
+export interface AccountListResponse {
+  data: AuthUser[];
+  meta?: AccountListMeta;
+}
+
 export interface ApiResource<T> {
   data: T;
 }
@@ -117,23 +152,6 @@ export async function logout(): Promise<void> {
   await apiRequest<void>('/api/v1/auth/logout', { method: 'POST' });
 }
 
-export async function registerStudent(input: {
-  name: string;
-  email: string;
-  password: string;
-  password_confirmation: string;
-}): Promise<AuthUser> {
-  await ensureCsrfCookie();
-  const response = await apiRequest<ApiResource<AuthUser>>(
-    '/api/v1/auth/register',
-    {
-      method: 'POST',
-      body: JSON.stringify(input),
-    },
-  );
-  return response.data;
-}
-
 export async function requestPasswordReset(email: string): Promise<void> {
   await ensureCsrfCookie();
   await apiRequest('/api/v1/auth/forgot-password', {
@@ -152,14 +170,6 @@ export async function resetPassword(input: {
   await apiRequest('/api/v1/auth/reset-password', {
     method: 'POST',
     body: JSON.stringify(input),
-  });
-}
-
-export async function resendVerification(email: string): Promise<void> {
-  await ensureCsrfCookie();
-  await apiRequest('/api/v1/auth/verification/resend', {
-    method: 'POST',
-    body: JSON.stringify({ email }),
   });
 }
 
