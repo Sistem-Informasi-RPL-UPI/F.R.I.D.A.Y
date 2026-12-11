@@ -40,13 +40,16 @@ const SUPER_ADMIN_ONLY_PREFIXES = [
 
 function isPathAllowedForRole(path: string, role: AuthUser['role']): boolean {
   const pathname = path.split(/[?#]/, 1)[0] ?? '/';
-  if (
-    role === 'student' ||
-    role === 'organization' ||
-    role === 'pj_mata_kuliah' ||
-    role === 'organisasi'
-  ) {
-    return !pathname.startsWith('/admin');
+  if (pathname === '/') {
+    return false;
+  }
+  if (role === 'student' || role === 'pj_mata_kuliah') {
+    return (
+      !pathname.startsWith('/admin') && !pathname.startsWith('/organisasi')
+    );
+  }
+  if (role === 'organization' || role === 'organisasi') {
+    return !pathname.startsWith('/admin') && !pathname.startsWith('/pj');
   }
   if (
     role === 'sarpras' &&
@@ -116,10 +119,7 @@ export function LoginPage() {
         'from' in routeState
           ? routeState.from
           : null;
-      const home =
-        user.role === 'student' || user.role === 'organization'
-          ? '/'
-          : getDefaultHomeRoute(user.role);
+      const home = getDefaultHomeRoute(user.role);
       const target =
         isLocalPath(from) && isPathAllowedForRole(from, user.role)
           ? from

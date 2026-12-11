@@ -5,7 +5,8 @@ import { Link } from 'react-router';
 import { z } from 'zod';
 import { ApiError } from '../../../shared/api/client';
 import { Alert, Button, Card, FormField, Input } from '../../../shared/ui';
-import { changePassword } from '../api/authApi';
+import { getDefaultHomeRoute, changePassword } from '../api/authApi';
+import { useAuth } from '../hooks/useAuth';
 
 const changePasswordSchema = z
   .object({
@@ -23,6 +24,8 @@ const changePasswordSchema = z
 type ChangePasswordValues = z.infer<typeof changePasswordSchema>;
 
 export function ChangePasswordPage() {
+  const auth = useAuth();
+  const backPath = auth.data ? getDefaultHomeRoute(auth.data.role) : '/pj';
   const form = useForm<ChangePasswordValues>({
     resolver: zodResolver(changePasswordSchema),
     defaultValues: {
@@ -96,7 +99,7 @@ export function ChangePasswordPage() {
           </Button>
         </form>
         <p>
-          <Link to="/pj">Kembali</Link>
+          <Link to={backPath}>Kembali</Link>
         </p>
       </Card>
     </main>

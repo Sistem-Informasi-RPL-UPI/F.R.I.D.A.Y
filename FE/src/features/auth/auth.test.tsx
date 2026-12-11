@@ -72,6 +72,8 @@ function renderAuthRoutes(initialPath: string, initialUser?: AuthUser | null) {
             >
               <Route element={<StudentWorkspaceLayout />}>
                 <Route index element={<div>Borrower Home</div>} />
+                <Route path="pj" element={<div>PJ Home</div>} />
+                <Route path="organisasi" element={<div>Organisasi Home</div>} />
                 <Route
                   path="peminjaman-ruangan"
                   element={<div>Room Loan</div>}
@@ -235,6 +237,83 @@ describe('Identity authentication, route guards, and auth pages', () => {
       expect(screen.getByText('Admin Home')).toBeTruthy();
     });
     expect(screen.queryByText('Borrower Home')).toBeNull();
+  });
+
+  it('redirects organization accounts to /organisasi and student accounts to /pj after login', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue({
+      status: 204,
+      data: undefined,
+    });
+    vi.spyOn(apiClient, 'request')
+      .mockRejectedValueOnce({
+        isAxiosError: true,
+        response: {
+          status: 401,
+          data: { message: 'Unauthenticated', code: 'unauthenticated' },
+        },
+      })
+      .mockResolvedValueOnce({
+        status: 200,
+        data: {
+          data: makeUser({ role: 'organization', name: 'Ketua HIMARPL' }),
+        },
+      });
+
+    const orgView = renderAuthRoutes('/pj');
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: 'Login Akun UPI' }),
+      ).toBeTruthy();
+    });
+
+    fireEvent.change(screen.getByLabelText('Email'), {
+      target: { value: 'himarpl@upi.edu' },
+    });
+    fireEvent.change(screen.getByLabelText('Kata Sandi'), {
+      target: { value: 'secret123' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Masuk' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Organisasi Home')).toBeTruthy();
+    });
+    expect(screen.queryByText('PJ Home')).toBeNull();
+    orgView.unmount();
+
+    vi.spyOn(apiClient, 'request')
+      .mockRejectedValueOnce({
+        isAxiosError: true,
+        response: {
+          status: 401,
+          data: { message: 'Unauthenticated', code: 'unauthenticated' },
+        },
+      })
+      .mockResolvedValueOnce({
+        status: 200,
+        data: {
+          data: makeUser({ role: 'student', name: 'Alya Mahasiswa' }),
+        },
+      });
+
+    renderAuthRoutes('/');
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: 'Login Akun UPI' }),
+      ).toBeTruthy();
+    });
+
+    fireEvent.change(screen.getByLabelText('Email'), {
+      target: { value: 'alya@upi.edu' },
+    });
+    fireEvent.change(screen.getByLabelText('Kata Sandi'), {
+      target: { value: 'secret123' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Masuk' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('PJ Home')).toBeTruthy();
+    });
+    expect(screen.queryByText('Organisasi Home')).toBeNull();
   });
 
   it('redirects /register and /verify-email to /login and hides self-registration links', async () => {

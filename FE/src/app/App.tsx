@@ -61,9 +61,27 @@ import { SchedulingPage } from '../features/scheduling';
 import { JadwalProvider } from '../shared/jadwal';
 import { Button, Navbar } from '../shared/ui';
 
+function isOrganizationAccount(role: string | null | undefined): boolean {
+  return role === 'organization' || role === 'organisasi';
+}
+
+function RoleHomeRoute() {
+  const auth = useAuth();
+  const route = isOrganizationAccount(auth.data?.role) ? '/organisasi' : '/pj';
+
+  return <Navigate to={route} replace />;
+}
+
+function RoleSubRoute({ subpath }: { subpath: string }) {
+  const auth = useAuth();
+  const prefix = isOrganizationAccount(auth.data?.role) ? '/organisasi' : '/pj';
+
+  return <Navigate to={`${prefix}/${subpath}`} replace />;
+}
+
 function PeminjamanBarangRoute() {
   const auth = useAuth();
-  if (auth.data?.role === 'organization' || auth.data?.role === 'organisasi') {
+  if (isOrganizationAccount(auth.data?.role)) {
     return <Navigate to="/organisasi/peminjaman-barang" replace />;
   }
 
@@ -180,8 +198,8 @@ export function App() {
           }
         >
           <Route element={<StudentWorkspaceLayout />}>
-            <Route path="user" element={<Navigate to="/pj" replace />} />
-            <Route index element={<Navigate to="/pj" replace />} />
+            <Route path="user" element={<RoleHomeRoute />} />
+            <Route index element={<RoleHomeRoute />} />
             <Route path="pj" element={<MahasiswaDashboardPage />} />
             <Route path="pj/" element={<MahasiswaDashboardPage />} />
             <Route path="organisasi" element={<MahasiswaDashboardPage />} />
@@ -217,7 +235,7 @@ export function App() {
               path="organisasi/ubah-kata-sandi"
               element={<ChangePasswordPage />}
             />
-            <Route path="user/*" element={<Navigate to="/pj" replace />} />
+            <Route path="user/*" element={<RoleHomeRoute />} />
             <Route
               path="peminjaman-barang/*"
               element={<PeminjamanBarangRoute />}
@@ -228,19 +246,19 @@ export function App() {
             />
             <Route
               path="peminjaman-ruangan"
-              element={<Navigate to="/pj/ruangan" replace />}
+              element={<RoleSubRoute subpath="ruangan" />}
             />
             <Route
               path="log-aktivitas"
-              element={<Navigate to="/pj/log-aktivitas" replace />}
+              element={<RoleSubRoute subpath="log-aktivitas" />}
             />
             <Route
               path="pengaturan-akun"
-              element={<Navigate to="/pj/pengaturan-akun" replace />}
+              element={<RoleSubRoute subpath="pengaturan-akun" />}
             />
             <Route
               path="ubah-kata-sandi"
-              element={<Navigate to="/pj/ubah-kata-sandi" replace />}
+              element={<RoleSubRoute subpath="ubah-kata-sandi" />}
             />
           </Route>
         </Route>

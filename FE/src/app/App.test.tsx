@@ -206,6 +206,10 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
     );
 
     expect(screen.getByText('Ormawa • HIMA RPL')).toBeTruthy();
+    expect(screen.getByText('Pinjam Barang & Alat')).toBeTruthy();
+    expect(
+      screen.getByRole('link', { name: 'Peminjaman Barang' }),
+    ).toBeTruthy();
   });
 
   it('hides item-loan history for student PJ and shows both item and room history for organization', () => {
