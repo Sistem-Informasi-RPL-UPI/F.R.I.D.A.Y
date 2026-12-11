@@ -31,6 +31,7 @@ import {
   buildAcademicBlocksForRoom,
   computeOccupiedRoomIdsForDate,
   computeRoomSessionCountsForDate,
+  fetchBackendScheduledCourses,
   fetchSharedRoomAvailability,
   formatIsoDateToDayOfWeek,
   type RoomAvailabilityResponse,
@@ -58,6 +59,16 @@ export function RoomMappingBoard({
 }: RoomMappingBoardProps) {
   const { rooms: jadwalRooms, scheduledCourses } = useJadwalStore();
   const useBackend = shouldUseBackendApi();
+
+  const backendScheduledCoursesQuery = useQuery({
+    queryKey: ['shared', 'jadwal', 'scheduled-courses'],
+    queryFn: fetchBackendScheduledCourses,
+    enabled: useBackend,
+    retry: false,
+  });
+
+  const effectiveScheduledCourses =
+    backendScheduledCoursesQuery.data ?? scheduledCourses;
 
   const [selectedDate, setSelectedDate] = useState<string>(() =>
     getTodayIsoDate(),
@@ -124,14 +135,18 @@ export function RoomMappingBoard({
   }, [buildingRooms, floorRooms, searchQuery]);
 
   const occupiedRoomIds = useMemo(
-    () => computeOccupiedRoomIdsForDate(scheduledCourses, selectedDate),
-    [scheduledCourses, selectedDate],
+    () => computeOccupiedRoomIdsForDate(effectiveScheduledCourses, selectedDate),
+    [effectiveScheduledCourses, selectedDate],
   );
 
   const roomSessionCountById = useMemo(
     () =>
-      computeRoomSessionCountsForDate(scheduledCourses, allRooms, selectedDate),
-    [scheduledCourses, allRooms, selectedDate],
+      computeRoomSessionCountsForDate(
+        effectiveScheduledCourses,
+        allRooms,
+        selectedDate,
+      ),
+    [effectiveScheduledCourses, allRooms, selectedDate],
   );
 
   const selectedRoom = useMemo(
@@ -163,7 +178,7 @@ export function RoomMappingBoard({
         });
       }
       const blocks = buildAcademicBlocksForRoom(
-        scheduledCourses,
+        effectiveScheduledCourses,
         selectedRoom,
         dayOfWeek,
       );

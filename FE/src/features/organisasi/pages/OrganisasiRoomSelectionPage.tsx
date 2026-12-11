@@ -27,6 +27,7 @@ import {
   buildBookableRooms,
   computeOccupiedRoomIdsForDate,
   computeRoomSessionCountsForDate,
+  fetchBackendScheduledCourses,
   fetchBookableRoomsFromApi,
   getDefaultFloorForBuilding,
   getFloorPlan,
@@ -57,6 +58,16 @@ export function OrganisasiRoomSelectionPage() {
   const { rooms: jadwalRooms, scheduledCourses } = useJadwalStore();
   const userQuery = useCurrentUser(isBackendMode);
   const currentUser = userQuery.data ?? DEMO_ORGANISASI_USER;
+
+  const backendScheduledCoursesQuery = useQuery({
+    queryKey: ['shared', 'jadwal', 'scheduled-courses'],
+    queryFn: fetchBackendScheduledCourses,
+    enabled: isBackendMode,
+    retry: false,
+  });
+
+  const effectiveScheduledCourses =
+    backendScheduledCoursesQuery.data ?? scheduledCourses;
 
   const [step, setStep] = useState<SelectionStep>(1);
   const [selectedBuildingId, setSelectedBuildingId] =
@@ -142,16 +153,20 @@ export function OrganisasiRoomSelectionPage() {
 
   const occupiedRoomIds = useMemo(
     () =>
-      scheduledCourses.length > 0
-        ? computeOccupiedRoomIdsForDate(scheduledCourses, bookingDate)
+      effectiveScheduledCourses.length > 0
+        ? computeOccupiedRoomIdsForDate(effectiveScheduledCourses, bookingDate)
         : EMPTY_OCCUPIED_ROOMS,
-    [scheduledCourses, bookingDate],
+    [effectiveScheduledCourses, bookingDate],
   );
 
   const roomSessionCountById = useMemo(
     () =>
-      computeRoomSessionCountsForDate(scheduledCourses, allRooms, bookingDate),
-    [scheduledCourses, allRooms, bookingDate],
+      computeRoomSessionCountsForDate(
+        effectiveScheduledCourses,
+        allRooms,
+        bookingDate,
+      ),
+    [effectiveScheduledCourses, allRooms, bookingDate],
   );
 
   const restrictedRoomIds = useMemo(

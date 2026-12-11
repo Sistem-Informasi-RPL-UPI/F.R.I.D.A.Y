@@ -25,6 +25,7 @@ import {
   CampusMapSelector,
   computeOccupiedRoomIdsForDate,
   computeRoomSessionCountsForDate,
+  fetchBackendScheduledCourses,
   fetchBookableRoomsFromApi,
   FloorPlanViewer,
   formatIsoDateToDayOfWeek,
@@ -64,6 +65,16 @@ export function PjRoomSelectionPage() {
   const routeState = (location.state as LocationState | null) ?? null;
   const { rooms: jadwalRooms, scheduledCourses } = useJadwalStore();
   const useBackend = shouldUseBackendApi();
+
+  const backendScheduledCoursesQuery = useQuery({
+    queryKey: ['shared', 'jadwal', 'scheduled-courses'],
+    queryFn: fetchBackendScheduledCourses,
+    enabled: useBackend,
+    retry: false,
+  });
+
+  const effectiveScheduledCourses =
+    backendScheduledCoursesQuery.data ?? scheduledCourses;
 
   const schedulesQuery = useQuery({
     queryKey: PJ_QUERY_KEYS.mySchedules,
@@ -189,14 +200,18 @@ export function PjRoomSelectionPage() {
   );
 
   const occupiedRoomIds = useMemo(
-    () => computeOccupiedRoomIdsForDate(scheduledCourses, targetDate),
-    [scheduledCourses, targetDate],
+    () => computeOccupiedRoomIdsForDate(effectiveScheduledCourses, targetDate),
+    [effectiveScheduledCourses, targetDate],
   );
 
   const roomSessionCountById = useMemo(
     () =>
-      computeRoomSessionCountsForDate(scheduledCourses, allRooms, targetDate),
-    [scheduledCourses, allRooms, targetDate],
+      computeRoomSessionCountsForDate(
+        effectiveScheduledCourses,
+        allRooms,
+        targetDate,
+      ),
+    [effectiveScheduledCourses, allRooms, targetDate],
   );
 
   const occupiedFloorRooms = useMemo(
@@ -229,7 +244,7 @@ export function PjRoomSelectionPage() {
         });
       }
       const academicBlocks = buildAcademicBlocksForRoom(
-        scheduledCourses,
+        effectiveScheduledCourses,
         selectedRoom,
         targetDayOfWeek,
       );
