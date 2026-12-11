@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { ArrowLeft, CalendarClock, GitMerge, Loader2 } from 'lucide-react';
+import { ArrowLeft, GitMerge, Loader2 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useMemo, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
@@ -619,30 +619,13 @@ function PjScheduleChangeFormInner({
 
   return (
     <div className="pj-page">
-      <header className="pj-page-header">
-        <div>
-          <span className="pj-page-header__eyebrow">
-            FORMULIR PERUBAHAN JADWAL RUANGAN
-          </span>
-          <h3 className="pj-page-header__title">
-            <CalendarClock
-              size={22}
-              style={{
-                display: 'inline',
-                verticalAlign: '-4px',
-                marginRight: '8px',
-              }}
-              aria-hidden="true"
-            />
-            {initialMergeBlock
-              ? 'Ajukan Gabung Kelas'
-              : 'Ajukan Perubahan Jadwal Ruangan'}
-          </h3>
-          <p className="pj-page-header__desc">
-            Data mata kuliah, dosen, kelas, dan identitas PJ terisi otomatis dan
-            terkunci dari sistem.
-          </p>
-        </div>
+      <div className="pj-toolbar-row">
+        <PjRoomBreadcrumb
+          activeStep={4}
+          canGoStep2={true}
+          canGoStep3={true}
+          onNavigateStep={onBackToStep}
+        />
 
         <div className="pj-page-header__badges">
           <Badge tone="primary">
@@ -653,15 +636,9 @@ function PjScheduleChangeFormInner({
           <Badge tone="secondary">
             <span className="pj-mono">{room.shortCode ?? room.code}</span>
           </Badge>
+          {initialMergeBlock && <Badge tone="accent">Gabung Kelas</Badge>}
         </div>
-      </header>
-
-      <PjRoomBreadcrumb
-        activeStep={4}
-        canGoStep2={true}
-        canGoStep3={true}
-        onNavigateStep={onBackToStep}
-      />
+      </div>
 
       {/* Data Terkunci / Otomatis */}
       <div className="pj-locked-box" aria-label="Data jadwal terkunci">

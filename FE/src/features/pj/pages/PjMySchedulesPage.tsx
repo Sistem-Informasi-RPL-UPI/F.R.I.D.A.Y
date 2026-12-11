@@ -2,12 +2,10 @@ import { useQuery } from '@tanstack/react-query';
 import {
   ArrowRightLeft,
   Calendar,
-  Clock,
   Loader2,
   MapPin,
   ShieldAlert,
   UserCheck,
-  Users,
 } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { ApiError, shouldUseBackendApi } from '../../../shared/api/client';
@@ -46,44 +44,31 @@ export function PjMySchedulesPage() {
 
   return (
     <div className="pj-page">
-      <header className="pj-page-header">
-        <div>
-          <span className="pj-page-header__eyebrow">PORTAL PJ MATA KULIAH</span>
-          <h3 className="pj-page-header__title">Jadwal Kelas Saya</h3>
-          <p className="pj-page-header__desc">
-            Jadwal resmi mata kuliah yang Anda wakili sebagai PJ beserta status
-            perpindahan sementara maupun permanen.
-          </p>
-        </div>
-
-        <div className="pj-page-header__badges">
-          <Badge tone="primary">
-            {user.study_program?.code ?? 'PJ'} • Kelas{' '}
-            {user.active_pj_assignment?.class_name ?? '-'}
-          </Badge>
-        </div>
-      </header>
-
-      {/* Identitas PJ Terkunci */}
-      <section className="pj-identity-banner" aria-label="Informasi PJ">
-        <div className="pj-identity-grid">
-          <div className="pj-meta-item">
-            <span className="pj-meta-item__label">Nama PJ</span>
-            <span className="pj-meta-item__value">{user.name}</span>
+      {/* Identitas PJ Ringkas */}
+      <section className="pj-identity-strip" aria-label="Informasi PJ">
+        <div className="pj-identity-strip__items">
+          <div className="pj-identity-chip">
+            <span className="pj-identity-chip__label">PJ:</span>
+            <span className="pj-identity-chip__value">{user.name}</span>
           </div>
-          <div className="pj-meta-item">
-            <span className="pj-meta-item__label">NIM</span>
-            <span className="pj-meta-item__value pj-mono">
+          <div className="pj-identity-chip">
+            <span className="pj-identity-chip__label">NIM:</span>
+            <span className="pj-identity-chip__value pj-mono">
               {user.nim_nip ?? '-'}
             </span>
           </div>
-          <div className="pj-meta-item">
-            <span className="pj-meta-item__label">Program Studi</span>
-            <span className="pj-meta-item__value">
+          <div className="pj-identity-chip">
+            <span className="pj-identity-chip__label">Prodi:</span>
+            <span className="pj-identity-chip__value">
               {user.study_program?.name ?? '-'}
             </span>
           </div>
         </div>
+
+        <Badge tone="primary">
+          {user.study_program?.code ?? 'PJ'} • Kelas{' '}
+          {user.active_pj_assignment?.class_name ?? '-'}
+        </Badge>
       </section>
 
       {schedulesQuery.isLoading ? (
@@ -177,45 +162,43 @@ export function PjMySchedulesPage() {
                     }}
                   >
                     {item.academic_period?.name ?? 'Periode Aktif'} •{' '}
-                    {item.course?.sks ?? 0} SKS
+                    {item.course?.sks ?? 0} SKS •{' '}
+                    {item.student_class?.student_count ?? 0} Mahasiswa
                   </span>
                 </div>
 
                 <div className="pj-schedule-card__details">
                   <div className="pj-schedule-card__detail-row">
                     <UserCheck size={15} aria-hidden="true" />
-                    <span>
-                      {item.lecturer?.name ?? '-'} • NIP{' '}
-                      <span className="pj-mono">
-                        {item.lecturer?.nip ?? '-'}
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        alignItems: 'baseline',
+                        gap: '0 var(--space-2)',
+                      }}
+                    >
+                      <span>{item.lecturer?.name ?? '-'}</span>
+                      <span className="pj-schedule-card__sub-meta pj-mono">
+                        NIP {item.lecturer?.nip ?? '-'}
                       </span>
-                    </span>
+                    </div>
                   </div>
                   <div className="pj-schedule-card__detail-row">
                     <MapPin size={15} aria-hidden="true" />
                     <span>
-                      <strong className="pj-mono">{roomCode}</strong> —{' '}
-                      {slot.room?.name ?? '-'} ({slot.room?.building_name ?? ''}{' '}
-                      Lt. {slot.room?.floor ?? '-'})
+                      <strong className="pj-mono">{roomCode}</strong> •{' '}
+                      {slot.room?.building_name ?? ''} Lt.{' '}
+                      {slot.room?.floor ?? '-'}
                     </span>
                   </div>
                   <div className="pj-schedule-card__detail-row">
                     <Calendar size={15} aria-hidden="true" />
-                    <span>{slot.day_name}</span>
-                    <Clock
-                      size={15}
-                      style={{ marginLeft: '8px' }}
-                      aria-hidden="true"
-                    />
-                    <span className="pj-mono">
-                      {slot.start_time} – {slot.end_time}
-                    </span>
-                  </div>
-                  <div className="pj-schedule-card__detail-row">
-                    <Users size={15} aria-hidden="true" />
                     <span>
-                      Jumlah mahasiswa: {item.student_class?.student_count ?? 0}{' '}
-                      orang
+                      {slot.day_name} •{' '}
+                      <span className="pj-mono">
+                        {slot.start_time} – {slot.end_time}
+                      </span>
                     </span>
                   </div>
                 </div>

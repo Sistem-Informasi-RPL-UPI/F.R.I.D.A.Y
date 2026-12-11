@@ -81,6 +81,7 @@ export type CourtyardSlot =
       flex: number;
       hasFoldingWallLeft?: boolean;
       hasFoldingWallRight?: boolean;
+      subZones?: readonly string[];
     }
   | {
       kind: 'non-bookable';
@@ -874,7 +875,12 @@ export const FLOOR_PLANS: readonly FloorPlanLayout[] = [
     topRightSlot: { kind: 'room', roomCode: 'B.02.002', flex: 1 },
     bottomSlots: [
       { kind: 'room', roomCode: 'B.02.007', flex: 1 },
-      { kind: 'room', roomCode: 'B.02.009', flex: 1.45 },
+      {
+        kind: 'room',
+        roomCode: 'B.02.009',
+        flex: 1.45,
+        subZones: ['Ruang OP', 'Microteaching', 'Observer'],
+      },
       {
         kind: 'non-bookable',
         id: 'b-l2-kaprodi-mpgsd',
@@ -905,7 +911,12 @@ export const FLOOR_PLANS: readonly FloorPlanLayout[] = [
     topRightSlot: { kind: 'room', roomCode: 'B.03.002', flex: 1 },
     bottomSlots: [
       { kind: 'room', roomCode: 'B.03.007', flex: 1 },
-      { kind: 'room', roomCode: 'B.03.009', flex: 1.45 },
+      {
+        kind: 'room',
+        roomCode: 'B.03.009',
+        flex: 1.45,
+        subZones: ['Ruang OP', 'Microteaching', 'Observer'],
+      },
       { kind: 'room', roomCode: 'B.03.000', flex: 1.05 },
       { kind: 'room', roomCode: 'B.03.001', flex: 1.05 },
     ],

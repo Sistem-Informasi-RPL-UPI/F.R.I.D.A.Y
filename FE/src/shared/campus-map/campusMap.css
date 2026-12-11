@@ -1280,6 +1280,14 @@
   fill: var(--map-inactive-ink);
 }
 
+.rmb-floorplan-room--restricted .rmb-floorplan-room__subzone-divider {
+  stroke: var(--map-inactive-stroke);
+}
+
+.rmb-floorplan-room--restricted .rmb-floorplan-room__subzone-label {
+  fill: var(--map-inactive-ink);
+}
+
 .rmb-floorplan-room__session-bg {
   fill: var(--color-warning-soft);
   stroke: var(--color-warning);
@@ -1367,6 +1375,20 @@
   fill: var(--color-ink-primary);
 }
 
+.rmb-floorplan-room__subzone-divider {
+  stroke: var(--color-border-strong);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+  stroke-linecap: round;
+}
+
+.rmb-floorplan-room__subzone-label {
+  font-family: var(--font-heading);
+  font-size: 10px;
+  font-weight: 700;
+  fill: var(--color-ink-primary);
+}
+
 .rmb-floorplan-room__code-bg {
   fill: var(--color-primary-tint);
   stroke: var(--color-border);
@@ -1413,6 +1435,14 @@
 }
 
 .rmb-floorplan-room--selected .rmb-floorplan-room__title {
+  fill: var(--color-ink-inverse);
+}
+
+.rmb-floorplan-room--selected .rmb-floorplan-room__subzone-divider {
+  stroke: var(--color-secondary);
+}
+
+.rmb-floorplan-room--selected .rmb-floorplan-room__subzone-label {
   fill: var(--color-ink-inverse);
 }
 

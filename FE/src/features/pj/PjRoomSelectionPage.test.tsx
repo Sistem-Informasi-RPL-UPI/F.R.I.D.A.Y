@@ -75,20 +75,28 @@ describe('PjRoomSelectionPage (CampusMapSelector -> FloorPlanViewer -> RoomSched
     ) as HTMLSelectElement;
     expect(screen.getByLabelText(/Cari ruangan tujuan/i)).toBeTruthy();
 
-    // Switch floor via dropdown to Lantai 2 -> Akses corridor removed, Microteaching combined
+    // Switch floor via dropdown to Lantai 2 -> Akses corridor removed, Microteaching shows 3 sub-zones
     fireEvent.change(floorDropdown, { target: { value: '2' } });
     expect(screen.getByText(/Denah Gedung B — Lantai 2/i)).toBeTruthy();
     expect(screen.queryByText('Akses')).toBeNull();
+    const microLt2 = screen.getByTestId('floorplan-room-B.02.009');
+    expect(within(microLt2).getByText('Ruang OP')).toBeTruthy();
+    expect(within(microLt2).getByText('Microteaching')).toBeTruthy();
+    expect(within(microLt2).getByText('Observer')).toBeTruthy();
 
     // Switch floor to Lantai 4 -> B.04.005 is Ruang Perkuliahan (not Laboratorium Audio Visual)
     fireEvent.change(floorDropdown, { target: { value: '4' } });
     expect(screen.getByText(/Denah Gedung B — Lantai 4/i)).toBeTruthy();
     expect(screen.queryByText(/Laboratorium Audio Visual/i)).toBeNull();
 
-    // Switch floor to Lantai 3 -> Akses removed, click B.03.001 directly to open Step 3
+    // Switch floor to Lantai 3 -> Akses removed, B.03.009 shows 3 sub-zones, click B.03.001 directly to open Step 3
     fireEvent.change(floorDropdown, { target: { value: '3' } });
     expect(screen.getByText(/Denah Gedung B — Lantai 3/i)).toBeTruthy();
     expect(screen.queryByText('Akses')).toBeNull();
+    const microLt3 = screen.getByTestId('floorplan-room-B.03.009');
+    expect(within(microLt3).getByText('Ruang OP')).toBeTruthy();
+    expect(within(microLt3).getByText('Microteaching')).toBeTruthy();
+    expect(within(microLt3).getByText('Observer')).toBeTruthy();
 
     const roomOnFloorPlan = await screen.findByTestId(
       'floorplan-room-B.03.001',

@@ -182,51 +182,34 @@ export function PjMergeInboxPage() {
 
   return (
     <div className="pj-page">
-      <header className="pj-page-header">
-        <div>
-          <span className="pj-page-header__eyebrow">PENGGABUNGAN KELAS</span>
-          <h3 className="pj-page-header__title">
-            Inbox Persetujuan Gabung Kelas
-          </h3>
-          <p className="pj-page-header__desc">
-            Tinjau permintaan penggabungan kelas dari PJ kelas lain dengan mata
-            kuliah dan dosen yang sama sebelum diteruskan ke Admin Akademik.
-          </p>
-        </div>
-      </header>
-
       <Alert tone="info">
-        Persetujuan dari Anda sebagai PJ kelas penghuni tidak langsung mengubah
-        jadwal; pengajuan tetap menunggu ACC akhir Admin Akademik dan batas
-        waktu admin akan di-reset otomatis saat Anda menyetujui.
+        Persetujuan Anda akan diteruskan untuk ACC akhir Admin Akademik.
       </Alert>
 
       {/* Filter Bar */}
       <section className="pj-filter-bar" aria-label="Filter inbox gabung kelas">
-        <div className="pj-filter-group">
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-            <label
-              htmlFor="pj-merge-status-filter"
-              style={{
-                fontSize: 'var(--text-body-sm-size)',
-                fontWeight: 600,
-                color: 'var(--color-ink-secondary)',
-              }}
-            >
-              Filter Status Respons Anda
-            </label>
-            <select
-              id="pj-merge-status-filter"
-              className="pj-select"
-              value={hostStatusFilter}
-              onChange={(e) => setHostStatusFilter(e.target.value)}
-            >
-              <option value="">Semua Status</option>
-              <option value="pending">Menunggu Respons PJ Penghuni</option>
-              <option value="approved">Sudah Disetujui</option>
-              <option value="rejected">Sudah Ditolak</option>
-            </select>
-          </div>
+        <div className="pj-filter-group" style={{ alignItems: 'center' }}>
+          <label
+            htmlFor="pj-merge-status-filter"
+            style={{
+              fontSize: 'var(--text-body-sm-size)',
+              fontWeight: 600,
+              color: 'var(--color-ink-secondary)',
+            }}
+          >
+            Filter Status Respons Anda
+          </label>
+          <select
+            id="pj-merge-status-filter"
+            className="pj-select"
+            value={hostStatusFilter}
+            onChange={(e) => setHostStatusFilter(e.target.value)}
+          >
+            <option value="">Semua Status</option>
+            <option value="pending">Menunggu Respons PJ Penghuni</option>
+            <option value="approved">Sudah Disetujui</option>
+            <option value="rejected">Sudah Ditolak</option>
+          </select>
         </div>
       </section>
 

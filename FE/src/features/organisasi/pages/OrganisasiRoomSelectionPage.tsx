@@ -250,56 +250,17 @@ export function OrganisasiRoomSelectionPage() {
 
   return (
     <div className="org-page">
-      <header className="org-page-header">
-        <div>
-          <span className="org-page-header__eyebrow">
-            PEMINJAMAN RUANGAN ORGANISASI / ORMAWA (HYBRID)
-          </span>
-          <h3 className="org-page-header__title">
-            Pilih Gedung, Denah Lantai &amp; Ajukan Peminjaman
-          </h3>
-          <p className="org-page-header__desc">
-            Periksa ketersediaan ruangan secara real-time (terintegrasi jadwal
-            perkuliahan &amp; acara lain), pilih slot kosong, lalu unggah SPM
-            (PDF/JPG/PNG maks. 10 MB).
-          </p>
-        </div>
-
-        <div className="org-page-header__actions">
-          <Badge tone="primary">3 Gedung Aktif (A, B, E)</Badge>
-          <Link to="/organisasi/pengajuan">
-            <Button variant="outline" size="sm">
-              <span>Status &amp; Upload SIK</span>
-            </Button>
-          </Link>
-        </div>
-      </header>
-
-      {/* Context Banner Organisasi & Alur Hybrid */}
+      {/* Context Banner Organisasi */}
       <div className="org-context-bar">
         <div className="org-context-bar__identity">
-          <span className="org-meta-item__label">Akun Organisasi Aktif</span>
           <div className="org-context-bar__org-row">
+            <Badge tone="primary">Organisasi</Badge>
             <span className="org-context-bar__name">{currentUser.name}</span>
             <Badge tone="secondary">
               <span className="org-mono">
                 {currentUser.nim_nip ?? 'ORMAWA'}
               </span>
             </Badge>
-          </div>
-          <div className="org-workflow-pills" aria-label="Ringkasan Alur SIK">
-            <span className="org-workflow-pill">
-              <span className="org-workflow-pill__num">1</span>
-              <span>Ajukan Ruang + SPM</span>
-            </span>
-            <span className="org-workflow-pill">
-              <span className="org-workflow-pill__num">2</span>
-              <span>Surat Pengantar &amp; Urus SIK</span>
-            </span>
-            <span className="org-workflow-pill">
-              <span className="org-workflow-pill__num">3</span>
-              <span>Upload SIK &amp; Kode Bukti</span>
-            </span>
           </div>
         </div>
 
@@ -320,6 +281,12 @@ export function OrganisasiRoomSelectionPage() {
               onChange={(e) => setBookingDate(e.target.value)}
             />
           </div>
+
+          <Link to="/organisasi/pengajuan">
+            <Button variant="outline" size="sm">
+              <span>Status &amp; Upload SIK</span>
+            </Button>
+          </Link>
         </div>
       </div>
 

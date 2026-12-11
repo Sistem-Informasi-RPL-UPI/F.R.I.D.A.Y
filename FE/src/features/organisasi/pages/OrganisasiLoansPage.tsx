@@ -474,27 +474,18 @@ export function OrganisasiLoansPage() {
 
   return (
     <div className="org-page">
-      <header className="org-page-header">
-        <div>
-          <span className="org-page-header__eyebrow">
-            PEMANTAUAN PENGAJUAN ORGANISASI
-          </span>
-          <h3 className="org-page-header__title">
-            Status Peminjaman, Surat Pengantar &amp; Upload SIK
-          </h3>
-          <p className="org-page-header__desc">
-            Pantau progres verifikasi admin, perbaiki berkas bila diminta
-            revisi, unduh surat pengantar, unggah scan SIK, dan akses bukti
-            persetujuan resmi.
-          </p>
-        </div>
+      <div className="org-toolbar-row">
+        <p className="org-page-subtitle">
+          Pantau verifikasi berkas, unggah SIK, dan akses bukti persetujuan
+          ruangan.
+        </p>
 
         <Link to="/organisasi/ruangan">
-          <Button variant="primary" size="md">
+          <Button variant="primary" size="sm">
             + Ajukan Ruangan Baru
           </Button>
         </Link>
-      </header>
+      </div>
 
       {/* KPI Ringkasan Pengajuan */}
       <div className="org-kpi-grid" aria-label="Ringkasan Status Pengajuan">

@@ -46,17 +46,20 @@ function LivePjLayout({ user }: { user: AuthUser }) {
         <header className="mhs-header">
           <div className="mhs-header__left">
             <span className="mhs-header__subtitle">
-              {user.study_program?.name ?? 'UPI Kampus Cibiru'} • Jalur PJ Mata
-              Kuliah
+              Portal PJ • {user.study_program?.name ?? 'UPI Kampus Cibiru'}
             </span>
             <h2 className="mhs-header__title">{currentTitle}</h2>
           </div>
 
           <div className="mhs-header__right">
-            <Link to="/" className="mhs-header__admin-link">
+            <Link
+              to="/"
+              className="mhs-header__admin-link"
+              aria-label="Kembali ke Beranda"
+            >
               <span className="mhs-header__admin-badge">
                 <ArrowLeft size={14} strokeWidth={2} aria-hidden="true" />
-                <span>Kembali ke Beranda</span>
+                <span>Beranda</span>
               </span>
             </Link>
 

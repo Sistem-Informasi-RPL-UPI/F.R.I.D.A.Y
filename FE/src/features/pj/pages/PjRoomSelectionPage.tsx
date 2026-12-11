@@ -326,25 +326,6 @@ export function PjRoomSelectionPage() {
 
   return (
     <div className="pj-page">
-      <header className="pj-page-header">
-        <div>
-          <span className="pj-page-header__eyebrow">
-            PENGAJUAN PINDAH RUANGAN / JAM
-          </span>
-          <h3 className="pj-page-header__title">
-            Pilih Ruangan &amp; Cek Jadwal
-          </h3>
-          <p className="pj-page-header__desc">
-            Pilih gedung, lantai, dan ruangan untuk melihat jadwal ruangan
-            secara real-time, lalu pilih slot kosong atau ajukan gabung kelas.
-          </p>
-        </div>
-
-        <div className="pj-page-header__badges">
-          <Badge tone="primary">3 Gedung Aktif (A, B, E)</Badge>
-        </div>
-      </header>
-
       {/* Konteks Jadwal Asal + Tanggal Cek Jadwal */}
       {!selectedSchedule ? (
         <Alert tone="warning">
@@ -353,53 +334,42 @@ export function PjRoomSelectionPage() {
         </Alert>
       ) : (
         <div className="pj-context-bar">
-          <div>
-            <span className="pj-meta-item__label">Jadwal Kelas Asal</span>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 'var(--space-2)',
-                flexWrap: 'wrap',
-              }}
-            >
-              {schedules.length > 1 ? (
-                <select
-                  aria-label="Pilih sesi jadwal kelas"
-                  className="pj-select"
-                  value={selectedSchedule.schedule_entry_id}
-                  onChange={(e) => setSelectedEntryId(Number(e.target.value))}
-                >
-                  {schedules.map((s) => (
-                    <option
-                      key={s.schedule_entry_id}
-                      value={s.schedule_entry_id}
-                    >
-                      {s.course?.code} ({s.student_class?.name}) —{' '}
-                      {s.effective_slot.day_name} {s.effective_slot.start_time}–
-                      {s.effective_slot.end_time}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <strong>
-                  <span className="pj-mono">
-                    {selectedSchedule.course?.code}
-                  </span>{' '}
-                  — {selectedSchedule.course?.name} (Kelas{' '}
-                  {selectedSchedule.student_class?.name})
-                </strong>
-              )}
-              <Badge tone="secondary">
-                <span className="pj-mono">
-                  {selectedSchedule.effective_slot.room?.short_code ??
-                    selectedSchedule.effective_slot.room?.code}
-                </span>{' '}
-                • {selectedSchedule.effective_slot.day_name}{' '}
-                {selectedSchedule.effective_slot.start_time}–
-                {selectedSchedule.effective_slot.end_time}
-              </Badge>
-            </div>
+          <div className="pj-context-bar__main">
+            <Badge tone="primary">Jadwal Asal</Badge>
+            {schedules.length > 1 ? (
+              <select
+                aria-label="Pilih sesi jadwal kelas"
+                className="pj-select"
+                value={selectedSchedule.schedule_entry_id}
+                onChange={(e) => setSelectedEntryId(Number(e.target.value))}
+              >
+                {schedules.map((s) => (
+                  <option
+                    key={s.schedule_entry_id}
+                    value={s.schedule_entry_id}
+                  >
+                    {s.course?.code} ({s.student_class?.name}) —{' '}
+                    {s.effective_slot.day_name} {s.effective_slot.start_time}–
+                    {s.effective_slot.end_time}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <strong style={{ fontSize: '0.9375rem' }}>
+                <span className="pj-mono">{selectedSchedule.course?.code}</span>{' '}
+                — {selectedSchedule.course?.name} (Kelas{' '}
+                {selectedSchedule.student_class?.name})
+              </strong>
+            )}
+            <Badge tone="secondary">
+              <span className="pj-mono">
+                {selectedSchedule.effective_slot.room?.short_code ??
+                  selectedSchedule.effective_slot.room?.code}
+              </span>{' '}
+              • {selectedSchedule.effective_slot.day_name}{' '}
+              {selectedSchedule.effective_slot.start_time}–
+              {selectedSchedule.effective_slot.end_time}
+            </Badge>
           </div>
 
           <div className="pj-context-bar__controls">
@@ -427,13 +397,57 @@ export function PjRoomSelectionPage() {
         </div>
       )}
 
-      {/* Breadcrumb Navigasi Tahap (seragam dengan Peminjaman Barang) */}
-      <PjRoomBreadcrumb
-        activeStep={step}
-        canGoStep2={Boolean(selectedBuilding)}
-        canGoStep3={Boolean(selectedRoom)}
-        onNavigateStep={(target) => setStep(target)}
-      />
+      {/* Breadcrumb Navigasi Tahap + Ringkasan Okupansi Step 2 */}
+      <div className="pj-toolbar-row">
+        <PjRoomBreadcrumb
+          activeStep={step}
+          canGoStep2={Boolean(selectedBuilding)}
+          canGoStep3={Boolean(selectedRoom)}
+          onNavigateStep={(target) => setStep(target)}
+        />
+
+        {step === 2 && selectedBuilding && selectedFloor !== null && (
+          <div className="rmb-occupancy-panel__badges">
+            <Badge tone="accent">
+              <Clock
+                size={12}
+                style={{ marginRight: '4px' }}
+                aria-hidden="true"
+              />
+              {occupiedFloorRooms.length} Terpakai
+            </Badge>
+            <Badge tone="success">
+              <CheckCircle2
+                size={12}
+                style={{ marginRight: '4px' }}
+                aria-hidden="true"
+              />
+              {Math.max(0, floorRooms.length - occupiedFloorRooms.length)} Bebas
+            </Badge>
+            {occupiedFloorRooms.length > 0 && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setShowOccupiedList((prev) => !prev)}
+              >
+                <span>
+                  {showOccupiedList ? 'Tutup Terpakai' : 'Lihat Terpakai'}
+                </span>
+                <ChevronDown
+                  size={14}
+                  style={{
+                    transform: showOccupiedList
+                      ? 'rotate(180deg)'
+                      : 'rotate(0deg)',
+                    transition: 'transform var(--transition-fast)',
+                  }}
+                  aria-hidden="true"
+                />
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
 
       {/* Step Content */}
       <AnimatePresence mode="wait">
@@ -604,64 +618,16 @@ export function PjRoomSelectionPage() {
 
           {step === 2 && selectedBuilding && selectedFloor !== null && (
             <div className="rmb-step-panel">
-              <div className="rmb-occupancy-panel">
-                <div className="rmb-occupancy-panel__top">
-                  <div className="rmb-occupancy-panel__badges">
-                    <Badge tone="accent">
-                      <Clock
-                        size={12}
-                        style={{ marginRight: '4px' }}
-                        aria-hidden="true"
-                      />
-                      {occupiedFloorRooms.length} Ruangan Terpakai
-                    </Badge>
-                    <Badge tone="success">
-                      <CheckCircle2
-                        size={12}
-                        style={{ marginRight: '4px' }}
-                        aria-hidden="true"
-                      />
-                      {Math.max(
-                        0,
-                        floorRooms.length - occupiedFloorRooms.length,
-                      )}{' '}
-                      Bebas Jadwal Kuliah
-                    </Badge>
-                  </div>
-                  {occupiedFloorRooms.length > 0 && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setShowOccupiedList((prev) => !prev)}
-                    >
-                      <span>
-                        {showOccupiedList
-                          ? 'Tutup Daftar Terpakai'
-                          : 'Lihat Ruangan Terpakai'}
-                      </span>
-                      <ChevronDown
-                        size={14}
-                        style={{
-                          transform: showOccupiedList
-                            ? 'rotate(180deg)'
-                            : 'rotate(0deg)',
-                          transition: 'transform var(--transition-fast)',
-                        }}
-                        aria-hidden="true"
-                      />
-                    </Button>
-                  )}
-                </div>
-
-                <AnimatePresence initial={false}>
-                  {showOccupiedList && occupiedFloorRooms.length > 0 && (
-                    <motion.div
-                      initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: 'auto' }}
-                      exit={{ opacity: 0, height: 0 }}
-                      transition={{ duration: 0.2 }}
-                      style={{ overflow: 'hidden' }}
-                    >
+              <AnimatePresence initial={false}>
+                {showOccupiedList && occupiedFloorRooms.length > 0 && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: 'auto' }}
+                    exit={{ opacity: 0, height: 0 }}
+                    transition={{ duration: 0.2 }}
+                    style={{ overflow: 'hidden' }}
+                  >
+                    <div className="rmb-occupancy-panel">
                       <div className="rmb-occupied-list">
                         {occupiedFloorRooms.map((room) => {
                           const roomBlocks = buildAcademicBlocksForRoom(
@@ -706,10 +672,10 @@ export function PjRoomSelectionPage() {
                           );
                         })}
                       </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
 
               {floorPlan && (
                 <FloorPlanViewer

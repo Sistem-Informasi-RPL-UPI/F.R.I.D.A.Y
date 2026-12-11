@@ -98,6 +98,7 @@ interface RoomSlotProps {
   doorEdge?: DoorEdge;
   hasFoldingWallLeft?: boolean;
   hasFoldingWallRight?: boolean;
+  subZones?: readonly string[];
   isSelected: boolean;
   isHovered: boolean;
   isOccupied: boolean;
@@ -120,6 +121,7 @@ function FloorPlanRoomSlot({
   doorEdge = 'bottom-right',
   hasFoldingWallLeft = false,
   hasFoldingWallRight = false,
+  subZones,
   isSelected,
   isHovered,
   isOccupied,
@@ -322,24 +324,83 @@ function FloorPlanRoomSlot({
         </g>
       )}
 
-      {/* Nama Ruangan */}
-      <text
-        x={centerX}
-        y={startY}
-        textAnchor="middle"
-        fontSize={width < 180 ? 11.5 : undefined}
-        className="rmb-floorplan-room__title"
-      >
-        {lines.map((line, index) => (
-          <tspan
-            key={`${room.id}-line-${index}`}
-            x={centerX}
-            dy={index === 0 ? 0 : lineStep}
-          >
-            {line}
-          </tspan>
-        ))}
-      </text>
+      {/* Nama Ruangan atau Sub-Zona Ruangan */}
+      {subZones && subZones.length > 1 ? (
+        (() => {
+          const padX = 8;
+          const innerX = x + padX;
+          const innerWidth = width - padX * 2;
+          const zoneTopY = y + 38;
+          const zoneBottomY = y + height - 48;
+          const zoneMidY = (zoneTopY + zoneBottomY) / 2;
+          const colWidth = innerWidth / subZones.length;
+          const subMaxChars = Math.max(10, Math.floor((colWidth - 8) / 6.2));
+
+          return (
+            <g>
+              {subZones.slice(1).map((_, idx) => {
+                const divX = innerX + colWidth * (idx + 1);
+                return (
+                  <line
+                    key={`${room.id}-subdiv-${idx}`}
+                    x1={divX}
+                    y1={zoneTopY}
+                    x2={divX}
+                    y2={zoneBottomY}
+                    className="rmb-floorplan-room__subzone-divider"
+                  />
+                );
+              })}
+
+              {subZones.map((zoneLabel, idx) => {
+                const colCenterX = innerX + colWidth * (idx + 0.5);
+                const zLines = wrapRoomLabel(zoneLabel, subMaxChars);
+                const zLineStep = 13;
+                const startZoneY =
+                  zoneMidY - ((zLines.length - 1) * zLineStep) / 2 + 4;
+
+                return (
+                  <text
+                    key={`${room.id}-subzone-${idx}`}
+                    x={colCenterX}
+                    y={startZoneY}
+                    textAnchor="middle"
+                    className="rmb-floorplan-room__subzone-label"
+                  >
+                    {zLines.map((line, lIdx) => (
+                      <tspan
+                        key={`${room.id}-subzone-${idx}-l-${lIdx}`}
+                        x={colCenterX}
+                        dy={lIdx === 0 ? 0 : zLineStep}
+                      >
+                        {line}
+                      </tspan>
+                    ))}
+                  </text>
+                );
+              })}
+            </g>
+          );
+        })()
+      ) : (
+        <text
+          x={centerX}
+          y={startY}
+          textAnchor="middle"
+          fontSize={width < 180 ? 11.5 : undefined}
+          className="rmb-floorplan-room__title"
+        >
+          {lines.map((line, index) => (
+            <tspan
+              key={`${room.id}-line-${index}`}
+              x={centerX}
+              dy={index === 0 ? 0 : lineStep}
+            >
+              {line}
+            </tspan>
+          ))}
+        </text>
+      )}
 
       {/* Kode Resmi Ruangan */}
       <rect
@@ -537,6 +598,7 @@ export function FloorPlanViewer({
           doorEdge={doorEdge}
           hasFoldingWallLeft={slot.hasFoldingWallLeft}
           hasFoldingWallRight={slot.hasFoldingWallRight}
+          subZones={slot.subZones}
           isSelected={selectedRoomId === room.id}
           isHovered={hoveredRoomId === room.id}
           isOccupied={

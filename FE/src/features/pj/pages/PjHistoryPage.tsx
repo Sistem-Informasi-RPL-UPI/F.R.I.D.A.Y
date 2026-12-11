@@ -93,27 +93,17 @@ export function PjHistoryPage() {
 
   return (
     <div className="pj-page">
-      <header className="pj-page-header">
-        <div>
-          <span className="pj-page-header__eyebrow">
-            RIWAYAT PERUBAHAN JADWAL
-          </span>
-          <h3 className="pj-page-header__title">
-            Riwayat &amp; Status Pengajuan
-          </h3>
-          <p className="pj-page-header__desc">
-            Pantau status persetujuan pengajuan pindah jadwal sementara, pindah
-            permanen, maupun penggabungan kelas. Anda dapat membatalkan
-            pengajuan selama masih berstatus menunggu ACC.
-          </p>
-        </div>
+      <div className="pj-toolbar-row">
+        <p className="pj-page-subtitle">
+          Pantau status pengajuan pindah jadwal &amp; gabung kelas Anda.
+        </p>
         <Link to="/pj/ruangan">
-          <Button variant="primary" size="md">
-            <PlusCircle size={16} aria-hidden="true" />
+          <Button variant="primary" size="sm">
+            <PlusCircle size={15} aria-hidden="true" />
             <span>Ajukan Perubahan Baru</span>
           </Button>
         </Link>
-      </header>
+      </div>
 
       {/* KPI Ringkas */}
       <section className="pj-kpi-grid" aria-label="Ringkasan status pengajuan">
@@ -130,9 +120,7 @@ export function PjHistoryPage() {
           <span className="pj-kpi-card__value">{kpiCounts.approved}</span>
         </div>
         <div className="pj-kpi-card">
-          <span className="pj-kpi-card__label">
-            Ditolak / Batal / Kedaluwarsa
-          </span>
+          <span className="pj-kpi-card__label">Selesai / Lainnya</span>
           <span className="pj-kpi-card__value">{kpiCounts.ended}</span>
         </div>
       </section>
@@ -446,9 +434,9 @@ export function PjHistoryPage() {
                       }}
                       aria-hidden="true"
                     />
-                    Batas waktu persetujuan hingga{' '}
-                    <strong>{formatIsoDateTimeId(item.expires_at)}</strong>.
-                    Jika melewati tenggat, pengajuan otomatis kedaluwarsa.
+                    Tenggat ACC hingga{' '}
+                    <strong>{formatIsoDateTimeId(item.expires_at)}</strong>{' '}
+                    (otomatis kedaluwarsa jika terlewat).
                   </Alert>
                 )}
 
