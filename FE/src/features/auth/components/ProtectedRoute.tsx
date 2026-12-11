@@ -41,13 +41,18 @@ export function ProtectedRoute({ allowedRoles }: ProtectedRouteProps) {
       return <UnauthorizedPage />;
     }
     return (
-      <main style={{ maxWidth: '36rem', margin: '3rem auto', padding: '1rem' }}>
-        <Alert tone="danger">
-          Tidak dapat memeriksa sesi. Periksa koneksi dan coba lagi.
-        </Alert>
-        <Button type="button" onClick={() => void auth.refetch()}>
-          Coba lagi
-        </Button>
+      <main className="auth-error-state">
+        <div className="ds-card auth-error-state__card">
+          <Alert tone="danger">
+            Gagal terhubung ke server. Periksa koneksi internet Anda lalu coba
+            lagi.
+          </Alert>
+          <div className="auth-error-state__actions">
+            <Button type="button" onClick={() => void auth.refetch()}>
+              Coba lagi
+            </Button>
+          </div>
+        </div>
       </main>
     );
   }

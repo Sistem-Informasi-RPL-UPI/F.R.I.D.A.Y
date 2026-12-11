@@ -5197,3 +5197,53 @@ main {
   background-color: #1e1b4b !important;
   border-top: 2px solid #818cf8 !important;
 }
+
+.auth-loading {
+  max-width: none;
+  min-height: 100vh;
+  margin: 0;
+  padding: var(--space-6);
+  display: grid;
+  place-items: center;
+  background-color: var(--color-neutral);
+}
+
+.auth-loading__spinner {
+  color: var(--color-primary);
+  animation: auth-spin 0.8s linear infinite;
+}
+
+@keyframes auth-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-loading__spinner {
+    animation-duration: 2s;
+  }
+}
+
+.auth-error-state {
+  max-width: none;
+  min-height: 100vh;
+  margin: 0;
+  padding: var(--space-6);
+  display: grid;
+  place-items: center;
+  background-color: var(--color-neutral);
+}
+
+.auth-error-state__card {
+  width: 100%;
+  max-width: 28rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.auth-error-state__actions {
+  display: flex;
+  justify-content: flex-end;
+}

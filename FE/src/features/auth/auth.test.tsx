@@ -113,9 +113,9 @@ describe('Identity authentication, route guards, and auth pages', () => {
     });
 
     renderAuthRoutes('/peminjaman-ruangan');
-    expect(screen.getByRole('status').textContent).toContain(
-      'Memeriksa sesi Anda',
-    );
+    const status = screen.getByRole('status', { name: 'Memuat' });
+    expect(status).toBeTruthy();
+    expect(status.textContent).toBe('');
 
     await waitFor(() => {
       expect(
@@ -132,7 +132,7 @@ describe('Identity authentication, route guards, and auth pages', () => {
     renderAuthRoutes('/');
 
     await waitFor(() => {
-      expect(screen.getByText(/Tidak dapat memeriksa sesi/i)).toBeTruthy();
+      expect(screen.getByText(/Gagal terhubung ke server/i)).toBeTruthy();
     });
     expect(screen.getByRole('button', { name: 'Coba lagi' })).toBeTruthy();
   });
