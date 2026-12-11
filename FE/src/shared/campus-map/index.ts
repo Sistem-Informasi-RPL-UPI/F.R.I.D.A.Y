@@ -30,6 +30,7 @@ export {
 } from './campusRoomsApi';
 export {
   DAY_OPTIONS,
+  DEFAULT_BREAK_WINDOW,
   STANDARD_DEMO_TIME_SLOTS,
   buildAcademicBlocksForRoom,
   buildTimelineBarPosition,
@@ -42,6 +43,7 @@ export {
   formatIsoDateId,
   formatIsoDateTimeId,
   formatIsoDateToDayOfWeek,
+  getBreakTimeOverlap,
   getSlotVisualMeta,
   minutesToTime,
   timeToMinutes,

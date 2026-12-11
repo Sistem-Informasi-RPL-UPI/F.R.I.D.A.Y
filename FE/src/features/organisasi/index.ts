@@ -13,6 +13,8 @@ export {
   type RoomLoanSettingsItem,
   type RoomLoanStatus,
 } from './api/organisasiApi';
+export { OrganizationBookingPanel } from './components/OrganizationBookingPanel';
+export { OrgRoomBreadcrumb } from './components/OrgRoomBreadcrumb';
 export { OrganisasiLayout } from './components/OrganisasiLayout';
 export { OrganisasiApprovalProofPage } from './pages/OrganisasiApprovalProofPage';
 export { OrganisasiLoansPage } from './pages/OrganisasiLoansPage';

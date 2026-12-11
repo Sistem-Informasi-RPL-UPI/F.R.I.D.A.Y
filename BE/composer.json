@@ -34,7 +34,7 @@
         }
     },
     "scripts": {
-        "dev": "@php artisan serve --host=localhost --port=8000 --no-interaction",
+        "dev": "@php -d upload_max_filesize=16M -d post_max_size=24M artisan serve --host=localhost --port=8000 --no-interaction",
         "test": "@php vendor/pestphp/pest/bin/pest",
         "format": "@php vendor/laravel/pint/builds/pint",
         "format:check": "@php vendor/laravel/pint/builds/pint --test",

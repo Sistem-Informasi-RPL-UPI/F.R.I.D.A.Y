@@ -121,6 +121,7 @@ export interface OrgNotificationItem {
 
 export interface SubmitOrgRoomLoanPayload {
   room_id: number;
+  room_ids?: number[];
   event_name: string;
   organization_name?: string;
   pic_name: string;
@@ -135,6 +136,7 @@ export interface SubmitOrgRoomLoanPayload {
   notes?: string;
   spm_file: File;
   room_summary?: RoomSummary;
+  room_summaries?: RoomSummary[];
 }
 
 export interface ReviseOrgRoomLoanPayload {
@@ -611,84 +613,116 @@ export async function fetchMyRoomLoanDetail(
 
 export async function submitOrganizationRoomLoan(
   payload: SubmitOrgRoomLoanPayload,
-): Promise<RoomLoanItem> {
+): Promise<RoomLoanItem[]> {
+  const targetRoomIds =
+    payload.room_ids && payload.room_ids.length > 0
+      ? payload.room_ids
+      : [payload.room_id];
+
   if (!shouldUseBackendApi()) {
-    const nextId =
-      Math.max(500, ...demoRoomLoansStore.map((item) => item.id)) + 1;
-    const spmDoc: RoomLoanDocumentItem = {
-      id: Date.now(),
-      room_loan_id: nextId,
-      document_type: 'spm',
-      document_type_label: 'Surat Permohonan (SPM)',
-      version: 1,
-      is_current: true,
-      original_filename: payload.spm_file.name,
-      mime_type: payload.spm_file.type || 'application/pdf',
-      size_bytes: payload.spm_file.size,
-      download_url: `/api/v1/room-loan-documents/${Date.now()}/download`,
-      uploaded_by: { id: 3, name: DEMO_ORGANISASI_USER.name },
-      created_at: new Date().toISOString(),
-    };
+    const summaries =
+      payload.room_summaries && payload.room_summaries.length > 0
+        ? payload.room_summaries
+        : targetRoomIds.map((id) =>
+            payload.room_summary && payload.room_summary.id === id
+              ? payload.room_summary
+              : payload.room_summary ?? null,
+          );
+
     const startTime = payload.start_time ?? '09:30';
     const endTime = payload.end_time ?? '11:10';
-    const created: RoomLoanItem = {
-      id: nextId,
-      approval_code: null,
-      is_approval_valid: false,
-      user_id: DEMO_ORGANISASI_USER.id,
-      room_id: payload.room_id,
-      event_name: payload.event_name,
-      organization_name: payload.organization_name || DEMO_ORGANISASI_USER.name,
-      pic_name: payload.pic_name,
-      pic_phone: payload.pic_phone,
-      purpose: payload.event_name,
-      event_description: payload.event_description ?? null,
-      booking_date: payload.booking_date,
-      day_of_week: formatIsoDateToDayOfWeek(payload.booking_date),
-      day_name: getDayNameFromDate(payload.booking_date),
-      start_time: startTime,
-      end_time: endTime,
-      time_input_mode: payload.time_input_mode,
-      start_at: `${payload.booking_date}T${startTime}:00Z`,
-      end_at: `${payload.booking_date}T${endTime}:00Z`,
-      attendee_count: payload.attendee_count,
-      status: 'pending_verification',
-      status_label: 'Menunggu Verifikasi',
-      is_holding_slot: true,
-      has_surat_pengantar: false,
-      revision_stage: null,
-      revision_note: null,
-      rejection_reason: null,
-      notes: payload.notes ?? null,
-      verified_at: null,
-      sik_submitted_at: null,
-      sik_verified_at: null,
-      sik_deadline_at: null,
-      expires_at: new Date(Date.now() + 3 * 86400_000).toISOString(),
-      reviewed_at: null,
-      created_at: new Date().toISOString(),
-      room: payload.room_summary ?? null,
-      user: {
-        id: DEMO_ORGANISASI_USER.id,
-        name: DEMO_ORGANISASI_USER.name,
-        email: DEMO_ORGANISASI_USER.email,
-      },
-      reviewer: null,
-      verifier: null,
-      sik_verifier: null,
-      documents: [spmDoc],
-    };
-    demoRoomLoansStore = [created, ...demoRoomLoansStore];
-    pushDemoOrgNotification(
-      created,
-      `Pengajuan "${created.event_name}" berhasil dikirim dan menunggu verifikasi admin.`,
-    );
-    return created;
+    let maxId = Math.max(500, ...demoRoomLoansStore.map((item) => item.id));
+    const createdItems: RoomLoanItem[] = [];
+
+    for (let i = 0; i < targetRoomIds.length; i++) {
+      maxId += 1;
+      const roomId = targetRoomIds[i];
+      const summary = summaries[i] ?? null;
+      const docId = Date.now() + i;
+      const spmDoc: RoomLoanDocumentItem = {
+        id: docId,
+        room_loan_id: maxId,
+        document_type: 'spm',
+        document_type_label: 'Surat Permohonan (SPM)',
+        version: 1,
+        is_current: true,
+        original_filename: payload.spm_file.name,
+        mime_type: payload.spm_file.type || 'application/pdf',
+        size_bytes: payload.spm_file.size,
+        download_url: `/api/v1/room-loan-documents/${docId}/download`,
+        uploaded_by: { id: 3, name: DEMO_ORGANISASI_USER.name },
+        created_at: new Date().toISOString(),
+      };
+
+      const created: RoomLoanItem = {
+        id: maxId,
+        approval_code: null,
+        is_approval_valid: false,
+        user_id: DEMO_ORGANISASI_USER.id,
+        room_id: roomId,
+        event_name: payload.event_name,
+        organization_name:
+          payload.organization_name || DEMO_ORGANISASI_USER.name,
+        pic_name: payload.pic_name,
+        pic_phone: payload.pic_phone,
+        purpose: payload.event_name,
+        event_description: payload.event_description ?? null,
+        booking_date: payload.booking_date,
+        day_of_week: formatIsoDateToDayOfWeek(payload.booking_date),
+        day_name: getDayNameFromDate(payload.booking_date),
+        start_time: startTime,
+        end_time: endTime,
+        time_input_mode: payload.time_input_mode,
+        start_at: `${payload.booking_date}T${startTime}:00Z`,
+        end_at: `${payload.booking_date}T${endTime}:00Z`,
+        attendee_count: payload.attendee_count,
+        status: 'pending_verification',
+        status_label: 'Menunggu Verifikasi',
+        is_holding_slot: true,
+        has_surat_pengantar: false,
+        revision_stage: null,
+        revision_note: null,
+        rejection_reason: null,
+        notes: payload.notes ?? null,
+        verified_at: null,
+        sik_submitted_at: null,
+        sik_verified_at: null,
+        sik_deadline_at: null,
+        expires_at: new Date(Date.now() + 3 * 86400_000).toISOString(),
+        reviewed_at: null,
+        created_at: new Date().toISOString(),
+        room: summary,
+        user: {
+          id: DEMO_ORGANISASI_USER.id,
+          name: DEMO_ORGANISASI_USER.name,
+          email: DEMO_ORGANISASI_USER.email,
+        },
+        reviewer: null,
+        verifier: null,
+        sik_verifier: null,
+        documents: [spmDoc],
+      };
+
+      demoRoomLoansStore = [created, ...demoRoomLoansStore];
+      pushDemoOrgNotification(
+        created,
+        `Pengajuan "${created.event_name}" berhasil dikirim dan menunggu verifikasi admin.`,
+      );
+      createdItems.push(created);
+    }
+
+    return createdItems;
   }
 
   await ensureCsrfCookie();
   const fd = new FormData();
-  fd.append('room_id', String(payload.room_id));
+  if (targetRoomIds.length > 1) {
+    for (const id of targetRoomIds) {
+      fd.append('room_ids[]', String(id));
+    }
+  } else {
+    fd.append('room_id', String(targetRoomIds[0]));
+  }
   fd.append('event_name', payload.event_name);
   if (payload.organization_name) {
     fd.append('organization_name', payload.organization_name);
@@ -714,14 +748,14 @@ export async function submitOrganizationRoomLoan(
   }
   fd.append('spm_file', payload.spm_file);
 
-  const res = await apiRequest<{ data: RoomLoanItem }>(
+  const res = await apiRequest<{ data: RoomLoanItem | RoomLoanItem[] }>(
     '/api/v1/organisasi/room-loans',
     {
       method: 'POST',
       body: fd,
     },
   );
-  return res.data;
+  return Array.isArray(res.data) ? res.data : [res.data];
 }
 
 export async function reviseOrganizationRoomLoan(

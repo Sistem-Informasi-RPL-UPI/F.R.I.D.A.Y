@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import clsx from 'clsx';
 import {
   AlertTriangle,
   Calendar,
@@ -10,6 +11,7 @@ import {
   Info,
   Loader2,
   MapPin,
+  PlusCircle,
   ShieldCheck,
   Upload,
   Users,
@@ -482,7 +484,8 @@ export function OrganisasiLoansPage() {
 
         <Link to="/organisasi/ruangan">
           <Button variant="primary" size="sm">
-            + Ajukan Ruangan Baru
+            <PlusCircle size={15} aria-hidden="true" />
+            <span>Ajukan Ruangan Baru</span>
           </Button>
         </Link>
       </div>
@@ -518,7 +521,7 @@ export function OrganisasiLoansPage() {
               type="button"
               role="tab"
               aria-selected={isActive}
-              className={`org-tab-btn ${isActive ? 'org-tab-btn--active' : ''}`}
+              className={clsx('org-tab-btn', isActive && 'org-tab-btn--active')}
               onClick={() => setActiveTab(tab.key)}
             >
               <span>{tab.label}</span>
@@ -531,7 +534,7 @@ export function OrganisasiLoansPage() {
       {loansQuery.isLoading ? (
         <Card>
           <div className="org-loading-box">
-            <Loader2 size={18} className="pj-spin" aria-hidden="true" />
+            <Loader2 size={18} className="org-spin" aria-hidden="true" />
             <span>Memuat daftar pengajuan peminjaman ruangan...</span>
           </div>
         </Card>

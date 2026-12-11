@@ -16,6 +16,7 @@ use App\Modules\ScheduleChanges\Services\RoomAvailabilityService;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -32,7 +33,30 @@ class OrganizationRoomLoanService
      */
     public function submit(User $organization, array $payload, UploadedFile $spmFile): RoomLoan
     {
-        $loan = DB::transaction(function () use ($organization, $payload, $spmFile): RoomLoan {
+        return $this->submitBatch($organization, [
+            ...$payload,
+            'room_ids' => [(int) $payload['room_id']],
+        ], $spmFile)->firstOrFail();
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return Collection<int, RoomLoan>
+     */
+    public function submitBatch(User $organization, array $payload, UploadedFile $spmFile): Collection
+    {
+        $rawRoomIds = $payload['room_ids'] ?? (isset($payload['room_id']) ? [$payload['room_id']] : []);
+        $roomIds = array_values(array_unique(array_map('intval', is_array($rawRoomIds) ? $rawRoomIds : [])));
+
+        if ($roomIds === []) {
+            throw new RoomLoanDomainException(
+                'Pilih minimal satu ruangan untuk peminjaman.',
+                'room_required',
+                422,
+            );
+        }
+
+        $loans = DB::transaction(function () use ($organization, $payload, $spmFile, $roomIds): Collection {
             $bookingDate = Carbon::parse((string) $payload['booking_date'])->startOfDay();
             $bookingDateString = $bookingDate->toDateString();
 
@@ -51,44 +75,7 @@ class OrganizationRoomLoanService
 
             $startAt = Carbon::parse($bookingDateString.' '.$startTime);
             $endAt = Carbon::parse($bookingDateString.' '.$endTime);
-
-            $room = Room::query()
-                ->whereKey((int) $payload['room_id'])
-                ->lockForUpdate()
-                ->firstOrFail();
-
-            if (! $room->is_active || ! $room->is_bookable) {
-                throw new RoomLoanDomainException(
-                    'Ruangan sedang tidak tersedia untuk peminjaman.',
-                    'room_unavailable',
-                    422,
-                );
-            }
-
             $attendeeCount = (int) $payload['attendee_count'];
-            if ($attendeeCount > $room->capacity) {
-                throw new RoomLoanDomainException(
-                    "Jumlah peserta ({$attendeeCount}) melebihi kapasitas maksimal ruangan ({$room->capacity} orang).",
-                    'room_capacity_exceeded',
-                    422,
-                );
-            }
-
-            $conflictResult = $this->availabilityService->checkRoomLoanConflicts(
-                room: $room,
-                bookingDate: $bookingDate,
-                startTime: $startTime,
-                endTime: $endTime,
-            );
-
-            if ($conflictResult['has_conflict']) {
-                throw new RoomLoanDomainException(
-                    'Slot ruangan sudah terpakai atau bertabrakan dengan jadwal lain.',
-                    'slot_already_taken',
-                    409,
-                    ['conflicts' => $conflictResult['conflicts']],
-                );
-            }
 
             $deadlineDays = SystemSetting::getOrgAdminReviewDeadlineBusinessDays();
             $expiresAt = $this->capDeadlineToEventStart(
@@ -101,46 +88,106 @@ class OrganizationRoomLoanService
                 ? trim((string) $payload['organization_name'])
                 : $organization->name;
 
-            $loan = RoomLoan::query()->create([
-                'approval_code' => null,
-                'user_id' => $organization->id,
-                'room_id' => $room->id,
-                'event_name' => $eventName,
-                'organization_name' => $organizationName,
-                'pic_name' => trim((string) $payload['pic_name']),
-                'pic_phone' => trim((string) $payload['pic_phone']),
-                'purpose' => $eventName,
-                'event_description' => $payload['event_description'] ?? null,
-                'booking_date' => $bookingDateString,
-                'start_time' => $startTime,
-                'end_time' => $endTime,
-                'time_input_mode' => $timeInputMode,
-                'start_at' => $startAt,
-                'end_at' => $endAt,
-                'attendee_count' => $attendeeCount,
-                'status' => RoomLoanStatus::PendingVerification->value,
-                'expires_at' => $expiresAt,
-                'notes' => $payload['notes'] ?? null,
-            ]);
+            $sortedRoomIds = $roomIds;
+            sort($sortedRoomIds);
+            $roomsById = Room::query()
+                ->whereIn('id', $sortedRoomIds)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
 
-            $this->documentService->storeDocument(
-                loan: $loan,
-                file: $spmFile,
-                type: RoomLoanDocumentType::Spm,
-                uploader: $organization,
-            );
+            $createdLoans = collect();
 
-            return $loan->load($this->defaultRelations());
+            foreach ($roomIds as $roomId) {
+                $room = $roomsById->get($roomId);
+                if ($room === null) {
+                    throw new RoomLoanDomainException(
+                        'Ruangan tidak ditemukan.',
+                        'room_unavailable',
+                        422,
+                    );
+                }
+
+                $roomLabel = $room->short_code ?? $room->code;
+
+                if (! $room->is_active || ! $room->is_bookable) {
+                    throw new RoomLoanDomainException(
+                        "Ruangan {$roomLabel} sedang tidak tersedia untuk peminjaman.",
+                        'room_unavailable',
+                        422,
+                    );
+                }
+
+                if ($attendeeCount > $room->capacity) {
+                    throw new RoomLoanDomainException(
+                        "Jumlah peserta ({$attendeeCount}) melebihi kapasitas maksimal ruangan {$roomLabel} ({$room->capacity} orang).",
+                        'room_capacity_exceeded',
+                        422,
+                    );
+                }
+
+                $conflictResult = $this->availabilityService->checkRoomLoanConflicts(
+                    room: $room,
+                    bookingDate: $bookingDate,
+                    startTime: $startTime,
+                    endTime: $endTime,
+                );
+
+                if ($conflictResult['has_conflict']) {
+                    throw new RoomLoanDomainException(
+                        "Slot ruangan {$roomLabel} sudah terpakai atau bertabrakan dengan jadwal lain.",
+                        'slot_already_taken',
+                        409,
+                        ['conflicts' => $conflictResult['conflicts']],
+                    );
+                }
+
+                $loan = RoomLoan::query()->create([
+                    'approval_code' => null,
+                    'user_id' => $organization->id,
+                    'room_id' => $room->id,
+                    'event_name' => $eventName,
+                    'organization_name' => $organizationName,
+                    'pic_name' => trim((string) $payload['pic_name']),
+                    'pic_phone' => trim((string) $payload['pic_phone']),
+                    'purpose' => $eventName,
+                    'event_description' => $payload['event_description'] ?? null,
+                    'booking_date' => $bookingDateString,
+                    'start_time' => $startTime,
+                    'end_time' => $endTime,
+                    'time_input_mode' => $timeInputMode,
+                    'start_at' => $startAt,
+                    'end_at' => $endAt,
+                    'attendee_count' => $attendeeCount,
+                    'status' => RoomLoanStatus::PendingVerification->value,
+                    'expires_at' => $expiresAt,
+                    'notes' => $payload['notes'] ?? null,
+                ]);
+
+                $this->documentService->storeDocument(
+                    loan: $loan,
+                    file: $spmFile,
+                    type: RoomLoanDocumentType::Spm,
+                    uploader: $organization,
+                );
+
+                $createdLoans->push($loan->load($this->defaultRelations()));
+            }
+
+            return $createdLoans;
         });
 
-        $roomCode = $loan->room?->short_code ?? $loan->room?->code ?? 'Ruangan';
-        $eventName = $loan->event_name ?? $loan->purpose;
-        $this->sendStatusNotification(
-            $loan,
-            "Pengajuan peminjaman {$roomCode} untuk kegiatan \"{$eventName}\" berhasil dikirim dan menunggu verifikasi admin.",
-        );
+        foreach ($loans as $loan) {
+            $roomCode = $loan->room?->short_code ?? $loan->room?->code ?? 'Ruangan';
+            $eventName = $loan->event_name ?? $loan->purpose;
+            $this->sendStatusNotification(
+                $loan,
+                "Pengajuan peminjaman {$roomCode} untuk kegiatan \"{$eventName}\" berhasil dikirim dan menunggu verifikasi admin.",
+            );
+        }
 
-        return $loan;
+        return $loans;
     }
 
     public function verifyInitial(
@@ -743,9 +790,9 @@ class OrganizationRoomLoanService
             }
 
             foreach ($slots as $index => $slot) {
-                if (! $slot->is_active || $slot->is_break || $slot->day_of_week !== $targetDayOfWeek) {
+                if (! $slot->is_active || $slot->day_of_week !== $targetDayOfWeek) {
                     throw new RoomLoanDomainException(
-                        'Blok waktu harus aktif, bukan jam istirahat, dan sesuai hari pelaksanaan.',
+                        'Blok waktu harus aktif dan sesuai hari pelaksanaan.',
                         'invalid_time_slots',
                         422,
                     );

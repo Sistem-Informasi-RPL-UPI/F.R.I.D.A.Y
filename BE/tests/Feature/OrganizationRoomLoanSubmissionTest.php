@@ -596,3 +596,38 @@ it('enforces bidirectional conflict detection between academic/PJ schedules and 
 
     expect(DB::table('room_loans')->where('id', '>', 0)->count())->toBeGreaterThanOrEqual(2);
 });
+
+it('supports multi-room batch booking and break-time booking for organization', function (): void {
+    $fx = createOrgRoomLoanFixture();
+    $date = '2026-12-16';
+
+    $breakSlot = \App\Modules\Academic\Models\TimeSlot::query()->create([
+        'day_of_week' => 3,
+        'slot_order' => 99,
+        'start_time' => '12:00:00',
+        'end_time' => '13:00:00',
+        'label' => 'Istirahat 12:00 - 13:00',
+        'is_break' => true,
+        'is_active' => true,
+    ]);
+
+    // Multi-room batch submission across room1 & room2 including break slot
+    $batchResponse = $this->actingAs($fx['organisasiA'])
+        ->postJson('/api/v1/organisasi/room-loans', [
+            'room_ids' => [$fx['room1']->id, $fx['room2']->id],
+            'event_name' => 'Festival Kampus Multi Ruang',
+            'pic_name' => 'Dina Amelia',
+            'pic_phone' => '081234567899',
+            'booking_date' => $date,
+            'time_slot_ids' => [$breakSlot->id],
+            'attendee_count' => 25,
+            'spm_file' => fakeValidPdf('spm-multi.pdf'),
+        ])
+        ->assertCreated();
+
+    $batchResponse
+        ->assertJsonPath('meta.count', 2)
+        ->assertJsonCount(2, 'data');
+
+    expect(RoomLoan::query()->where('event_name', 'Festival Kampus Multi Ruang')->count())->toBe(2);
+});

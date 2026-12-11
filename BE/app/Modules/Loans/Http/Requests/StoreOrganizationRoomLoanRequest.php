@@ -18,7 +18,9 @@ class StoreOrganizationRoomLoanRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'room_id' => ['required', 'integer', 'exists:rooms,id'],
+            'room_id' => ['required_without:room_ids', 'nullable', 'integer', 'exists:rooms,id'],
+            'room_ids' => ['required_without:room_id', 'nullable', 'array', 'min:1', 'max:20'],
+            'room_ids.*' => ['integer', 'distinct', 'exists:rooms,id'],
             'event_name' => ['required', 'string', 'max:180'],
             'organization_name' => ['nullable', 'string', 'max:150'],
             'pic_name' => ['required', 'string', 'max:120'],

@@ -5,16 +5,15 @@ import {
   ArrowRight,
   Building2,
   Calendar,
-  Check,
+  CheckCircle2,
+  ChevronDown,
   Clock,
   Layers,
-  Loader2,
   MapPin,
   Search,
-  Users,
   X,
 } from 'lucide-react';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
@@ -24,20 +23,24 @@ import {
   CampusMapSelector,
   FloorPlanViewer,
   SharedRoomScheduleTimeline,
+  buildAcademicBlocksForRoom,
   buildBookableRooms,
   computeOccupiedRoomIdsForDate,
   computeRoomSessionCountsForDate,
   fetchBackendScheduledCourses,
   fetchBookableRoomsFromApi,
+  formatIsoDateToDayOfWeek,
+  getDayNameFromDate,
   getDefaultFloorForBuilding,
   getFloorPlan,
   getTodayIsoDate,
   type AvailabilityTimeSlot,
   type BookableBuildingId,
   type BookableRoom,
+  type RoomAvailabilityResponse,
 } from '../../../shared/campus-map';
 import { useJadwalStore } from '../../../shared/jadwal';
-import { Alert, Badge, Button, Card, Input } from '../../../shared/ui';
+import { Badge, Button, Card, Input } from '../../../shared/ui';
 import { useCurrentUser } from '../../auth';
 import {
   DEMO_ORGANISASI_USER,
@@ -46,7 +49,8 @@ import {
   submitOrganizationRoomLoan,
   type SubmitOrgRoomLoanPayload,
 } from '../api/organisasiApi';
-import { OrganizationBookingModal } from '../components/OrganizationBookingModal';
+import { OrgRoomBreadcrumb } from '../components/OrgRoomBreadcrumb';
+import { OrganizationBookingPanel } from '../components/OrganizationBookingPanel';
 
 type SelectionStep = 1 | 2 | 3;
 
@@ -75,14 +79,23 @@ export function OrganisasiRoomSelectionPage() {
   const [hoveredBuildingId, setHoveredBuildingId] =
     useState<BookableBuildingId | null>(null);
   const [selectedFloor, setSelectedFloor] = useState<number>(1);
-  const [selectedRoom, setSelectedRoom] = useState<BookableRoom | null>(null);
+  const [selectedRooms, setSelectedRooms] = useState<BookableRoom[]>([]);
+  const [inspectedRoomId, setInspectedRoomId] = useState<string | null>(null);
   const [hoveredRoomId, setHoveredRoomId] = useState<string | null>(null);
   const [roomSearch, setRoomSearch] = useState('');
+  const [showOccupiedList, setShowOccupiedList] = useState(false);
   const [bookingDate, setBookingDate] = useState<string>(getTodayIsoDate());
   const [apiRooms, setApiRooms] = useState<BookableRoom[] | null>(null);
 
-  const [modalOpen, setModalOpen] = useState(false);
-  const [initialSlotId, setInitialSlotId] = useState<number | null>(null);
+  const [selectedSlotId, setSelectedSlotId] = useState<number | null>(null);
+
+  const selectedRoom = useMemo(
+    () =>
+      selectedRooms.find((r) => r.id === inspectedRoomId) ??
+      selectedRooms[0] ??
+      null,
+    [selectedRooms, inspectedRoomId],
+  );
 
   const fallbackRooms = useMemo(
     () => buildBookableRooms(jadwalRooms),
@@ -174,11 +187,31 @@ export function OrganisasiRoomSelectionPage() {
     [allRooms],
   );
 
+  const targetDayOfWeek = formatIsoDateToDayOfWeek(bookingDate);
+
+  const occupiedFloorRooms = useMemo(
+    () =>
+      floorRooms.filter((room) => {
+        const hasSession = (roomSessionCountById.get(room.id) ?? 0) > 0;
+        const hasJadwal =
+          room.jadwalRoomId !== undefined &&
+          occupiedRoomIds.has(room.jadwalRoomId);
+        return hasSession || hasJadwal;
+      }),
+    [floorRooms, roomSessionCountById, occupiedRoomIds],
+  );
+
+  const highlightedRoomIds = useMemo(() => {
+    if (!roomSearch.trim()) return undefined;
+    return new Set(filteredFloorRooms.map((r) => r.id));
+  }, [filteredFloorRooms, roomSearch]);
+
   const resolvedRoomId = useMemo(() => {
     if (!selectedRoom) return null;
     if (selectedRoom.backendRoomId) return selectedRoom.backendRoomId;
     const match = selectedRoom.id.match(/(\d+)$/);
-    return match ? Number(match[1]) : 1;
+    const parsed = match ? Number(match[1]) : 1;
+    return parsed > 0 ? parsed : 1;
   }, [selectedRoom]);
 
   const availabilityQuery = useQuery({
@@ -199,7 +232,7 @@ export function OrganisasiRoomSelectionPage() {
         },
         bookingDate,
       ),
-    enabled: step === 3 && Boolean(selectedRoom && resolvedRoomId),
+    enabled: step === 3 && selectedRoom !== null && resolvedRoomId !== null,
   });
 
   function handleSelectBuilding(buildingId: BookableBuildingId) {
@@ -209,10 +242,15 @@ export function OrganisasiRoomSelectionPage() {
       setSelectedFloor(
         building ? getDefaultFloorForBuilding(building, roomsForBld) : 1,
       );
-      setSelectedRoom(null);
+      setSelectedRoomIdReset();
       setRoomSearch('');
     }
     setSelectedBuildingId(buildingId);
+  }
+
+  function setSelectedRoomIdReset() {
+    setSelectedRooms([]);
+    setInspectedRoomId(null);
   }
 
   function handleQuickProceed(
@@ -227,32 +265,53 @@ export function OrganisasiRoomSelectionPage() {
 
     setSelectedBuildingId(buildingId);
     setSelectedFloor(nextFloor);
-    setSelectedRoom(null);
+    setSelectedRoomIdReset();
     setRoomSearch('');
     setStep(2);
   }
 
   function handleSelectRoom(room: BookableRoom) {
-    setSelectedRoom(room);
+    if (room.learningOnly) return;
+    setSelectedFloor(room.floor);
+    setSelectedRooms([room]);
+    setInspectedRoomId(room.id);
+    setSelectedSlotId(null);
+    setRoomSearch('');
     setStep(3);
   }
 
+  function handleAddRoom(room: BookableRoom) {
+    setSelectedRooms((prev) =>
+      prev.some((item) => item.id === room.id) ? prev : [...prev, room],
+    );
+    setInspectedRoomId(room.id);
+  }
+
+  function handleRemoveRoom(roomId: string) {
+    setSelectedRooms((prev) => {
+      if (prev.length <= 1) return prev;
+      const next = prev.filter((item) => item.id !== roomId);
+      if (inspectedRoomId === roomId) {
+        setInspectedRoomId(next[0]?.id ?? null);
+      }
+      return next;
+    });
+  }
+
   function handleSelectEmptySlot(slot: AvailabilityTimeSlot) {
-    setInitialSlotId(slot.id);
-    setModalOpen(true);
+    setSelectedSlotId(slot.id);
   }
 
   async function handleSubmitBooking(payload: SubmitOrgRoomLoanPayload) {
-    await submitOrganizationRoomLoan(payload);
+    const created = await submitOrganizationRoomLoan(payload);
     toast.success(
-      'Pengajuan peminjaman ruangan berhasil dikirim dan slot telah ditahan.',
+      created.length > 1
+        ? `Pengajuan peminjaman ${created.length} ruangan berhasil dikirim dan slot telah ditahan.`
+        : 'Pengajuan peminjaman ruangan berhasil dikirim dan slot telah ditahan.',
     );
     await Promise.all([
       queryClient.invalidateQueries({
-        queryKey: ORGANISASI_QUERY_KEYS.roomAvailability(
-          resolvedRoomId,
-          bookingDate,
-        ),
+        queryKey: ['organisasi', 'room-availability'],
       }),
       queryClient.invalidateQueries({
         queryKey: ['organisasi', 'room-loans'],
@@ -262,6 +321,33 @@ export function OrganisasiRoomSelectionPage() {
       }),
     ]);
   }
+
+  const fallbackAvailability = useMemo<RoomAvailabilityResponse>(
+    () => ({
+      room: selectedRoom
+        ? {
+            id: resolvedRoomId ?? 1,
+            code: selectedRoom.code,
+            short_code: selectedRoom.shortCode ?? null,
+            name: selectedRoom.name,
+            floor: selectedRoom.floor,
+            capacity: selectedRoom.capacity,
+            room_type: selectedRoom.category,
+          }
+        : null,
+      mode: 'date',
+      date: bookingDate,
+      day_of_week: targetDayOfWeek,
+      day_name: getDayNameFromDate(bookingDate) ?? 'Senin',
+      academic_period: null,
+      schedule_run_id: null,
+      time_slots: [],
+      blocks: [],
+    }),
+    [selectedRoom, resolvedRoomId, bookingDate, targetDayOfWeek],
+  );
+
+  const activeAvailability = availabilityQuery.data ?? fallbackAvailability;
 
   return (
     <div className="org-page">
@@ -286,7 +372,7 @@ export function OrganisasiRoomSelectionPage() {
               className="org-date-control__label"
             >
               <Calendar size={14} aria-hidden="true" />
-              <span>Tanggal Kegiatan</span>
+              <span>Tanggal:</span>
             </label>
             <Input
               id="org-context-date"
@@ -305,573 +391,515 @@ export function OrganisasiRoomSelectionPage() {
         </div>
       </div>
 
-      {/* Stepper 3 Langkah */}
-      <nav
-        className="rmb-stepper"
-        style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}
-        aria-label="Tahapan Pemilihan Ruangan Organisasi"
-      >
-        <div className="rmb-stepper__item">
-          <button
-            type="button"
-            className={clsx(
-              'rmb-stepper__btn',
-              step === 1 && 'rmb-stepper__btn--active',
-              step > 1 && 'rmb-stepper__btn--completed',
-            )}
-            aria-current={step === 1 ? 'step' : undefined}
-            onClick={() => setStep(1)}
-          >
-            <span className="rmb-stepper__num">
-              {step > 1 ? <Check size={16} aria-hidden="true" /> : '1'}
-            </span>
-            <span className="rmb-stepper__text">
-              <span className="rmb-stepper__label">Pilih Gedung</span>
-              <span className="rmb-stepper__sub">
-                {activeBuilding ? activeBuilding.name : 'Gedung A, B, atau E'}
-              </span>
-            </span>
-          </button>
-        </div>
+      {/* Pill Breadcrumb Navigasi Tahap + Ringkasan Okupansi Step 2 */}
+      <div className="org-toolbar-row">
+        <OrgRoomBreadcrumb
+          activeStep={step}
+          canGoStep2={Boolean(activeBuilding)}
+          canGoStep3={Boolean(selectedRoom)}
+          onNavigateStep={(target) => setStep(target)}
+        />
 
-        <div className="rmb-stepper__item">
-          <button
-            type="button"
-            disabled={!activeBuilding}
-            className={clsx(
-              'rmb-stepper__btn',
-              step === 2 && 'rmb-stepper__btn--active',
-              step > 2 && 'rmb-stepper__btn--completed',
-              !activeBuilding && 'rmb-stepper__btn--disabled',
+        {step === 2 && activeBuilding && (
+          <div className="rmb-occupancy-panel__badges">
+            <Badge tone="accent">
+              <Clock
+                size={12}
+                style={{ marginRight: '4px' }}
+                aria-hidden="true"
+              />
+              {occupiedFloorRooms.length} Terpakai
+            </Badge>
+            <Badge tone="success">
+              <CheckCircle2
+                size={12}
+                style={{ marginRight: '4px' }}
+                aria-hidden="true"
+              />
+              {Math.max(0, floorRooms.length - occupiedFloorRooms.length)} Bebas
+            </Badge>
+            {occupiedFloorRooms.length > 0 && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setShowOccupiedList((prev) => !prev)}
+              >
+                <span>
+                  {showOccupiedList ? 'Tutup Terpakai' : 'Lihat Terpakai'}
+                </span>
+                <ChevronDown
+                  size={14}
+                  style={{
+                    transform: showOccupiedList
+                      ? 'rotate(180deg)'
+                      : 'rotate(0deg)',
+                    transition: 'transform var(--transition-fast)',
+                  }}
+                  aria-hidden="true"
+                />
+              </Button>
             )}
-            aria-current={step === 2 ? 'step' : undefined}
-            onClick={() => {
-              if (activeBuilding) setStep(2);
-            }}
-          >
-            <span className="rmb-stepper__num">
-              {step > 2 ? <Check size={16} aria-hidden="true" /> : '2'}
-            </span>
-            <span className="rmb-stepper__text">
-              <span className="rmb-stepper__label">Lantai &amp; Ruangan</span>
-              <span className="rmb-stepper__sub">
-                {selectedRoom
-                  ? `${selectedRoom.shortCode ?? selectedRoom.code} • ${selectedRoom.name}`
-                  : activeBuilding
-                    ? `${activeBuilding.name} • Lantai ${selectedFloor}`
-                    : 'Denah & daftar ruangan'}
-              </span>
-            </span>
-          </button>
-        </div>
-
-        <div className="rmb-stepper__item">
-          <button
-            type="button"
-            disabled={!selectedRoom}
-            className={clsx(
-              'rmb-stepper__btn',
-              step === 3 && 'rmb-stepper__btn--active',
-              !selectedRoom && 'rmb-stepper__btn--disabled',
-            )}
-            aria-current={step === 3 ? 'step' : undefined}
-            onClick={() => {
-              if (selectedRoom) setStep(3);
-            }}
-          >
-            <span className="rmb-stepper__num">3</span>
-            <span className="rmb-stepper__text">
-              <span className="rmb-stepper__label">Jadwal &amp; Ajukan</span>
-              <span className="rmb-stepper__sub">
-                {selectedRoom
-                  ? `${selectedRoom.shortCode ?? selectedRoom.code}`
-                  : 'Cek slot & upload SPM'}
-              </span>
-            </span>
-          </button>
-        </div>
-      </nav>
+          </div>
+        )}
+      </div>
 
       {/* Step Content */}
-      <motion.div
-        key={step}
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.22 }}
-      >
-        {/* STEP 1: PILIH GEDUNG (Denah Kampus + Dual Card Selector) */}
-        {step === 1 && (
-          <div className="rmb-step1-grid">
-            <CampusMapSelector
-              buildings={BOOKABLE_BUILDINGS}
-              roomCountByBuilding={roomCountByBuilding}
-              selectedBuildingId={selectedBuildingId}
-              hoveredBuildingId={hoveredBuildingId}
-              onHoverBuilding={setHoveredBuildingId}
-              onSelectBuilding={handleSelectBuilding}
-              onQuickProceed={(id) => handleQuickProceed(id)}
-            />
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={step}
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -8 }}
+          transition={{ duration: 0.22 }}
+        >
+          {/* STEP 1: PILIH GEDUNG (Denah Kampus + Dual Card Selector) */}
+          {step === 1 && (
+            <div className="rmb-step1-grid">
+              <CampusMapSelector
+                buildings={BOOKABLE_BUILDINGS}
+                roomCountByBuilding={roomCountByBuilding}
+                selectedBuildingId={selectedBuildingId}
+                hoveredBuildingId={hoveredBuildingId}
+                onHoverBuilding={setHoveredBuildingId}
+                onSelectBuilding={handleSelectBuilding}
+                onQuickProceed={(id) => handleQuickProceed(id)}
+              />
 
-            <aside
-              className="rmb-building-panel"
-              aria-label="Daftar gedung kampus"
-            >
-              <div className="rmb-building-panel__header">
-                <h4 className="rmb-building-panel__title">
-                  Pilih Gedung Kegiatan
-                </h4>
-                <p className="rmb-building-panel__subtitle">
-                  Klik gedung pada denah atau pilih langsung dari kartu di
-                  bawah.
-                </p>
-              </div>
+              <aside
+                className="rmb-building-panel"
+                aria-label="Daftar gedung kampus"
+              >
+                <div className="rmb-building-panel__header">
+                  <h4 className="rmb-building-panel__title">
+                    Pilih Gedung Kegiatan
+                  </h4>
+                  <p className="rmb-building-panel__subtitle">
+                    Klik gedung pada denah atau pilih langsung dari kartu di
+                    bawah.
+                  </p>
+                </div>
 
-              <div className="rmb-building-list">
-                {BOOKABLE_BUILDINGS.map((building) => {
-                  const isSelected = selectedBuildingId === building.id;
-                  const isHovered = hoveredBuildingId === building.id;
-                  const count = roomCountByBuilding[building.id];
-                  const roomsOfBuilding = allRooms.filter(
-                    (r) => r.buildingId === building.id,
-                  );
+                <div className="rmb-building-list">
+                  {BOOKABLE_BUILDINGS.map((building) => {
+                    const isSelected = selectedBuildingId === building.id;
+                    const isHovered = hoveredBuildingId === building.id;
+                    const count = roomCountByBuilding[building.id];
+                    const roomsOfBuilding = allRooms.filter(
+                      (r) => r.buildingId === building.id,
+                    );
 
-                  return (
-                    <div
-                      key={building.id}
-                      className={clsx(
-                        'rmb-building-card-wrap',
-                        isHovered && 'rmb-building-card-wrap--hovered',
-                        isSelected && 'rmb-building-card-wrap--selected',
-                      )}
-                    >
-                      <button
-                        type="button"
-                        aria-pressed={isSelected}
-                        className="rmb-building-card"
-                        onMouseEnter={() => setHoveredBuildingId(building.id)}
-                        onMouseLeave={() => setHoveredBuildingId(null)}
-                        onClick={() => handleSelectBuilding(building.id)}
+                    return (
+                      <div
+                        key={building.id}
+                        className={clsx(
+                          'rmb-building-card-wrap',
+                          isHovered && 'rmb-building-card-wrap--hovered',
+                          isSelected && 'rmb-building-card-wrap--selected',
+                        )}
                       >
-                        <div className="rmb-building-card__top">
-                          <span className="rmb-building-emblem">
-                            {building.shortLabel}
-                          </span>
-                          <div className="rmb-building-card__heading">
-                            <span className="rmb-building-card__name">
-                              {building.name}
+                        <button
+                          type="button"
+                          aria-pressed={isSelected}
+                          className="rmb-building-card"
+                          onMouseEnter={() => setHoveredBuildingId(building.id)}
+                          onMouseLeave={() => setHoveredBuildingId(null)}
+                          onClick={() => handleSelectBuilding(building.id)}
+                        >
+                          <div className="rmb-building-card__top">
+                            <span className="rmb-building-emblem">
+                              {building.shortLabel}
                             </span>
-                            <span className="rmb-building-card__zone">
-                              <MapPin
-                                size={12}
+                            <div className="rmb-building-card__heading">
+                              <span className="rmb-building-card__name">
+                                {building.name}
+                              </span>
+                              <span className="rmb-building-card__zone">
+                                <MapPin
+                                  size={12}
+                                  style={{
+                                    display: 'inline',
+                                    verticalAlign: '-1px',
+                                    marginRight: '4px',
+                                  }}
+                                  aria-hidden="true"
+                                />
+                                {building.zoneLabel}
+                              </span>
+                            </div>
+                            <Badge tone={isSelected ? 'primary' : 'secondary'}>
+                              {isSelected ? 'Terpilih' : building.code}
+                            </Badge>
+                          </div>
+
+                          <div className="rmb-building-card__stats">
+                            <span>
+                              <Layers
+                                size={13}
                                 style={{
                                   display: 'inline',
-                                  verticalAlign: '-1px',
+                                  verticalAlign: '-2px',
                                   marginRight: '4px',
                                 }}
                                 aria-hidden="true"
                               />
-                              {building.zoneLabel}
+                              {building.floors.length} Lantai
+                            </span>
+                            <span>
+                              <Building2
+                                size={13}
+                                style={{
+                                  display: 'inline',
+                                  verticalAlign: '-2px',
+                                  marginRight: '4px',
+                                }}
+                                aria-hidden="true"
+                              />
+                              {count} Ruangan
                             </span>
                           </div>
-                          <Badge tone={isSelected ? 'primary' : 'secondary'}>
-                            {isSelected ? 'Terpilih' : building.code}
-                          </Badge>
-                        </div>
+                        </button>
 
-                        <p className="rmb-building-card__tagline">
-                          {building.description}
-                        </p>
+                        {isSelected && (
+                          <div className="rmb-building-card__floors">
+                            <span className="rmb-building-card__floors-label">
+                              Langsung ke lantai:
+                            </span>
+                            <div className="rmb-building-card__floors-list">
+                              {building.floors.map((floor) => {
+                                const floorCount = roomsOfBuilding.filter(
+                                  (r) => r.floor === floor.floorNumber,
+                                ).length;
+                                return (
+                                  <button
+                                    key={floor.floorNumber}
+                                    type="button"
+                                    className="rmb-floor-shortcut"
+                                    onClick={() =>
+                                      handleQuickProceed(
+                                        building.id,
+                                        floor.floorNumber,
+                                      )
+                                    }
+                                  >
+                                    <span>Lt. {floor.floorNumber}</span>
+                                    <span className="rmb-floor-shortcut__count">
+                                      {floorCount}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
 
-                        <div className="rmb-building-card__stats">
-                          <span>
-                            <Layers
-                              size={13}
-                              style={{
-                                display: 'inline',
-                                verticalAlign: '-2px',
-                                marginRight: '4px',
-                              }}
-                              aria-hidden="true"
-                            />
-                            {building.floors.length} Lantai
-                          </span>
-                          <span>
-                            <Building2
-                              size={13}
-                              style={{
-                                display: 'inline',
-                                verticalAlign: '-2px',
-                                marginRight: '4px',
-                              }}
-                              aria-hidden="true"
-                            />
-                            {count} Ruangan
-                          </span>
-                        </div>
-                      </button>
+                <div className="rmb-building-panel__footer">
+                  <Button
+                    variant="primary"
+                    size="md"
+                    disabled={!activeBuilding}
+                    onClick={() => {
+                      if (activeBuilding) setStep(2);
+                    }}
+                  >
+                    <span>
+                      {activeBuilding
+                        ? `Lihat Ruangan (${activeBuilding.name})`
+                        : 'Pilih Gedung Terlebih Dahulu'}
+                    </span>
+                    <ArrowRight size={16} aria-hidden="true" />
+                  </Button>
+                </div>
+              </aside>
+            </div>
+          )}
 
-                      {isSelected && (
-                        <div className="rmb-building-card__floors">
-                          <span className="rmb-building-card__floors-label">
-                            Langsung ke lantai:
-                          </span>
-                          <div className="rmb-building-card__floors-list">
-                            {building.floors.map((floor) => {
-                              const floorCount = roomsOfBuilding.filter(
-                                (r) => r.floor === floor.floorNumber,
-                              ).length;
-                              return (
+          {/* STEP 2: LANTAI & RUANGAN */}
+          {step === 2 && activeBuilding && (
+            <div className="rmb-step-panel">
+              <AnimatePresence initial={false}>
+                {showOccupiedList && occupiedFloorRooms.length > 0 && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: 'auto' }}
+                    exit={{ opacity: 0, height: 0 }}
+                    transition={{ duration: 0.2 }}
+                    style={{ overflow: 'hidden' }}
+                  >
+                    <div className="rmb-occupancy-panel">
+                      <div className="rmb-occupied-list">
+                        {occupiedFloorRooms.map((room) => {
+                          const roomBlocks = buildAcademicBlocksForRoom(
+                            effectiveScheduledCourses,
+                            room,
+                            targetDayOfWeek,
+                          );
+                          return (
+                            <div key={room.id} className="rmb-occupied-item">
+                              <div className="rmb-occupied-item__main">
+                                <div className="rmb-occupied-item__title-row">
+                                  <Badge tone="primary">
+                                    <span className="org-mono">
+                                      {room.shortCode ?? room.code}
+                                    </span>
+                                  </Badge>
+                                  <strong>{room.name}</strong>
+                                </div>
+                                {roomBlocks.length > 0 && (
+                                  <div className="rmb-occupied-item__sessions">
+                                    {roomBlocks.map((b, idx) => (
+                                      <span
+                                        key={`${room.id}-occ-${idx}`}
+                                        className="rmb-occupied-session-pill"
+                                      >
+                                        {b.start_time}–{b.end_time} •{' '}
+                                        {b.course?.code} (Kelas{' '}
+                                        {b.student_class?.name})
+                                      </span>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                disabled={Boolean(room.learningOnly)}
+                                onClick={() => handleSelectRoom(room)}
+                              >
+                                <span>
+                                  {room.learningOnly
+                                    ? 'Khusus Pembelajaran'
+                                    : 'Cek Slot'}
+                                </span>
+                              </Button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              {floorPlan && (
+                <FloorPlanViewer
+                  building={activeBuilding}
+                  floorNumber={selectedFloor}
+                  layout={floorPlan}
+                  rooms={floorRooms}
+                  occupiedRoomIds={occupiedRoomIds}
+                  roomSessionCountById={roomSessionCountById}
+                  restrictedRoomIds={restrictedRoomIds}
+                  restrictionLabel="Khusus Pembelajaran"
+                  selectedRoomId={selectedRoom?.id ?? null}
+                  hoveredRoomId={hoveredRoomId}
+                  onHoverRoom={setHoveredRoomId}
+                  onSelectRoom={handleSelectRoom}
+                  onOpenBooking={handleSelectRoom}
+                  hideSelectedBar={true}
+                  highlightedRoomIds={highlightedRoomIds}
+                  headerSubtitle="Klik ruangan pada denah untuk melihat jadwal dan slot waktu yang tersedia."
+                  headerControls={
+                    <div className="rmb-floorplan-card__controls">
+                      <div className="rmb-search-wrap">
+                        <Search
+                          size={16}
+                          className="rmb-search-wrap__icon"
+                          aria-hidden="true"
+                        />
+                        <Input
+                          aria-label="Cari ruangan organisasi"
+                          placeholder="Cari kode atau nama ruangan..."
+                          value={roomSearch}
+                          onChange={(e) => setRoomSearch(e.target.value)}
+                          className="rmb-search-input"
+                        />
+                        {roomSearch && (
+                          <button
+                            type="button"
+                            className="rmb-search-clear"
+                            aria-label="Hapus pencarian ruangan"
+                            onClick={() => setRoomSearch('')}
+                          >
+                            <X size={14} aria-hidden="true" />
+                          </button>
+                        )}
+
+                        {roomSearch.trim() && (
+                          <div
+                            className="rmb-floorplan-search-results"
+                            role="listbox"
+                            aria-label="Hasil pencarian ruangan"
+                          >
+                            {filteredFloorRooms.length === 0 ? (
+                              <div className="rmb-floorplan-search-empty">
+                                Ruangan tidak ditemukan
+                              </div>
+                            ) : (
+                              filteredFloorRooms.map((room) => (
                                 <button
-                                  key={floor.floorNumber}
+                                  key={room.id}
                                   type="button"
-                                  className="rmb-floor-shortcut"
-                                  onClick={() =>
-                                    handleQuickProceed(
-                                      building.id,
-                                      floor.floorNumber,
-                                    )
-                                  }
+                                  disabled={Boolean(room.learningOnly)}
+                                  className="rmb-floorplan-search-result-btn"
+                                  onClick={() => handleSelectRoom(room)}
                                 >
-                                  <span>Lt. {floor.floorNumber}</span>
-                                  <span className="rmb-floor-shortcut__count">
-                                    {floorCount}
+                                  <span>
+                                    <strong className="org-mono">
+                                      {room.shortCode ?? room.code}
+                                    </strong>{' '}
+                                    — {room.name}
+                                  </span>
+                                  <span className="rmb-floorplan-search-result-meta">
+                                    {room.learningOnly
+                                      ? 'Khusus Pembelajaran'
+                                      : `Lt. ${room.floor}`}
                                   </span>
                                 </button>
-                              );
-                            })}
+                              ))
+                            )}
                           </div>
-                        </div>
-                      )}
+                        )}
+                      </div>
+
+                      <select
+                        aria-label="Pilih lantai gedung"
+                        className="rmb-floorplan-floor-select"
+                        value={selectedFloor}
+                        onChange={(e) => {
+                          setSelectedFloor(Number(e.target.value));
+                          setSelectedRoomIdReset();
+                          setRoomSearch('');
+                        }}
+                      >
+                        {activeBuilding.floors.map((f) => {
+                          const count = buildingRooms.filter(
+                            (r) => r.floor === f.floorNumber,
+                          ).length;
+                          return (
+                            <option key={f.floorNumber} value={f.floorNumber}>
+                              Lantai {f.floorNumber} ({count} Ruang)
+                            </option>
+                          );
+                        })}
+                      </select>
                     </div>
-                  );
-                })}
-              </div>
-
-              <div className="rmb-building-panel__footer">
-                <Button
-                  variant="primary"
-                  size="md"
-                  disabled={!activeBuilding}
-                  onClick={() => {
-                    if (activeBuilding) setStep(2);
-                  }}
-                >
-                  <span>
-                    {activeBuilding
-                      ? `Lanjut Pilih Lantai & Denah (${activeBuilding.name})`
-                      : 'Pilih Gedung Terlebih Dahulu'}
-                  </span>
-                  <ArrowRight size={16} aria-hidden="true" />
-                </Button>
-                <p className="rmb-building-panel__note">
-                  Setiap pengajuan organisasi langsung menahan slot ruangan
-                  hingga verifikasi admin dan proses SIK selesai.
-                </p>
-              </div>
-            </aside>
-          </div>
-        )}
-
-        {/* STEP 2: LANTAI & RUANGAN */}
-        {step === 2 && activeBuilding && (
-          <div className="rmb-step-panel">
-            <div className="rmb-results-context">
-              <div className="rmb-results-context__info">
-                <div className="rmb-selected-banner__badges">
-                  <Badge tone="primary">{activeBuilding.name}</Badge>
-                  <Badge tone="secondary">Lantai {selectedFloor}</Badge>
-                </div>
-                <h4 className="rmb-results-context__title">
-                  Pilih Ruangan — {activeBuilding.name}, Lantai {selectedFloor}
-                </h4>
-                <p className="rmb-results-context__desc">
-                  Klik ruangan pada denah lantai atau pilih tombol &ldquo;Lihat
-                  Jadwal &amp; Ajukan&rdquo; pada kartu di bawah.
-                </p>
-              </div>
-
-              <div className="rmb-results-context__actions">
-                <Button variant="outline" size="sm" onClick={() => setStep(1)}>
-                  <ArrowLeft size={16} aria-hidden="true" />
-                  <span>Ganti Gedung</span>
-                </Button>
-              </div>
-            </div>
-
-            <div className="rmb-floor-search-row">
-              <div className="rmb-search-wrap">
-                <Search
-                  size={16}
-                  className="rmb-search-wrap__icon"
-                  aria-hidden="true"
+                  }
                 />
-                <Input
-                  aria-label="Cari ruangan organisasi"
-                  placeholder="Cari kode, nama, atau jenis ruangan..."
-                  value={roomSearch}
-                  onChange={(e) => setRoomSearch(e.target.value)}
-                  className="rmb-search-input"
-                />
-                {roomSearch && (
-                  <button
-                    type="button"
-                    className="rmb-search-clear"
-                    aria-label="Hapus pencarian ruangan"
-                    onClick={() => setRoomSearch('')}
-                  >
-                    <X size={14} aria-hidden="true" />
-                  </button>
-                )}
-              </div>
-
-              <div className="rmb-floor-switcher__pills" role="tablist">
-                {activeBuilding.floors.map((f) => {
-                  const floorCount = allRooms.filter(
-                    (r) =>
-                      r.buildingId === activeBuilding.id &&
-                      r.floor === f.floorNumber,
-                  ).length;
-                  const isActive = selectedFloor === f.floorNumber;
-
-                  return (
-                    <button
-                      key={f.floorNumber}
-                      type="button"
-                      role="tab"
-                      aria-selected={isActive}
-                      className={clsx(
-                        'rmb-floor-tab',
-                        isActive && 'rmb-floor-tab--active',
-                      )}
-                      onClick={() => {
-                        setSelectedFloor(f.floorNumber);
-                        setSelectedRoom(null);
-                        setRoomSearch('');
-                      }}
-                    >
-                      <span>{f.label}</span>
-                      <span className="rmb-floor-tab__badge">
-                        {floorCount} Ruang
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
+              )}
             </div>
+          )}
 
-            {floorPlan && (
-              <FloorPlanViewer
-                building={activeBuilding}
-                floorNumber={selectedFloor}
-                layout={floorPlan}
-                rooms={floorRooms}
-                occupiedRoomIds={occupiedRoomIds}
-                roomSessionCountById={roomSessionCountById}
-                restrictedRoomIds={restrictedRoomIds}
-                restrictionLabel="Khusus Pembelajaran"
-                selectedRoomId={selectedRoom?.id ?? null}
-                hoveredRoomId={hoveredRoomId}
-                onHoverRoom={setHoveredRoomId}
-                onSelectRoom={setSelectedRoom}
-                onOpenBooking={handleSelectRoom}
-              />
-            )}
-
-            {filteredFloorRooms.length === 0 ? (
+          {/* STEP 3: JADWAL RUANGAN & AJUKAN */}
+          {step === 3 && selectedRoom && (
+            <div className="rmb-step-panel">
               <Card>
-                <div className="org-empty-state">
-                  <Search size={28} aria-hidden="true" />
-                  <h4 className="org-empty-state__title">
-                    Ruangan Tidak Ditemukan
-                  </h4>
-                  <p className="org-empty-state__desc">
-                    Tidak ada ruangan di {activeBuilding.name} Lantai{' '}
-                    {selectedFloor} yang cocok dengan kata kunci pencarian Anda.
-                  </p>
-                  {roomSearch && (
+                <div className="org-room-summary-card">
+                  <div>
+                    <div className="org-room-summary-card__badges">
+                      <Badge tone="primary">
+                        <span className="org-mono">
+                          {selectedRoom.shortCode ?? selectedRoom.code}
+                        </span>
+                      </Badge>
+                      <Badge tone="secondary">
+                        Kapasitas {selectedRoom.capacity} kursi
+                      </Badge>
+                      <Badge tone="accent">
+                        <Calendar
+                          size={12}
+                          style={{ marginRight: '4px' }}
+                          aria-hidden="true"
+                        />
+                        {availabilityQuery.data?.day_name
+                          ? `${availabilityQuery.data.day_name} • ${bookingDate}`
+                          : bookingDate}
+                      </Badge>
+                    </div>
+                    <h4
+                      className="org-room-summary-card__title"
+                      style={{ margin: 0 }}
+                    >
+                      {selectedRoom.name}
+                    </h4>
+                  </div>
+
+                  <div className="org-room-summary-card__controls">
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => setRoomSearch('')}
+                      onClick={() => setStep(2)}
                     >
-                      Reset Pencarian
+                      <ArrowLeft size={15} aria-hidden="true" />
+                      <span>Ganti Ruangan</span>
                     </Button>
-                  )}
+                  </div>
                 </div>
               </Card>
-            ) : (
-              <div className="rmb-room-grid">
-                {filteredFloorRooms.map((room) => (
-                  <article
-                    key={room.id}
-                    className={clsx(
-                      'rmb-room-card',
-                      selectedRoom?.id === room.id &&
-                        'rmb-room-card--highlighted',
-                    )}
-                  >
-                    <div className="rmb-room-card__top">
-                      <div className="rmb-room-card__code-group">
-                        <span className="rmb-room-code">{room.code}</span>
-                        {room.shortCode && (
-                          <span className="rmb-room-short-code">
-                            {room.shortCode}
-                          </span>
-                        )}
-                      </div>
-                      <div
-                        style={{
-                          display: 'flex',
-                          gap: '4px',
-                          flexWrap: 'wrap',
-                        }}
-                      >
-                        {room.learningOnly && (
-                          <Badge tone="accent">Khusus Pembelajaran</Badge>
-                        )}
-                        <Badge tone="secondary">{room.category}</Badge>
-                      </div>
-                    </div>
 
-                    <div className="rmb-room-card__title-row">
-                      <h5 className="rmb-room-card__name">{room.name}</h5>
-                    </div>
-
-                    <div className="rmb-room-card__meta">
-                      <span>
-                        <Users size={15} aria-hidden="true" />
-                        <span>Kapasitas {room.capacity} orang</span>
-                      </span>
-                      <span>
-                        <MapPin size={15} aria-hidden="true" />
-                        <span>Lantai {room.floor}</span>
-                      </span>
-                    </div>
-
-                    <div className="rmb-room-card__footer">
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        disabled={Boolean(room.learningOnly)}
-                        onClick={() => handleSelectRoom(room)}
-                      >
-                        <Clock size={14} aria-hidden="true" />
-                        <span>
-                          {room.learningOnly
-                            ? 'Khusus Pembelajaran'
-                            : 'Lihat Jadwal & Ajukan'}
-                        </span>
-                      </Button>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* STEP 3: JADWAL RUANGAN & AJUKAN */}
-        {step === 3 && selectedRoom && (
-          <div className="rmb-step-panel">
-            <Card>
-              <div className="org-room-summary-card">
-                <div>
-                  <div className="org-room-summary-card__badges">
-                    <Badge tone="primary">
-                      <span className="org-mono">
-                        {selectedRoom.shortCode ?? selectedRoom.code}
-                      </span>
-                    </Badge>
-                    <Badge tone="secondary">{selectedRoom.category}</Badge>
-                    <Badge tone="secondary">
-                      Kapasitas {selectedRoom.capacity} kursi
-                    </Badge>
-                  </div>
-                  <h4 className="org-room-summary-card__title">
-                    {selectedRoom.name}
-                  </h4>
-                  <span className="org-room-summary-card__sub">
-                    {activeBuilding?.name} • Lantai {selectedRoom.floor}
-                  </span>
-                </div>
-
-                <div className="org-room-summary-card__controls">
-                  <div className="org-date-control">
-                    <label
-                      htmlFor="org-booking-date"
-                      className="org-date-control__label"
-                    >
-                      <Calendar size={13} aria-hidden="true" />
-                      <span>Tanggal Kegiatan (Senin–Minggu)</span>
-                    </label>
-                    <Input
-                      id="org-booking-date"
-                      type="date"
-                      min={getTodayIsoDate()}
-                      value={bookingDate}
-                      onChange={(e) => setBookingDate(e.target.value)}
-                    />
-                  </div>
-
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setStep(2)}
-                  >
-                    <ArrowLeft size={14} aria-hidden="true" />
-                    <span>Ganti Ruangan</span>
-                  </Button>
-
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    onClick={() => {
-                      setInitialSlotId(null);
-                      setModalOpen(true);
-                    }}
-                  >
-                    <Clock size={14} aria-hidden="true" />
-                    <span>Ajukan Jam Manual</span>
-                  </Button>
-                </div>
-              </div>
-            </Card>
-
-            {availabilityQuery.isLoading ? (
-              <Card>
-                <div className="org-loading-box">
-                  <Loader2 size={18} className="pj-spin" aria-hidden="true" />
-                  <span>Memuat jadwal efektif ruangan...</span>
-                </div>
-              </Card>
-            ) : availabilityQuery.isError ? (
-              <Alert tone="danger">
-                Gagal memuat ketersediaan ruangan. Silakan coba lagi.
-              </Alert>
-            ) : availabilityQuery.data ? (
               <SharedRoomScheduleTimeline
-                availability={availabilityQuery.data}
+                availability={activeAvailability}
+                dayStart="00:00"
+                dayEnd="24:00"
+                isLoading={availabilityQuery.isLoading}
+                errorMessage={
+                  availabilityQuery.isError
+                    ? 'Gagal memuat ketersediaan ruangan. Silakan coba lagi.'
+                    : null
+                }
                 onSelectEmptySlot={handleSelectEmptySlot}
                 emptySlotHint="Klik untuk ajukan peminjaman organisasi pada slot ini"
+                timelineHeaderExtra={
+                  selectedRooms.length > 1 ? (
+                    <div
+                      className="org-timeline-room-tabs"
+                      role="tablist"
+                      aria-label="Pilih ruangan untuk melihat timeline"
+                    >
+                      {selectedRooms.map((r) => {
+                        const isActive = r.id === selectedRoom.id;
+                        return (
+                          <button
+                            key={r.id}
+                            type="button"
+                            role="tab"
+                            aria-selected={isActive}
+                            className={clsx(
+                              'org-timeline-room-tab',
+                              isActive && 'org-timeline-room-tab--active',
+                            )}
+                            onClick={() => setInspectedRoomId(r.id)}
+                          >
+                            {r.shortCode ?? r.code}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : undefined
+                }
+                leftSlot={
+                  <OrganizationBookingPanel
+                    user={currentUser}
+                    selectedRooms={selectedRooms}
+                    allBookableRooms={allRooms}
+                    onAddRoom={handleAddRoom}
+                    onRemoveRoom={handleRemoveRoom}
+                    bookingDate={bookingDate}
+                    timeSlots={activeAvailability.time_slots}
+                    blocks={activeAvailability.blocks}
+                    selectedSlotId={selectedSlotId}
+                    onClearSelectedSlot={() => setSelectedSlotId(null)}
+                    onSubmitBooking={handleSubmitBooking}
+                  />
+                }
               />
-            ) : null}
-          </div>
-        )}
-      </motion.div>
-
-      {selectedRoom && (
-        <OrganizationBookingModal
-          open={modalOpen}
-          onClose={() => setModalOpen(false)}
-          user={currentUser}
-          room={selectedRoom}
-          bookingDate={bookingDate}
-          timeSlots={availabilityQuery.data?.time_slots ?? []}
-          blocks={availabilityQuery.data?.blocks ?? []}
-          initialSlotId={initialSlotId}
-          onSubmitBooking={handleSubmitBooking}
-        />
-      )}
+            </div>
+          )}
+        </motion.div>
+      </AnimatePresence>
     </div>
   );
 }

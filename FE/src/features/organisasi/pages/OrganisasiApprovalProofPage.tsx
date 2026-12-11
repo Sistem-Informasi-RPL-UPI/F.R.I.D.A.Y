@@ -38,7 +38,7 @@ export function OrganisasiApprovalProofPage() {
       <div className="org-proof-shell">
         <Card>
           <div className="org-loading-box">
-            <Loader2 size={18} className="pj-spin" aria-hidden="true" />
+            <Loader2 size={18} className="org-spin" aria-hidden="true" />
             <span>Memverifikasi status persetujuan terkini dari server...</span>
           </div>
         </Card>

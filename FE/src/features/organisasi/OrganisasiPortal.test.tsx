@@ -135,37 +135,70 @@ describe('Portal Organisasi (Pemilihan Ruangan, Status/SIK, & Bukti Persetujuan)
   it('navigates building -> floor -> room -> timeline and submits booking with SPM upload', async () => {
     renderWithProviders(<OrganisasiRoomSelectionPage />);
 
+    // Pill breadcrumb appears with 4 steps
+    const breadcrumb = screen.getByRole('navigation', {
+      name: /Tahapan pemilihan ruangan organisasi/i,
+    });
+    expect(within(breadcrumb).getByText('Pilih Gedung')).toBeTruthy();
+    expect(within(breadcrumb).getByText('Lantai & Ruangan')).toBeTruthy();
+    expect(within(breadcrumb).getByText('Jadwal Ruangan')).toBeTruthy();
+    expect(within(breadcrumb).getByText('Ajukan Peminjaman')).toBeTruthy();
+
     // Step 1: Select Gedung E on CampusMapSelector (dual selector present)
     const gedungBtn = screen.getByTestId('map-building-E');
     fireEvent.click(gedungBtn);
 
     const nextFloorBtn = await screen.findByRole('button', {
-      name: /Lanjut Pilih Lantai & Denah/i,
+      name: /Lihat Ruangan \(Gedung E\)/i,
     });
     fireEvent.click(nextFloorBtn);
 
-    // Step 2: Select first room on the floor
-    const selectRoomBtns = await screen.findAllByRole('button', {
-      name: /Lihat Jadwal & Ajukan/i,
-    });
-    fireEvent.click(selectRoomBtns[0]);
+    // Step 2: Embedded floor dropdown & search, without redundant context heading
+    expect(
+      await screen.findByText(/Denah Gedung E — Lantai 1/i),
+    ).toBeTruthy();
+    expect(screen.queryByText(/Pilih Ruangan — Gedung E/i)).toBeNull();
+    expect(screen.getByLabelText(/Pilih lantai gedung/i)).toBeTruthy();
+    expect(screen.getByLabelText(/Cari ruangan organisasi/i)).toBeTruthy();
 
-    // Step 3: SharedRoomScheduleTimeline renders legend & empty slot button
-    const legend = await screen.findByRole('list', {
-      name: /Legenda penanda slot ruangan/i,
-    });
-    expect(within(legend).getByText('Acara Ormawa')).toBeTruthy();
-    expect(within(legend).getByText('Proses Ormawa')).toBeTruthy();
+    // Direct click on floor plan room opens Step 3 timeline
+    fireEvent.click(await screen.findByTestId('floorplan-room-20.4E.01.000'));
 
-    const emptySlotBtn = await screen.findByTestId('slot-empty-3');
-    fireEvent.click(emptySlotBtn);
-
-    // Modal opens
+    // Step 3: Inline booking form renders right beside 24-hour Timeline Jam Nyata
     expect(
       await screen.findByRole('heading', {
         name: /Ajukan Peminjaman Ruangan Organisasi/i,
       }),
     ).toBeTruthy();
+
+    const timelineTrack = screen.getByLabelText(
+      /Timeline proporsional jadwal ruangan/i,
+    );
+    expect(within(timelineTrack).getByText('00:00')).toBeTruthy();
+    expect(within(timelineTrack).getByText('23:00')).toBeTruthy();
+
+    // Multi-room: add another room in the same booking
+    const addRoomSelect = screen.getByLabelText(
+      /Tambah ruangan lain untuk pengajuan/i,
+    ) as HTMLSelectElement;
+    const secondRoomOption = Array.from(addRoomSelect.options).find(
+      (opt) => opt.value && !opt.value.includes('20-4e-01-000'),
+    );
+    expect(secondRoomOption).toBeTruthy();
+    fireEvent.change(addRoomSelect, {
+      target: { value: secondRoomOption!.value },
+    });
+
+    // Switch to manual mode and test 24-hour range (20:00 - 22:00)
+    fireEvent.click(
+      screen.getByRole('button', { name: /Input Jam Manual/i }),
+    );
+    fireEvent.change(screen.getByLabelText(/Jam Mulai/i), {
+      target: { value: '20:00' },
+    });
+    fireEvent.change(screen.getByLabelText(/Jam Selesai/i), {
+      target: { value: '22:00' },
+    });
 
     fireEvent.change(screen.getByLabelText(/Nama Kegiatan/i), {
       target: { value: 'Seminar Teknologi Kampus' },
@@ -186,17 +219,86 @@ describe('Portal Organisasi (Pemilihan Ruangan, Status/SIK, & Bukti Persetujuan)
     fireEvent.change(spmInput, { target: { files: [validPdf] } });
 
     const submitBtn = screen.getByRole('button', {
-      name: /Ajukan Peminjaman/i,
+      name: /Ajukan Peminjaman \(2 Ruangan\)/i,
     });
     fireEvent.click(submitBtn);
 
     await waitFor(() => {
       const store = getDemoRoomLoansStore();
-      expect(store).toHaveLength(1);
+      expect(store).toHaveLength(2);
       expect(store[0].event_name).toBe('Seminar Teknologi Kampus');
       expect(store[0].pic_name).toBe('Dina Amelia');
+      expect(store[0].start_time).toBe('20:00');
+      expect(store[0].end_time).toBe('22:00');
       expect(store[0].status).toBe('pending_verification');
       expect(store[0].approval_code).toBeNull();
+    });
+  });
+
+  it('warns and asks for confirmation before submitting during break time', async () => {
+    renderWithProviders(<OrganisasiRoomSelectionPage />);
+
+    fireEvent.click(screen.getByTestId('map-building-E'));
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: /Lihat Ruangan \(Gedung E\)/i,
+      }),
+    );
+    fireEvent.click(await screen.findByTestId('floorplan-room-20.4E.01.000'));
+
+    await screen.findByRole('heading', {
+      name: /Ajukan Peminjaman Ruangan Organisasi/i,
+    });
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /Input Jam Manual/i }),
+    );
+    fireEvent.change(screen.getByLabelText(/Jam Mulai/i), {
+      target: { value: '11:30' },
+    });
+    fireEvent.change(screen.getByLabelText(/Jam Selesai/i), {
+      target: { value: '13:30' },
+    });
+
+    expect(
+      await screen.findByText(/melewati jam istirahat/i),
+    ).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText(/Nama Kegiatan/i), {
+      target: { value: 'Rapat Panitia Siang' },
+    });
+    fireEvent.change(screen.getByLabelText(/Penanggung Jawab Kegiatan/i), {
+      target: { value: 'Dina Amelia' },
+    });
+    fireEvent.change(screen.getByLabelText(/No\. WhatsApp/i), {
+      target: { value: '081234567899' },
+    });
+    const spmInput = screen.getByLabelText(
+      /Upload Surat Permohonan \/ SPM/i,
+    ) as HTMLInputElement;
+    fireEvent.change(spmInput, {
+      target: {
+        files: [
+          new File(['%PDF-1.4\n%%EOF'], 'spm-siang.pdf', {
+            type: 'application/pdf',
+          }),
+        ],
+      },
+    });
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /Ajukan Peminjaman/i }),
+    );
+
+    expect(
+      await screen.findByText(/Konfirmasi Penggunaan Jam Istirahat/i),
+    ).toBeTruthy();
+    expect(getDemoRoomLoansStore()).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole('button', { name: /Ya, Tetap Ajukan/i }));
+
+    await waitFor(() => {
+      expect(getDemoRoomLoansStore()).toHaveLength(1);
     });
   });
 

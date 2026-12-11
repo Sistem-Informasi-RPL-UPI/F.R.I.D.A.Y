@@ -1,7 +1,8 @@
 import { zodResolver } from '@hookform/resolvers/zod';
+import * as Dialog from '@radix-ui/react-dialog';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { ArrowLeft, GitMerge, Loader2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, GitMerge, Loader2, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useMemo, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
@@ -11,6 +12,7 @@ import { ApiError, shouldUseBackendApi } from '../../../shared/api/client';
 import {
   BOOKABLE_BUILDINGS,
   buildAcademicBlocksForRoom,
+  getBreakTimeOverlap,
   getTodayIsoDate,
   type BookableBuildingId,
   type BookableRoom,
@@ -291,6 +293,8 @@ function PjScheduleChangeFormInner({
       : null,
   );
   const [isSubmittingMerge, setIsSubmittingMerge] = useState(false);
+  const [pendingBreakSubmit, setPendingBreakSubmit] =
+    useState<ScheduleChangeFormValues | null>(null);
 
   const {
     control,
@@ -368,7 +372,7 @@ function PjScheduleChangeFormInner({
   });
 
   const selectableSlots = useMemo(
-    () => (availabilityQuery.data?.time_slots ?? []).filter((s) => !s.is_break),
+    () => availabilityQuery.data?.time_slots ?? [],
     [availabilityQuery.data?.time_slots],
   );
   const blocks = useMemo(
@@ -410,6 +414,7 @@ function PjScheduleChangeFormInner({
 
     const firstEmpty = selectableSlots.find(
       (slot) =>
+        !slot.is_break &&
         findBlockConflicts(slot.start_time, slot.end_time, blocks).length === 0,
     );
     return firstEmpty ? [firstEmpty.id] : [];
@@ -428,6 +433,7 @@ function PjScheduleChangeFormInner({
       const derived = deriveTimeRangeFromSlots(
         selectedSlotIds,
         selectableSlots,
+        { allowBreak: true },
       );
       if (derived.valid) {
         setValue('target_start_time', derived.startTime, {
@@ -448,6 +454,16 @@ function PjScheduleChangeFormInner({
   const dayLabel =
     DAY_OPTIONS.find((d) => d.value === effectiveDayOfWeek)?.label ?? 'Senin';
 
+  const breakOverlap = useMemo(
+    () =>
+      getBreakTimeOverlap(
+        startTimeValue,
+        endTimeValue,
+        availabilityQuery.data?.time_slots ?? [],
+      ),
+    [startTimeValue, endTimeValue, availabilityQuery.data?.time_slots],
+  );
+
   function handleModeSwitch(mode: 'slot' | 'manual') {
     setValue('time_input_mode', mode, { shouldValidate: true });
     setSlotError(null);
@@ -456,6 +472,7 @@ function PjScheduleChangeFormInner({
       const derived = deriveTimeRangeFromSlots(
         selectedSlotIds,
         selectableSlots,
+        { allowBreak: true },
       );
       if (derived.valid) {
         setValue('target_start_time', derived.startTime, {
@@ -488,7 +505,9 @@ function PjScheduleChangeFormInner({
       return;
     }
 
-    const derived = deriveTimeRangeFromSlots(nextIds, selectableSlots);
+    const derived = deriveTimeRangeFromSlots(nextIds, selectableSlots, {
+      allowBreak: true,
+    });
     if (!derived.valid) {
       setSlotError(derived.error);
       return;
@@ -521,19 +540,7 @@ function PjScheduleChangeFormInner({
     };
   }
 
-  async function onFormSubmit(values: ScheduleChangeFormValues) {
-    setServerError(null);
-    if (values.time_input_mode === 'slot') {
-      const derived = deriveTimeRangeFromSlots(
-        selectedSlotIds,
-        selectableSlots,
-      );
-      if (!derived.valid) {
-        setSlotError(derived.error);
-        return;
-      }
-    }
-
+  async function executeSubmit(values: ScheduleChangeFormValues) {
     const payload = buildPayload(values);
 
     if (initialMergeBlock) {
@@ -555,7 +562,8 @@ function PjScheduleChangeFormInner({
       if (err instanceof ApiError) {
         if (err.status === 409 && err.code === 'merge_available') {
           const candidate = err.details?.merge_candidate as
-            MergeCandidate | undefined;
+            | MergeCandidate
+            | undefined;
           if (candidate) {
             setMergeOffer(candidate);
           }
@@ -569,6 +577,46 @@ function PjScheduleChangeFormInner({
       setServerError('Gagal mengirim pengajuan ke server.');
       toast.error('Gagal mengirim pengajuan ke server.');
     }
+  }
+
+  async function onFormSubmit(values: ScheduleChangeFormValues) {
+    setServerError(null);
+    if (values.time_input_mode === 'slot') {
+      const derived = deriveTimeRangeFromSlots(
+        selectedSlotIds,
+        selectableSlots,
+        { allowBreak: true },
+      );
+      if (!derived.valid) {
+        setSlotError(derived.error);
+        return;
+      }
+    }
+
+    const submitRange =
+      values.time_input_mode === 'slot'
+        ? deriveTimeRangeFromSlots(selectedSlotIds, selectableSlots, {
+            allowBreak: true,
+          })
+        : {
+            valid: true as const,
+            startTime: values.target_start_time,
+            endTime: values.target_end_time,
+          };
+
+    if (submitRange.valid) {
+      const overlap = getBreakTimeOverlap(
+        submitRange.startTime,
+        submitRange.endTime,
+        availabilityQuery.data?.time_slots ?? [],
+      );
+      if (overlap.overlaps) {
+        setPendingBreakSubmit(values);
+        return;
+      }
+    }
+
+    await executeSubmit(values);
   }
 
   async function handleMergeSubmit(
@@ -788,6 +836,7 @@ function PjScheduleChangeFormInner({
       <Card>
         <form
           onSubmit={handleSubmit(onFormSubmit)}
+          noValidate
           style={{
             display: 'flex',
             flexDirection: 'column',
@@ -978,6 +1027,7 @@ function PjScheduleChangeFormInner({
                           onClick={() => handleToggleSlot(slot.slot_order)}
                         >
                           {slot.start_time}–{slot.end_time}
+                          {slot.is_break ? ' (Istirahat)' : ''}
                         </button>
                       );
                     })}
@@ -1020,6 +1070,8 @@ function PjScheduleChangeFormInner({
                     <Input
                       id="pj-manual-start"
                       type="time"
+                      min="07:00"
+                      max="18:00"
                       hasError={Boolean(errors.target_start_time)}
                       {...register('target_start_time')}
                     />
@@ -1033,6 +1085,8 @@ function PjScheduleChangeFormInner({
                     <Input
                       id="pj-manual-end"
                       type="time"
+                      min="07:00"
+                      max="18:00"
                       hasError={Boolean(errors.target_end_time)}
                       {...register('target_end_time')}
                     />
@@ -1040,6 +1094,14 @@ function PjScheduleChangeFormInner({
                 </motion.div>
               )}
             </AnimatePresence>
+
+            {breakOverlap.overlaps && (
+              <Alert tone="warning" style={{ marginTop: 'var(--space-3)' }}>
+                Waktu yang dipilih melewati jam istirahat (
+                <strong className="pj-mono">{breakOverlap.breakLabel}</strong>).
+                Anda tetap dapat melanjutkan setelah konfirmasi.
+              </Alert>
+            )}
           </div>
 
           <AnimatePresence initial={false}>
@@ -1111,6 +1173,88 @@ function PjScheduleChangeFormInner({
           </div>
         </form>
       </Card>
+
+      <Dialog.Root
+        open={Boolean(pendingBreakSubmit)}
+        onOpenChange={(open) => {
+          if (!open) setPendingBreakSubmit(null);
+        }}
+      >
+        <Dialog.Portal>
+          <Dialog.Overlay className="pj-dialog-overlay" />
+          <Dialog.Content
+            className="pj-dialog-content"
+            style={{ width: 'min(460px, calc(100vw - var(--space-6)))' }}
+          >
+            <div className="pj-dialog-header">
+              <div>
+                <Dialog.Title
+                  style={{
+                    margin: 0,
+                    fontSize: '1.125rem',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 'var(--space-2)',
+                  }}
+                >
+                  <AlertTriangle
+                    size={18}
+                    style={{ color: 'var(--color-warning)' }}
+                    aria-hidden="true"
+                  />
+                  <span>Konfirmasi Penggunaan Jam Istirahat</span>
+                </Dialog.Title>
+              </div>
+              <Dialog.Close asChild>
+                <button
+                  type="button"
+                  className="pj-dialog-close"
+                  aria-label="Tutup dialog"
+                >
+                  <X size={16} aria-hidden="true" />
+                </button>
+              </Dialog.Close>
+            </div>
+
+            <Alert tone="warning" style={{ marginBottom: 'var(--space-4)' }}>
+              Rentang waktu yang Anda pilih melewati jam istirahat (
+              <strong className="pj-mono">{breakOverlap.breakLabel}</strong>).
+              Apakah Anda yakin ingin tetap memakai ruangan pada jam istirahat?
+            </Alert>
+
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'flex-end',
+                gap: 'var(--space-2)',
+              }}
+            >
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setPendingBreakSubmit(null)}
+              >
+                Batal
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                onClick={() => {
+                  const values = pendingBreakSubmit;
+                  setPendingBreakSubmit(null);
+                  if (values) {
+                    void executeSubmit(values);
+                  }
+                }}
+              >
+                Ya, Tetap Ajukan
+              </Button>
+            </div>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
     </div>
   );
 }
