@@ -8,6 +8,7 @@ import {
   Building2,
   Calendar,
   Check,
+  ClipboardList,
   Clock,
   Info,
   Layers,
@@ -70,7 +71,6 @@ import {
   type SubmitOrgRoomLoanItemInput,
 } from '../api/organisasiApi';
 import { OrgActivityCalendar } from '../components/OrgActivityCalendar';
-import { OrgWorkflowBanner } from '../components/OrgWorkflowBanner';
 import {
   createOrganizationBookingSchema,
   type OrganizationBookingFormValues,
@@ -97,19 +97,19 @@ const FACILITY_MODE_OPTIONS: ReadonlyArray<{
   {
     id: 'room_and_items',
     title: 'Ruangan & Barang',
-    desc: 'Pinjam ruangan kegiatan sekaligus tambahkan peralatan atau logistik pada jadwal yang sama.',
+    desc: 'Ruang kegiatan beserta perlengkapan pada jadwal yang sama.',
     Icon: Building2,
   },
   {
     id: 'room_only',
     title: 'Ruangan Saja',
-    desc: 'Pinjam ruang kelas, aula, atau ruang pertemuan kampus tanpa peminjaman barang.',
+    desc: 'Ruang kelas, aula, atau ruang pertemuan kampus.',
     Icon: MapPin,
   },
   {
     id: 'items_only',
     title: 'Barang Saja',
-    desc: 'Pinjam proyektor, audio, kursi, atau tenda kegiatan tanpa memesan ruangan.',
+    desc: 'Perlengkapan kegiatan seperti proyektor, kursi, atau tenda.',
     Icon: Package,
   },
 ];
@@ -380,6 +380,7 @@ export function OrganisasiRoomSelectionPage() {
   ]);
 
   const hasValidRange =
+    bookingDate >= getTodayIsoDate() &&
     /^\d{4}-\d{2}-\d{2}$/.test(bookingDate) &&
     /^\d{2}:\d{2}$/.test(effectiveTimeRange.start) &&
     /^\d{2}:\d{2}$/.test(effectiveTimeRange.end) &&
@@ -739,7 +740,7 @@ export function OrganisasiRoomSelectionPage() {
     }
   }
 
-  const canEnterStep2 = Boolean(bookingDate);
+  const canEnterStep2 = bookingDate >= getTodayIsoDate();
   const canEnterStep3 =
     hasValidRange &&
     (!needsRoom || (Boolean(selectedRoom) && clientConflicts.length === 0)) &&
@@ -753,17 +754,24 @@ export function OrganisasiRoomSelectionPage() {
         : facilityMode === 'items_only' && selectedItems.length === 0
           ? 'Pilih minimal 1 barang untuk melanjutkan.'
           : null;
-  const selectedModeTitle =
-    FACILITY_MODE_OPTIONS.find((m) => m.id === facilityMode)?.title ??
-    'Ruangan & Barang';
-
   return (
-    <div className="org-page">
-      <OrgWorkflowBanner
-        activePhase="booking"
-        bookingStep={wizardStep}
-        pendingActionCount={pendingActionCount}
-      />
+    <div className="org-page org-booking">
+      <header className="org-booking-heading">
+        <div>
+          <h1>Ajukan Peminjaman</h1>
+          <p>
+            Pesan ruangan dan perlengkapan untuk kegiatan{' '}
+            {identity.organizationName}.
+          </p>
+        </div>
+        <Link className="org-workflow-nav-pill" to="/organisasi/pengajuan">
+          <ClipboardList size={16} aria-hidden="true" />
+          Status pengajuan
+          {pendingActionCount > 0 && (
+            <Badge tone="warning">{pendingActionCount}</Badge>
+          )}
+        </Link>
+      </header>
 
       {!identity.isCompleteForBooking && (
         <Alert tone="warning">
@@ -781,131 +789,38 @@ export function OrganisasiRoomSelectionPage() {
         </Alert>
       )}
 
-      {/* Header Ringkas Profil & Tanggal */}
-      <div className="org-wizard-header">
-        <div className="org-wizard-header__identity">
-          <Badge tone="primary">{identity.organizationCode}</Badge>
-          <span className="org-context-bar__name">
-            {identity.organizationName}
-          </span>
-          <Badge tone="secondary">PIC: {identity.picName}</Badge>
-        </div>
-
-        <div className="org-wizard-header__date">
-          <label htmlFor="org-context-date" className="org-date-control__label">
-            <Calendar size={14} aria-hidden="true" />
-            <span>Tanggal Kegiatan</span>
-          </label>
-          <Input
-            id="org-context-date"
-            type="date"
-            min={getTodayIsoDate()}
-            value={bookingDate}
-            onChange={(e) => {
-              setBookingDate(e.target.value);
-              setSelectedSlotIds([]);
-            }}
-          />
-        </div>
-      </div>
-
-      {/* Stepper 3 Langkah Pengajuan */}
-      <nav
-        className="rmb-stepper"
-        style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}
-        aria-label="Tahapan Pengajuan Ormawa"
-      >
-        <div className="rmb-stepper__item">
-          <button
-            type="button"
-            className={clsx(
-              'rmb-stepper__btn',
-              wizardStep === 1 && 'rmb-stepper__btn--active',
-              wizardStep > 1 && 'rmb-stepper__btn--completed',
-            )}
-            aria-current={wizardStep === 1 ? 'step' : undefined}
-            onClick={() => setWizardStep(1)}
-          >
-            <span className="rmb-stepper__num">
-              {wizardStep > 1 ? <Check size={16} aria-hidden="true" /> : '1'}
-            </span>
-            <span className="rmb-stepper__text">
-              <span className="rmb-stepper__label">
-                Cek Kalender &amp; Kebutuhan
+      <nav aria-label="Tahapan Pengajuan Ormawa" className="org-booking-steps">
+        {(
+          ['Tanggal & kebutuhan', 'Pilih fasilitas', 'Konfirmasi'] as const
+        ).map((label, index) => {
+          const step = (index + 1) as WizardStep;
+          return (
+            <button
+              key={label}
+              type="button"
+              aria-current={wizardStep === step ? 'step' : undefined}
+              disabled={
+                (step === 2 && !canEnterStep2) || (step === 3 && !canEnterStep3)
+              }
+              onClick={() =>
+                step === 3 ? handleProceedToConfirmation() : setWizardStep(step)
+              }
+            >
+              <span className="org-booking-steps__number">
+                {wizardStep > step ? (
+                  <Check size={16} aria-label="Selesai" />
+                ) : (
+                  step
+                )}
               </span>
-              <span className="rmb-stepper__sub">
-                {formatIsoDateId(bookingDate)} •{' '}
-                {
-                  FACILITY_MODE_OPTIONS.find((m) => m.id === facilityMode)
-                    ?.title
-                }
-              </span>
-            </span>
-          </button>
-        </div>
-
-        <div className="rmb-stepper__item">
-          <button
-            type="button"
-            disabled={!canEnterStep2}
-            className={clsx(
-              'rmb-stepper__btn',
-              wizardStep === 2 && 'rmb-stepper__btn--active',
-              wizardStep > 2 && 'rmb-stepper__btn--completed',
-              !canEnterStep2 && 'rmb-stepper__btn--disabled',
-            )}
-            aria-current={wizardStep === 2 ? 'step' : undefined}
-            onClick={() => {
-              if (canEnterStep2) setWizardStep(2);
-            }}
-          >
-            <span className="rmb-stepper__num">
-              {wizardStep > 2 ? <Check size={16} aria-hidden="true" /> : '2'}
-            </span>
-            <span className="rmb-stepper__text">
-              <span className="rmb-stepper__label">Pilih Ruangan / Barang</span>
-              <span className="rmb-stepper__sub">
-                {needsRoom
-                  ? selectedRoom
-                    ? `${selectedRoom.shortCode ?? selectedRoom.code}${selectedItems.length > 0 ? ` + ${selectedItems.length} barang` : ''}`
-                    : 'Gedung, ruang & cek stok'
-                  : selectedItems.length > 0
-                    ? `${selectedItems.length} jenis barang dipilih`
-                    : 'Cek ketersediaan stok barang'}
-              </span>
-            </span>
-          </button>
-        </div>
-
-        <div className="rmb-stepper__item">
-          <button
-            type="button"
-            disabled={!canEnterStep3}
-            className={clsx(
-              'rmb-stepper__btn',
-              wizardStep === 3 && 'rmb-stepper__btn--active',
-              !canEnterStep3 && 'rmb-stepper__btn--disabled',
-            )}
-            aria-current={wizardStep === 3 ? 'step' : undefined}
-            onClick={() => {
-              if (canEnterStep3) setWizardStep(3);
-            }}
-          >
-            <span className="rmb-stepper__num">3</span>
-            <span className="rmb-stepper__text">
-              <span className="rmb-stepper__label">
-                Konfirmasi &amp; Profil
-              </span>
-              <span className="rmb-stepper__sub">
-                Data otomatis dari profil
-              </span>
-            </span>
-          </button>
-        </div>
+              {label}
+            </button>
+          );
+        })}
       </nav>
 
       <motion.div
-        key={`${wizardStep}-${facilityMode}`}
+        key={wizardStep}
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.2 }}
@@ -915,18 +830,32 @@ export function OrganisasiRoomSelectionPage() {
           <div className="rmb-step-panel">
             <Card>
               <div className="org-step1-mode-section">
-                <div>
-                  <h3 className="org-section-title">
-                    Pilih Jenis Peminjaman Fasilitas
-                  </h3>
-                  <p className="org-muted-text">
-                    Pilih jenis kebutuhan untuk{' '}
-                    <strong>
-                      {getDayNameFromDate(bookingDate)},{' '}
-                      {formatIsoDateId(bookingDate)}
-                    </strong>{' '}
-                    lalu lanjutkan ke ketersediaan.
-                  </p>
+                <div className="org-booking-section-head">
+                  <div>
+                    <h2 className="org-section-title">Kebutuhan kegiatan</h2>
+                    <p className="org-muted-text">
+                      Tentukan tanggal dan fasilitas yang ingin dipinjam.
+                    </p>
+                  </div>
+                  <div className="org-booking-date">
+                    <label
+                      htmlFor="org-context-date"
+                      className="org-date-control__label"
+                    >
+                      <Calendar size={14} aria-hidden="true" />
+                      <span>Tanggal Kegiatan</span>
+                    </label>
+                    <Input
+                      id="org-context-date"
+                      type="date"
+                      min={getTodayIsoDate()}
+                      value={bookingDate}
+                      onChange={(e) => {
+                        setBookingDate(e.target.value);
+                        setSelectedSlotIds([]);
+                      }}
+                    />
+                  </div>
                 </div>
 
                 <div
@@ -937,18 +866,21 @@ export function OrganisasiRoomSelectionPage() {
                   {FACILITY_MODE_OPTIONS.map((opt) => {
                     const isSelected = facilityMode === opt.id;
                     return (
-                      <button
+                      <label
                         key={opt.id}
-                        type="button"
-                        role="radio"
-                        aria-checked={isSelected}
                         className={clsx(
                           'org-mode-card',
                           isSelected && 'org-mode-card--selected',
                         )}
-                        onClick={() => handleSelectFacilityMode(opt.id)}
                       >
-                        <div className="org-mode-card__top">
+                        <input
+                          className="sr-only"
+                          type="radio"
+                          name="facility-mode"
+                          checked={isSelected}
+                          onChange={() => handleSelectFacilityMode(opt.id)}
+                        />
+                        <span className="org-mode-card__top">
                           <span
                             className="org-mode-card__icon"
                             aria-hidden="true"
@@ -966,24 +898,17 @@ export function OrganisasiRoomSelectionPage() {
                               <Check size={14} strokeWidth={2.5} />
                             ) : null}
                           </span>
-                        </div>
+                        </span>
                         <span className="org-mode-card__title">
                           {opt.title}
                         </span>
                         <span className="org-mode-card__desc">{opt.desc}</span>
-                      </button>
+                      </label>
                     );
                   })}
                 </div>
 
                 <div className="org-step1-footer">
-                  <span className="org-step1-summary-pill">
-                    <Calendar size={14} aria-hidden="true" />
-                    <span>
-                      {getDayNameFromDate(bookingDate)},{' '}
-                      {formatIsoDateId(bookingDate)} • {selectedModeTitle}
-                    </span>
-                  </span>
                   <Button
                     type="button"
                     variant="primary"
@@ -1002,6 +927,7 @@ export function OrganisasiRoomSelectionPage() {
             </Card>
 
             <OrgActivityCalendar
+              key={bookingDate.slice(0, 7)}
               selectedDate={bookingDate}
               onSelectDate={(nextDate) => {
                 setBookingDate(nextDate);
@@ -2246,6 +2172,14 @@ function ItemSelectionSection({
               <span>Tambah</span>
             </Button>
           </div>
+
+          {!isLoading &&
+            itemAvailabilityMap.size > 0 &&
+            filteredOptions.length === 0 && (
+              <p className="org-muted-text" role="status">
+                Tidak ada barang yang cocok. Coba nama atau kode lain.
+              </p>
+            )}
 
           {filteredOptions.length > 0 && (
             <div className="org-item-catalog-grid">

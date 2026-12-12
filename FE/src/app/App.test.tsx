@@ -328,18 +328,14 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
       'organization',
     );
     expect(
-      screen.getByRole('radio', { name: /Barang Saja/i }).getAttribute(
-        'aria-checked',
-      ),
-    ).toBe('true');
+      screen.getByRole('radio', { name: /Barang Saja/i, checked: true }),
+    ).toBeTruthy();
     organizationRender.unmount();
 
     renderApp('/peminjaman-barang', 'organization');
     expect(
-      screen.getByRole('radio', { name: /Barang Saja/i }).getAttribute(
-        'aria-checked',
-      ),
-    ).toBe('true');
+      screen.getByRole('radio', { name: /Barang Saja/i, checked: true }),
+    ).toBeTruthy();
   });
 
   it('allows super_admin and sarpras to switch between role-specific admin dashboard and Portal Mahasiswa', () => {
