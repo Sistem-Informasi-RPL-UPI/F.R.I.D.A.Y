@@ -112,6 +112,22 @@ class RoomLoan extends Model
         return $this->hasMany(ItemLoan::class);
     }
 
+    public function extraDates(): HasMany
+    {
+        return $this->hasMany(RoomLoanDate::class)->orderBy('booking_date');
+    }
+
+    /** @return list<string> */
+    public function bookingDateStrings(): array
+    {
+        $firstDate = $this->booking_date ?? $this->start_at;
+
+        return $firstDate === null ? [] : [
+            $firstDate->toDateString(),
+            ...$this->extraDates->map(fn (RoomLoanDate $date): string => $date->booking_date->toDateString()),
+        ];
+    }
+
     public function documents(): HasMany
     {
         return $this->hasMany(RoomLoanDocument::class);

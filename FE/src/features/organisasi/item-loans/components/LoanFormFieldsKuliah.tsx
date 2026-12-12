@@ -1,5 +1,8 @@
-import { FormField, Input } from '../../../shared/ui';
-import type { LoanFormErrors, LoanFormValues } from '../data/peminjamanBarang';
+import { FormField, Input } from '@/shared/ui';
+import type {
+  LoanFormErrors,
+  LoanFormValues,
+} from '@/shared/item-loans/demoData';
 
 export interface LoanFormFieldsProps {
   values: LoanFormValues;

@@ -6,8 +6,11 @@ import {
   fetchRoomLoansFromApi,
   shouldUseBackendApi,
 } from '../api/roomBookingApi';
-import { DEMO_VERIFIED_USERS, loadLoanState } from '../data/peminjamanBarang';
-import type { ItemLoanRecord } from '../data/peminjamanBarang';
+import {
+  DEMO_VERIFIED_USERS,
+  loadLoanState,
+} from '@/shared/item-loans/demoData';
+import type { ItemLoanRecord } from '@/shared/item-loans/demoData';
 import type { RoomBookingRecord } from '../api/roomBookingApi';
 import './RiwayatPeminjamanPage.css';
 

@@ -19,9 +19,71 @@ use App\Modules\Scheduling\Models\ScheduleRequirement;
 use App\Modules\Scheduling\Models\ScheduleRun;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 uses(DatabaseTransactions::class);
+
+it('reserves multiple dates under a single application with one final document', function (): void {
+    $fx = createOrgRoomLoanFixture();
+    Storage::fake('local');
+    $dates = ['2026-12-02', '2027-01-04'];
+    $payload = [
+        'room_id' => $fx['room2']->id,
+        'event_name' => 'Pelatihan dua hari',
+        'pic_name' => 'Alya',
+        'pic_phone' => '081234567001',
+        'booking_dates' => array_reverse($dates),
+        'start_time' => '09:00',
+        'end_time' => '11:00',
+        'attendee_count' => 30,
+        'items' => [['item_id' => $fx['itemProjector']->id, 'quantity' => 3]],
+    ];
+
+    $response = $this->actingAs($fx['organisasiA'])
+        ->postJson('/api/v1/organisasi/room-loans', $payload)
+        ->assertCreated()
+        ->assertJsonPath('data.booking_dates', $dates)
+        ->assertJsonPath('data.items.0.booking_date', $dates[0])
+        ->assertJsonPath('data.items.1.booking_date', $dates[1]);
+    $loanId = $response->json('data.id');
+
+    $this->getJson('/api/v1/organisasi/room-loans')->assertJsonCount(1, 'data');
+    $this->getJson('/api/v1/organisasi/calendar?month=2027-01')
+        ->assertJsonPath('data.0.id', $loanId);
+    $roomId = $fx['room2']->id;
+    $this->getJson("/api/v1/rooms/{$roomId}/availability?date={$dates[1]}")
+        ->assertJsonPath('data.blocks.0.room_loan_id', $loanId);
+    $this->getJson("/api/v1/rooms/{$roomId}/availability?date=2026-12-03")
+        ->assertJsonCount(0, 'data.blocks');
+
+    $this->actingAs($fx['organisasiB'])
+        ->postJson('/api/v1/organisasi/room-loans', [
+            ...$payload,
+            'booking_dates' => ['2026-12-03', $dates[1]],
+        ])
+        ->assertConflict()
+        ->assertJsonPath('details.booking_date', $dates[1]);
+    $this->postJson('/api/v1/organisasi/room-loans', [
+        ...$payload,
+        'room_id' => null,
+        'booking_dates' => ['2026-12-03', $dates[1]],
+    ])->assertUnprocessable()
+        ->assertJsonPath('code', 'insufficient_item_stock')
+        ->assertJsonPath('details.booking_date', $dates[1]);
+    expect(RoomLoan::query()->where('user_id', $fx['organisasiB']->id)->count())->toBe(0);
+
+    $file = UploadedFile::fake()->createWithContent(
+        'final.pdf',
+        "%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF",
+    );
+    $this->actingAs($fx['organisasiA'])
+        ->postJson("/api/v1/organisasi/room-loans/{$loanId}/final-document", ['final_file' => $file])
+        ->assertOk()
+        ->assertJsonPath('data.booking_dates', $dates)
+        ->assertJsonCount(1, 'data.documents');
+});
 
 afterEach(function (): void {
     Carbon::setTestNow();

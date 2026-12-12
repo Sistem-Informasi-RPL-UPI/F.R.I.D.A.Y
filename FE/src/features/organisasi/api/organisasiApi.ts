@@ -51,6 +51,8 @@ export interface RoomLoanUserSummary {
   nim_nip?: string | null;
 }
 
+export const MAX_ORG_BOOKING_DATES = 30;
+
 export interface RoomLoanItemEntry {
   id: number;
   item_id: number;
@@ -58,6 +60,8 @@ export interface RoomLoanItemEntry {
   item_name: string | null;
   item_category: string | null;
   quantity: number;
+  booking_date?: string | null;
+  return_available?: boolean;
   is_returned_checked: boolean;
   returned_checked_at: string | null;
   returned_checked_by: { id: number; name: string } | null;
@@ -88,6 +92,7 @@ export interface RoomLoanItem {
   purpose: string;
   event_description: string | null;
   booking_date: string;
+  booking_dates?: string[];
   day_of_week: number | null;
   day_name: string | null;
   start_time: string | null;
@@ -150,6 +155,7 @@ export interface SubmitOrgRoomLoanPayload {
   pic_phone?: string;
   event_description?: string;
   booking_date: string;
+  booking_dates?: string[];
   time_input_mode: 'slot' | 'manual';
   time_slot_ids?: number[];
   start_time?: string;
@@ -214,7 +220,7 @@ export const DEMO_ITEMS_CATALOG: ReadonlyArray<{
     code: 'PRJ-01',
     name: 'Proyektor Epson LCD',
     category: 'Elektronik',
-    description: 'Proyektor portable HDMI/VGA lengkap dengan kabel.',
+    description: 'Proyektor portabel HDMI/VGA lengkap dengan kabel.',
     condition: 'baik',
     total_stock: 4,
   },
@@ -230,9 +236,9 @@ export const DEMO_ITEMS_CATALOG: ReadonlyArray<{
   {
     id: 103,
     code: 'SND-01',
-    name: 'Sound System Portable',
+    name: 'Speaker Portable',
     category: 'Audio',
-    description: 'Speaker aktif portable dengan tripod.',
+    description: 'Speaker aktif portabel dengan tripod.',
     condition: 'baik',
     total_stock: 3,
   },
@@ -253,6 +259,25 @@ export const DEMO_ITEMS_CATALOG: ReadonlyArray<{
     description: 'Tenda kerucut 3x3m untuk bazar/stand Ormawa.',
     condition: 'baik',
     total_stock: 4,
+  },
+  {
+    id: 106,
+    code: 'AV-TRM-012',
+    name: 'Terminal Listrik',
+    category: 'Kelistrikan',
+    description: 'Terminal listrik 4 lubang untuk perlengkapan kegiatan.',
+    condition: 'baik',
+    total_stock: 6,
+  },
+  {
+    id: 107,
+    code: 'INV-HDMI-01',
+    name: 'Kabel HDMI',
+    category: 'Aksesoris',
+    description:
+      'Kabel HDMI 5 meter untuk menghubungkan laptop ke proyektor atau layar.',
+    condition: 'baik',
+    total_stock: 8,
   },
 ];
 
@@ -594,7 +619,9 @@ export async function fetchOrgCalendar(month: string): Promise<RoomLoanItem[]> {
   if (!shouldUseBackendApi()) {
     return demoRoomLoansStore.filter(
       (loan) =>
-        loan.booking_date.startsWith(month) &&
+        (loan.booking_dates ?? [loan.booking_date]).some((date) =>
+          date.startsWith(month),
+        ) &&
         loan.status !== 'cancelled' &&
         loan.status !== 'expired',
     );
@@ -619,7 +646,9 @@ export async function fetchItemAvailability(params: {
         loan.id === params.ignore_room_loan_id ||
         loan.status === 'cancelled' ||
         loan.status === 'expired' ||
-        loan.booking_date !== params.booking_date ||
+        !(loan.booking_dates ?? [loan.booking_date]).includes(
+          params.booking_date,
+        ) ||
         !loan.start_time ||
         !loan.end_time
       ) {
@@ -636,7 +665,11 @@ export async function fetchItemAvailability(params: {
         continue;
       }
       for (const entry of loan.items) {
-        if (entry.is_returned_checked) continue;
+        if (
+          entry.is_returned_checked ||
+          (entry.booking_date && entry.booking_date !== params.booking_date)
+        )
+          continue;
         reservedByItem.set(
           entry.item_id,
           (reservedByItem.get(entry.item_id) ?? 0) + entry.quantity,
@@ -687,7 +720,7 @@ export async function fetchOrgRoomAvailability(
     .filter(
       (loan) =>
         loan.room_id === room.id &&
-        loan.booking_date === date &&
+        (loan.booking_dates ?? [loan.booking_date]).includes(date) &&
         loan.status !== 'cancelled' &&
         loan.status !== 'expired' &&
         loan.start_time &&
@@ -708,7 +741,7 @@ export async function fetchOrgRoomAvailability(
       end_time: loan.end_time ?? '10:00',
       start_time_full: `${loan.start_time ?? '08:00'}:00`,
       end_time_full: `${loan.end_time ?? '10:00'}:00`,
-      target_date: loan.booking_date,
+      target_date: date,
       origin_label: null,
       is_merge: false,
       course: null,
@@ -824,11 +857,13 @@ export async function submitOrganizationRoomLoan(
       Math.max(500, ...demoRoomLoansStore.map((item) => item.id)) + 1;
     const startTime = payload.start_time ?? '09:30';
     const endTime = payload.end_time ?? '11:10';
-    const demoItems: RoomLoanItemEntry[] = (payload.items ?? []).map(
-      (entry, index) => {
+    const dates = payload.booking_dates ?? [payload.booking_date];
+    const demoItems: RoomLoanItemEntry[] = dates.flatMap((date, dateIndex) =>
+      (payload.items ?? []).map((entry, index) => {
         const catalog = DEMO_ITEMS_CATALOG.find((c) => c.id === entry.item_id);
         return {
-          id: Date.now() + index,
+          id: Date.now() + dateIndex * (payload.items?.length ?? 0) + index,
+          booking_date: date,
           item_id: entry.item_id,
           item_code: entry.item_code ?? catalog?.code ?? null,
           item_name: entry.item_name ?? catalog?.name ?? 'Barang',
@@ -840,7 +875,7 @@ export async function submitOrganizationRoomLoan(
           return_condition_note: null,
           status: 'reserved',
         };
-      },
+      }),
     );
 
     const demoIdentity = resolveOrgProfileIdentity(DEMO_ORGANISASI_USER);
@@ -856,13 +891,14 @@ export async function submitOrganizationRoomLoan(
       purpose: payload.event_name,
       event_description: payload.event_description ?? null,
       booking_date: payload.booking_date,
+      booking_dates: dates,
       day_of_week: formatIsoDateToDayOfWeek(payload.booking_date),
       day_name: getDayNameFromDate(payload.booking_date),
       start_time: startTime,
       end_time: endTime,
       time_input_mode: payload.time_input_mode,
       start_at: `${payload.booking_date}T${startTime}:00Z`,
-      end_at: `${payload.booking_date}T${endTime}:00Z`,
+      end_at: `${dates.at(-1)}T${endTime}:00Z`,
       attendee_count: payload.room_id ? (payload.attendee_count ?? 1) : null,
       status: 'awaiting_final_document',
       status_label: 'Menunggu Dokumen Final',
@@ -908,6 +944,7 @@ export async function submitOrganizationRoomLoan(
     pic_phone: payload.pic_phone || undefined,
     event_description: payload.event_description || undefined,
     booking_date: payload.booking_date,
+    booking_dates: payload.booking_dates,
     time_input_mode: payload.time_input_mode,
     time_slot_ids:
       payload.time_input_mode === 'slot' ? payload.time_slot_ids : undefined,

@@ -1,4 +1,4 @@
-import type { LoanItemIllustration as IllustrationName } from '../data/peminjamanBarang';
+import type { LoanItemIllustration as IllustrationName } from '@/shared/item-loans/demoData';
 
 export interface LoanItemIllustrationProps {
   illustration: IllustrationName;

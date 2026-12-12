@@ -178,9 +178,9 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
     const arsipDashboard = renderApp('/admin/dashboard', 'arsip');
 
     expect(screen.getByText('Dashboard Bagian Arsip')).toBeTruthy();
-    expect(screen.getAllByText(/Perlu Verifikasi Arsip/i).length).toBeGreaterThan(
-      0,
-    );
+    expect(
+      screen.getAllByText(/Perlu Verifikasi Arsip/i).length,
+    ).toBeGreaterThan(0);
     expect(
       screen.queryByRole('link', { name: /Lihat Portal Mahasiswa/i }),
     ).toBeNull();
@@ -328,18 +328,16 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
       'organization',
     );
     expect(
-      screen.getByRole('radio', { name: /Barang Saja/i }).getAttribute(
-        'aria-checked',
-      ),
-    ).toBe('true');
+      screen.getByRole('combobox', { name: 'Jenis peminjaman fasilitas' })
+        .textContent,
+    ).toBe('Barang Saja');
     organizationRender.unmount();
 
     renderApp('/peminjaman-barang', 'organization');
     expect(
-      screen.getByRole('radio', { name: /Barang Saja/i }).getAttribute(
-        'aria-checked',
-      ),
-    ).toBe('true');
+      screen.getByRole('combobox', { name: 'Jenis peminjaman fasilitas' })
+        .textContent,
+    ).toBe('Barang Saja');
   });
 
   it('allows super_admin and sarpras to switch between role-specific admin dashboard and Portal Mahasiswa', () => {

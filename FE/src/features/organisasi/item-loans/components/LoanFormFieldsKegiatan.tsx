@@ -1,4 +1,4 @@
-import { FormField, Input } from '../../../shared/ui';
+import { FormField, Input } from '@/shared/ui';
 import type { LoanFormFieldsProps } from './LoanFormFieldsKuliah';
 
 export function LoanFormFieldsKegiatan({

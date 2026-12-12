@@ -32,8 +32,11 @@ class OrganizationRoomLoanService
     public function submit(User $organization, array $payload): RoomLoan
     {
         $loan = DB::transaction(function () use ($organization, $payload): RoomLoan {
-            $bookingDate = Carbon::parse((string) $payload['booking_date'])->startOfDay();
-            $bookingDateString = $bookingDate->toDateString();
+            $dates = $payload['booking_dates'] ?? [$payload['booking_date']];
+            sort($dates);
+            $bookingDateString = $dates[0];
+            $lastDate = $dates[count($dates) - 1];
+            $bookingDate = Carbon::parse($bookingDateString)->startOfDay();
 
             if ($bookingDateString < now()->toDateString()) {
                 throw new RoomLoanDomainException(
@@ -49,7 +52,7 @@ class OrganizationRoomLoanService
             );
 
             $startAt = Carbon::parse($bookingDateString.' '.$startTime);
-            $endAt = Carbon::parse($bookingDateString.' '.$endTime);
+            $endAt = Carbon::parse($lastDate.' '.$endTime);
 
             $rawRoomId = $payload['room_id'] ?? null;
             $roomId = $rawRoomId !== null && $rawRoomId !== '' ? (int) $rawRoomId : null;
@@ -64,6 +67,7 @@ class OrganizationRoomLoanService
             }
 
             $attendeeCount = null;
+            $room = null;
             if ($roomId !== null) {
                 $room = Room::query()
                     ->whereKey($roomId)
@@ -71,21 +75,70 @@ class OrganizationRoomLoanService
                     ->firstOrFail();
 
                 $attendeeCount = (int) ($payload['attendee_count'] ?? 0);
-                $this->assertRoomBookableForLoan(
-                    room: $room,
-                    bookingDate: $bookingDate,
-                    startTime: $startTime,
-                    endTime: $endTime,
-                    attendeeCount: $attendeeCount,
-                );
+                if (! $room->is_active || ! $room->is_bookable) {
+                    throw new RoomLoanDomainException(
+                        'Ruangan sedang tidak tersedia untuk peminjaman.',
+                        'room_unavailable',
+                        422,
+                    );
+                }
+                if ($attendeeCount < 1) {
+                    throw new RoomLoanDomainException(
+                        'Jumlah peserta wajib diisi saat meminjam ruangan.',
+                        'attendee_count_required',
+                        422,
+                    );
+                }
+                if ($attendeeCount > $room->capacity) {
+                    throw new RoomLoanDomainException(
+                        "Jumlah peserta ({$attendeeCount}) melebihi kapasitas maksimal ruangan ({$room->capacity} orang).",
+                        'room_capacity_exceeded',
+                        422,
+                    );
+                }
             }
 
-            if ($requestedItems !== []) {
-                $this->itemAvailabilityService->assertItemsAvailableForRange(
-                    requestedItems: $requestedItems,
-                    startAt: $startAt,
-                    endAt: $endAt,
-                );
+            foreach ($dates as $date) {
+                if ($room !== null) {
+                    $conflictResult = $this->availabilityService->checkRoomLoanConflicts(
+                        room: $room,
+                        bookingDate: Carbon::parse($date),
+                        startTime: $startTime,
+                        endTime: $endTime,
+                    );
+
+                    if ($conflictResult['has_conflict']) {
+                        throw new RoomLoanDomainException(
+                            count($dates) > 1
+                                ? "Slot ruangan pada {$date} bertabrakan dengan jadwal lain."
+                                : 'Slot ruangan sudah terpakai atau bertabrakan dengan jadwal lain.',
+                            'slot_already_taken',
+                            409,
+                            ['booking_date' => $date, 'conflicts' => $conflictResult['conflicts']],
+                        );
+                    }
+                }
+
+                if ($requestedItems !== []) {
+                    try {
+                        $this->itemAvailabilityService->assertItemsAvailableForRange(
+                            requestedItems: $requestedItems,
+                            startAt: Carbon::parse($date.' '.$startTime),
+                            endAt: Carbon::parse($date.' '.$endTime),
+                        );
+                    } catch (RoomLoanDomainException $exception) {
+                        if (count($dates) === 1) {
+                            throw $exception;
+                        }
+
+                        throw new RoomLoanDomainException(
+                            "Tanggal {$date}. ".$exception->getMessage(),
+                            $exception->errorCode,
+                            $exception->httpStatus,
+                            ['booking_date' => $date, ...$exception->details],
+                        );
+                    }
+                }
             }
 
             [$organizationName, $picName, $picPhone] = $this->resolveOrganizationIdentity($organization, $payload);
@@ -113,18 +166,25 @@ class OrganizationRoomLoanService
                 'notes' => $payload['notes'] ?? null,
             ]);
 
-            foreach ($requestedItems as $entry) {
-                ItemLoan::query()->create([
-                    'user_id' => $organization->id,
-                    'room_loan_id' => $loan->id,
-                    'item_id' => $entry['item_id'],
-                    'quantity' => $entry['quantity'],
-                    'purpose' => $eventName,
-                    'borrowed_at' => $startAt,
-                    'due_at' => $endAt,
-                    'is_returned_checked' => false,
-                    'status' => 'reserved',
-                ]);
+            $loan->extraDates()->createMany(array_map(
+                fn (string $date): array => ['booking_date' => $date],
+                array_slice($dates, 1),
+            ));
+
+            foreach ($dates as $date) {
+                foreach ($requestedItems as $entry) {
+                    ItemLoan::query()->create([
+                        'user_id' => $organization->id,
+                        'room_loan_id' => $loan->id,
+                        'item_id' => $entry['item_id'],
+                        'quantity' => $entry['quantity'],
+                        'purpose' => $eventName,
+                        'borrowed_at' => Carbon::parse($date.' '.$startTime),
+                        'due_at' => Carbon::parse($date.' '.$endTime),
+                        'is_returned_checked' => false,
+                        'status' => 'reserved',
+                    ]);
+                }
             }
 
             return $loan->load($this->defaultRelations());
@@ -471,6 +531,7 @@ class OrganizationRoomLoanService
 
             $itemLoansById = $locked->itemLoans->keyBy('id');
             $now = now();
+            $isMultiDate = $locked->extraDates()->exists();
 
             foreach ($returnedItems as $entry) {
                 $itemLoanId = (int) $entry['item_loan_id'];
@@ -486,6 +547,13 @@ class OrganizationRoomLoanService
                 }
 
                 $checked = (bool) $entry['is_returned_checked'];
+                if ($checked && $isMultiDate && $itemLoan->borrowed_at?->greaterThan($now)) {
+                    throw new RoomLoanDomainException(
+                        'Barang untuk jadwal yang belum dimulai belum dapat ditandai sudah dikembalikan.',
+                        'item_loan_not_started',
+                        422,
+                    );
+                }
                 $note = isset($entry['return_condition_note']) ? trim((string) $entry['return_condition_note']) : null;
                 $note = $note !== '' ? $note : null;
 
@@ -576,15 +644,20 @@ class OrganizationRoomLoanService
      */
     public function getCalendarEvents(CarbonInterface $startDate, CarbonInterface $endDate): Collection
     {
+        $from = $startDate->toDateString();
+        $through = $endDate->toDateString();
+
         return RoomLoan::query()
             ->with([
                 'room.building',
                 'user:id,name,email,nim_nip',
                 'itemLoans.item',
+                'extraDates',
             ])
             ->whereIn('status', RoomLoanStatus::blockingValues())
-            ->whereDate('booking_date', '>=', $startDate->toDateString())
-            ->whereDate('booking_date', '<=', $endDate->toDateString())
+            ->where(fn ($query) => $query
+                ->whereBetween('booking_date', [$from, $through])
+                ->orWhereHas('extraDates', fn ($dates) => $dates->whereBetween('booking_date', [$from, $through])))
             ->orderBy('booking_date')
             ->orderBy('start_time')
             ->get();
@@ -629,6 +702,7 @@ class OrganizationRoomLoanService
     {
         return [
             'room.building',
+            'extraDates',
             'user:id,name,email,nim_nip',
             'reviewer:id,name',
             'archivedBy:id,name',

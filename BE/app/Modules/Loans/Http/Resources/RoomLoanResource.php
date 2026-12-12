@@ -28,6 +28,9 @@ class RoomLoanResource extends JsonResource
         $archivedBy = $this->relationLoaded('archivedBy') ? $this->archivedBy : null;
 
         $bookingDate = $this->booking_date?->toDateString() ?? $this->start_at?->toDateString();
+        $bookingDates = $this->bookingDateStrings();
+        $multiDate = count($bookingDates) > 1;
+        $now = now();
         $rawStart = $this->start_time ?? $this->start_at?->format('H:i:s');
         $rawEnd = $this->end_time ?? $this->end_at?->format('H:i:s');
         $dayOfWeek = $this->booking_date?->dayOfWeekIso ?? $this->start_at?->dayOfWeekIso;
@@ -63,7 +66,7 @@ class RoomLoanResource extends JsonResource
         if ($this->relationLoaded('itemLoans')) {
             $itemsPayload = $this->itemLoans
                 ->values()
-                ->map(function (ItemLoan $itemLoan): array {
+                ->map(function (ItemLoan $itemLoan) use ($multiDate, $now): array {
                     $item = $itemLoan->relationLoaded('item') ? $itemLoan->item : null;
                     $checker = $itemLoan->relationLoaded('returnedChecker') ? $itemLoan->returnedChecker : null;
 
@@ -74,6 +77,8 @@ class RoomLoanResource extends JsonResource
                         'item_name' => $item?->name,
                         'item_category' => $item?->category,
                         'quantity' => $itemLoan->quantity,
+                        'booking_date' => $itemLoan->borrowed_at?->toDateString(),
+                        'return_available' => ! $multiDate || ! $itemLoan->borrowed_at?->greaterThan($now),
                         'is_returned_checked' => (bool) $itemLoan->is_returned_checked,
                         'returned_checked_at' => $itemLoan->returned_checked_at?->toIso8601String(),
                         'returned_checked_by' => $checker ? [
@@ -93,7 +98,6 @@ class RoomLoanResource extends JsonResource
             : true;
 
         $executionStatus = 'upcoming';
-        $now = now();
         if ($this->start_at !== null && $this->end_at !== null) {
             if ($now->gte($this->end_at)) {
                 $executionStatus = 'finished';
@@ -113,6 +117,7 @@ class RoomLoanResource extends JsonResource
             'purpose' => $this->purpose,
             'event_description' => $this->event_description,
             'booking_date' => $bookingDate,
+            'booking_dates' => $bookingDates,
             'day_of_week' => $dayOfWeek,
             'day_name' => $dayOfWeek !== null ? (RoomAvailabilityService::DAY_NAMES[$dayOfWeek] ?? (string) $dayOfWeek) : null,
             'start_time' => $rawStart !== null ? $availability->formatShortTime((string) $rawStart) : null,

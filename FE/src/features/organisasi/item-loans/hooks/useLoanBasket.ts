@@ -11,7 +11,7 @@ import {
   type ItemLoanRecord,
   type LoanItem,
   type LoanItemId,
-} from '../data/peminjamanBarang';
+} from '@/shared/item-loans/demoData';
 
 export const MAX_BASKET_NOTES_LENGTH = 500;
 export const MAX_LOAN_DOCUMENT_SIZE_BYTES = 5 * 1024 * 1024;
