@@ -18,13 +18,15 @@ export function createOrganizationBookingSchema(roomCapacity: number | null) {
       pic_name: z
         .string()
         .trim()
-        .min(2, 'Nama penanggung jawab wajib diisi.')
-        .max(120, 'Nama penanggung jawab maksimal 120 karakter.'),
+        .max(120, 'Nama penanggung jawab maksimal 120 karakter.')
+        .optional()
+        .or(z.literal('')),
       pic_phone: z
         .string()
         .trim()
-        .min(8, 'Nomor telepon/WA penanggung jawab minimal 8 digit.')
-        .max(32, 'Nomor telepon maksimal 32 karakter.'),
+        .max(32, 'Nomor telepon maksimal 32 karakter.')
+        .optional()
+        .or(z.literal('')),
       event_description: z
         .string()
         .trim()

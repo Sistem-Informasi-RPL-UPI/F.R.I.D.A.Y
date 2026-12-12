@@ -124,15 +124,29 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
     vi.unstubAllEnvs();
   });
 
-  it('displays activity calendar, navigates building -> floor -> room -> timeline and submits room+item booking without initial upload', async () => {
-    renderWithProviders(<OrganisasiRoomSelectionPage />);
+  it('displays activity calendar and 6-stage banner, navigates single flow room+item booking with profile auto-fill, and redirects to /organisasi/pengajuan', async () => {
+    renderWithProviders(
+      <Routes>
+        <Route path="/organisasi" element={<OrganisasiRoomSelectionPage />} />
+        <Route path="/organisasi/pengajuan" element={<OrganisasiLoansPage />} />
+      </Routes>,
+      '/organisasi',
+    );
 
     expect(
       screen.getByRole('heading', { name: /Kalender Kegiatan Ormawa/i }),
     ).toBeTruthy();
 
-    // Step 1: Select Gedung E
-    const gedungBtn = screen.getByTestId('map-building-E');
+    // Step 1: Select Ruangan & Barang -> Lanjut Pilih Fasilitas
+    fireEvent.click(
+      screen.getByRole('radio', { name: /Ruangan & Barang/i }),
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: /Lanjut Pilih Fasilitas/i }),
+    );
+
+    // Step 2: Select Gedung E -> floor/room -> schedule timeline
+    const gedungBtn = await screen.findByTestId('map-building-E');
     fireEvent.click(gedungBtn);
 
     const nextFloorBtn = await screen.findByRole('button', {
@@ -140,13 +154,11 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
     });
     fireEvent.click(nextFloorBtn);
 
-    // Step 2: Select first room on the floor
     const selectRoomBtns = await screen.findAllByRole('button', {
-      name: /Lihat Jadwal & Ajukan/i,
+      name: /Lihat Jadwal & Pilih/i,
     });
     fireEvent.click(selectRoomBtns[0]);
 
-    // Step 3: SharedRoomScheduleTimeline renders legend & empty slot button
     const legend = await screen.findByRole('list', {
       name: /Legenda penanda slot ruangan/i,
     });
@@ -155,24 +167,6 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
 
     const emptySlotBtn = await screen.findByTestId('slot-empty-3');
     fireEvent.click(emptySlotBtn);
-
-    // Modal opens (no SPM file input)
-    expect(
-      await screen.findByRole('heading', {
-        name: /Ajukan Peminjaman Ruangan & Barang/i,
-      }),
-    ).toBeTruthy();
-    expect(screen.queryByLabelText(/Upload Surat Permohonan/i)).toBeNull();
-
-    fireEvent.change(screen.getByLabelText(/Nama Kegiatan/i), {
-      target: { value: 'Seminar Teknologi Kampus' },
-    });
-    fireEvent.change(screen.getByLabelText(/Penanggung Jawab \(PIC\)/i), {
-      target: { value: 'Dina Amelia' },
-    });
-    fireEvent.change(screen.getByLabelText(/No\. WhatsApp/i), {
-      target: { value: '081234567899' },
-    });
 
     // Add an item to the same submission
     const itemSelect = (await screen.findByLabelText(
@@ -187,42 +181,65 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
     });
     fireEvent.click(screen.getByRole('button', { name: /Tambah/i }));
 
-    fireEvent.click(screen.getByRole('button', { name: /Simpan Pengajuan/i }));
+    fireEvent.click(
+      screen.getByRole('button', { name: /Lanjut Konfirmasi Pengajuan/i }),
+    );
+
+    // Step 3: Profile identity shown read-only (no manual org/PIC inputs)
+    const identityCard = await screen.findByTestId('org-profile-identity-card');
+    expect(within(identityCard).getByText(/Himpunan Mahasiswa RPL/i)).toBeTruthy();
+    expect(within(identityCard).getByText('Alya Rahmadani')).toBeTruthy();
+    expect(within(identityCard).getByText('081234567890')).toBeTruthy();
+    expect(screen.queryByLabelText(/Nama Organisasi/i)).toBeNull();
+    expect(screen.queryByLabelText(/Penanggung Jawab \(PIC\)/i)).toBeNull();
+
+    fireEvent.change(screen.getByLabelText(/Nama Kegiatan/i), {
+      target: { value: 'Seminar Teknologi Kampus' },
+    });
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: /Simpan & Lanjut ke Proses Dokumen/i,
+      }),
+    );
 
     await waitFor(() => {
       const store = getDemoRoomLoansStore();
       expect(store).toHaveLength(1);
       expect(store[0].event_name).toBe('Seminar Teknologi Kampus');
-      expect(store[0].pic_name).toBe('Dina Amelia');
+      expect(store[0].organization_name).toBe('Himpunan Mahasiswa RPL');
+      expect(store[0].pic_name).toBe('Alya Rahmadani');
+      expect(store[0].pic_phone).toBe('081234567890');
       expect(store[0].status).toBe('awaiting_final_document');
       expect(store[0].items).toHaveLength(1);
       expect(store[0].items[0].item_id).toBe(101);
       expect(store[0].items[0].quantity).toBe(2);
     });
+
+    expect(
+      await screen.findByText(/Pengajuan baru tersimpan dan slot\/stok telah ditahan/i),
+    ).toBeTruthy();
   });
 
-  it('supports items-only submission without selecting a room', async () => {
-    renderWithProviders(<OrganisasiRoomSelectionPage />);
+  it('supports items-only flow with real-time stock check and profile auto-fill', async () => {
+    renderWithProviders(
+      <Routes>
+        <Route path="/organisasi" element={<OrganisasiRoomSelectionPage />} />
+        <Route path="/organisasi/pengajuan" element={<OrganisasiLoansPage />} />
+      </Routes>,
+      '/organisasi?jenis=barang',
+    );
 
+    // Pre-selected Barang Saja from ?jenis=barang -> proceed to Step 2
     fireEvent.click(
-      screen.getByRole('button', { name: /Ajukan Barang Saja/i }),
+      screen.getByRole('button', { name: /Lanjut Pilih Fasilitas/i }),
     );
 
     expect(
       await screen.findByRole('heading', {
-        name: /Ajukan Peminjaman Barang Ormawa/i,
+        name: /Cek Ketersediaan Barang & Tentukan Waktu/i,
       }),
     ).toBeTruthy();
-
-    fireEvent.change(screen.getByLabelText(/Nama Kegiatan/i), {
-      target: { value: 'Bazar Kreatif Mahasiswa' },
-    });
-    fireEvent.change(screen.getByLabelText(/Penanggung Jawab \(PIC\)/i), {
-      target: { value: 'Raka Pratama' },
-    });
-    fireEvent.change(screen.getByLabelText(/No\. WhatsApp/i), {
-      target: { value: '081299001122' },
-    });
 
     const itemSelect = (await screen.findByLabelText(
       /Pilih barang/i,
@@ -233,7 +250,20 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
     fireEvent.change(itemSelect, { target: { value: '105' } });
     fireEvent.click(screen.getByRole('button', { name: /Tambah/i }));
 
-    fireEvent.click(screen.getByRole('button', { name: /Simpan Pengajuan/i }));
+    fireEvent.click(
+      screen.getByRole('button', { name: /Lanjut Konfirmasi Pengajuan/i }),
+    );
+
+    await screen.findByTestId('org-profile-identity-card');
+    fireEvent.change(screen.getByLabelText(/Nama Kegiatan/i), {
+      target: { value: 'Bazar Kreatif Mahasiswa' },
+    });
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: /Simpan & Lanjut ke Proses Dokumen/i,
+      }),
+    );
 
     await waitFor(() => {
       const store = getDemoRoomLoansStore();
@@ -241,6 +271,8 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
       expect(store[0].room_id).toBeNull();
       expect(store[0].room).toBeNull();
       expect(store[0].has_items).toBe(true);
+      expect(store[0].organization_name).toBe('Himpunan Mahasiswa RPL');
+      expect(store[0].pic_name).toBe('Alya Rahmadani');
       expect(store[0].items[0].item_id).toBe(105);
     });
   });
@@ -412,7 +444,7 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
     expect(screen.getByText('Acara Resmi Terarsip')).toBeTruthy();
   });
 
-  it('renders isolated portal dropdowns in MahasiswaSidebar and back-to-home link', () => {
+  it('renders clean linear sidebar for OrganisasiLayout without PJ menus', () => {
     const firstRender = renderWithProviders(
       <MahasiswaSidebar visibleGroups={['pj']} />,
       '/',
@@ -422,7 +454,7 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
       name: /Perubahan Jadwal \(PJ\)/i,
     });
     expect(
-      screen.queryByRole('button', { name: /Peminjaman Organisasi/i }),
+      screen.queryByRole('link', { name: /Ajukan Peminjaman/i }),
     ).toBeNull();
 
     expect(pjTrigger.getAttribute('aria-expanded')).toBe('false');
@@ -437,24 +469,26 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
     renderWithProviders(
       <Routes>
         <Route path="/organisasi" element={<OrganisasiLayout />}>
-          <Route path="ruangan" element={<div>Konten Ruangan</div>} />
+          <Route index element={<div>Konten Ormawa</div>} />
         </Route>
       </Routes>,
-      '/organisasi/ruangan',
+      '/organisasi',
     );
 
-    const orgTrigger = screen.getByRole('button', {
-      name: /Peminjaman Organisasi/i,
-    });
-    expect(orgTrigger.getAttribute('aria-expanded')).toBe('true');
+    expect(
+      screen.getByRole('link', { name: /^Ajukan Peminjaman$/i }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('link', { name: /Status, Dokumen & Arsip/i }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('link', { name: /Pengaturan Profil/i }),
+    ).toBeTruthy();
     expect(
       screen.queryByRole('button', { name: /Perubahan Jadwal \(PJ\)/i }),
     ).toBeNull();
     expect(
-      screen.getByRole('link', { name: /Status & Dokumen Final/i }),
-    ).toBeTruthy();
-    expect(
-      screen.getByRole('link', { name: /Kembali ke Beranda/i }),
-    ).toBeTruthy();
+      screen.queryByRole('link', { name: /Riwayat Peminjaman/i }),
+    ).toBeNull();
   });
 });

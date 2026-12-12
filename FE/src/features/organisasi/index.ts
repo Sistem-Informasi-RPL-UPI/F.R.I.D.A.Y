@@ -20,6 +20,10 @@ export { OrganisasiApprovalProofPage } from './pages/OrganisasiApprovalProofPage
 export { OrganisasiLoansPage } from './pages/OrganisasiLoansPage';
 export { OrganisasiRoomSelectionPage } from './pages/OrganisasiRoomSelectionPage';
 export {
+  resolveOrgProfileIdentity,
+  type ResolvedOrgProfileIdentity,
+} from './utils/orgProfileIdentity';
+export {
   formatFileSize,
   getExecutionStatusMeta,
   getRoomLoanStatusMeta,

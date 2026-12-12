@@ -35,7 +35,6 @@ import { LoansPage } from '../features/loans';
 import { ActivityLogPage } from '../features/activity-log';
 import {
   MahasiswaDashboardPage,
-  PeminjamanBarangPage,
   PengaturanAkunPage,
   RiwayatPeminjamanPage,
 } from '../features/mahasiswa';
@@ -75,15 +74,19 @@ function RoleHomeRoute() {
 
 function RoleSubRoute({ subpath }: { subpath: string }) {
   const auth = useAuth();
-  const prefix = isOrganizationAccount(auth.data?.role) ? '/organisasi' : '/pj';
+  if (isOrganizationAccount(auth.data?.role)) {
+    const target =
+      subpath === 'ruangan' ? '/organisasi' : `/organisasi/${subpath}`;
+    return <Navigate to={target} replace />;
+  }
 
-  return <Navigate to={`${prefix}/${subpath}`} replace />;
+  return <Navigate to={`/pj/${subpath}`} replace />;
 }
 
 function PeminjamanBarangRoute() {
   const auth = useAuth();
   if (isOrganizationAccount(auth.data?.role)) {
-    return <Navigate to="/organisasi/peminjaman-barang" replace />;
+    return <Navigate to="/organisasi?jenis=barang" replace />;
   }
 
   return <Navigate to="/unauthorized" replace />;
@@ -91,10 +94,9 @@ function PeminjamanBarangRoute() {
 
 function RiwayatPeminjamanRoute() {
   const auth = useAuth();
-  const route =
-    auth.data?.role === 'organization'
-      ? '/organisasi/riwayat-peminjaman'
-      : '/pj/riwayat-peminjaman';
+  const route = isOrganizationAccount(auth.data?.role)
+    ? '/organisasi/pengajuan?tab=completed'
+    : '/pj/riwayat-peminjaman';
 
   return <Navigate to={route} replace />;
 }
@@ -168,24 +170,6 @@ export function App() {
 
         <Route
           element={
-            <ProtectedRoute allowedRoles={['organization', 'organisasi']} />
-          }
-        >
-          <Route element={<StudentWorkspaceLayout />}>
-            <Route
-              path="organisasi/peminjaman-barang"
-              element={
-                <PeminjamanBarangPage
-                  key="organisasi"
-                  verifiedRole="organisasi_mahasiswa"
-                />
-              }
-            />
-          </Route>
-        </Route>
-
-        <Route
-          element={
             <ProtectedRoute
               allowedRoles={[
                 'student',
@@ -199,69 +183,62 @@ export function App() {
             />
           }
         >
+          <Route index element={<RoleHomeRoute />} />
+          <Route path="user" element={<RoleHomeRoute />} />
+          <Route path="user/*" element={<RoleHomeRoute />} />
+          <Route
+            path="peminjaman-barang/*"
+            element={<PeminjamanBarangRoute />}
+          />
+          <Route
+            path="riwayat-peminjaman/*"
+            element={<RiwayatPeminjamanRoute />}
+          />
+          <Route
+            path="peminjaman-ruangan"
+            element={<RoleSubRoute subpath="ruangan" />}
+          />
+          <Route
+            path="log-aktivitas"
+            element={<RoleSubRoute subpath="log-aktivitas" />}
+          />
+          <Route
+            path="pengaturan-akun"
+            element={<RoleSubRoute subpath="pengaturan-akun" />}
+          />
+          <Route
+            path="ubah-kata-sandi"
+            element={<RoleSubRoute subpath="ubah-kata-sandi" />}
+          />
+        </Route>
+
+        <Route
+          element={
+            <ProtectedRoute
+              allowedRoles={[
+                'student',
+                'pj_mata_kuliah',
+                'super_admin',
+                'sarpras',
+                'admin',
+              ]}
+            />
+          }
+        >
           <Route element={<StudentWorkspaceLayout />}>
-            <Route path="user" element={<RoleHomeRoute />} />
-            <Route index element={<RoleHomeRoute />} />
             <Route path="pj" element={<MahasiswaDashboardPage />} />
             <Route path="pj/" element={<MahasiswaDashboardPage />} />
-            <Route path="organisasi" element={<MahasiswaDashboardPage />} />
-            <Route path="organisasi/" element={<MahasiswaDashboardPage />} />
             <Route
               path="pj/peminjaman-ruangan"
               element={<Navigate to="/pj/ruangan" replace />}
             />
             <Route
-              path="organisasi/peminjaman-ruangan"
-              element={<Navigate to="/organisasi/ruangan" replace />}
-            />
-            <Route
               path="pj/riwayat-peminjaman"
               element={<RiwayatPeminjamanPage />}
             />
-            <Route
-              path="organisasi/riwayat-peminjaman"
-              element={<RiwayatPeminjamanPage />}
-            />
             <Route path="pj/log-aktivitas" element={<ActivityLogPage />} />
-            <Route
-              path="organisasi/log-aktivitas"
-              element={<ActivityLogPage />}
-            />
             <Route path="pj/pengaturan-akun" element={<PengaturanAkunPage />} />
-            <Route
-              path="organisasi/pengaturan-akun"
-              element={<PengaturanAkunPage />}
-            />
             <Route path="pj/ubah-kata-sandi" element={<ChangePasswordPage />} />
-            <Route
-              path="organisasi/ubah-kata-sandi"
-              element={<ChangePasswordPage />}
-            />
-            <Route path="user/*" element={<RoleHomeRoute />} />
-            <Route
-              path="peminjaman-barang/*"
-              element={<PeminjamanBarangRoute />}
-            />
-            <Route
-              path="riwayat-peminjaman/*"
-              element={<RiwayatPeminjamanRoute />}
-            />
-            <Route
-              path="peminjaman-ruangan"
-              element={<RoleSubRoute subpath="ruangan" />}
-            />
-            <Route
-              path="log-aktivitas"
-              element={<RoleSubRoute subpath="log-aktivitas" />}
-            />
-            <Route
-              path="pengaturan-akun"
-              element={<RoleSubRoute subpath="pengaturan-akun" />}
-            />
-            <Route
-              path="ubah-kata-sandi"
-              element={<RoleSubRoute subpath="ubah-kata-sandi" />}
-            />
           </Route>
         </Route>
 
@@ -284,24 +261,41 @@ export function App() {
           <Route path="gabung" element={<PjMergeInboxPage />} />
         </Route>
 
-        {/* Portal Organisasi */}
+        {/* Portal Organisasi Terpadu */}
         <Route
-          path="/organisasi"
           element={
-            <RoleGuard
-              allowedRoles={['organisasi', 'organization']}
-              demoRole="organisasi"
-            >
-              <OrganisasiLayout />
-            </RoleGuard>
+            <ProtectedRoute allowedRoles={['organization', 'organisasi']} />
           }
         >
-          <Route path="ruangan" element={<OrganisasiRoomSelectionPage />} />
-          <Route path="pengajuan" element={<OrganisasiLoansPage />} />
-          <Route
-            path="pengajuan/:loanId/bukti"
-            element={<OrganisasiApprovalProofPage />}
-          />
+          <Route path="/organisasi" element={<OrganisasiLayout />}>
+            <Route index element={<OrganisasiRoomSelectionPage />} />
+            <Route
+              path="ruangan"
+              element={<Navigate to="/organisasi" replace />}
+            />
+            <Route
+              path="peminjaman-ruangan"
+              element={<Navigate to="/organisasi" replace />}
+            />
+            <Route
+              path="peminjaman-barang"
+              element={<Navigate to="/organisasi?jenis=barang" replace />}
+            />
+            <Route path="pengajuan" element={<OrganisasiLoansPage />} />
+            <Route
+              path="pengajuan/:loanId/bukti"
+              element={<OrganisasiApprovalProofPage />}
+            />
+            <Route
+              path="riwayat-peminjaman"
+              element={
+                <Navigate to="/organisasi/pengajuan?tab=completed" replace />
+              }
+            />
+            <Route path="pengaturan-akun" element={<PengaturanAkunPage />} />
+            <Route path="ubah-kata-sandi" element={<ChangePasswordPage />} />
+            <Route path="log-aktivitas" element={<ActivityLogPage />} />
+          </Route>
         </Route>
 
         <Route

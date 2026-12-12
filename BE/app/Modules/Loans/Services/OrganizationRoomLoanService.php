@@ -126,10 +126,29 @@ class OrganizationRoomLoanService
                 );
             }
 
+            $organization->loadMissing('organization');
+            $profileOrgName = trim((string) ($organization->organization?->name ?? ''));
+            $payloadOrgName = trim((string) ($payload['organization_name'] ?? ''));
+            $organizationName = $profileOrgName !== ''
+                ? $profileOrgName
+                : ($payloadOrgName !== '' ? $payloadOrgName : trim((string) $organization->name));
+
+            $payloadPicName = trim((string) ($payload['pic_name'] ?? ''));
+            $picName = $payloadPicName !== '' ? $payloadPicName : trim((string) $organization->name);
+
+            $payloadPicPhone = trim((string) ($payload['pic_phone'] ?? ''));
+            $profilePhone = trim((string) ($organization->phone ?? $organization->organization?->contact_phone ?? ''));
+            $picPhone = $payloadPicPhone !== '' ? $payloadPicPhone : $profilePhone;
+
+            if ($picName === '' || $picPhone === '') {
+                throw new RoomLoanDomainException(
+                    'Lengkapi nama penanggung jawab dan nomor telepon/WhatsApp pada Pengaturan Profil sebelum mengajukan peminjaman.',
+                    'profile_incomplete',
+                    422,
+                );
+            }
+
             $eventName = trim((string) $payload['event_name']);
-            $organizationName = ! empty($payload['organization_name'])
-                ? trim((string) $payload['organization_name'])
-                : $organization->name;
 
             $loan = RoomLoan::query()->create([
                 'approval_code' => null,
@@ -137,8 +156,8 @@ class OrganizationRoomLoanService
                 'room_id' => $roomId,
                 'event_name' => $eventName,
                 'organization_name' => $organizationName,
-                'pic_name' => trim((string) $payload['pic_name']),
-                'pic_phone' => trim((string) $payload['pic_phone']),
+                'pic_name' => $picName,
+                'pic_phone' => $picPhone,
                 'purpose' => $eventName,
                 'event_description' => $payload['event_description'] ?? null,
                 'booking_date' => $bookingDateString,

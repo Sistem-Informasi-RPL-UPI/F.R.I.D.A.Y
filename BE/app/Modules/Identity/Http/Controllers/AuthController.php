@@ -303,6 +303,8 @@ class AuthController extends Controller
         $validationMessages = [
             'nim_nip.required' => 'NIM wajib diisi untuk akun PJ Mata Kuliah.',
             'nim_nip.unique' => 'NIM/NIP sudah terdaftar.',
+            'phone.required' => 'Nomor telepon/WhatsApp wajib diisi untuk akun Organisasi.',
+            'phone.min' => 'Nomor telepon/WhatsApp minimal 8 digit.',
             'gender.in' => 'Jenis kelamin harus Laki-laki (L) atau Perempuan (P).',
             'birth_date.before_or_equal' => 'Tanggal lahir tidak boleh melebihi hari ini.',
             'avatar.max' => 'Ukuran foto profil maksimal 2 MB.',
@@ -383,6 +385,9 @@ class AuthController extends Controller
             }
 
             if ($user->hasRole('organization')) {
+                if ($isCompletingProfile) {
+                    $rules['phone'] = ['required', 'string', 'min:8', 'max:24'];
+                }
                 $rules['organization'] = [$isCompletingProfile ? 'required' : 'sometimes', 'array'];
                 $rules['organization.code'] = [
                     $isCompletingProfile ? 'required_with:organization' : 'sometimes',

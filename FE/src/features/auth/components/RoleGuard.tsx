@@ -36,16 +36,26 @@ function buildDemoUser(role: AllowedRole): AuthUser {
     };
   }
 
-  if (role === 'organisasi') {
+  if (role === 'organisasi' || role === 'organization') {
     return {
       id: 3,
-      name: 'Himpunan Mahasiswa RPL',
+      name: 'Alya Rahmadani',
       email: 'org.hima@friday.upi.edu',
       role: 'organisasi',
       nim_nip: 'ORG001',
-      phone: null,
+      phone: '081234567890',
+      profile_completed_at: '2026-01-01T00:00:00.000Z',
       is_active: true,
       study_program: null,
+      organization: {
+        id: 10,
+        code: 'HIMARPL',
+        name: 'Himpunan Mahasiswa RPL',
+        faculty: 'Kampus Cibiru',
+        logo_url: null,
+        contact_email: 'org.hima@friday.upi.edu',
+        contact_phone: '081234567890',
+      },
       active_pj_assignment: null,
     };
   }

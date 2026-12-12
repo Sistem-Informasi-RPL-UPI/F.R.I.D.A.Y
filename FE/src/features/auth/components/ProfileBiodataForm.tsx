@@ -120,7 +120,14 @@ function createBiodataSchema(
       .refine((val) => val === '' || val <= todayIso, {
         message: 'Tanggal lahir tidak boleh melebihi hari ini.',
       }),
-    phone: z.string().trim().max(24, 'Nomor telepon maksimal 24 karakter.'),
+    phone:
+      role === 'organization'
+        ? z
+            .string()
+            .trim()
+            .min(8, 'Nomor telepon/WhatsApp minimal 8 digit.')
+            .max(24, 'Nomor telepon maksimal 24 karakter.')
+        : z.string().trim().max(24, 'Nomor telepon maksimal 24 karakter.'),
     address: z.string().trim().max(500, 'Alamat maksimal 500 karakter.'),
     organization_code:
       role === 'organization'
@@ -580,7 +587,11 @@ export function ProfileBiodataForm({
 
           <FormField
             id={`${idPrefix}-phone`}
-            label="Nomor Telepon / WhatsApp"
+            label={
+              normalizedRole === 'organization'
+                ? 'Nomor Telepon / WhatsApp *'
+                : 'Nomor Telepon / WhatsApp'
+            }
             error={form.formState.errors.phone?.message}
           >
             <Input

@@ -14,6 +14,7 @@ import {
   type RoomSummary,
 } from '../../../shared/campus-map';
 import type { AuthUser } from '../../auth';
+import { resolveOrgProfileIdentity } from '../utils/orgProfileIdentity';
 
 export type RoomLoanStatus =
   | 'awaiting_final_document'
@@ -145,8 +146,8 @@ export interface SubmitOrgRoomLoanPayload {
   room_id?: number | null;
   event_name: string;
   organization_name?: string;
-  pic_name: string;
-  pic_phone: string;
+  pic_name?: string;
+  pic_phone?: string;
   event_description?: string;
   booking_date: string;
   time_input_mode: 'slot' | 'manual';
@@ -179,7 +180,7 @@ export const ORGANISASI_QUERY_KEYS = {
 
 export const DEMO_ORGANISASI_USER: AuthUser = {
   id: 3,
-  name: 'Himpunan Mahasiswa RPL (Demo)',
+  name: 'Alya Rahmadani',
   email: 'org.hima@friday.upi.edu',
   role: 'organisasi',
   nim_nip: 'ORG-HIMA-RPL',
@@ -187,6 +188,16 @@ export const DEMO_ORGANISASI_USER: AuthUser = {
   study_program: null,
   phone: '081234567890',
   is_active: true,
+  profile_completed_at: '2026-01-01T00:00:00.000Z',
+  organization: {
+    id: 10,
+    code: 'HIMARPL',
+    name: 'Himpunan Mahasiswa RPL',
+    faculty: 'Kampus Cibiru',
+    logo_url: null,
+    contact_email: 'org.hima@friday.upi.edu',
+    contact_phone: '081234567890',
+  },
 };
 
 export const DEMO_ITEMS_CATALOG: ReadonlyArray<{
@@ -832,14 +843,16 @@ export async function submitOrganizationRoomLoan(
       },
     );
 
+    const demoIdentity = resolveOrgProfileIdentity(DEMO_ORGANISASI_USER);
     const created: RoomLoanItem = {
       id: nextId,
       user_id: DEMO_ORGANISASI_USER.id,
       room_id: payload.room_id ?? null,
       event_name: payload.event_name,
-      organization_name: payload.organization_name || DEMO_ORGANISASI_USER.name,
-      pic_name: payload.pic_name,
-      pic_phone: payload.pic_phone,
+      organization_name:
+        payload.organization_name?.trim() || demoIdentity.organizationName,
+      pic_name: payload.pic_name?.trim() || demoIdentity.picName,
+      pic_phone: payload.pic_phone?.trim() || demoIdentity.picPhone,
       purpose: payload.event_name,
       event_description: payload.event_description ?? null,
       booking_date: payload.booking_date,
@@ -891,8 +904,8 @@ export async function submitOrganizationRoomLoan(
     room_id: payload.room_id ?? null,
     event_name: payload.event_name,
     organization_name: payload.organization_name || undefined,
-    pic_name: payload.pic_name,
-    pic_phone: payload.pic_phone,
+    pic_name: payload.pic_name || undefined,
+    pic_phone: payload.pic_phone || undefined,
     event_description: payload.event_description || undefined,
     booking_date: payload.booking_date,
     time_input_mode: payload.time_input_mode,

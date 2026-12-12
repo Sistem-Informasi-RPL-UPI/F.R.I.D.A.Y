@@ -17,8 +17,8 @@ import {
   Users,
   XCircle,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import { Link } from 'react-router';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { ApiError } from '../../../shared/api/client';
 import {
@@ -39,6 +39,7 @@ import {
 } from '../api/organisasiApi';
 import { LoanStatusStepper } from '../components/LoanStatusStepper';
 import { OrgNotificationPanel } from '../components/OrgNotificationPanel';
+import { OrgWorkflowBanner } from '../components/OrgWorkflowBanner';
 import {
   formatFileSize,
   getExecutionStatusMeta,
@@ -134,12 +135,20 @@ function UploadFinalDocumentBox({ loan }: { loan: RoomLoanItem }) {
       )}
 
       <p className="org-action-box__desc">
-        Setelah seluruh dokumen (Proposal, Surat Peminjaman, tanda tangan basah
-        Kemahasiswaan Prodi, Wadir, Sapras, pengurusan SIK di Arsip, dan cap
-        Akademik) lengkap, unggah scan dokumen final sebelum{' '}
+        Selesaikan tahapan dokumen manual di luar aplikasi, lalu unggah scan
+        dokumen final sebelum{' '}
         <strong>{formatIsoDateTimeId(loan.expires_at ?? loan.start_at)}</strong>
-        .
+        :
       </p>
+
+      <ol className="org-manual-checklist">
+        <li>Siapkan Proposal Kegiatan &amp; Surat Peminjaman Ruangan/Barang</li>
+        <li>
+          Lengkapi tanda tangan basah Kemahasiswaan Prodi, Wadir, dan Sarpras
+        </li>
+        <li>Urus SIK di Bagian Arsip dan lengkapi cap Akademik</li>
+        <li>Pindai (scan) seluruh dokumen final lalu unggah di bawah ini</li>
+      </ol>
 
       <div className="org-file-field">
         <label
@@ -323,7 +332,18 @@ function ReturnItemsChecklistBox({ loan }: { loan: RoomLoanItem }) {
 
 export function OrganisasiLoansPage() {
   const queryClient = useQueryClient();
-  const [activeTab, setActiveTab] = useState<FilterTab>('all');
+  const [searchParams] = useSearchParams();
+  const tabParam = searchParams.get('tab') as FilterTab | null;
+  const highlightLoanId = Number(searchParams.get('highlight') || '0') || null;
+  const [activeTab, setActiveTab] = useState<FilterTab>(
+    tabParam && FILTER_TABS.some((t) => t.key === tabParam) ? tabParam : 'all',
+  );
+
+  useEffect(() => {
+    if (tabParam && FILTER_TABS.some((t) => t.key === tabParam)) {
+      setActiveTab(tabParam);
+    }
+  }, [tabParam]);
 
   const loansQuery = useQuery({
     queryKey: ORGANISASI_QUERY_KEYS.myLoans('all'),
@@ -408,6 +428,19 @@ export function OrganisasiLoansPage() {
 
   return (
     <div className="org-page">
+      <OrgWorkflowBanner
+        activePhase="tracking"
+        pendingActionCount={counts.needs_action + counts.awaiting_return}
+      />
+
+      {highlightLoanId && (
+        <Alert tone="success">
+          Pengajuan baru tersimpan dan slot/stok telah ditahan. Selesaikan
+          pengurusan dokumen manual hingga mendapat cap, lalu unggah dokumen
+          final pada kartu pengajuan yang ditandai di bawah ini.
+        </Alert>
+      )}
+
       {/* Header Page */}
       <div className="org-page-header">
         <div>
@@ -415,20 +448,20 @@ export function OrganisasiLoansPage() {
             Portal Organisasi / Ormawa
           </span>
           <h1 className="org-page-header__title">
-            Status Pengajuan, Dokumen Final &amp; Pengembalian
+            Status Pengajuan, Dokumen Final &amp; Arsip
           </h1>
           <p className="org-page-header__desc">
-            Pantau satu pengajuan terpadu untuk ruangan dan barang, unggah
-            dokumen final setelah tanda tangan basah lengkap, dan ceklis
-            pengembalian barang sebelum diarsipkan.
+            Pantau satu pengajuan terpadu untuk ruangan dan barang, selesaikan
+            dokumen manual dan unggah dokumen final, hingga tersimpan di arsip
+            digital.
           </p>
         </div>
 
         <div className="org-page-header__actions">
-          <Link to="/organisasi/ruangan">
+          <Link to="/organisasi">
             <Button variant="primary" size="sm">
               <MapPin size={15} aria-hidden="true" />
-              <span>Kalender &amp; Ajukan Baru</span>
+              <span>Ajukan Peminjaman Baru</span>
             </Button>
           </Link>
         </div>
@@ -496,7 +529,7 @@ export function OrganisasiLoansPage() {
               Tidak ada pengajuan pada kategori ini. Mulai dari halaman kalender
               untuk memilih ruangan dan barang kegiatan.
             </p>
-            <Link to="/organisasi/ruangan">
+            <Link to="/organisasi">
               <Button variant="primary" size="sm">
                 <span>Buka Kalender &amp; Ajukan</span>
               </Button>
@@ -513,7 +546,9 @@ export function OrganisasiLoansPage() {
             return (
               <article
                 key={loan.id}
-                className="org-loan-card"
+                className={`org-loan-card ${
+                  highlightLoanId === loan.id ? 'org-loan-card--highlighted' : ''
+                }`}
                 data-testid={`org-loan-card-${loan.id}`}
               >
                 <div className="org-loan-card__head">

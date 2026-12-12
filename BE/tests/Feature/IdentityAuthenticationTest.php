@@ -543,11 +543,25 @@ it('uploads organization logo directly without URL input and rejects non-image u
         'profile_completed_at' => null,
     ]);
 
+    // Requires phone when organization completes initial profile
+    $this->actingAs($orgUser)
+        ->withHeaders(['Origin' => 'http://localhost:5173'])
+        ->post('/api/v1/auth/profile', [
+            'name' => 'Ketua HIMA',
+            'organization' => [
+                'code' => 'HIMAUPLOAD',
+                'name' => 'HIMA Upload Test',
+            ],
+        ], ['Accept' => 'application/json'])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors(['phone']);
+
     $badFile = UploadedFile::fake()->create('evil.pdf', 100, 'application/pdf');
     $this->actingAs($orgUser)
         ->withHeaders(['Origin' => 'http://localhost:5173'])
         ->post('/api/v1/auth/profile', [
             'name' => 'Ketua HIMA',
+            'phone' => '081299988877',
             'avatar' => $badFile,
             'organization' => [
                 'code' => 'HIMAUPLOAD',

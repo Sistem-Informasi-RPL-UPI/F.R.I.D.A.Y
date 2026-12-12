@@ -762,6 +762,11 @@ describe('Identity authentication, route guards, and auth pages', () => {
     });
     fireEvent.change(logoInput, { target: { files: [file] } });
 
+    fireEvent.change(
+      within(dialog).getByLabelText(/Nomor Telepon \/ WhatsApp/i),
+      { target: { value: '081234567890' } },
+    );
+
     fireEvent.click(
       within(dialog).getByRole('button', {
         name: /Simpan Biodata & Lanjutkan/i,

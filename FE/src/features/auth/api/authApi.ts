@@ -74,7 +74,6 @@ export function getDefaultHomeRoute(role: UserRole): string {
     case 'student':
       return '/pj';
     case 'organisasi':
-      return '/organisasi/ruangan';
     case 'organization':
       return '/organisasi';
     default:

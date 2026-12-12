@@ -10,6 +10,7 @@ use App\Modules\Academic\Models\TimeSlot;
 use App\Modules\Facilities\Models\Building;
 use App\Modules\Facilities\Models\Item;
 use App\Modules\Facilities\Models\Room;
+use App\Modules\Identity\Models\Organization;
 use App\Modules\Loans\Enums\RoomLoanStatus;
 use App\Modules\Loans\Models\RoomLoan;
 use App\Modules\ScheduleChanges\Models\PjAssignment;
@@ -658,4 +659,55 @@ it('enforces bidirectional conflict detection between academic/PJ schedules and 
         ->assertCreated();
 
     expect(DB::table('room_loans')->where('id', '>', 0)->count())->toBeGreaterThanOrEqual(2);
+});
+
+it('auto-fills organization name, pic name, and pic phone from completed user profile when omitted', function (): void {
+    $fx = createOrgRoomLoanFixture();
+    $orgUser = $fx['organisasiA'];
+    $orgUser->update([
+        'name' => 'Siti Rahmawati',
+        'phone' => '081377889900',
+        'profile_completed_at' => now(),
+    ]);
+    Organization::query()->create([
+        'user_id' => $orgUser->id,
+        'code' => 'HIMARPL-AUTO',
+        'name' => 'Himpunan Mahasiswa RPL Resmi',
+        'faculty' => 'Kampus Cibiru',
+    ]);
+
+    $response = $this->actingAs($orgUser->fresh('organization'))
+        ->postJson('/api/v1/organisasi/room-loans', [
+            'room_id' => $fx['room2']->id,
+            'event_name' => 'Malam Keakraban RPL',
+            'booking_date' => '2026-12-12',
+            'start_time' => '13:00',
+            'end_time' => '16:00',
+            'attendee_count' => 45,
+        ])
+        ->assertCreated();
+
+    $response
+        ->assertJsonPath('data.organization_name', 'Himpunan Mahasiswa RPL Resmi')
+        ->assertJsonPath('data.pic_name', 'Siti Rahmawati')
+        ->assertJsonPath('data.pic_phone', '081377889900');
+
+    // User without phone or contact_phone receives 422 profile_incomplete when omitting pic_phone
+    $incompleteOrg = User::factory()->organisasi()->create([
+        'name' => 'Pengurus Tanpa HP',
+        'phone' => null,
+        'is_active' => true,
+    ]);
+
+    $this->actingAs($incompleteOrg)
+        ->postJson('/api/v1/organisasi/room-loans', [
+            'room_id' => $fx['room2']->id,
+            'event_name' => 'Acara Tanpa Nomor HP',
+            'booking_date' => '2026-12-12',
+            'start_time' => '16:30',
+            'end_time' => '18:00',
+            'attendee_count' => 20,
+        ])
+        ->assertStatus(422)
+        ->assertJsonPath('code', 'profile_incomplete');
 });

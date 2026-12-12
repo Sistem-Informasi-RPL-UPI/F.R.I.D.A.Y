@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
+import { Link } from 'react-router';
 import { toast } from 'sonner';
 import { ApiError } from '../../../shared/api/client';
 import {
@@ -48,6 +49,7 @@ import {
   createOrganizationBookingSchema,
   type OrganizationBookingFormValues,
 } from '../schemas/organisasiRoomLoanSchema';
+import { resolveOrgProfileIdentity } from '../utils/orgProfileIdentity';
 
 export interface OrganizationBookingModalProps {
   open: boolean;
@@ -78,6 +80,7 @@ function OrganizationBookingModalContent({
   initialSlotId,
   onSubmitBooking,
 }: ModalContentProps) {
+  const identity = useMemo(() => resolveOrgProfileIdentity(user), [user]);
   const roomCapacity = room ? room.capacity : null;
   const schema = useMemo(
     () => createOrganizationBookingSchema(roomCapacity),
@@ -99,9 +102,9 @@ function OrganizationBookingModalContent({
     resolver: zodResolver(schema),
     defaultValues: {
       event_name: '',
-      organization_name: user.name,
-      pic_name: '',
-      pic_phone: user.phone ?? '',
+      organization_name: identity.organizationName,
+      pic_name: identity.picName,
+      pic_phone: identity.picPhone,
       event_description: '',
       booking_date: bookingDate,
       time_input_mode: initialMode,
@@ -299,9 +302,9 @@ function OrganizationBookingModalContent({
       await onSubmitBooking({
         room_id: room ? (room.backendRoomId ?? Number(room.id)) : null,
         event_name: values.event_name,
-        organization_name: values.organization_name || user.name,
-        pic_name: values.pic_name,
-        pic_phone: values.pic_phone,
+        organization_name: identity.organizationName,
+        pic_name: identity.picName,
+        pic_phone: identity.picPhone,
         event_description: values.event_description || undefined,
         booking_date: values.booking_date,
         time_input_mode: values.time_input_mode,
@@ -430,6 +433,36 @@ function OrganizationBookingModalContent({
           gap: 'var(--space-4)',
         }}
       >
+        <div className="org-profile-identity-card">
+          <div className="org-profile-identity-card__head">
+            <strong>Identitas Peminjam (Otomatis dari Profil)</strong>
+            <Link
+              to="/organisasi/pengaturan-akun"
+              className="org-profile-identity-card__link"
+            >
+              Ubah di Pengaturan Profil
+            </Link>
+          </div>
+          <div className="org-profile-identity-grid">
+            <div>
+              <span className="org-meta-item__label">Organisasi</span>
+              <div className="org-meta-item__value">
+                {identity.organizationName} ({identity.organizationCode})
+              </div>
+            </div>
+            <div>
+              <span className="org-meta-item__label">Penanggung Jawab</span>
+              <div className="org-meta-item__value">{identity.picName}</div>
+            </div>
+            <div>
+              <span className="org-meta-item__label">No. WhatsApp PIC</span>
+              <div className="org-meta-item__value">
+                {identity.picPhone || 'Belum diisi'}
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div
           style={{
             display: 'grid',
@@ -446,50 +479,6 @@ function OrganizationBookingModalContent({
               id="org-event-name"
               placeholder="Contoh: Musyawarah Kerja HIMARPL"
               {...register('event_name')}
-            />
-          </FormField>
-
-          <FormField
-            id="org-name"
-            label="Nama Organisasi / UKM"
-            error={errors.organization_name?.message}
-          >
-            <Input
-              id="org-name"
-              placeholder="Contoh: Himpunan Mahasiswa RPL"
-              {...register('organization_name')}
-            />
-          </FormField>
-        </div>
-
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-            gap: 'var(--space-3)',
-          }}
-        >
-          <FormField
-            id="org-pic-name"
-            label="Penanggung Jawab (PIC)"
-            error={errors.pic_name?.message}
-          >
-            <Input
-              id="org-pic-name"
-              placeholder="Nama lengkap PIC"
-              {...register('pic_name')}
-            />
-          </FormField>
-
-          <FormField
-            id="org-pic-phone"
-            label="No. WhatsApp / Telepon PIC"
-            error={errors.pic_phone?.message}
-          >
-            <Input
-              id="org-pic-phone"
-              placeholder="08xxxxxxxxxx"
-              {...register('pic_phone')}
             />
           </FormField>
 
@@ -797,7 +786,11 @@ function OrganizationBookingModalContent({
           >
             Batal
           </DialogClose>
-          <Button type="submit" variant="primary" disabled={isSubmitting}>
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={isSubmitting || !identity.isCompleteForBooking}
+          >
             {isSubmitting ? (
               <>
                 <Loader2 size={15} className="pj-spin" aria-hidden="true" />
