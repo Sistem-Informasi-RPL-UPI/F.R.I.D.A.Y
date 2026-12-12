@@ -172,6 +172,23 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
     ).toBe('/admin/dashboard');
   });
 
+  it('restricts arsip to dashboard and archive verification while blocking super_admin routes', () => {
+    renderApp('/admin/peminjaman-ruangan', 'arsip');
+
+    expect(
+      screen.getByRole('link', { name: /Verifikasi & Arsip Ormawa/i }),
+    ).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Manajemen Akun' })).toBeNull();
+    expect(
+      screen.queryByRole('link', { name: /Kelola Peminjaman Barang/i }),
+    ).toBeNull();
+
+    renderApp('/admin/users', 'arsip');
+    expect(
+      screen.getByRole('heading', { name: 'Akses tidak diizinkan' }),
+    ).toBeTruthy();
+  });
+
   it('allows organization (Ormawa) on borrower workspace and displays Ormawa label', () => {
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },

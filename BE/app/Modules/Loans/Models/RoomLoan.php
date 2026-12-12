@@ -44,6 +44,10 @@ class RoomLoan extends Model
         'verified_by',
         'verified_at',
         'sik_submitted_at',
+        'final_document_submitted_at',
+        'archived_by',
+        'archived_at',
+        'items_returned_at',
         'sik_verified_by',
         'sik_verified_at',
         'sik_deadline_at',
@@ -62,6 +66,9 @@ class RoomLoan extends Model
             'reviewed_at' => 'datetime',
             'verified_at' => 'datetime',
             'sik_submitted_at' => 'datetime',
+            'final_document_submitted_at' => 'datetime',
+            'archived_at' => 'datetime',
+            'items_returned_at' => 'datetime',
             'sik_verified_at' => 'datetime',
             'sik_deadline_at' => 'datetime',
             'expires_at' => 'datetime',
@@ -95,6 +102,16 @@ class RoomLoan extends Model
         return $this->belongsTo(User::class, 'sik_verified_by');
     }
 
+    public function archivedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'archived_by');
+    }
+
+    public function itemLoans(): HasMany
+    {
+        return $this->hasMany(ItemLoan::class);
+    }
+
     public function documents(): HasMany
     {
         return $this->hasMany(RoomLoanDocument::class);
@@ -112,6 +129,6 @@ class RoomLoan extends Model
 
     public function isHoldingSlot(): bool
     {
-        return in_array($this->status, RoomLoanStatus::holdingValues(), true);
+        return in_array($this->status, RoomLoanStatus::blockingValues(), true);
     }
 }

@@ -859,3 +859,375 @@
     box-shadow: none;
   }
 }
+
+/* Kalender Kegiatan Ormawa (FE/DESIGN_SISTEM.md) */
+.org-calendar-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.org-calendar-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.org-calendar-header__title-wrap {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.org-calendar-header__icon {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-md);
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.org-calendar-header__title {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--color-ink-primary);
+}
+
+.org-calendar-header__sub {
+  margin: 2px 0 0;
+  font-size: var(--text-body-sm-size);
+  color: var(--color-ink-secondary);
+}
+
+.org-calendar-header__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.org-calendar-month-label {
+  min-width: 132px;
+  text-align: center;
+  font-family: var(--font-heading);
+  font-size: var(--text-body-sm-size);
+  font-weight: 700;
+  color: var(--color-ink-primary);
+}
+
+.org-calendar-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(260px, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+@media (max-width: 960px) {
+  .org-calendar-body {
+    grid-template-columns: 1fr;
+  }
+}
+
+.org-calendar-grid-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.org-calendar-weekdays,
+.org-calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--space-1);
+}
+
+.org-calendar-weekday {
+  text-align: center;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--color-ink-muted);
+  padding: var(--space-1) 0;
+}
+
+.org-calendar-cell {
+  min-height: 48px;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 2px;
+  cursor: pointer;
+  font-family: var(--font-body);
+  color: var(--color-ink-primary);
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast);
+}
+
+.org-calendar-cell:hover:not(.org-calendar-cell--blank) {
+  background: var(--color-surface-muted);
+  border-color: var(--color-border-strong);
+}
+
+.org-calendar-cell:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.org-calendar-cell--blank {
+  background: transparent;
+  border-color: transparent;
+  cursor: default;
+}
+
+.org-calendar-cell--has-events {
+  background: var(--color-primary-tint);
+  border-color: var(--color-border-strong);
+}
+
+.org-calendar-cell--selected {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-ink-inverse);
+}
+
+.org-calendar-cell--selected:hover:not(.org-calendar-cell--blank) {
+  background: var(--color-primary-hover);
+  border-color: var(--color-primary-hover);
+}
+
+.org-calendar-cell__day {
+  font-family: var(--font-heading);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.org-calendar-cell__count {
+  font-size: 0.68rem;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: var(--radius-pill);
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+
+.org-calendar-cell--selected .org-calendar-cell__count {
+  background: color-mix(in srgb, var(--color-ink-inverse) 22%, transparent);
+  color: var(--color-ink-inverse);
+}
+
+.org-calendar-agenda {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  background: var(--color-surface-muted);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.org-calendar-agenda__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: var(--text-body-sm-size);
+  color: var(--color-ink-primary);
+}
+
+.org-calendar-agenda__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.org-calendar-agenda__item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.org-calendar-agenda__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-2);
+  font-size: var(--text-body-sm-size);
+  color: var(--color-ink-primary);
+}
+
+.org-calendar-agenda__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  font-size: 0.75rem;
+  color: var(--color-ink-secondary);
+}
+
+.org-calendar-agenda__meta > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Item Picker & Checklist */
+.org-item-picker-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  background: var(--color-surface-muted);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.org-item-picker-box__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.org-item-picker-box__title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-body-sm-size);
+  font-weight: 700;
+  color: var(--color-ink-primary);
+}
+
+.org-item-picker-controls {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.org-select-input {
+  flex: 1;
+  min-width: 210px;
+  height: 40px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  font-family: var(--font-body);
+  font-size: var(--text-body-sm-size);
+  color: var(--color-ink-primary);
+}
+
+.org-select-input:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
+
+.org-selected-items-list,
+.org-items-summary-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.org-selected-item-row,
+.org-items-summary-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-body-sm-size);
+}
+
+.org-selected-item-row__info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.org-selected-item-row__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.org-return-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.org-return-checklist__row {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) minmax(200px, 1fr);
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-3);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+@media (max-width: 700px) {
+  .org-return-checklist__row {
+    grid-template-columns: 1fr;
+  }
+}
+
+.org-return-checklist__check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-body-sm-size);
+  color: var(--color-ink-primary);
+  cursor: pointer;
+}
+
+.org-return-checklist__check input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--color-primary);
+}
+
+.org-proof-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+  font-size: var(--text-body-sm-size);
+  color: var(--color-ink-secondary);
+}
+
+.org-proof-footer__status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 700;
+  color: var(--color-success);
+}

@@ -80,7 +80,17 @@ function LivePjLayout({ user }: { user: AuthUser }) {
 
             <div className="mhs-header__profile">
               <div className="mhs-header__avatar" aria-hidden="true">
-                {getInitials(user.name)}
+                {user.avatar_url ? (
+                  <img
+                    src={user.avatar_url}
+                    alt={user.name}
+                    width={36}
+                    height={36}
+                    className="mhs-header__avatar-img"
+                  />
+                ) : (
+                  getInitials(user.name)
+                )}
               </div>
               <div className="mhs-header__user-info">
                 <span className="mhs-header__user-name">{user.name}</span>

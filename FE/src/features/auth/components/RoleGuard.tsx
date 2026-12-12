@@ -1,5 +1,5 @@
 import { Loader2, ShieldAlert } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
 import { Link, Navigate, Outlet, useLocation } from 'react-router';
 import { ApiError } from '../../../shared/api/client';
 import { Alert, Button, Card } from '../../../shared/ui';
@@ -9,6 +9,8 @@ import {
   type UserRole,
 } from '../api/authApi';
 import { useCurrentUser } from '../hooks/useCurrentUser';
+import { ProfileCompletionModal } from './ProfileCompletionModal';
+import { ProfileGateActiveContext } from './ProfileGateContext';
 
 type AllowedRole = Exclude<UserRole, null>;
 
@@ -136,6 +138,7 @@ function AuthenticatedRoleGuard({
   children?: ReactNode;
 }) {
   const location = useLocation();
+  const hasParentGate = useContext(ProfileGateActiveContext);
   const { data: user, isLoading, error } = useCurrentUser(true);
 
   if (isLoading) {
@@ -196,11 +199,14 @@ function AuthenticatedRoleGuard({
     return <ForbiddenView user={user} />;
   }
 
-  if (user.profile_completed_at === null) {
-    return <Navigate to="/complete-profile" replace />;
-  }
+  const showProfileModal = !hasParentGate && user.profile_completed_at === null;
 
-  return <>{children ?? <Outlet />}</>;
+  return (
+    <ProfileGateActiveContext.Provider value={true}>
+      {children ?? <Outlet />}
+      {showProfileModal ? <ProfileCompletionModal user={user} /> : null}
+    </ProfileGateActiveContext.Provider>
+  );
 }
 
 export function RoleGuard({

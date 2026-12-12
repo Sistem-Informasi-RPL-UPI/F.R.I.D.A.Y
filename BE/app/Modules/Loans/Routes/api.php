@@ -1,12 +1,10 @@
 <?php
 
-use App\Http\Middleware\EnsureAdminRole;
 use App\Modules\Loans\Http\Controllers\AdminRoomLoanController;
 use App\Modules\Loans\Http\Controllers\ItemLoanController;
 use App\Modules\Loans\Http\Controllers\OrganizationRoomLoanController;
 use App\Modules\Loans\Http\Controllers\RoomLoanController;
 use App\Modules\Loans\Http\Controllers\RoomLoanDocumentController;
-use App\Modules\Loans\Http\Controllers\RoomLoanSettingsController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth:sanctum', 'active.account'])->prefix('loans')->name('loans.')->group(function (): void {
@@ -26,32 +24,33 @@ Route::middleware(['auth:sanctum', 'active.account'])->prefix('loans')->name('lo
     });
 });
 
-Route::middleware(['auth', 'role:organisasi'])
+Route::middleware(['auth:sanctum', 'active.account', 'role:organisasi,organization'])
     ->prefix('organisasi')
     ->name('organisasi.')
     ->group(function (): void {
+        Route::get('/calendar', [OrganizationRoomLoanController::class, 'calendar'])->name('calendar');
         Route::get('/room-loans', [OrganizationRoomLoanController::class, 'index'])->name('room-loans.index');
         Route::get('/room-loans/{roomLoan}', [OrganizationRoomLoanController::class, 'show'])->name('room-loans.show');
         Route::post('/room-loans', [OrganizationRoomLoanController::class, 'store'])->name('room-loans.store');
-        Route::post('/room-loans/{roomLoan}/revise', [OrganizationRoomLoanController::class, 'revise'])->name('room-loans.revise');
-        Route::post('/room-loans/{roomLoan}/sik', [OrganizationRoomLoanController::class, 'submitSik'])->name('room-loans.sik');
+        Route::post('/room-loans/{roomLoan}/final-document', [OrganizationRoomLoanController::class, 'uploadFinalDocument'])->name('room-loans.final-document');
+        Route::post('/room-loans/{roomLoan}/return-items', [OrganizationRoomLoanController::class, 'confirmItemsReturn'])->name('room-loans.return-items');
         Route::post('/room-loans/{roomLoan}/cancel', [OrganizationRoomLoanController::class, 'cancel'])->name('room-loans.cancel');
     });
 
-Route::middleware(['auth', EnsureAdminRole::class])
+Route::middleware(['auth:sanctum', 'active.account'])
     ->prefix('admin')
     ->name('admin.')
     ->group(function (): void {
-        Route::get('/room-loans', [AdminRoomLoanController::class, 'index'])->name('room-loans.index');
-        Route::get('/room-loans/{roomLoan}', [AdminRoomLoanController::class, 'show'])->name('room-loans.show');
-        Route::post('/room-loans/{roomLoan}/verify-initial', [AdminRoomLoanController::class, 'verifyInitial'])->name('room-loans.verify-initial');
-        Route::post('/room-loans/{roomLoan}/verify-sik', [AdminRoomLoanController::class, 'verifySik'])->name('room-loans.verify-sik');
-        Route::post('/room-loans/{roomLoan}/documents/final', [AdminRoomLoanController::class, 'uploadFinalDocument'])->name('room-loans.documents.final');
+        Route::middleware('role:super_admin,admin,sarpras,arsip')->group(function (): void {
+            Route::get('/room-loans', [AdminRoomLoanController::class, 'index'])->name('room-loans.index');
+            Route::get('/room-loans/{roomLoan}', [AdminRoomLoanController::class, 'show'])->name('room-loans.show');
+        });
 
-        Route::get('/settings/room-loans', [RoomLoanSettingsController::class, 'show'])->name('settings.room-loans.show');
-        Route::patch('/settings/room-loans', [RoomLoanSettingsController::class, 'update'])->name('settings.room-loans.update');
+        Route::middleware('role:super_admin,admin,arsip')->group(function (): void {
+            Route::post('/room-loans/{roomLoan}/verify-archive', [AdminRoomLoanController::class, 'verifyArchive'])->name('room-loans.verify-archive');
+        });
     });
 
-Route::middleware('auth')
+Route::middleware(['auth:sanctum', 'active.account'])
     ->get('/room-loan-documents/{document}/download', [RoomLoanDocumentController::class, 'download'])
     ->name('room-loan-documents.download');

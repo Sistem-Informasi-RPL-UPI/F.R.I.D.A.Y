@@ -307,7 +307,7 @@ export function App() {
         <Route
           element={
             <ProtectedRoute
-              allowedRoles={['super_admin', 'sarpras', 'admin']}
+              allowedRoles={['super_admin', 'sarpras', 'arsip', 'admin']}
             />
           }
         >
@@ -367,6 +367,7 @@ export function App() {
                 'student',
                 'organization',
                 'sarpras',
+                'arsip',
                 'super_admin',
               ]}
             />

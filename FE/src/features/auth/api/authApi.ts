@@ -8,6 +8,7 @@ export type UserRole =
   | 'student'
   | 'organization'
   | 'sarpras'
+  | 'arsip'
   | 'super_admin'
   | 'admin'
   | 'pj_mata_kuliah'
@@ -46,6 +47,10 @@ export interface AuthUser {
   study_program_id?: number | null;
   study_program?: AuthStudyProgram | null;
   phone: string | null;
+  avatar_url?: string | null;
+  gender?: 'L' | 'P' | null;
+  birth_date?: string | null;
+  address?: string | null;
   is_active: boolean;
   email_verified_at?: string | null;
   activated_at?: string | null;
@@ -62,6 +67,8 @@ export function getDefaultHomeRoute(role: UserRole): string {
     case 'super_admin':
     case 'sarpras':
       return '/admin/dashboard';
+    case 'arsip':
+      return '/admin/peminjaman-ruangan';
     case 'pj_mata_kuliah':
       return '/pj/jadwal';
     case 'student':
@@ -109,17 +116,24 @@ export interface AccountInput {
 }
 
 export interface ProfileCompletionInput {
-  name: string;
-  phone?: string;
-  nim_nip?: string;
+  name?: string;
+  phone?: string | null;
+  nim_nip?: string | null;
+  study_program_id?: number | null;
+  gender?: 'L' | 'P' | null;
+  birth_date?: string | null;
+  address?: string | null;
+  avatar?: File | null;
+  remove_avatar?: boolean;
   organization?: {
     code: string;
     name: string;
-    faculty?: string;
-    logo_url?: string;
-    contact_email?: string;
-    contact_phone?: string;
+    faculty?: string | null;
+    contact_email?: string | null;
+    contact_phone?: string | null;
   };
+  organization_logo?: File | null;
+  remove_organization_logo?: boolean;
 }
 
 export interface AccountListMeta {
@@ -228,10 +242,92 @@ export async function changePassword(input: {
   });
 }
 
+export async function fetchStudyPrograms(
+  signal?: AbortSignal,
+): Promise<AuthStudyProgram[]> {
+  const res = await apiRequest<{ data: AuthStudyProgram[] }>(
+    '/api/v1/auth/study-programs',
+    { signal },
+  );
+  return res.data;
+}
+
+function appendFormValue(
+  formData: FormData,
+  key: string,
+  value: string | number | boolean | null | undefined,
+): void {
+  if (value === undefined) {
+    return;
+  }
+  if (value === null) {
+    formData.append(key, '');
+    return;
+  }
+  if (typeof value === 'boolean') {
+    formData.append(key, value ? '1' : '0');
+    return;
+  }
+  formData.append(key, String(value));
+}
+
 export async function updateProfile(
   input: ProfileCompletionInput,
 ): Promise<AuthUser> {
   await ensureCsrfCookie();
+
+  const hasFiles =
+    input.avatar instanceof File || input.organization_logo instanceof File;
+
+  if (hasFiles) {
+    const formData = new FormData();
+    appendFormValue(formData, 'name', input.name);
+    appendFormValue(formData, 'phone', input.phone);
+    appendFormValue(formData, 'nim_nip', input.nim_nip);
+    appendFormValue(formData, 'study_program_id', input.study_program_id);
+    appendFormValue(formData, 'gender', input.gender);
+    appendFormValue(formData, 'birth_date', input.birth_date);
+    appendFormValue(formData, 'address', input.address);
+    appendFormValue(formData, 'remove_avatar', input.remove_avatar);
+    appendFormValue(
+      formData,
+      'remove_organization_logo',
+      input.remove_organization_logo,
+    );
+
+    if (input.avatar instanceof File) {
+      formData.append('avatar', input.avatar);
+    }
+    if (input.organization_logo instanceof File) {
+      formData.append('organization_logo', input.organization_logo);
+    }
+    if (input.organization) {
+      appendFormValue(formData, 'organization[code]', input.organization.code);
+      appendFormValue(formData, 'organization[name]', input.organization.name);
+      appendFormValue(
+        formData,
+        'organization[faculty]',
+        input.organization.faculty,
+      );
+      appendFormValue(
+        formData,
+        'organization[contact_email]',
+        input.organization.contact_email,
+      );
+      appendFormValue(
+        formData,
+        'organization[contact_phone]',
+        input.organization.contact_phone,
+      );
+    }
+
+    const res = await apiRequest<{ data: AuthUser }>('/api/v1/auth/profile', {
+      method: 'POST',
+      body: formData,
+    });
+    return res.data;
+  }
+
   const res = await apiRequest<{ data: AuthUser }>('/api/v1/auth/profile', {
     method: 'PATCH',
     body: JSON.stringify(input),

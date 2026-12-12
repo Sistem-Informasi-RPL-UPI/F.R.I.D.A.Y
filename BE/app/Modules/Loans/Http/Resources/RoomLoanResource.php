@@ -2,8 +2,7 @@
 
 namespace App\Modules\Loans\Http\Resources;
 
-use App\Modules\Loans\Enums\RoomLoanDocumentType;
-use App\Modules\Loans\Enums\RoomLoanStatus;
+use App\Modules\Loans\Models\ItemLoan;
 use App\Modules\Loans\Models\RoomLoan;
 use App\Modules\Loans\Models\RoomLoanDocument;
 use App\Modules\Loans\Services\RoomLoanDocumentService;
@@ -26,8 +25,7 @@ class RoomLoanResource extends JsonResource
         $building = $room && $room->relationLoaded('building') ? $room->building : null;
         $user = $this->relationLoaded('user') ? $this->user : null;
         $reviewer = $this->relationLoaded('reviewer') ? $this->reviewer : null;
-        $verifier = $this->relationLoaded('verifier') ? $this->verifier : null;
-        $sikVerifier = $this->relationLoaded('sikVerifier') ? $this->sikVerifier : null;
+        $archivedBy = $this->relationLoaded('archivedBy') ? $this->archivedBy : null;
 
         $bookingDate = $this->booking_date?->toDateString() ?? $this->start_at?->toDateString();
         $rawStart = $this->start_time ?? $this->start_at?->format('H:i:s');
@@ -35,7 +33,7 @@ class RoomLoanResource extends JsonResource
         $dayOfWeek = $this->booking_date?->dayOfWeekIso ?? $this->start_at?->dayOfWeekIso;
 
         $filterDoc = function (RoomLoanDocument $doc) use ($documentService, $requestUser): bool {
-            if ($requestUser !== null && $requestUser->isAdmin()) {
+            if ($requestUser !== null && $requestUser->canViewAllLoans()) {
                 return true;
             }
 
@@ -61,15 +59,51 @@ class RoomLoanResource extends JsonResource
                 ->all();
         }
 
-        $hasSuratPengantar = collect($visibleDocuments)
-            ->contains(fn (array $doc): bool => ($doc['document_type'] ?? null) === RoomLoanDocumentType::SuratPengantar->value);
+        $itemsPayload = [];
+        if ($this->relationLoaded('itemLoans')) {
+            $itemsPayload = $this->itemLoans
+                ->values()
+                ->map(function (ItemLoan $itemLoan): array {
+                    $item = $itemLoan->relationLoaded('item') ? $itemLoan->item : null;
+                    $checker = $itemLoan->relationLoaded('returnedChecker') ? $itemLoan->returnedChecker : null;
 
-        $approvalCode = $this->status === RoomLoanStatus::Approved->value ? $this->approval_code : null;
+                    return [
+                        'id' => $itemLoan->id,
+                        'item_id' => $itemLoan->item_id,
+                        'item_code' => $item?->code,
+                        'item_name' => $item?->name,
+                        'item_category' => $item?->category,
+                        'quantity' => $itemLoan->quantity,
+                        'is_returned_checked' => (bool) $itemLoan->is_returned_checked,
+                        'returned_checked_at' => $itemLoan->returned_checked_at?->toIso8601String(),
+                        'returned_checked_by' => $checker ? [
+                            'id' => $checker->id,
+                            'name' => $checker->name,
+                        ] : null,
+                        'return_condition_note' => $itemLoan->return_condition_note,
+                        'status' => $itemLoan->status,
+                    ];
+                })
+                ->all();
+        }
+
+        $hasItems = $itemsPayload !== [];
+        $allItemsReturned = $hasItems
+            ? collect($itemsPayload)->every(fn (array $entry): bool => $entry['is_returned_checked'] === true)
+            : true;
+
+        $executionStatus = 'upcoming';
+        $now = now();
+        if ($this->start_at !== null && $this->end_at !== null) {
+            if ($now->gte($this->end_at)) {
+                $executionStatus = 'finished';
+            } elseif ($now->gte($this->start_at)) {
+                $executionStatus = 'ongoing';
+            }
+        }
 
         return [
             'id' => $this->id,
-            'approval_code' => $approvalCode,
-            'is_approval_valid' => $this->status === RoomLoanStatus::Approved->value && $approvalCode !== null,
             'user_id' => $this->user_id,
             'room_id' => $this->room_id,
             'event_name' => $this->event_name ?? $this->purpose,
@@ -89,16 +123,17 @@ class RoomLoanResource extends JsonResource
             'attendee_count' => $this->attendee_count,
             'status' => $this->status,
             'status_label' => $statusEnum?->label() ?? (string) $this->status,
+            'execution_status' => $executionStatus,
             'is_holding_slot' => $this->isHoldingSlot(),
-            'has_surat_pengantar' => $hasSuratPengantar,
-            'revision_stage' => $this->revision_stage,
+            'is_blocking_slot' => $this->isHoldingSlot(),
+            'has_items' => $hasItems,
+            'all_items_returned' => $allItemsReturned,
             'revision_note' => $this->revision_note,
             'rejection_reason' => $this->rejection_reason,
             'notes' => $this->notes,
-            'verified_at' => $this->verified_at?->toIso8601String(),
-            'sik_submitted_at' => $this->sik_submitted_at?->toIso8601String(),
-            'sik_verified_at' => $this->sik_verified_at?->toIso8601String(),
-            'sik_deadline_at' => $this->sik_deadline_at?->toIso8601String(),
+            'final_document_submitted_at' => $this->final_document_submitted_at?->toIso8601String(),
+            'archived_at' => $this->archived_at?->toIso8601String(),
+            'items_returned_at' => $this->items_returned_at?->toIso8601String(),
             'expires_at' => $this->expires_at?->toIso8601String(),
             'reviewed_at' => $this->reviewed_at?->toIso8601String(),
             'created_at' => $this->created_at?->toIso8601String(),
@@ -114,6 +149,7 @@ class RoomLoanResource extends JsonResource
                 'capacity' => $room->capacity,
                 'room_type' => $room->room_type,
             ] : null,
+            'items' => $itemsPayload,
             'user' => $user ? [
                 'id' => $user->id,
                 'name' => $user->name,
@@ -124,13 +160,9 @@ class RoomLoanResource extends JsonResource
                 'id' => $reviewer->id,
                 'name' => $reviewer->name,
             ] : null,
-            'verifier' => $verifier ? [
-                'id' => $verifier->id,
-                'name' => $verifier->name,
-            ] : null,
-            'sik_verifier' => $sikVerifier ? [
-                'id' => $sikVerifier->id,
-                'name' => $sikVerifier->name,
+            'archived_by' => $archivedBy ? [
+                'id' => $archivedBy->id,
+                'name' => $archivedBy->name,
             ] : null,
             'documents' => $visibleDocuments,
             'document_versions' => $this->when($this->relationLoaded('documents'), $documentVersions),

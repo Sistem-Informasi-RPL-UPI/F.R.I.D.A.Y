@@ -25,7 +25,7 @@ class AccountController extends Controller
         $filters = $request->validate([
             'page' => ['sometimes', 'integer', 'min:1'],
             'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
-            'role' => ['sometimes', Rule::in(['student', 'organization', 'sarpras', 'super_admin'])],
+            'role' => ['sometimes', Rule::in(['student', 'organization', 'sarpras', 'arsip', 'super_admin'])],
             'search' => ['sometimes', 'nullable', 'string', 'max:120'],
         ]);
         $perPage = (int) ($filters['per_page'] ?? 25);
@@ -69,7 +69,7 @@ class AccountController extends Controller
                 'max:255',
             ],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
-            'role' => ['required', Rule::in(['student', 'organization', 'sarpras', 'super_admin'])],
+            'role' => ['required', Rule::in(['student', 'organization', 'sarpras', 'arsip', 'super_admin'])],
             'nim_nip' => [
                 'nullable',
                 'string',
@@ -141,7 +141,7 @@ class AccountController extends Controller
         $data = $request->validate([
             'name' => ['sometimes', 'string', 'max:255'],
             'email' => ['sometimes', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
-            'role' => ['sometimes', Rule::in(['student', 'organization', 'sarpras', 'super_admin'])],
+            'role' => ['sometimes', Rule::in(['student', 'organization', 'sarpras', 'arsip', 'super_admin'])],
             'nim_nip' => ['sometimes', 'nullable', 'string', 'max:32', Rule::unique('users', 'nim_nip')->ignore($user->id)],
             'phone' => ['sometimes', 'nullable', 'string', 'max:24'],
             'organization' => ['sometimes', 'array'],

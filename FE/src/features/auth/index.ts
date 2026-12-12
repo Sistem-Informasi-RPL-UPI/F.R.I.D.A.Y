@@ -3,6 +3,7 @@ export {
   authQueryKey,
   changePassword,
   fetchMe,
+  fetchStudyPrograms,
   getDefaultHomeRoute,
   login,
   logout,
@@ -19,6 +20,8 @@ export {
 } from './api/authApi';
 export { RoleGuard, type RoleGuardProps } from './components/RoleGuard';
 export { ProtectedRoute } from './components/ProtectedRoute';
+export { ProfileBiodataForm } from './components/ProfileBiodataForm';
+export { ProfileCompletionModal } from './components/ProfileCompletionModal';
 export { StudentWorkspaceLayout } from './components/StudentWorkspaceLayout';
 export { AdminWorkspaceLayout } from './components/AdminWorkspaceLayout';
 export { useAuth, useLogout } from './hooks/useAuth';

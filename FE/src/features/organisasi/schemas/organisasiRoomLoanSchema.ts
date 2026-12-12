@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { timeToMinutes } from '../../../shared/campus-map';
 
-export function createOrganizationBookingSchema(roomCapacity: number) {
+export function createOrganizationBookingSchema(roomCapacity: number | null) {
   return z
     .object({
       event_name: z
@@ -38,14 +38,7 @@ export function createOrganizationBookingSchema(roomCapacity: number) {
       time_slot_ids: z.array(z.number()),
       start_time: z.string(),
       end_time: z.string(),
-      attendee_count: z
-        .number({ error: 'Jumlah peserta wajib berupa angka.' })
-        .int('Jumlah peserta harus berupa bilangan bulat.')
-        .min(1, 'Jumlah peserta minimal 1 orang.')
-        .max(
-          roomCapacity,
-          `Jumlah peserta melebihi kapasitas ruangan (${roomCapacity} orang).`,
-        ),
+      attendee_count: z.number().nullable().optional(),
       notes: z
         .string()
         .trim()
@@ -54,12 +47,40 @@ export function createOrganizationBookingSchema(roomCapacity: number) {
         .or(z.literal('')),
     })
     .superRefine((values, ctx) => {
+      if (roomCapacity !== null) {
+        const count = values.attendee_count;
+        if (
+          count === null ||
+          count === undefined ||
+          Number.isNaN(count) ||
+          !Number.isInteger(count)
+        ) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['attendee_count'],
+            message: 'Jumlah peserta wajib diisi.',
+          });
+        } else if (count < 1) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['attendee_count'],
+            message: 'Jumlah peserta minimal 1 orang.',
+          });
+        } else if (count > roomCapacity) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['attendee_count'],
+            message: `Jumlah peserta melebihi kapasitas ruangan (${roomCapacity} orang).`,
+          });
+        }
+      }
+
       if (values.time_input_mode === 'slot') {
         if (values.time_slot_ids.length === 0) {
           ctx.addIssue({
             code: 'custom',
             path: ['time_slot_ids'],
-            message: 'Pilih minimal 1 blok waktu ruangan.',
+            message: 'Pilih minimal 1 blok waktu.',
           });
         }
       } else {

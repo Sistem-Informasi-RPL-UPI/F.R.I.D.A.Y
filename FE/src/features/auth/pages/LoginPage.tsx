@@ -52,8 +52,16 @@ function isPathAllowedForRole(path: string, role: AuthUser['role']): boolean {
     return !pathname.startsWith('/admin') && !pathname.startsWith('/pj');
   }
   if (
-    role === 'sarpras' &&
+    (role === 'sarpras' || role === 'arsip') &&
     SUPER_ADMIN_ONLY_PREFIXES.some((prefix) => pathname.startsWith(prefix))
+  ) {
+    return false;
+  }
+  if (
+    role === 'arsip' &&
+    (pathname.startsWith('/admin/persetujuan-jadwal') ||
+      pathname.startsWith('/admin/peminjaman-barang') ||
+      pathname.startsWith('/admin/riwayat-layanan'))
   ) {
     return false;
   }

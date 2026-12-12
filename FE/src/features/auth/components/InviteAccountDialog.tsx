@@ -392,7 +392,9 @@ export function InviteAccountDialog({
                 </FormField>
               </div>
 
-              {selectedRole === 'sarpras' || selectedRole === 'super_admin' ? (
+              {selectedRole === 'sarpras' ||
+              selectedRole === 'arsip' ||
+              selectedRole === 'super_admin' ? (
                 <FormField
                   id="invite-nim-nip"
                   label="NIP (Opsional)"

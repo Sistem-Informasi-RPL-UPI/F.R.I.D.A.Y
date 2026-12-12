@@ -5,7 +5,6 @@ use App\Modules\Facilities\Models\Building;
 use App\Modules\Facilities\Models\Room;
 use Database\Seeders\CampusFacilitiesSeeder;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 
 uses(DatabaseTransactions::class);
@@ -46,7 +45,6 @@ it('returns seeded rooms with floorplan metadata and rejects bookings exceeding 
     expect($smartclass['building']['code'])->toBe('GD-B');
 
     $bookingDate = now()->addDays(7)->toDateString();
-    $pdfContent = "%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF";
 
     $this->actingAs($organisasi)
         ->postJson('/api/v1/organisasi/room-loans', [
@@ -58,7 +56,6 @@ it('returns seeded rooms with floorplan metadata and rejects bookings exceeding 
             'start_time' => '09:00',
             'end_time' => '11:00',
             'attendee_count' => 90,
-            'spm_file' => UploadedFile::fake()->createWithContent('spm-90.pdf', $pdfContent),
         ])
         ->assertStatus(422)
         ->assertJsonPath('code', 'room_capacity_exceeded');
@@ -73,9 +70,7 @@ it('returns seeded rooms with floorplan metadata and rejects bookings exceeding 
             'start_time' => '09:00',
             'end_time' => '11:00',
             'attendee_count' => 25,
-            'spm_file' => UploadedFile::fake()->createWithContent('spm-25.pdf', $pdfContent),
         ])
         ->assertCreated()
-        ->assertJsonPath('data.status', 'pending_verification')
-        ->assertJsonPath('data.approval_code', null);
+        ->assertJsonPath('data.status', 'awaiting_final_document');
 });

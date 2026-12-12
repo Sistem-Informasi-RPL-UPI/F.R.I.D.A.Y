@@ -10,6 +10,7 @@ import {
   Layers,
   Loader2,
   MapPin,
+  Package,
   Search,
   Users,
   X,
@@ -46,6 +47,7 @@ import {
   submitOrganizationRoomLoan,
   type SubmitOrgRoomLoanPayload,
 } from '../api/organisasiApi';
+import { OrgActivityCalendar } from '../components/OrgActivityCalendar';
 import { OrganizationBookingModal } from '../components/OrganizationBookingModal';
 
 type SelectionStep = 1 | 2 | 3;
@@ -82,6 +84,7 @@ export function OrganisasiRoomSelectionPage() {
   const [apiRooms, setApiRooms] = useState<BookableRoom[] | null>(null);
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [modalMode, setModalMode] = useState<'room' | 'items_only'>('room');
   const [initialSlotId, setInitialSlotId] = useState<number | null>(null);
 
   const fallbackRooms = useMemo(
@@ -238,16 +241,26 @@ export function OrganisasiRoomSelectionPage() {
   }
 
   function handleSelectEmptySlot(slot: AvailabilityTimeSlot) {
+    setModalMode('room');
     setInitialSlotId(slot.id);
+    setModalOpen(true);
+  }
+
+  function handleOpenItemsOnlyModal() {
+    setModalMode('items_only');
+    setInitialSlotId(null);
     setModalOpen(true);
   }
 
   async function handleSubmitBooking(payload: SubmitOrgRoomLoanPayload) {
     await submitOrganizationRoomLoan(payload);
     toast.success(
-      'Pengajuan peminjaman ruangan berhasil dikirim dan slot telah ditahan.',
+      'Pengajuan berhasil disimpan. Silakan urus dokumen manual lalu unggah dokumen final.',
     );
     await Promise.all([
+      queryClient.invalidateQueries({
+        queryKey: ['organisasi', 'calendar'],
+      }),
       queryClient.invalidateQueries({
         queryKey: ORGANISASI_QUERY_KEYS.roomAvailability(
           resolvedRoomId,
@@ -297,13 +310,28 @@ export function OrganisasiRoomSelectionPage() {
             />
           </div>
 
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleOpenItemsOnlyModal}
+          >
+            <Package size={14} aria-hidden="true" />
+            <span>Ajukan Barang Saja</span>
+          </Button>
+
           <Link to="/organisasi/pengajuan">
             <Button variant="outline" size="sm">
-              <span>Status &amp; Upload SIK</span>
+              <span>Status &amp; Dokumen Final</span>
             </Button>
           </Link>
         </div>
       </div>
+
+      {/* Kalender Kegiatan Ormawa */}
+      <OrgActivityCalendar
+        selectedDate={bookingDate}
+        onSelectDate={(nextDate) => setBookingDate(nextDate)}
+      />
 
       {/* Stepper 3 Langkah */}
       <nav
@@ -826,6 +854,7 @@ export function OrganisasiRoomSelectionPage() {
                     variant="primary"
                     size="sm"
                     onClick={() => {
+                      setModalMode('room');
                       setInitialSlotId(null);
                       setModalOpen(true);
                     }}
@@ -859,19 +888,23 @@ export function OrganisasiRoomSelectionPage() {
         )}
       </motion.div>
 
-      {selectedRoom && (
-        <OrganizationBookingModal
-          open={modalOpen}
-          onClose={() => setModalOpen(false)}
-          user={currentUser}
-          room={selectedRoom}
-          bookingDate={bookingDate}
-          timeSlots={availabilityQuery.data?.time_slots ?? []}
-          blocks={availabilityQuery.data?.blocks ?? []}
-          initialSlotId={initialSlotId}
-          onSubmitBooking={handleSubmitBooking}
-        />
-      )}
+      <OrganizationBookingModal
+        open={
+          modalOpen && (modalMode === 'items_only' || Boolean(selectedRoom))
+        }
+        onClose={() => setModalOpen(false)}
+        user={currentUser}
+        room={modalMode === 'room' ? selectedRoom : null}
+        bookingDate={bookingDate}
+        timeSlots={
+          modalMode === 'room' ? (availabilityQuery.data?.time_slots ?? []) : []
+        }
+        blocks={
+          modalMode === 'room' ? (availabilityQuery.data?.blocks ?? []) : []
+        }
+        initialSlotId={initialSlotId}
+        onSubmitBooking={handleSubmitBooking}
+      />
     </div>
   );
 }

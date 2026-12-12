@@ -1,4 +1,5 @@
 import {
+  Archive,
   GraduationCap,
   ShieldCheck,
   Users,
@@ -9,7 +10,7 @@ import type { BadgeTone } from '../../../shared/ui';
 import type { UserRole } from '../api/authApi';
 
 export type ManagedAccountRole =
-  'student' | 'organization' | 'sarpras' | 'super_admin';
+  'student' | 'organization' | 'sarpras' | 'arsip' | 'super_admin';
 
 export interface AccountRoleOption {
   role: ManagedAccountRole;
@@ -50,7 +51,17 @@ export const ACCOUNT_ROLE_OPTIONS: readonly AccountRoleOption[] = [
     badgeTone: 'accent',
     Icon: Wrench,
     description:
-      'Staf pengelola fasilitas, inventaris barang, dan persetujuan peminjaman.',
+      'Staf pengelola fasilitas, inventaris barang, dan pemantauan peminjaman.',
+    requirement: 'NIP bersifat opsional.',
+  },
+  {
+    role: 'arsip',
+    label: 'Bagian Arsip',
+    shortLabel: 'Arsip',
+    badgeTone: 'info',
+    Icon: Archive,
+    description:
+      'Petugas verifikasi dokumen final kegiatan Ormawa dan pengelola arsip digital.',
     requirement: 'NIP bersifat opsional.',
   },
   {

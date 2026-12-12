@@ -15,12 +15,12 @@ import '../styles/organisasiPortal.css';
 
 function getPageTitle(pathname: string): string {
   if (pathname.includes('/bukti')) {
-    return 'Bukti Persetujuan Ruangan';
+    return 'Bukti Arsip Digital Peminjaman';
   }
   if (pathname.startsWith('/organisasi/pengajuan')) {
-    return 'Status Pengajuan & Unggah SIK';
+    return 'Status Pengajuan & Dokumen Final';
   }
-  return 'Peminjaman Ruangan Organisasi';
+  return 'Kalender & Peminjaman Ormawa';
 }
 
 function getInitials(name: string): string {
@@ -41,10 +41,10 @@ function LiveOrganisasiLayout({ user }: { user: AuthUser }) {
       <div className="mhs-help-card__icon" aria-hidden="true">
         <FileCheck2 size={16} strokeWidth={2} />
       </div>
-      <div className="mhs-help-card__title">Alur Hybrid SIK</div>
+      <div className="mhs-help-card__title">Alur Peminjaman &amp; Arsip</div>
       <div className="mhs-help-card__desc">
-        Ajukan SPM → unduh Surat Pengantar → urus SIK ke arsip &amp; akademik
-        offline → unggah scan SIK.
+        Ajukan ruangan/barang → urus tanda tangan basah &amp; cap manual →
+        unggah dokumen final untuk diverifikasi Arsip.
       </div>
       <button
         type="button"
@@ -97,7 +97,21 @@ function LiveOrganisasiLayout({ user }: { user: AuthUser }) {
 
             <div className="mhs-header__profile">
               <div className="mhs-header__avatar" aria-hidden="true">
-                {getInitials(user.name)}
+                {user.organization?.logo_url || user.avatar_url ? (
+                  <img
+                    src={
+                      user.organization?.logo_url ??
+                      user.avatar_url ??
+                      undefined
+                    }
+                    alt={user.name}
+                    width={36}
+                    height={36}
+                    className="mhs-header__avatar-img"
+                  />
+                ) : (
+                  getInitials(user.name)
+                )}
               </div>
               <div className="mhs-header__user-info">
                 <span className="mhs-header__user-name">{user.name}</span>

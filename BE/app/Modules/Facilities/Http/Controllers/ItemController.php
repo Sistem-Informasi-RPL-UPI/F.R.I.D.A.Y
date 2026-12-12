@@ -4,6 +4,8 @@ namespace App\Modules\Facilities\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Facilities\Models\Item;
+use App\Modules\Loans\Services\ItemAvailabilityService;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -19,6 +21,24 @@ class ItemController extends Controller
         }
 
         return response()->json(['data' => $query->get()]);
+    }
+
+    public function availability(Request $request, ItemAvailabilityService $itemAvailabilityService): JsonResponse
+    {
+        $data = $request->validate([
+            'booking_date' => ['required', 'date_format:Y-m-d'],
+            'start_time' => ['required', 'date_format:H:i'],
+            'end_time' => ['required', 'date_format:H:i', 'after:start_time'],
+            'ignore_room_loan_id' => ['nullable', 'integer'],
+        ]);
+
+        $startAt = Carbon::parse($data['booking_date'].' '.$data['start_time'].':00');
+        $endAt = Carbon::parse($data['booking_date'].' '.$data['end_time'].':00');
+        $ignoreId = isset($data['ignore_room_loan_id']) ? (int) $data['ignore_room_loan_id'] : null;
+
+        return response()->json([
+            'data' => $itemAvailabilityService->getAvailableItemsForRange($startAt, $endAt, $ignoreId),
+        ]);
     }
 
     public function store(Request $request): JsonResponse

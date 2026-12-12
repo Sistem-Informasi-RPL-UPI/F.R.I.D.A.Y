@@ -47,6 +47,7 @@ interface AdminSidebarMenuItem {
   forceActive?: boolean;
   badge?: string;
   superAdminOnly?: boolean;
+  arsipVisible?: boolean;
 }
 
 const WIZARD_SCHEDULING_PATHS = [
@@ -60,7 +61,8 @@ const WIZARD_SCHEDULING_PATHS = [
 export interface AdminLayoutProps {
   displayName?: string;
   roleLabel?: string;
-  userRole?: 'super_admin' | 'sarpras';
+  userRole?: 'super_admin' | 'sarpras' | 'arsip';
+  avatarUrl?: string | null;
   onLogout?: () => void;
 }
 
@@ -68,6 +70,7 @@ export function AdminLayout({
   displayName = 'Administrator',
   roleLabel = 'Admin Utama',
   userRole = 'super_admin',
+  avatarUrl,
   onLogout,
 }: AdminLayoutProps) {
   const location = useLocation();
@@ -152,6 +155,7 @@ export function AdminLayout({
       label: 'Dashboard Admin',
       Icon: LayoutGrid,
       end: true,
+      arsipVisible: true,
     },
     {
       to: '/admin/integrator',
@@ -191,9 +195,12 @@ export function AdminLayout({
     },
     {
       to: '/admin/peminjaman-ruangan',
-      label: 'Kelola Peminjaman Ruangan',
+      label:
+        userRole === 'arsip'
+          ? 'Verifikasi & Arsip Ormawa'
+          : 'Kelola Peminjaman Ruangan & Arsip',
       Icon: Building2,
-      badge: '1',
+      arsipVisible: true,
     },
     {
       to: '/admin/riwayat-layanan',
@@ -205,6 +212,7 @@ export function AdminLayout({
       label: 'Notifikasi/Log Aktivitas',
       Icon: Bell,
       badge: '2',
+      arsipVisible: true,
     },
     {
       to: '/admin/users',
@@ -216,18 +224,22 @@ export function AdminLayout({
       to: '/admin/pengaturan-akun',
       label: 'Pengaturan akun',
       Icon: Settings,
+      arsipVisible: true,
     },
     {
       to: '/admin/ubah-kata-sandi',
       label: 'Ubah Kata Sandi',
       Icon: KeyRound,
+      arsipVisible: true,
     },
   ];
 
   const adminSidebarMenus =
-    userRole === 'sarpras'
-      ? allAdminSidebarMenus.filter((item) => !item.superAdminOnly)
-      : allAdminSidebarMenus;
+    userRole === 'arsip'
+      ? allAdminSidebarMenus.filter((item) => item.arsipVisible)
+      : userRole === 'sarpras'
+        ? allAdminSidebarMenus.filter((item) => !item.superAdminOnly)
+        : allAdminSidebarMenus;
 
   const adminPageTitles: Record<string, string> = {
     '/admin/dashboard': 'Dashboard Admin Akademik',
@@ -235,7 +247,10 @@ export function AdminLayout({
     '/admin/daftar-mata-kuliah': 'Rekap Daftar Mata Kuliah',
     '/admin/persetujuan-jadwal': 'Persetujuan Perubahan Jadwal & Gabung Kelas',
     '/admin/peminjaman-barang': 'Kelola Peminjaman Barang',
-    '/admin/peminjaman-ruangan': 'Kelola Peminjaman Ruangan',
+    '/admin/peminjaman-ruangan':
+      userRole === 'arsip'
+        ? 'Verifikasi Dokumen Final & Arsip Ormawa'
+        : 'Kelola Peminjaman Ruangan & Arsip',
     '/admin/riwayat-layanan': 'Riwayat & Laporan Layanan',
     '/admin/notifikasi': 'Notifikasi & Log Aktivitas',
     '/admin/users': 'Manajemen Akun & Domain Universitas',
@@ -347,15 +362,17 @@ export function AdminLayout({
                 className="mhs-help-card__btn"
                 onClick={() =>
                   navigate(
-                    userRole === 'sarpras'
+                    userRole === 'sarpras' || userRole === 'arsip'
                       ? '/admin/peminjaman-ruangan'
                       : '/admin/pengaturan/ruangan',
                   )
                 }
               >
-                {userRole === 'sarpras'
-                  ? 'Kelola Peminjaman Ruangan'
-                  : 'Referensi 37 Ruangan'}
+                {userRole === 'arsip'
+                  ? 'Verifikasi & Arsip Ormawa'
+                  : userRole === 'sarpras'
+                    ? 'Kelola Peminjaman Ruangan'
+                    : 'Referensi 37 Ruangan'}
               </button>
             </div>
 
@@ -403,7 +420,17 @@ export function AdminLayout({
 
             <div className="mhs-header__profile">
               <div className="mhs-header__avatar" aria-hidden="true">
-                {displayName.slice(0, 2).toUpperCase()}
+                {avatarUrl ? (
+                  <img
+                    src={avatarUrl}
+                    alt={displayName}
+                    width={36}
+                    height={36}
+                    className="mhs-header__avatar-img"
+                  />
+                ) : (
+                  displayName.slice(0, 2).toUpperCase()
+                )}
               </div>
               <div className="mhs-header__user-info">
                 <span className="mhs-header__user-name">{displayName}</span>

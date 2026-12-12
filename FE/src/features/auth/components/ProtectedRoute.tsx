@@ -1,9 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { useContext, useEffect } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router';
 import { authQueryKey, type AuthUser } from '../api/authApi';
 import { useAuth } from '../hooks/useAuth';
 import { AuthenticationLoadingState } from './AuthenticationLoadingState';
+import { ProfileCompletionModal } from './ProfileCompletionModal';
+import { ProfileGateActiveContext } from './ProfileGateContext';
 import { UnauthorizedPage } from '../pages/UnauthorizedPage';
 import { ApiError } from '../../../shared/api/client';
 import { Alert, Button } from '../../../shared/ui';
@@ -16,6 +18,7 @@ export function ProtectedRoute({ allowedRoles }: ProtectedRouteProps) {
   const auth = useAuth();
   const location = useLocation();
   const queryClient = useQueryClient();
+  const hasParentGate = useContext(ProfileGateActiveContext);
   const isInactiveAccountError =
     auth.isError &&
     auth.error instanceof ApiError &&
@@ -76,13 +79,15 @@ export function ProtectedRoute({ allowedRoles }: ProtectedRouteProps) {
   ) {
     return <UnauthorizedPage />;
   }
-  if (
-    auth.data.profile_completed_at === null &&
-    location.pathname !== '/complete-profile'
-  ) {
-    return <Navigate to="/complete-profile" replace />;
-  }
-  return <Outlet />;
+  const showProfileModal =
+    !hasParentGate && auth.data.profile_completed_at === null;
+
+  return (
+    <ProfileGateActiveContext.Provider value={true}>
+      <Outlet />
+      {showProfileModal ? <ProfileCompletionModal user={auth.data} /> : null}
+    </ProfileGateActiveContext.Provider>
+  );
 }
 
 export function isUnauthorizedError(error: unknown): boolean {

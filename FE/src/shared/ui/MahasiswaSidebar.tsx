@@ -64,12 +64,12 @@ const DROPDOWN_GROUPS: readonly SidebarDropdownGroup[] = [
     items: [
       {
         to: '/organisasi/ruangan',
-        label: 'Pilih Ruangan & Ajukan',
+        label: 'Kalender & Ajukan Peminjaman',
         Icon: MapPin,
       },
       {
         to: '/organisasi/pengajuan',
-        label: 'Status & Unggah SIK',
+        label: 'Status & Dokumen Final',
         Icon: ClipboardList,
       },
     ],

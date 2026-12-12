@@ -968,8 +968,9 @@ class RoomAvailabilityService
     {
         return RoomLoan::query()
             ->with(['user:id,name,nim_nip'])
+            ->whereNotNull('room_id')
             ->where('room_id', $roomId)
-            ->whereIn('status', RoomLoanStatus::holdingValues())
+            ->whereIn('status', RoomLoanStatus::blockingValues())
             ->when(
                 $ignoreRoomLoanId !== null,
                 fn ($query) => $query->whereKeyNot($ignoreRoomLoanId),
@@ -996,8 +997,9 @@ class RoomAvailabilityService
     ): Collection {
         $candidates = RoomLoan::query()
             ->with(['user:id,name,nim_nip'])
+            ->whereNotNull('room_id')
             ->where('room_id', $roomId)
-            ->whereIn('status', RoomLoanStatus::holdingValues())
+            ->whereIn('status', RoomLoanStatus::blockingValues())
             ->when(
                 $ignoreRoomLoanId !== null,
                 fn ($query) => $query->whereKeyNot($ignoreRoomLoanId),
@@ -1041,7 +1043,10 @@ class RoomAvailabilityService
         $endFull = $this->normalizeTime((string) $rawEnd);
 
         $statusEnum = $loan->statusEnum();
-        $slotType = $loan->status === RoomLoanStatus::Approved->value
+        $slotType = in_array($loan->status, [
+            RoomLoanStatus::Completed->value,
+            RoomLoanStatus::AwaitingItemReturn->value,
+        ], true)
             ? 'organization'
             : 'organization_pending';
         $organizationName = $loan->organization_name ?? $loan->user?->name ?? 'Organisasi';

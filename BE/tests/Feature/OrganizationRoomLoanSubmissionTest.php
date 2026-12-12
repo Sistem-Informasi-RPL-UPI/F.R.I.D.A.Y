@@ -8,34 +8,23 @@ use App\Modules\Academic\Models\StudentClass;
 use App\Modules\Academic\Models\StudyProgram;
 use App\Modules\Academic\Models\TimeSlot;
 use App\Modules\Facilities\Models\Building;
+use App\Modules\Facilities\Models\Item;
 use App\Modules\Facilities\Models\Room;
 use App\Modules\Loans\Enums\RoomLoanStatus;
 use App\Modules\Loans\Models\RoomLoan;
 use App\Modules\ScheduleChanges\Models\PjAssignment;
-use App\Modules\ScheduleChanges\Models\SystemSetting;
-use App\Modules\ScheduleChanges\Services\BusinessDayCalculator;
 use App\Modules\Scheduling\Models\ScheduleEntry;
 use App\Modules\Scheduling\Models\ScheduleRequirement;
 use App\Modules\Scheduling\Models\ScheduleRun;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 
 uses(DatabaseTransactions::class);
 
 afterEach(function (): void {
     Carbon::setTestNow();
 });
-
-function fakeValidPdf(string $name = 'spm.pdf'): UploadedFile
-{
-    return UploadedFile::fake()->createWithContent(
-        $name,
-        "%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF",
-    );
-}
 
 /**
  * @return array{
@@ -46,6 +35,8 @@ function fakeValidPdf(string $name = 'spm.pdf'): UploadedFile
  *     period: AcademicPeriod,
  *     room1: Room,
  *     room2: Room,
+ *     itemProjector: Item,
+ *     itemMic: Item,
  *     entryA: ScheduleEntry,
  *     monSlot1: TimeSlot,
  *     monSlot2: TimeSlot,
@@ -55,7 +46,6 @@ function fakeValidPdf(string $name = 'spm.pdf'): UploadedFile
  */
 function createOrgRoomLoanFixture(): array
 {
-    Storage::fake('local');
     Carbon::setTestNow(Carbon::parse('2026-11-30 09:00:00'));
 
     $admin = User::factory()->admin()->create(['is_active' => true]);
@@ -113,6 +103,24 @@ function createOrgRoomLoanFixture(): array
         'room_type' => 'kelas',
         'is_bookable' => true,
         'is_schedulable' => true,
+    ]);
+
+    $itemProjector = Item::query()->create([
+        'code' => 'PRJ-ORG-01',
+        'name' => 'Proyektor Epson',
+        'category' => 'Elektronik',
+        'total_stock' => 4,
+        'available_stock' => 4,
+        'is_active' => true,
+    ]);
+
+    $itemMic = Item::query()->create([
+        'code' => 'MIC-ORG-01',
+        'name' => 'Mic Wireless',
+        'category' => 'Audio',
+        'total_stock' => 6,
+        'available_stock' => 6,
+        'is_active' => true,
     ]);
 
     $monSlot1 = TimeSlot::query()->create([
@@ -206,6 +214,8 @@ function createOrgRoomLoanFixture(): array
         'period' => $period,
         'room1' => $room1,
         'room2' => $room2,
+        'itemProjector' => $itemProjector,
+        'itemMic' => $itemMic,
         'entryA' => $entryA,
         'monSlot1' => $monSlot1,
         'monSlot2' => $monSlot2,
@@ -214,10 +224,9 @@ function createOrgRoomLoanFixture(): array
     ];
 }
 
-it('enforces organisasi role guard and supports slot and manual booking modes without issuing approval_code early', function (): void {
+it('enforces organisasi role guard and supports room-only, item-only, and combined submissions without initial upload', function (): void {
     $fx = createOrgRoomLoanFixture();
 
-    // Non-organisasi roles are forbidden
     $this->actingAs($fx['pjA'])
         ->postJson('/api/v1/organisasi/room-loans', [])
         ->assertForbidden();
@@ -226,7 +235,20 @@ it('enforces organisasi role guard and supports slot and manual booking modes wi
         ->postJson('/api/v1/organisasi/room-loans', [])
         ->assertForbidden();
 
-    // Slot mode on Wednesday 2026-12-09
+    // Neither room nor items -> 422 room_or_items_required
+    $this->actingAs($fx['organisasiA'])
+        ->postJson('/api/v1/organisasi/room-loans', [
+            'event_name' => 'Pengajuan Kosong',
+            'pic_name' => 'Alya Putri',
+            'pic_phone' => '081234567001',
+            'booking_date' => '2026-12-09',
+            'start_time' => '09:00',
+            'end_time' => '11:00',
+        ])
+        ->assertStatus(422)
+        ->assertJsonPath('code', 'room_or_items_required');
+
+    // 1. Room-only submission in slot mode
     $wednesday = '2026-12-09';
     $slotResponse = $this->actingAs($fx['organisasiA'])
         ->postJson('/api/v1/organisasi/room-loans', [
@@ -238,70 +260,159 @@ it('enforces organisasi role guard and supports slot and manual booking modes wi
             'booking_date' => $wednesday,
             'time_slot_ids' => [$fx['wedSlot1']->id, $fx['wedSlot2']->id],
             'attendee_count' => 45,
-            'spm_file' => fakeValidPdf('spm-slot.pdf'),
         ])
         ->assertCreated();
 
     $slotResponse
-        ->assertJsonPath('data.status', RoomLoanStatus::PendingVerification->value)
-        ->assertJsonPath('data.status_label', 'Menunggu Verifikasi')
-        ->assertJsonPath('data.approval_code', null)
+        ->assertJsonPath('data.status', RoomLoanStatus::AwaitingFinalDocument->value)
+        ->assertJsonPath('data.status_label', 'Menunggu Dokumen Final')
         ->assertJsonPath('data.time_input_mode', RoomLoan::MODE_SLOT)
         ->assertJsonPath('data.start_time', '13:00')
         ->assertJsonPath('data.end_time', '14:40')
         ->assertJsonPath('data.is_holding_slot', true)
+        ->assertJsonPath('data.has_items', false)
         ->assertJsonPath('data.pic_name', 'Alya Putri');
 
-    $expectedDeadline = app(BusinessDayCalculator::class)
-        ->addBusinessDays(now(), SystemSetting::getOrgAdminReviewDeadlineBusinessDays());
     $storedSlotLoan = RoomLoan::query()->findOrFail($slotResponse->json('data.id'));
-    expect($storedSlotLoan->approval_code)->toBeNull();
-    expect($storedSlotLoan->expires_at?->toIso8601String())->toBe($expectedDeadline->toIso8601String());
+    expect($storedSlotLoan->expires_at?->format('Y-m-d H:i:s'))->toBe('2026-12-09 13:00:00');
 
-    // Manual mode on Saturday (weekend allowed for organization bookings)
-    $saturday = '2026-12-05';
-    $manualResponse = $this->actingAs($fx['organisasiB'])
+    // 2. Item-only submission (no room_id, no attendee_count)
+    $itemOnlyResponse = $this->actingAs($fx['organisasiB'])
         ->postJson('/api/v1/organisasi/room-loans', [
-            'room_id' => $fx['room2']->id,
-            'event_name' => 'Musyawarah Besar Ormawa',
+            'event_name' => 'Lomba Akustik Outdoor',
             'pic_name' => 'Dimas Pratama',
             'pic_phone' => '081234567002',
-            'booking_date' => $saturday,
+            'booking_date' => '2026-12-05',
             'time_input_mode' => 'manual',
             'start_time' => '08:00',
             'end_time' => '16:00',
-            'attendee_count' => 70,
-            'spm_file' => fakeValidPdf('spm-manual.pdf'),
+            'items' => [
+                ['item_id' => $fx['itemMic']->id, 'quantity' => 3],
+            ],
         ])
         ->assertCreated();
 
-    $manualResponse
-        ->assertJsonPath('data.time_input_mode', RoomLoan::MODE_MANUAL)
-        ->assertJsonPath('data.start_time', '08:00')
-        ->assertJsonPath('data.end_time', '16:00')
-        ->assertJsonPath('data.approval_code', null);
+    $itemOnlyResponse
+        ->assertJsonPath('data.room_id', null)
+        ->assertJsonPath('data.room', null)
+        ->assertJsonPath('data.has_items', true)
+        ->assertJsonPath('data.all_items_returned', false)
+        ->assertJsonCount(1, 'data.items')
+        ->assertJsonPath('data.items.0.item_id', $fx['itemMic']->id)
+        ->assertJsonPath('data.items.0.quantity', 3);
 
-    // Booking on 2026-12-01 (less than 3 business days away) caps expires_at to start_at
-    $tomorrow = '2026-12-01';
-    $cappedResponse = $this->actingAs($fx['organisasiA'])
+    // 3. Combined Room + Items submission
+    $combinedResponse = $this->actingAs($fx['organisasiA'])
         ->postJson('/api/v1/organisasi/room-loans', [
             'room_id' => $fx['room2']->id,
-            'event_name' => 'Rapat Koordinasi Besok',
+            'event_name' => 'Seminar Gabungan Fasilitas',
             'pic_name' => 'Alya Putri',
             'pic_phone' => '081234567001',
-            'booking_date' => $tomorrow,
-            'start_time' => '15:00',
-            'end_time' => '17:00',
-            'attendee_count' => 20,
-            'spm_file' => fakeValidPdf('spm-capped.pdf'),
+            'booking_date' => '2026-12-05',
+            'start_time' => '09:00',
+            'end_time' => '12:00',
+            'attendee_count' => 50,
+            'items' => [
+                ['item_id' => $fx['itemProjector']->id, 'quantity' => 2],
+                ['item_id' => $fx['itemMic']->id, 'quantity' => 2],
+            ],
         ])
         ->assertCreated();
 
-    $cappedLoan = RoomLoan::query()->findOrFail($cappedResponse->json('data.id'));
-    expect($cappedLoan->expires_at?->format('Y-m-d H:i:s'))->toBe('2026-12-01 15:00:00');
+    $combinedResponse
+        ->assertJsonPath('data.room.id', $fx['room2']->id)
+        ->assertJsonPath('data.has_items', true)
+        ->assertJsonCount(2, 'data.items');
+
+    // Calendar endpoint returns all blocking events in December 2026
+    $this->actingAs($fx['organisasiA'])
+        ->getJson('/api/v1/organisasi/calendar?month=2026-12')
+        ->assertOk()
+        ->assertJsonCount(3, 'data');
 });
 
-it('holds slots for all active workflow statuses and releases slots on cancel, reject, expire, or complete', function (): void {
+it('validates item stock availability per time range and blocks overbooking while allowing non-overlapping slots', function (): void {
+    $fx = createOrgRoomLoanFixture();
+    $date = '2026-12-11';
+
+    // Org A reserves 3 of 4 projectors for 08:00-11:00
+    $loanAResponse = $this->actingAs($fx['organisasiA'])
+        ->postJson('/api/v1/organisasi/room-loans', [
+            'event_name' => 'Pagi A',
+            'pic_name' => 'Alya',
+            'pic_phone' => '081234567001',
+            'booking_date' => $date,
+            'start_time' => '08:00',
+            'end_time' => '11:00',
+            'items' => [
+                ['item_id' => $fx['itemProjector']->id, 'quantity' => 3],
+            ],
+        ])
+        ->assertCreated();
+
+    // Overlapping window 09:00-12:00 shows only 1 projector available
+    $availOverlap = $this->actingAs($fx['organisasiB'])
+        ->getJson("/api/v1/facilities/items/availability?booking_date={$date}&start_time=09:00&end_time=12:00")
+        ->assertOk();
+
+    $projectorOverlap = collect($availOverlap->json('data'))->firstWhere('id', $fx['itemProjector']->id);
+    expect($projectorOverlap['total_stock'])->toBe(4)
+        ->and($projectorOverlap['reserved_quantity'])->toBe(3)
+        ->and($projectorOverlap['available_quantity'])->toBe(1);
+
+    // Requesting 2 projectors in overlapping window fails with 422 insufficient_item_stock
+    $this->actingAs($fx['organisasiB'])
+        ->postJson('/api/v1/organisasi/room-loans', [
+            'event_name' => 'Bentrok Stok',
+            'pic_name' => 'Dimas',
+            'pic_phone' => '081234567002',
+            'booking_date' => $date,
+            'start_time' => '09:00',
+            'end_time' => '12:00',
+            'items' => [
+                ['item_id' => $fx['itemProjector']->id, 'quantity' => 2],
+            ],
+        ])
+        ->assertStatus(422)
+        ->assertJsonPath('code', 'insufficient_item_stock');
+
+    // Non-overlapping window 13:00-16:00 on the same date has full stock (4 available)
+    $availAfternoon = $this->actingAs($fx['organisasiB'])
+        ->getJson("/api/v1/facilities/items/availability?booking_date={$date}&start_time=13:00&end_time=16:00")
+        ->assertOk();
+
+    $projectorAfternoon = collect($availAfternoon->json('data'))->firstWhere('id', $fx['itemProjector']->id);
+    expect($projectorAfternoon['available_quantity'])->toBe(4);
+
+    $this->actingAs($fx['organisasiB'])
+        ->postJson('/api/v1/organisasi/room-loans', [
+            'event_name' => 'Siang B',
+            'pic_name' => 'Dimas',
+            'pic_phone' => '081234567002',
+            'booking_date' => $date,
+            'start_time' => '13:00',
+            'end_time' => '16:00',
+            'items' => [
+                ['item_id' => $fx['itemProjector']->id, 'quantity' => 4],
+            ],
+        ])
+        ->assertCreated();
+
+    // Cancelling Org A loan releases morning stock
+    $loanAId = $loanAResponse->json('data.id');
+    $this->actingAs($fx['organisasiA'])
+        ->postJson("/api/v1/organisasi/room-loans/{$loanAId}/cancel")
+        ->assertOk();
+
+    $availAfterCancel = $this->actingAs($fx['organisasiB'])
+        ->getJson("/api/v1/facilities/items/availability?booking_date={$date}&start_time=09:00&end_time=12:00")
+        ->assertOk();
+
+    $projectorAfterCancel = collect($availAfterCancel->json('data'))->firstWhere('id', $fx['itemProjector']->id);
+    expect($projectorAfterCancel['available_quantity'])->toBe(4);
+});
+
+it('holds slots for all blocking statuses including early completed archival and releases on cancel or expire', function (): void {
     $fx = createOrgRoomLoanFixture();
     $date = '2026-12-10';
 
@@ -315,20 +426,22 @@ it('holds slots for all active workflow statuses and releases slots on cancel, r
             'start_time' => '09:00',
             'end_time' => '12:00',
             'attendee_count' => 50,
-            'spm_file' => fakeValidPdf(),
         ])
         ->assertCreated();
 
     $loan = RoomLoan::query()->findOrFail($created->json('data.id'));
 
-    foreach (RoomLoanStatus::holdingValues() as $holdingStatus) {
-        $loan->update(['status' => $holdingStatus]);
+    foreach (RoomLoanStatus::blockingValues() as $blockingStatus) {
+        $loan->update(['status' => $blockingStatus]);
 
         $availability = $this->actingAs($fx['organisasiB'])
             ->getJson("/api/v1/rooms/{$fx['room2']->id}/availability?date={$date}")
             ->assertOk();
 
-        $expectedSlotType = $holdingStatus === RoomLoanStatus::Approved->value
+        $expectedSlotType = in_array($blockingStatus, [
+            RoomLoanStatus::Completed->value,
+            RoomLoanStatus::AwaitingItemReturn->value,
+        ], true)
             ? 'organization'
             : 'organization_pending';
 
@@ -340,20 +453,20 @@ it('holds slots for all active workflow statuses and releases slots on cancel, r
         $this->actingAs($fx['organisasiB'])
             ->postJson('/api/v1/organisasi/room-loans', [
                 'room_id' => $fx['room2']->id,
-                'event_name' => 'Bentrok Dengan '.$holdingStatus,
+                'event_name' => 'Bentrok Dengan '.$blockingStatus,
                 'pic_name' => 'Dimas',
                 'pic_phone' => '081234567002',
                 'booking_date' => $date,
                 'start_time' => '10:00',
                 'end_time' => '11:00',
                 'attendee_count' => 30,
-                'spm_file' => fakeValidPdf(),
             ])
             ->assertStatus(409)
             ->assertJsonPath('code', 'slot_already_taken');
     }
 
-    // Cancel via endpoint releases the slot
+    // Cancel releases the slot
+    $loan->update(['status' => RoomLoanStatus::AwaitingFinalDocument->value]);
     $this->actingAs($fx['organisasiA'])
         ->postJson("/api/v1/organisasi/room-loans/{$loan->id}/cancel")
         ->assertOk()
@@ -365,15 +478,12 @@ it('holds slots for all active workflow statuses and releases slots on cancel, r
         ->assertOk()
         ->assertJsonCount(0, 'data.blocks');
 
-    // Also verify rejected / expired / completed release the slot
-    foreach ([RoomLoanStatus::Rejected->value, RoomLoanStatus::Expired->value, RoomLoanStatus::Completed->value] as $releasedStatus) {
-        $loan->update(['status' => $releasedStatus]);
-
-        $this->actingAs($fx['organisasiB'])
-            ->getJson("/api/v1/rooms/{$fx['room2']->id}/availability?date={$date}")
-            ->assertOk()
-            ->assertJsonCount(0, 'data.blocks');
-    }
+    // Expired also releases the slot
+    $loan->update(['status' => RoomLoanStatus::Expired->value]);
+    $this->actingAs($fx['organisasiB'])
+        ->getJson("/api/v1/rooms/{$fx['room2']->id}/availability?date={$date}")
+        ->assertOk()
+        ->assertJsonCount(0, 'data.blocks');
 
     // Released slot can now be booked cleanly
     $this->actingAs($fx['organisasiB'])
@@ -386,12 +496,11 @@ it('holds slots for all active workflow statuses and releases slots on cancel, r
             'start_time' => '09:00',
             'end_time' => '11:00',
             'attendee_count' => 30,
-            'spm_file' => fakeValidPdf(),
         ])
         ->assertCreated();
 });
 
-it('isolates organization ownership and prevents concurrent race condition on identical slot', function (): void {
+it('isolates organization ownership and prevents concurrent duplicate booking on identical slot', function (): void {
     $fx = createOrgRoomLoanFixture();
     $date = '2026-12-12';
 
@@ -405,13 +514,11 @@ it('isolates organization ownership and prevents concurrent race condition on id
             'start_time' => '10:00',
             'end_time' => '12:00',
             'attendee_count' => 40,
-            'spm_file' => fakeValidPdf(),
         ])
         ->assertCreated();
 
     $loanId = $created->json('data.id');
 
-    // Second submission for exact same slot fails with 409 slot_already_taken
     $this->actingAs($fx['organisasiB'])
         ->postJson('/api/v1/organisasi/room-loans', [
             'room_id' => $fx['room2']->id,
@@ -422,14 +529,12 @@ it('isolates organization ownership and prevents concurrent race condition on id
             'start_time' => '10:00',
             'end_time' => '12:00',
             'attendee_count' => 25,
-            'spm_file' => fakeValidPdf(),
         ])
         ->assertStatus(409)
         ->assertJsonPath('code', 'slot_already_taken');
 
     expect(RoomLoan::query()->where('room_id', $fx['room2']->id)->whereDate('booking_date', $date)->count())->toBe(1);
 
-    // Organization B only sees its own list and cannot show/cancel Organization A's loan
     $this->actingAs($fx['organisasiB'])
         ->getJson('/api/v1/organisasi/room-loans')
         ->assertOk()
@@ -448,10 +553,9 @@ it('isolates organization ownership and prevents concurrent race condition on id
 
 it('enforces bidirectional conflict detection between academic/PJ schedules and organization room loans', function (): void {
     $fx = createOrgRoomLoanFixture();
-    $mondayDate = '2026-12-07'; // Monday (day_of_week = 1), entryA occupies room1 07:00-08:40
-    $wednesdayDate = '2026-12-09'; // Wednesday (day_of_week = 3)
+    $mondayDate = '2026-12-07';
+    $wednesdayDate = '2026-12-09';
 
-    // 1. Organization cannot book a slot occupied by official class schedule
     $this->actingAs($fx['organisasiA'])
         ->postJson('/api/v1/organisasi/room-loans', [
             'room_id' => $fx['room1']->id,
@@ -462,12 +566,10 @@ it('enforces bidirectional conflict detection between academic/PJ schedules and 
             'start_time' => '07:30',
             'end_time' => '08:30',
             'attendee_count' => 30,
-            'spm_file' => fakeValidPdf(),
         ])
         ->assertStatus(409)
         ->assertJsonPath('code', 'slot_already_taken');
 
-    // 2. PJ creates temporary move to room2 on 2026-12-09 13:00-14:40 -> Organization cannot book that slot while pending/approved
     $pjTempMove = $this->actingAs($fx['pjA'])
         ->postJson('/api/v1/pj/schedule-changes', [
             'schedule_entry_id' => $fx['entryA']->id,
@@ -489,17 +591,14 @@ it('enforces bidirectional conflict detection between academic/PJ schedules and 
             'start_time' => '13:00',
             'end_time' => '14:40',
             'attendee_count' => 25,
-            'spm_file' => fakeValidPdf(),
         ])
         ->assertStatus(409)
         ->assertJsonPath('code', 'slot_already_taken');
 
-    // Cancel temporary move so we can test permanent move release behavior cleanly
     $this->actingAs($fx['pjA'])
         ->postJson('/api/v1/pj/schedule-changes/'.$pjTempMove->json('data.id').'/cancel')
         ->assertOk();
 
-    // 3. Organization holds room2 on Friday 2026-12-11 09:00-11:00
     $fridayDate = '2026-12-11';
     $this->actingAs($fx['organisasiA'])
         ->postJson('/api/v1/organisasi/room-loans', [
@@ -511,11 +610,9 @@ it('enforces bidirectional conflict detection between academic/PJ schedules and 
             'start_time' => '09:00',
             'end_time' => '11:00',
             'attendee_count' => 40,
-            'spm_file' => fakeValidPdf(),
         ])
         ->assertCreated();
 
-    // PJ temporary move to Friday 2026-12-11 09:00-11:00 in room2 is rejected with 409 slot_already_taken (NOT merge_available)
     $this->actingAs($fx['pjA'])
         ->postJson('/api/v1/pj/schedule-changes', [
             'schedule_entry_id' => $fx['entryA']->id,
@@ -530,22 +627,6 @@ it('enforces bidirectional conflict detection between academic/PJ schedules and 
         ->assertStatus(409)
         ->assertJsonPath('code', 'slot_already_taken');
 
-    // PJ permanent move on Fridays 09:00-11:00 in room2 is also blocked by upcoming organization booking
-    $this->actingAs($fx['pjA'])
-        ->postJson('/api/v1/pj/schedule-changes', [
-            'schedule_entry_id' => $fx['entryA']->id,
-            'change_type' => 'permanent',
-            'target_room_id' => $fx['room2']->id,
-            'target_day_of_week' => 5,
-            'time_input_mode' => 'manual',
-            'target_start_time' => '09:00',
-            'target_end_time' => '11:00',
-            'reason' => 'Pindah permanen ke jam yang ada acara organisasi',
-        ])
-        ->assertStatus(409)
-        ->assertJsonPath('code', 'slot_already_taken');
-
-    // 4. PJ permanently moves entryA from room1 Monday 07:00-08:40 -> room2 Wednesday 13:00-14:40
     $permChange = $this->actingAs($fx['pjA'])
         ->postJson('/api/v1/pj/schedule-changes', [
             'schedule_entry_id' => $fx['entryA']->id,
@@ -557,29 +638,12 @@ it('enforces bidirectional conflict detection between academic/PJ schedules and 
         ])
         ->assertCreated();
 
-    $this->actingAs($fx['organisasiA'])
-        ->postJson('/api/v1/organisasi/room-loans', [
-            'room_id' => $fx['room2']->id,
-            'event_name' => 'Tabrak Pindah Permanen Pending',
-            'pic_name' => 'Alya',
-            'pic_phone' => '081200000001',
-            'booking_date' => $wednesdayDate,
-            'start_time' => '13:00',
-            'end_time' => '14:40',
-            'attendee_count' => 25,
-            'spm_file' => fakeValidPdf(),
-        ])
-        ->assertStatus(409)
-        ->assertJsonPath('code', 'slot_already_taken');
-
-    // Approve permanent move
     $this->actingAs($fx['admin'])
         ->postJson('/api/v1/admin/schedule-changes/'.$permChange->json('data.id').'/review', [
             'decision' => 'approved',
         ])
         ->assertOk();
 
-    // Verify old slot (room1 Monday 07:00-08:40) is now free for organization booking!
     $this->actingAs($fx['organisasiA'])
         ->postJson('/api/v1/organisasi/room-loans', [
             'room_id' => $fx['room1']->id,
@@ -590,7 +654,6 @@ it('enforces bidirectional conflict detection between academic/PJ schedules and 
             'start_time' => '07:00',
             'end_time' => '08:40',
             'attendee_count' => 35,
-            'spm_file' => fakeValidPdf(),
         ])
         ->assertCreated();
 

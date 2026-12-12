@@ -170,15 +170,52 @@ test('token-gated registration before login, profile completion, and PJ schedule
     });
   });
 
+  await page.route('**/api/v1/auth/study-programs', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        data: [
+          {
+            id: 1,
+            code: 'RPL',
+            name: 'Rekayasa Perangkat Lunak',
+            degree: 'S1',
+          },
+        ],
+      }),
+    });
+  });
+
   await page.route('**/api/v1/auth/profile', async (route) => {
-    const body = route.request().postDataJSON() as {
-      name: string;
-      nim_nip: string;
-      phone?: string;
-    };
-    state.name = body.name;
-    state.nimNip = body.nim_nip;
-    state.phone = body.phone ?? null;
+    const rawBody = route.request().postData() ?? '';
+    let name = state.name;
+    let nimNip = state.nimNip;
+    let phone = state.phone;
+
+    if (
+      route.request().headers()['content-type']?.includes('application/json')
+    ) {
+      const body = route.request().postDataJSON() as {
+        name?: string;
+        nim_nip?: string;
+        phone?: string | null;
+      };
+      if (body.name) name = body.name;
+      if (body.nim_nip) nimNip = body.nim_nip;
+      if (body.phone !== undefined) phone = body.phone;
+    } else if (rawBody !== '') {
+      const nameMatch = /name="name"\r\n\r\n([^\r\n]+)/.exec(rawBody);
+      const nimMatch = /name="nim_nip"\r\n\r\n([^\r\n]+)/.exec(rawBody);
+      const phoneMatch = /name="phone"\r\n\r\n([^\r\n]+)/.exec(rawBody);
+      if (nameMatch?.[1]) name = nameMatch[1];
+      if (nimMatch?.[1]) nimNip = nimMatch[1];
+      if (phoneMatch?.[1]) phone = phoneMatch[1];
+    }
+
+    state.name = name;
+    state.nimNip = nimNip;
+    state.phone = phone ?? null;
     state.profileCompletedAt = '2026-12-11T00:05:00.000Z';
 
     await route.fulfill({
@@ -268,19 +305,25 @@ test('token-gated registration before login, profile completion, and PJ schedule
   await page.getByRole('link', { name: 'Kembali ke halaman masuk' }).click();
   await expect(page).toHaveURL(/\/login$/);
 
-  // Flow 2: Authenticated student completes profile and lands straight on /pj/jadwal
+  // Flow 2: Authenticated student enters /pj, sees forced in-app biodata modal, and lands on /pj/jadwal
   state.authenticated = true;
   await page.goto('/pj');
-  await expect(page).toHaveURL(/\/complete-profile$/);
-  await expect(page.getByText('RPL301')).toBeVisible();
+  await expect(page).toHaveURL(/\/pj$/);
 
-  await page.getByLabel(/Nama Lengkap/i).fill('Budi Santoso');
-  await page.getByLabel(/NIM/i).fill('2301099');
-  await page.getByLabel(/Nomor Kontak/i).fill('081234567890');
-  await page
-    .getByRole('button', { name: 'Simpan & Lanjutkan ke Portal' })
+  const biodataDialog = page.getByRole('dialog');
+  await expect(
+    biodataDialog.getByRole('heading', { name: 'Lengkapi Biodata Profil' }),
+  ).toBeVisible();
+  await expect(biodataDialog.getByText('RPL301')).toBeVisible();
+
+  await biodataDialog.getByLabel(/Nama Lengkap/i).fill('Budi Santoso');
+  await biodataDialog.getByLabel(/NIM/i).fill('2301099');
+  await biodataDialog.getByLabel(/Nomor Telepon/i).fill('081234567890');
+  await biodataDialog
+    .getByRole('button', { name: 'Simpan Biodata & Lanjutkan' })
     .click();
 
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page).toHaveURL(/\/pj\/jadwal$/);
 
   // Flow 3: PJ Aktif status visible when schedule empty -> schedule loads when available

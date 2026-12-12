@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import {
   ArrowRight,
   Building2,
@@ -5,12 +6,14 @@ import {
   Clock,
   Grid3x3,
   IdCard,
+  KeyRound,
   ShieldCheck,
   type LucideIcon,
 } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { useAuth } from '../../auth';
+import { toast } from 'sonner';
+import { authQueryKey, ProfileBiodataForm, useAuth } from '../../auth';
 import { useJadwalStore } from '../../../shared/jadwal';
 import { Badge, Button, Card } from '../../../shared/ui';
 
@@ -622,24 +625,74 @@ export function AdminNotifikasiPage() {
 }
 
 export function AdminPengaturanAkunPage() {
+  const auth = useAuth();
+  const queryClient = useQueryClient();
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
       <header>
         <Badge tone="primary">Profil Administrator</Badge>
         <h4 style={{ marginTop: '0.35rem', marginBottom: '0.25rem' }}>
-          Pengaturan Akun Admin Akademik
+          Pengaturan Akun &amp; Biodata Admin
         </h4>
         <p style={{ color: 'var(--color-ink-secondary)', margin: 0 }}>
-          Kelola identitas Admin Akademik dan parameter akses pengelolaan jadwal
-          serta persetujuan peminjaman fasilitas.
+          Kelola foto profil, biodata diri, dan keamanan akun pengelola layanan
+          FRIDAY.
         </p>
       </header>
 
+      {auth.data ? (
+        <Card>
+          <ProfileBiodataForm
+            user={auth.data}
+            mode="edit"
+            onSaved={(updatedUser) => {
+              queryClient.setQueryData(authQueryKey, updatedUser);
+              toast.success('Biodata profil berhasil diperbarui.');
+            }}
+          />
+        </Card>
+      ) : (
+        <Card>
+          <h6>Admin Akademik</h6>
+          <p style={{ margin: 0, color: 'var(--color-ink-secondary)' }}>
+            Unit Kerja: Program Studi Rekayasa Perangkat Lunak, UPI Kampus
+            Cibiru.
+          </p>
+        </Card>
+      )}
+
       <Card>
-        <h6>Admin Akademik — Koordinator Jadwal &amp; Laboratorium RPL</h6>
-        <p style={{ margin: 0, color: 'var(--color-ink-secondary)' }}>
-          Unit Kerja: Program Studi Rekayasa Perangkat Lunak, UPI Kampus Cibiru.
-        </p>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '1rem',
+            flexWrap: 'wrap',
+          }}
+        >
+          <div>
+            <h6 style={{ margin: 0, marginBottom: '0.25rem' }}>
+              Keamanan Kata Sandi
+            </h6>
+            <p
+              style={{
+                margin: 0,
+                color: 'var(--color-ink-secondary)',
+                fontSize: 'var(--text-body-sm-size)',
+              }}
+            >
+              Perbarui kata sandi akun Anda secara berkala.
+            </p>
+          </div>
+          <Link to="/admin/ubah-kata-sandi">
+            <Button variant="outline" size="sm">
+              <KeyRound size={16} aria-hidden="true" />
+              <span>Ubah Kata Sandi</span>
+            </Button>
+          </Link>
+        </div>
       </Card>
     </div>
   );

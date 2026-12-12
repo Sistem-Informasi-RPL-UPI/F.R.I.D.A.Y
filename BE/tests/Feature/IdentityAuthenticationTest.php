@@ -1,15 +1,18 @@
 <?php
 
 use App\Models\User;
+use App\Modules\Academic\Models\StudyProgram;
 use App\Modules\Identity\Models\Organization;
 use App\Modules\Identity\Models\UniversityDomain;
 use App\Modules\MataKuliah\Models\MataKuliah;
 use Illuminate\Auth\Notifications\ResetPassword as ResetPasswordNotification;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
 
 uses(DatabaseTransactions::class);
 
@@ -458,4 +461,149 @@ it('blocks inactive accounts mid-session with account_inactive', function (): vo
         ->getJson('/api/v1/auth/me')
         ->assertStatus(403)
         ->assertJsonPath('code', 'account_inactive');
+});
+
+it('completes student biodata with direct avatar upload and serves media securely', function (): void {
+    Storage::fake('public');
+
+    $prodi = StudyProgram::query()->create([
+        'code' => 'RPL-BIO',
+        'name' => 'Rekayasa Perangkat Lunak',
+        'degree' => 'S1',
+    ]);
+
+    $student = User::factory()->create([
+        'name' => 'budi.pj',
+        'email' => 'budi.pj@upi.edu',
+        'role' => 'student',
+        'nim_nip' => null,
+        'profile_completed_at' => null,
+    ]);
+
+    $avatar = UploadedFile::fake()->image('avatar.png', 200, 200);
+
+    $response = $this->actingAs($student)
+        ->withHeaders(['Origin' => 'http://localhost:5173'])
+        ->post('/api/v1/auth/profile', [
+            'name' => 'Budi Santoso',
+            'nim_nip' => '2301088',
+            'study_program_id' => $prodi->id,
+            'gender' => 'L',
+            'birth_date' => '2004-05-15',
+            'phone' => '081234567890',
+            'address' => 'Jl. Pendidikan No. 15, Cibiru',
+            'avatar' => $avatar,
+        ], ['Accept' => 'application/json']);
+
+    $response->assertOk()
+        ->assertJsonPath('data.name', 'Budi Santoso')
+        ->assertJsonPath('data.nim_nip', '2301088')
+        ->assertJsonPath('data.study_program.id', $prodi->id)
+        ->assertJsonPath('data.gender', 'L')
+        ->assertJsonPath('data.birth_date', '2004-05-15')
+        ->assertJsonPath('data.address', 'Jl. Pendidikan No. 15, Cibiru');
+
+    $avatarUrl = $response->json('data.avatar_url');
+    expect($avatarUrl)->toBeString()
+        ->and($avatarUrl)->toContain('/api/v1/auth/media/avatars/')
+        ->and($response->json('data.profile_completed_at'))->not->toBeNull();
+
+    $student->refresh();
+    expect($student->avatar_path)->not->toBeNull();
+    Storage::disk('public')->assertExists($student->avatar_path);
+
+    $mediaPath = parse_url($avatarUrl, PHP_URL_PATH);
+    $mediaResponse = $this->get($mediaPath);
+    $mediaResponse->assertOk()
+        ->assertHeader('X-Content-Type-Options', 'nosniff');
+    expect($mediaResponse->headers->get('Content-Type'))->toContain('image/png');
+
+    $this->get('/api/v1/auth/media/avatars/00000000-0000-0000-0000-000000000000.png')
+        ->assertNotFound();
+
+    // Removing avatar deletes file and clears avatar_url
+    $removed = $this->actingAs($student)
+        ->withHeaders(['Origin' => 'http://localhost:5173'])
+        ->patchJson('/api/v1/auth/profile', [
+            'remove_avatar' => true,
+        ])
+        ->assertOk();
+
+    expect($removed->json('data.avatar_url'))->toBeNull();
+    Storage::disk('public')->assertMissing($student->avatar_path);
+});
+
+it('uploads organization logo directly without URL input and rejects non-image uploads', function (): void {
+    Storage::fake('public');
+
+    $orgUser = User::factory()->create([
+        'name' => 'Ketua HIMA',
+        'email' => 'hima.upload@upi.edu',
+        'role' => 'organization',
+        'profile_completed_at' => null,
+    ]);
+
+    $badFile = UploadedFile::fake()->create('evil.pdf', 100, 'application/pdf');
+    $this->actingAs($orgUser)
+        ->withHeaders(['Origin' => 'http://localhost:5173'])
+        ->post('/api/v1/auth/profile', [
+            'name' => 'Ketua HIMA',
+            'avatar' => $badFile,
+            'organization' => [
+                'code' => 'HIMAUPLOAD',
+                'name' => 'HIMA Upload Test',
+            ],
+        ], ['Accept' => 'application/json'])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors(['avatar']);
+
+    $logo = UploadedFile::fake()->image('logo.jpg', 300, 300);
+    $response = $this->actingAs($orgUser)
+        ->withHeaders(['Origin' => 'http://localhost:5173'])
+        ->post('/api/v1/auth/profile', [
+            'name' => 'Ketua HIMA RPL',
+            'phone' => '081299988877',
+            'organization' => [
+                'code' => 'HIMAUPLOAD',
+                'name' => 'HIMA Upload Test',
+                'faculty' => 'Kampus Cibiru',
+            ],
+            'organization_logo' => $logo,
+        ], ['Accept' => 'application/json']);
+
+    $response->assertOk()
+        ->assertJsonPath('data.organization.code', 'HIMAUPLOAD')
+        ->assertJsonPath('data.organization.name', 'HIMA Upload Test');
+
+    $logoUrl = $response->json('data.organization.logo_url');
+    expect($logoUrl)->toBeString()
+        ->and($logoUrl)->toContain('/api/v1/auth/media/organization-logos/');
+
+    $orgUser->refresh()->load('organization');
+    expect($orgUser->organization?->logo_path)->not->toBeNull();
+    Storage::disk('public')->assertExists($orgUser->organization->logo_path);
+
+    $mediaPath = parse_url($logoUrl, PHP_URL_PATH);
+    $this->get($mediaPath)->assertOk();
+});
+
+it('lists study programs only for authenticated users', function (): void {
+    $this->getJson('/api/v1/auth/study-programs')->assertUnauthorized();
+
+    $prodi = StudyProgram::query()->create([
+        'code' => 'RPL-LIST',
+        'name' => 'Rekayasa Perangkat Lunak',
+        'degree' => 'S1',
+    ]);
+
+    $student = User::factory()->create(['role' => 'student']);
+
+    $this->actingAs($student)
+        ->getJson('/api/v1/auth/study-programs')
+        ->assertOk()
+        ->assertJsonFragment([
+            'id' => $prodi->id,
+            'code' => 'RPL-LIST',
+            'name' => 'Rekayasa Perangkat Lunak',
+        ]);
 });

@@ -560,7 +560,7 @@ describe('Identity authentication, route guards, and auth pages', () => {
     });
   });
 
-  it('redirects first-login user with incomplete profile to CompleteProfilePage and saves profile', async () => {
+  it('opens in-app biodata modal for first-login user with incomplete profile and dismisses it after save', async () => {
     const incompleteStudent = makeUser({
       role: 'student',
       name: 'alya.pj',
@@ -576,6 +576,24 @@ describe('Identity authentication, route guards, and auth pages', () => {
       .spyOn(apiClient, 'request')
       .mockImplementation(async (config) => {
         if (
+          config.url === '/api/v1/auth/study-programs' &&
+          config.method === 'GET'
+        ) {
+          return {
+            status: 200,
+            data: {
+              data: [
+                {
+                  id: 1,
+                  code: 'RPL',
+                  name: 'Rekayasa Perangkat Lunak',
+                  degree: 'S1',
+                },
+              ],
+            },
+          };
+        }
+        if (
           config.url === '/api/v1/auth/profile' &&
           config.method === 'PATCH'
         ) {
@@ -587,7 +605,10 @@ describe('Identity authentication, route guards, and auth pages', () => {
                 name: 'Alya Mahasiswa',
                 email: 'alya.pj@upi.edu',
                 nim_nip: '2301099',
+                gender: 'P',
+                birth_date: '2004-08-17',
                 phone: '081234567890',
+                address: 'Jl. Cibiru No. 10',
                 profile_completed_at: '2026-12-11T09:00:00.000Z',
               }),
             },
@@ -598,33 +619,53 @@ describe('Identity authentication, route guards, and auth pages', () => {
 
     renderAuthRoutes('/', incompleteStudent);
 
+    // User stays inside the portal workspace while the forced in-app modal opens
+    expect(screen.getByText('Borrower Home')).toBeTruthy();
+
+    const dialog = await screen.findByRole('dialog');
     expect(
-      await screen.findByRole('heading', {
-        name: 'Lengkapi Data Profil Anda',
+      within(dialog).getByRole('heading', {
+        name: 'Lengkapi Biodata Profil',
       }),
     ).toBeTruthy();
 
-    fireEvent.change(screen.getByLabelText(/Nama Lengkap/i), {
+    // Smart initial name leaves email-prefix empty so user enters real full name
+    const nameInput = within(dialog).getByLabelText(
+      /Nama Lengkap/i,
+    ) as HTMLInputElement;
+    expect(nameInput.value).toBe('');
+
+    fireEvent.change(nameInput, {
       target: { value: 'Alya Mahasiswa' },
     });
     fireEvent.click(
-      screen.getByRole('button', { name: /Simpan & Lanjutkan ke Portal/i }),
+      within(dialog).getByRole('button', {
+        name: /Simpan Biodata & Lanjutkan/i,
+      }),
     );
 
     await waitFor(() => {
       expect(
-        screen.getByText('NIM wajib diisi untuk akun PJ Mata Kuliah.'),
+        within(dialog).getByText('NIM wajib diisi untuk akun PJ Mata Kuliah.'),
       ).toBeTruthy();
     });
 
-    fireEvent.change(screen.getByLabelText(/NIM/i), {
+    fireEvent.change(within(dialog).getByLabelText(/NIM/i), {
       target: { value: '2301099' },
     });
-    fireEvent.change(screen.getByLabelText(/Nomor Kontak/i), {
+    fireEvent.change(within(dialog).getByLabelText(/Tanggal Lahir/i), {
+      target: { value: '2004-08-17' },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/Nomor Telepon/i), {
       target: { value: '081234567890' },
     });
+    fireEvent.change(within(dialog).getByLabelText(/Alamat Domisili/i), {
+      target: { value: 'Jl. Cibiru No. 10' },
+    });
     fireEvent.click(
-      screen.getByRole('button', { name: /Simpan & Lanjutkan ke Portal/i }),
+      within(dialog).getByRole('button', {
+        name: /Simpan Biodata & Lanjutkan/i,
+      }),
     );
 
     await waitFor(() => {
@@ -632,14 +673,124 @@ describe('Identity authentication, route guards, and auth pages', () => {
         expect.objectContaining({
           url: '/api/v1/auth/profile',
           method: 'PATCH',
-          data: {
+          data: expect.objectContaining({
             name: 'Alya Mahasiswa',
             nim_nip: '2301099',
+            birth_date: '2004-08-17',
             phone: '081234567890',
-          },
+            address: 'Jl. Cibiru No. 10',
+          }),
         }),
       );
     });
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+  });
+
+  it('uploads organization logo as direct image file without URL input inside the in-app biodata modal', async () => {
+    const createObjectUrlSpy = vi
+      .spyOn(URL, 'createObjectURL')
+      .mockReturnValue('blob:preview-logo');
+    const revokeObjectUrlSpy = vi
+      .spyOn(URL, 'revokeObjectURL')
+      .mockImplementation(() => {});
+
+    const incompleteOrg = makeUser({
+      role: 'organization',
+      name: 'Ketua HIMA',
+      email: 'himarpl@upi.edu',
+      profile_completed_at: null,
+      organization: {
+        id: 10,
+        code: 'HIMARPL',
+        name: 'Himpunan Mahasiswa RPL',
+        faculty: 'Kampus Cibiru',
+        logo_url: null,
+        contact_email: null,
+        contact_phone: null,
+      },
+    });
+
+    vi.spyOn(apiClient, 'get').mockResolvedValue({
+      status: 204,
+      data: undefined,
+    });
+    const reqSpy = vi
+      .spyOn(apiClient, 'request')
+      .mockImplementation(async (config) => {
+        if (config.url === '/api/v1/auth/profile' && config.method === 'POST') {
+          return {
+            status: 200,
+            data: {
+              data: makeUser({
+                role: 'organization',
+                name: 'Ketua HIMA',
+                email: 'himarpl@upi.edu',
+                profile_completed_at: '2026-12-12T07:00:00.000Z',
+                organization: {
+                  id: 10,
+                  code: 'HIMARPL',
+                  name: 'Himpunan Mahasiswa RPL',
+                  faculty: 'Kampus Cibiru',
+                  logo_url:
+                    'http://localhost:8000/api/v1/auth/media/organization-logos/logo.png',
+                  contact_email: null,
+                  contact_phone: null,
+                },
+              }),
+            },
+          };
+        }
+        return { status: 200, data: { data: {} } };
+      });
+
+    renderAuthRoutes('/organisasi', incompleteOrg);
+
+    expect(screen.getByText('Organisasi Home')).toBeTruthy();
+    const dialog = await screen.findByRole('dialog');
+
+    expect(within(dialog).queryByLabelText(/URL Logo/i)).toBeNull();
+    const logoInput = within(dialog).getByLabelText(
+      /Logo Organisasi/i,
+    ) as HTMLInputElement;
+    expect(logoInput.type).toBe('file');
+
+    const file = new File(['fake-image-bytes'], 'logo.png', {
+      type: 'image/png',
+    });
+    fireEvent.change(logoInput, { target: { files: [file] } });
+
+    fireEvent.click(
+      within(dialog).getByRole('button', {
+        name: /Simpan Biodata & Lanjutkan/i,
+      }),
+    );
+
+    await waitFor(() => {
+      expect(reqSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: '/api/v1/auth/profile',
+          method: 'POST',
+        }),
+      );
+    });
+
+    const profileCall = reqSpy.mock.calls.find(
+      ([cfg]) => cfg.url === '/api/v1/auth/profile',
+    )?.[0];
+    expect(profileCall?.data).toBeInstanceOf(FormData);
+    const submittedForm = profileCall?.data as FormData;
+    expect(submittedForm.get('organization_logo')).toBe(file);
+    expect(submittedForm.get('organization[code]')).toBe('HIMARPL');
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    createObjectUrlSpy.mockRestore();
+    revokeObjectUrlSpy.mockRestore();
   });
 
   it('uses POST to add domain and PATCH to toggle domain in AccountManagementPage', async () => {

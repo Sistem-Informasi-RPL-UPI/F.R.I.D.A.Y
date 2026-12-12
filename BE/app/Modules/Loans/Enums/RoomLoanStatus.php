@@ -4,13 +4,11 @@ namespace App\Modules\Loans\Enums;
 
 enum RoomLoanStatus: string
 {
-    case PendingVerification = 'pending_verification';
+    case AwaitingFinalDocument = 'awaiting_final_document';
+    case PendingArchiveVerification = 'pending_archive_verification';
     case NeedsRevision = 'needs_revision';
-    case AwaitingSik = 'awaiting_sik';
-    case VerifyingSik = 'verifying_sik';
-    case Approved = 'approved';
+    case AwaitingItemReturn = 'awaiting_item_return';
     case Completed = 'completed';
-    case Rejected = 'rejected';
     case Cancelled = 'cancelled';
     case Expired = 'expired';
 
@@ -23,61 +21,87 @@ enum RoomLoanStatus: string
     }
 
     /**
-     * Statuses that actively hold the requested room time slot.
+     * Active non-finalized statuses still progressing through administration/return.
      *
      * @return list<string>
      */
     public static function holdingValues(): array
     {
         return [
-            self::PendingVerification->value,
+            self::AwaitingFinalDocument->value,
+            self::PendingArchiveVerification->value,
             self::NeedsRevision->value,
-            self::AwaitingSik->value,
-            self::VerifyingSik->value,
-            self::Approved->value,
+            self::AwaitingItemReturn->value,
         ];
     }
 
     /**
-     * Statuses whose room time slot has been released.
+     * All statuses that block room time slots and item stock during their [start_at, end_at] window.
+     * Includes Completed so early archival before event day never allows double-booking.
+     *
+     * @return list<string>
+     */
+    public static function blockingValues(): array
+    {
+        return [
+            ...self::holdingValues(),
+            self::Completed->value,
+        ];
+    }
+
+    /**
+     * Statuses whose room slot and item stock have been released.
      *
      * @return list<string>
      */
     public static function releasedValues(): array
     {
         return [
-            self::Completed->value,
-            self::Rejected->value,
             self::Cancelled->value,
             self::Expired->value,
         ];
     }
 
     /**
-     * Statuses that can be cancelled by the owning organization.
+     * Statuses that can be cancelled before archive completion.
      *
      * @return list<string>
      */
     public static function cancellableValues(): array
     {
-        return self::holdingValues();
+        return [
+            self::AwaitingFinalDocument->value,
+            self::PendingArchiveVerification->value,
+            self::NeedsRevision->value,
+        ];
+    }
+
+    /**
+     * Statuses that expire automatically once the event start time is reached without final upload.
+     *
+     * @return list<string>
+     */
+    public static function expirableValues(): array
+    {
+        return [
+            self::AwaitingFinalDocument->value,
+            self::NeedsRevision->value,
+        ];
     }
 
     public function isHoldingSlot(): bool
     {
-        return in_array($this->value, self::holdingValues(), true);
+        return in_array($this->value, self::blockingValues(), true);
     }
 
     public function label(): string
     {
         return match ($this) {
-            self::PendingVerification => 'Menunggu Verifikasi',
+            self::AwaitingFinalDocument => 'Menunggu Dokumen Final',
+            self::PendingArchiveVerification => 'Menunggu Verifikasi Arsip',
             self::NeedsRevision => 'Perlu Revisi',
-            self::AwaitingSik => 'Menunggu SIK',
-            self::VerifyingSik => 'Verifikasi SIK',
-            self::Approved => 'Disetujui',
+            self::AwaitingItemReturn => 'Menunggu Pengembalian Barang',
             self::Completed => 'Selesai',
-            self::Rejected => 'Ditolak',
             self::Cancelled => 'Dibatalkan',
             self::Expired => 'Kedaluwarsa',
         };

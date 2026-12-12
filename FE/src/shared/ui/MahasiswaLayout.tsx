@@ -4,6 +4,7 @@ import { MahasiswaSidebar } from './MahasiswaSidebar';
 export interface MahasiswaLayoutProps {
   displayName?: string;
   roleLabel?: string;
+  avatarUrl?: string | null;
   onLogout?: () => void;
   rolePrefix?: 'pj' | 'organisasi';
 }
@@ -11,6 +12,7 @@ export interface MahasiswaLayoutProps {
 export function MahasiswaLayout({
   displayName = 'Mahasiswa',
   roleLabel = 'Mahasiswa',
+  avatarUrl,
   onLogout,
   rolePrefix = 'pj',
 }: MahasiswaLayoutProps) {
@@ -72,7 +74,17 @@ export function MahasiswaLayout({
             {/* User Profile Pill */}
             <div className="mhs-header__profile">
               <div className="mhs-header__avatar" aria-hidden="true">
-                {displayName.slice(0, 2).toUpperCase()}
+                {avatarUrl ? (
+                  <img
+                    src={avatarUrl}
+                    alt={displayName}
+                    width={36}
+                    height={36}
+                    className="mhs-header__avatar-img"
+                  />
+                ) : (
+                  displayName.slice(0, 2).toUpperCase()
+                )}
               </div>
               <div className="mhs-header__user-info">
                 <span className="mhs-header__user-name">{displayName}</span>

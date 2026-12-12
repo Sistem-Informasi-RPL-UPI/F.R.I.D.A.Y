@@ -192,7 +192,7 @@ describe('PJ Token Claim & Schedule Flow', () => {
     expect(screen.getByText(/Ruang Kelas \(Gedung B\)/)).toBeTruthy();
   });
 
-  it('redirects student with incomplete profile to /complete-profile inside RoleGuard when API is enabled', async () => {
+  it('shows in-app biodata modal over PJ content inside RoleGuard when profile is incomplete', async () => {
     vi.stubEnv('VITE_API_ORIGIN', 'http://localhost:8000');
 
     const incompleteStudent = makeStudent({
@@ -209,16 +209,13 @@ describe('PJ Token Claim & Schedule Flow', () => {
             </RoleGuard>
           }
         />
-        <Route
-          path="/complete-profile"
-          element={<div>Halaman Lengkapi Profil</div>}
-        />
       </Routes>,
       ['/pj'],
       incompleteStudent,
     );
 
-    expect(await screen.findByText('Halaman Lengkapi Profil')).toBeTruthy();
-    expect(screen.queryByText('Konten PJ')).toBeNull();
+    expect(await screen.findByText('Konten PJ')).toBeTruthy();
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.textContent).toContain('Lengkapi Biodata Profil');
   });
 });

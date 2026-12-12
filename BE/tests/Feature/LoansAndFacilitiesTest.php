@@ -5,7 +5,6 @@ use App\Modules\Facilities\Models\Building;
 use App\Modules\Facilities\Models\Item;
 use App\Modules\Facilities\Models\Room;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 
 uses(DatabaseTransactions::class);
@@ -26,7 +25,6 @@ it('allows admin to create facilities and prevents organization room loan overla
     ]);
 
     $bookingDate = now()->addDays(7)->toDateString();
-    $pdfContent = "%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF";
 
     $this->actingAs($organisasi)
         ->postJson('/api/v1/organisasi/room-loans', [
@@ -38,11 +36,9 @@ it('allows admin to create facilities and prevents organization room loan overla
             'start_time' => '09:00',
             'end_time' => '11:00',
             'attendee_count' => 25,
-            'spm_file' => UploadedFile::fake()->createWithContent('spm.pdf', $pdfContent),
         ])
         ->assertCreated()
-        ->assertJsonPath('data.status', 'pending_verification')
-        ->assertJsonPath('data.approval_code', null);
+        ->assertJsonPath('data.status', 'awaiting_final_document');
 
     $this->actingAs($organisasi)
         ->postJson('/api/v1/organisasi/room-loans', [
@@ -54,7 +50,6 @@ it('allows admin to create facilities and prevents organization room loan overla
             'start_time' => '10:00',
             'end_time' => '12:00',
             'attendee_count' => 10,
-            'spm_file' => UploadedFile::fake()->createWithContent('spm-bentrok.pdf', $pdfContent),
         ])
         ->assertStatus(409)
         ->assertJsonPath('code', 'slot_already_taken');

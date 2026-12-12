@@ -59,6 +59,20 @@ class UserFactory extends Factory
         ]);
     }
 
+    public function arsip(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => UserRole::Arsip->value,
+        ]);
+    }
+
+    public function sarpras(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => 'sarpras',
+        ]);
+    }
+
     public function inactive(): static
     {
         return $this->state(fn (array $attributes) => [

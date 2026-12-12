@@ -9,6 +9,7 @@ Route::middleware(['auth:sanctum', 'active.account'])->prefix('facilities')->nam
     Route::get('/buildings', [BuildingController::class, 'index'])->name('buildings.index');
     Route::get('/rooms', [RoomController::class, 'index'])->name('rooms.index');
     Route::get('/items', [ItemController::class, 'index'])->name('items.index');
+    Route::get('/items/availability', [ItemController::class, 'availability'])->name('items.availability');
 
     Route::middleware('role:super_admin,sarpras')->group(function (): void {
         Route::post('/buildings', [BuildingController::class, 'store'])->name('buildings.store');

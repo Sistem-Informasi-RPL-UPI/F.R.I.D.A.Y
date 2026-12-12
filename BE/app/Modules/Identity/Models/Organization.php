@@ -11,5 +11,5 @@ class Organization extends Model
     /** @use HasFactory<OrganizationFactory> */
     use HasFactory;
 
-    protected $fillable = ['user_id', 'code', 'name', 'faculty', 'logo_url', 'contact_email', 'contact_phone'];
+    protected $fillable = ['user_id', 'code', 'name', 'faculty', 'logo_url', 'logo_path', 'contact_email', 'contact_phone'];
 }

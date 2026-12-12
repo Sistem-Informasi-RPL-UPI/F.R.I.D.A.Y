@@ -300,7 +300,7 @@ export function getSlotVisualMeta(slotType: SlotVisualType): SlotVisualMeta {
         badgeTone: 'accent',
         cssModifier: 'pj-slot--organization-pending',
         description:
-          'Slot sedang ditahan oleh pengajuan organisasi dalam verifikasi/SIK.',
+          'Slot sedang ditahan oleh pengajuan organisasi yang sedang diproses.',
         selectable: false,
       };
     case 'empty':

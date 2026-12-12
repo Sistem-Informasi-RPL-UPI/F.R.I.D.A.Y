@@ -22,9 +22,14 @@ Route::prefix('auth')->name('identity.')->group(function (): void {
         ->middleware('spa.session')
         ->middleware('throttle:5,1')
         ->name('password.reset');
+    Route::get('/media/{type}/{filename}', [AuthController::class, 'showMedia'])
+        ->whereIn('type', ['avatars', 'organization-logos'])
+        ->where('filename', '[0-9a-fA-F-]{36}\.(jpg|png|webp)')
+        ->name('media.show');
     Route::middleware(['auth:sanctum', 'active.account'])->group(function (): void {
         Route::get('/me', [AuthController::class, 'me'])->name('me');
-        Route::patch('/profile', [AuthController::class, 'updateProfile'])->name('profile.update');
+        Route::get('/study-programs', [AuthController::class, 'studyPrograms'])->name('study-programs.index');
+        Route::match(['post', 'patch'], '/profile', [AuthController::class, 'updateProfile'])->name('profile.update');
         Route::post('/password/change', [AuthController::class, 'changePassword'])
             ->middleware('spa.session')
             ->name('password.change');

@@ -3,6 +3,7 @@
 namespace App\Modules\Identity\Http\Resources;
 
 use App\Models\User;
+use App\Modules\Identity\Services\ProfileMediaService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -58,6 +59,10 @@ class UserResource extends JsonResource
             'study_program_id' => $this->study_program_id,
             'study_program' => $studyProgram,
             'phone' => $this->phone,
+            'avatar_url' => ProfileMediaService::publicUrl('avatars', $this->avatar_path),
+            'gender' => $this->gender,
+            'birth_date' => $this->birth_date?->format('Y-m-d'),
+            'address' => $this->address,
             'is_active' => $this->is_active,
             'email_verified_at' => $this->email_verified_at?->toISOString(),
             'activated_at' => $this->activated_at?->toISOString(),
@@ -67,7 +72,9 @@ class UserResource extends JsonResource
                 'code' => $this->organization->code,
                 'name' => $this->organization->name,
                 'faculty' => $this->organization->faculty,
-                'logo_url' => $this->organization->logo_url,
+                'logo_url' => $this->organization->logo_path
+                    ? ProfileMediaService::publicUrl('organization-logos', $this->organization->logo_path)
+                    : $this->organization->logo_url,
                 'contact_email' => $this->organization->contact_email,
                 'contact_phone' => $this->organization->contact_phone,
             ] : null,

@@ -20,10 +20,16 @@ export function StudentWorkspaceLayout() {
             ? 'PJ Mata Kuliah'
             : 'Mahasiswa';
 
+  const avatarUrl =
+    auth.data?.role === 'organization'
+      ? (auth.data.organization?.logo_url ?? auth.data.avatar_url)
+      : auth.data?.avatar_url;
+
   return (
     <MahasiswaLayout
       displayName={auth.data?.name ?? 'Mahasiswa'}
       roleLabel={roleLabel}
+      avatarUrl={avatarUrl}
       rolePrefix={auth.data?.role === 'organization' ? 'organisasi' : 'pj'}
       onLogout={() =>
         logout.mutate(undefined, {
