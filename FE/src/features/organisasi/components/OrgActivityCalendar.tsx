@@ -10,7 +10,7 @@ import {
   Package,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { formatIsoDateId } from '../../../shared/campus-map';
+import { formatIsoDateId, getTodayIsoDate } from '../../../shared/campus-map';
 import { Badge, Button, Card } from '../../../shared/ui';
 import {
   ORGANISASI_QUERY_KEYS,
@@ -68,6 +68,7 @@ export function OrgActivityCalendar({
   selectedDate,
   onSelectDate,
 }: OrgActivityCalendarProps) {
+  const todayIso = getTodayIsoDate();
   const [monthOffsetKey, setMonthOffsetKey] = useState<string>(() =>
     getMonthKey(selectedDate),
   );
@@ -113,6 +114,17 @@ export function OrgActivityCalendar({
         </div>
 
         <div className="org-calendar-header__actions">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setMonthOffsetKey(getMonthKey(todayIso));
+              onSelectDate(todayIso);
+            }}
+          >
+            Hari Ini
+          </Button>
           <Button
             type="button"
             variant="outline"
@@ -171,21 +183,34 @@ export function OrgActivityCalendar({
                 const dayNum = Number(isoDate.slice(-2));
                 const events = eventsByDate.get(isoDate) ?? [];
                 const isSelected = isoDate === selectedDate;
+                const isToday = isoDate === todayIso;
+                const isPast = isoDate < todayIso;
 
                 return (
                   <button
                     key={isoDate}
                     type="button"
+                    disabled={isPast}
                     className={clsx(
                       'org-calendar-cell',
                       isSelected && 'org-calendar-cell--selected',
+                      isToday && 'org-calendar-cell--today',
+                      isPast && 'org-calendar-cell--past',
                       events.length > 0 && 'org-calendar-cell--has-events',
                     )}
                     onClick={() => onSelectDate(isoDate)}
-                    aria-label={`${formatIsoDateId(isoDate)}${events.length > 0 ? `, ${events.length} kegiatan` : ''}`}
+                    aria-label={`${formatIsoDateId(isoDate)}${isToday ? ', Hari ini' : ''}${events.length > 0 ? `, ${events.length} kegiatan` : ''}`}
                     aria-pressed={isSelected}
                   >
-                    <span className="org-calendar-cell__day">{dayNum}</span>
+                    <span className="org-calendar-cell__day-row">
+                      <span className="org-calendar-cell__day">{dayNum}</span>
+                      {isToday && !isSelected && (
+                        <span
+                          className="org-calendar-cell__today-dot"
+                          aria-hidden="true"
+                        />
+                      )}
+                    </span>
                     {events.length > 0 && (
                       <span className="org-calendar-cell__count">
                         {events.length} keg.
@@ -206,9 +231,12 @@ export function OrgActivityCalendar({
             </div>
 
             {selectedDayEvents.length === 0 ? (
-              <p className="org-muted-text">
-                Belum ada kegiatan Ormawa terjadwal pada tanggal ini.
-              </p>
+              <div className="org-calendar-agenda__empty">
+                <CalendarDays size={20} aria-hidden="true" />
+                <p className="org-muted-text">
+                  Tanggal ini tersedia — belum ada kegiatan Ormawa terjadwal.
+                </p>
+              </div>
             ) : (
               <ul className="org-calendar-agenda__list">
                 {selectedDayEvents.map((ev) => {

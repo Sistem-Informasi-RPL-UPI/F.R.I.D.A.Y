@@ -17,7 +17,7 @@ import {
   Users,
   XCircle,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { ApiError } from '../../../shared/api/client';
@@ -338,12 +338,14 @@ export function OrganisasiLoansPage() {
   const [activeTab, setActiveTab] = useState<FilterTab>(
     tabParam && FILTER_TABS.some((t) => t.key === tabParam) ? tabParam : 'all',
   );
+  const [prevTabParam, setPrevTabParam] = useState(tabParam);
 
-  useEffect(() => {
+  if (tabParam !== prevTabParam) {
+    setPrevTabParam(tabParam);
     if (tabParam && FILTER_TABS.some((t) => t.key === tabParam)) {
       setActiveTab(tabParam);
     }
-  }, [tabParam]);
+  }
 
   const loansQuery = useQuery({
     queryKey: ORGANISASI_QUERY_KEYS.myLoans('all'),
@@ -547,7 +549,9 @@ export function OrganisasiLoansPage() {
               <article
                 key={loan.id}
                 className={`org-loan-card ${
-                  highlightLoanId === loan.id ? 'org-loan-card--highlighted' : ''
+                  highlightLoanId === loan.id
+                    ? 'org-loan-card--highlighted'
+                    : ''
                 }`}
                 data-testid={`org-loan-card-${loan.id}`}
               >

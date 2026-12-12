@@ -13,6 +13,7 @@ import {
   Layers,
   Loader2,
   MapPin,
+  Minus,
   Package,
   Plus,
   Search,
@@ -136,12 +137,14 @@ export function OrganisasiRoomSelectionPage() {
   );
   const [wizardStep, setWizardStep] = useState<WizardStep>(1);
   const [roomSubStep, setRoomSubStep] = useState<RoomSubStep>('building');
+  const [prevJenisParam, setPrevJenisParam] = useState(initialModeParam);
 
-  useEffect(() => {
-    if (searchParams.get('jenis') === 'barang') {
+  if (initialModeParam !== prevJenisParam) {
+    setPrevJenisParam(initialModeParam);
+    if (initialModeParam === 'barang') {
       setFacilityMode('items_only');
     }
-  }, [searchParams]);
+  }
 
   const backendScheduledCoursesQuery = useQuery({
     queryKey: ['shared', 'jadwal', 'scheduled-courses'],
@@ -430,7 +433,8 @@ export function OrganisasiRoomSelectionPage() {
     });
   }, [itemAvailabilityQuery.data, selectedItems, itemSearch]);
 
-  const roomCapacityForForm = needsRoom && selectedRoom ? selectedRoom.capacity : null;
+  const roomCapacityForForm =
+    needsRoom && selectedRoom ? selectedRoom.capacity : null;
   const bookingSchema = useMemo(
     () => createOrganizationBookingSchema(roomCapacityForForm),
     [roomCapacityForForm],
@@ -742,6 +746,18 @@ export function OrganisasiRoomSelectionPage() {
     hasValidRange &&
     (!needsRoom || (Boolean(selectedRoom) && clientConflicts.length === 0)) &&
     (facilityMode !== 'items_only' || selectedItems.length > 0);
+  const step3BlockerHint = !hasValidRange
+    ? 'Pilih rentang jam kegiatan yang valid terlebih dahulu.'
+    : needsRoom && !selectedRoom
+      ? 'Pilih ruangan kegiatan terlebih dahulu.'
+      : needsRoom && clientConflicts.length > 0
+        ? 'Sesuaikan jam karena masih bentrok dengan jadwal lain.'
+        : facilityMode === 'items_only' && selectedItems.length === 0
+          ? 'Pilih minimal 1 barang untuk melanjutkan.'
+          : null;
+  const selectedModeTitle =
+    FACILITY_MODE_OPTIONS.find((m) => m.id === facilityMode)?.title ??
+    'Ruangan & Barang';
 
   return (
     <div className="org-page">
@@ -767,44 +783,31 @@ export function OrganisasiRoomSelectionPage() {
         </Alert>
       )}
 
-      {/* Context Ringkas Profil & Tanggal */}
-      <div className="org-context-bar">
-        <div className="org-context-bar__identity">
-          <div className="org-context-bar__org-row">
-            <Badge tone="primary">{identity.organizationCode}</Badge>
-            <span className="org-context-bar__name">
-              {identity.organizationName}
-            </span>
-            <Badge tone="secondary">PIC: {identity.picName}</Badge>
-          </div>
+      {/* Header Ringkas Profil & Tanggal */}
+      <div className="org-wizard-header">
+        <div className="org-wizard-header__identity">
+          <Badge tone="primary">{identity.organizationCode}</Badge>
+          <span className="org-context-bar__name">
+            {identity.organizationName}
+          </span>
+          <Badge tone="secondary">PIC: {identity.picName}</Badge>
         </div>
 
-        <div className="org-context-bar__controls">
-          <div className="org-date-control">
-            <label
-              htmlFor="org-context-date"
-              className="org-date-control__label"
-            >
-              <Calendar size={14} aria-hidden="true" />
-              <span>Tanggal Kegiatan</span>
-            </label>
-            <Input
-              id="org-context-date"
-              type="date"
-              min={getTodayIsoDate()}
-              value={bookingDate}
-              onChange={(e) => {
-                setBookingDate(e.target.value);
-                setSelectedSlotIds([]);
-              }}
-            />
-          </div>
-
-          <Link to="/organisasi/pengajuan">
-            <Button variant="outline" size="sm">
-              <span>Status &amp; Dokumen Final</span>
-            </Button>
-          </Link>
+        <div className="org-wizard-header__date">
+          <label htmlFor="org-context-date" className="org-date-control__label">
+            <Calendar size={14} aria-hidden="true" />
+            <span>Tanggal Kegiatan</span>
+          </label>
+          <Input
+            id="org-context-date"
+            type="date"
+            min={getTodayIsoDate()}
+            value={bookingDate}
+            onChange={(e) => {
+              setBookingDate(e.target.value);
+              setSelectedSlotIds([]);
+            }}
+          />
         </div>
       </div>
 
@@ -862,9 +865,7 @@ export function OrganisasiRoomSelectionPage() {
               {wizardStep > 2 ? <Check size={16} aria-hidden="true" /> : '2'}
             </span>
             <span className="rmb-stepper__text">
-              <span className="rmb-stepper__label">
-                Pilih Ruangan / Barang
-              </span>
+              <span className="rmb-stepper__label">Pilih Ruangan / Barang</span>
               <span className="rmb-stepper__sub">
                 {needsRoom
                   ? selectedRoom
@@ -911,17 +912,9 @@ export function OrganisasiRoomSelectionPage() {
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.2 }}
       >
-        {/* STEP 1: CEK KALENDER & PILIH JENIS KEBUTUHAN */}
+        {/* STEP 1: PILIH JENIS KEBUTUHAN & CEK KALENDER */}
         {wizardStep === 1 && (
           <div className="rmb-step-panel">
-            <OrgActivityCalendar
-              selectedDate={bookingDate}
-              onSelectDate={(nextDate) => {
-                setBookingDate(nextDate);
-                setSelectedSlotIds([]);
-              }}
-            />
-
             <Card>
               <div className="org-step1-mode-section">
                 <div>
@@ -929,12 +922,12 @@ export function OrganisasiRoomSelectionPage() {
                     Pilih Jenis Peminjaman Fasilitas
                   </h3>
                   <p className="org-muted-text">
-                    Pilih kebutuhan kegiatan pada{' '}
+                    Pilih jenis kebutuhan untuk{' '}
                     <strong>
                       {getDayNameFromDate(bookingDate)},{' '}
                       {formatIsoDateId(bookingDate)}
                     </strong>{' '}
-                    lalu lanjutkan untuk melihat ketersediaan.
+                    lalu lanjutkan ke ketersediaan.
                   </p>
                 </div>
 
@@ -964,9 +957,17 @@ export function OrganisasiRoomSelectionPage() {
                           >
                             <opt.Icon size={18} />
                           </span>
-                          <Badge tone={isSelected ? 'primary' : 'secondary'}>
-                            {isSelected ? 'Dipilih' : 'Pilih'}
-                          </Badge>
+                          <span
+                            className={clsx(
+                              'org-mode-card__check',
+                              isSelected && 'org-mode-card__check--selected',
+                            )}
+                            aria-hidden="true"
+                          >
+                            {isSelected ? (
+                              <Check size={14} strokeWidth={2.5} />
+                            ) : null}
+                          </span>
                         </div>
                         <span className="org-mode-card__title">
                           {opt.title}
@@ -977,7 +978,14 @@ export function OrganisasiRoomSelectionPage() {
                   })}
                 </div>
 
-                <div className="org-action-box__footer">
+                <div className="org-step1-footer">
+                  <span className="org-step1-summary-pill">
+                    <Calendar size={14} aria-hidden="true" />
+                    <span>
+                      {getDayNameFromDate(bookingDate)},{' '}
+                      {formatIsoDateId(bookingDate)} • {selectedModeTitle}
+                    </span>
+                  </span>
                   <Button
                     type="button"
                     variant="primary"
@@ -994,6 +1002,14 @@ export function OrganisasiRoomSelectionPage() {
                 </div>
               </div>
             </Card>
+
+            <OrgActivityCalendar
+              selectedDate={bookingDate}
+              onSelectDate={(nextDate) => {
+                setBookingDate(nextDate);
+                setSelectedSlotIds([]);
+              }}
+            />
           </div>
         )}
 
@@ -1460,40 +1476,56 @@ export function OrganisasiRoomSelectionPage() {
 
               <Card>
                 <div className="org-step2-time-and-items">
-                  <div>
-                    <h4 className="org-section-title">
-                      Pilih Waktu Kegiatan ({formatIsoDateId(bookingDate)})
-                    </h4>
-                    <div className="pj-type-toggle">
-                      <button
-                        type="button"
-                        className={clsx(
-                          'pj-type-toggle__btn',
-                          timeInputMode === 'slot' &&
-                            'pj-type-toggle__btn--active',
-                        )}
-                        onClick={() => {
-                          setTimeInputMode('slot');
-                          setSelectionError(null);
-                        }}
-                      >
-                        Pilih Blok Slot
-                      </button>
-                      <button
-                        type="button"
-                        className={clsx(
-                          'pj-type-toggle__btn',
-                          timeInputMode === 'manual' &&
-                            'pj-type-toggle__btn--active',
-                        )}
-                        onClick={() => {
-                          setTimeInputMode('manual');
-                          setSelectionError(null);
-                        }}
-                      >
-                        Input Jam Manual
-                      </button>
+                  <div className="org-time-head">
+                    <div>
+                      <h4 className="org-section-title">
+                        Pilih Waktu Kegiatan ({formatIsoDateId(bookingDate)})
+                      </h4>
                     </div>
+                    <span
+                      className={clsx(
+                        'org-time-summary-pill',
+                        hasValidRange && 'org-time-summary-pill--ready',
+                      )}
+                    >
+                      <Clock size={14} aria-hidden="true" />
+                      <span>
+                        {hasValidRange
+                          ? `${effectiveTimeRange.start} – ${effectiveTimeRange.end}`
+                          : 'Jam belum dipilih'}
+                      </span>
+                    </span>
+                  </div>
+
+                  <div className="pj-type-toggle">
+                    <button
+                      type="button"
+                      className={clsx(
+                        'pj-type-toggle__btn',
+                        timeInputMode === 'slot' &&
+                          'pj-type-toggle__btn--active',
+                      )}
+                      onClick={() => {
+                        setTimeInputMode('slot');
+                        setSelectionError(null);
+                      }}
+                    >
+                      Pilih Blok Slot
+                    </button>
+                    <button
+                      type="button"
+                      className={clsx(
+                        'pj-type-toggle__btn',
+                        timeInputMode === 'manual' &&
+                          'pj-type-toggle__btn--active',
+                      )}
+                      onClick={() => {
+                        setTimeInputMode('manual');
+                        setSelectionError(null);
+                      }}
+                    >
+                      Input Jam Manual
+                    </button>
                   </div>
 
                   {timeInputMode === 'slot' ? (
@@ -1504,27 +1536,45 @@ export function OrganisasiRoomSelectionPage() {
                         kegiatan.
                       </Alert>
                     ) : (
-                      <div className="pj-slot-picker-grid">
-                        {selectableSlots.map((slot) => {
-                          const isTaken = occupiedSlotIds.has(slot.id);
-                          const isSelected = selectedSlotIds.includes(slot.id);
-                          return (
-                            <button
-                              key={slot.id}
-                              type="button"
-                              disabled={isTaken}
-                              className={clsx(
-                                'pj-slot-chip',
-                                isSelected && 'pj-slot-chip--selected',
-                                isTaken && 'pj-slot-chip--disabled',
-                              )}
-                              onClick={() => toggleSlotId(slot.id)}
-                            >
-                              {slot.start_time} – {slot.end_time}
-                            </button>
-                          );
-                        })}
-                      </div>
+                      <>
+                        <div className="org-slot-legend" aria-hidden="true">
+                          <span className="org-slot-legend__item">
+                            <span className="org-slot-legend__dot org-slot-legend__dot--free" />
+                            Tersedia
+                          </span>
+                          <span className="org-slot-legend__item">
+                            <span className="org-slot-legend__dot org-slot-legend__dot--selected" />
+                            Dipilih
+                          </span>
+                          <span className="org-slot-legend__item">
+                            <span className="org-slot-legend__dot org-slot-legend__dot--taken" />
+                            Terisi
+                          </span>
+                        </div>
+                        <div className="pj-slot-picker-grid">
+                          {selectableSlots.map((slot) => {
+                            const isTaken = occupiedSlotIds.has(slot.id);
+                            const isSelected = selectedSlotIds.includes(
+                              slot.id,
+                            );
+                            return (
+                              <button
+                                key={slot.id}
+                                type="button"
+                                disabled={isTaken}
+                                className={clsx(
+                                  'pj-slot-chip',
+                                  isSelected && 'pj-slot-chip--selected',
+                                  isTaken && 'pj-slot-chip--disabled',
+                                )}
+                                onClick={() => toggleSlotId(slot.id)}
+                              >
+                                {slot.start_time} – {slot.end_time}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </>
                     )
                   ) : (
                     <div className="org-form-grid">
@@ -1604,7 +1654,7 @@ export function OrganisasiRoomSelectionPage() {
                     <Alert tone="danger">{selectionError}</Alert>
                   )}
 
-                  <div className="org-action-box__footer">
+                  <div className="org-action-box__footer org-action-box__footer--split">
                     <Button
                       type="button"
                       variant="outline"
@@ -1613,15 +1663,22 @@ export function OrganisasiRoomSelectionPage() {
                       <ArrowLeft size={14} aria-hidden="true" />
                       <span>Kembali ke Denah Ruangan</span>
                     </Button>
-                    <Button
-                      type="button"
-                      variant="primary"
-                      disabled={!canEnterStep3}
-                      onClick={handleProceedToConfirmation}
-                    >
-                      <span>Lanjut Konfirmasi Pengajuan</span>
-                      <ArrowRight size={15} aria-hidden="true" />
-                    </Button>
+                    <div className="org-action-box__footer-right">
+                      {!canEnterStep3 && step3BlockerHint && (
+                        <span className="org-footer-hint">
+                          {step3BlockerHint}
+                        </span>
+                      )}
+                      <Button
+                        type="button"
+                        variant="primary"
+                        disabled={!canEnterStep3}
+                        onClick={handleProceedToConfirmation}
+                      >
+                        <span>Lanjut Konfirmasi Pengajuan</span>
+                        <ArrowRight size={15} aria-hidden="true" />
+                      </Button>
+                    </div>
                   </div>
                 </div>
               </Card>
@@ -1653,7 +1710,26 @@ export function OrganisasiRoomSelectionPage() {
                 </Button>
               </div>
 
-              <div className="org-form-grid">
+              <div className="org-time-head">
+                <span className="org-section-title">
+                  Jadwal Pemakaian Barang
+                </span>
+                <span
+                  className={clsx(
+                    'org-time-summary-pill',
+                    hasValidRange && 'org-time-summary-pill--ready',
+                  )}
+                >
+                  <Clock size={14} aria-hidden="true" />
+                  <span>
+                    {hasValidRange
+                      ? `${effectiveTimeRange.start} – ${effectiveTimeRange.end}`
+                      : 'Jam belum dipilih'}
+                  </span>
+                </span>
+              </div>
+
+              <div className="org-form-grid org-form-grid--3">
                 <FormField id="org-items-date" label="Tanggal Peminjaman">
                   <Input
                     id="org-items-date"
@@ -1716,7 +1792,7 @@ export function OrganisasiRoomSelectionPage() {
 
               {selectionError && <Alert tone="danger">{selectionError}</Alert>}
 
-              <div className="org-action-box__footer">
+              <div className="org-action-box__footer org-action-box__footer--split">
                 <Button
                   type="button"
                   variant="outline"
@@ -1725,15 +1801,20 @@ export function OrganisasiRoomSelectionPage() {
                   <ArrowLeft size={14} aria-hidden="true" />
                   <span>Kembali ke Kalender</span>
                 </Button>
-                <Button
-                  type="button"
-                  variant="primary"
-                  disabled={!canEnterStep3}
-                  onClick={handleProceedToConfirmation}
-                >
-                  <span>Lanjut Konfirmasi Pengajuan</span>
-                  <ArrowRight size={15} aria-hidden="true" />
-                </Button>
+                <div className="org-action-box__footer-right">
+                  {!canEnterStep3 && step3BlockerHint && (
+                    <span className="org-footer-hint">{step3BlockerHint}</span>
+                  )}
+                  <Button
+                    type="button"
+                    variant="primary"
+                    disabled={!canEnterStep3}
+                    onClick={handleProceedToConfirmation}
+                  >
+                    <span>Lanjut Konfirmasi Pengajuan</span>
+                    <ArrowRight size={15} aria-hidden="true" />
+                  </Button>
+                </div>
               </div>
             </div>
           </Card>
@@ -1768,7 +1849,124 @@ export function OrganisasiRoomSelectionPage() {
                 </Button>
               </div>
 
-              {/* Identitas Otomatis dari Profil (Read-Only) */}
+              {/* 1. Ringkasan Jadwal & Fasilitas */}
+              <div className="org-summary-strip">
+                <div className="org-summary-tile">
+                  <div className="org-summary-tile__head">
+                    <Calendar size={14} aria-hidden="true" />
+                    <span className="org-meta-item__label">
+                      Tanggal &amp; Jam
+                    </span>
+                  </div>
+                  <span className="org-meta-item__value">
+                    {getDayNameFromDate(bookingDate)},{' '}
+                    {formatIsoDateId(bookingDate)}
+                  </span>
+                  <span className="org-muted-text">
+                    {effectiveTimeRange.start} – {effectiveTimeRange.end}
+                  </span>
+                </div>
+
+                <div className="org-summary-tile">
+                  <div className="org-summary-tile__head">
+                    <Building2 size={14} aria-hidden="true" />
+                    <span className="org-meta-item__label">Ruangan</span>
+                  </div>
+                  {needsRoom && selectedRoom ? (
+                    <>
+                      <span className="org-meta-item__value">
+                        <span className="org-mono">
+                          {selectedRoom.shortCode ?? selectedRoom.code}
+                        </span>{' '}
+                        • {selectedRoom.name}
+                      </span>
+                      <span className="org-muted-text">
+                        {activeBuilding?.name} • Kapasitas{' '}
+                        {selectedRoom.capacity} orang
+                      </span>
+                    </>
+                  ) : (
+                    <span className="org-meta-item__value">
+                      Barang Saja (Tanpa Ruangan)
+                    </span>
+                  )}
+                </div>
+
+                <div className="org-summary-tile">
+                  <div className="org-summary-tile__head">
+                    <Package size={14} aria-hidden="true" />
+                    <span className="org-meta-item__label">
+                      Barang Dipinjam ({selectedItems.length})
+                    </span>
+                  </div>
+                  {selectedItems.length === 0 ? (
+                    <span className="org-muted-text">
+                      Tidak menyertakan barang
+                    </span>
+                  ) : (
+                    <span className="org-meta-item__value">
+                      {selectedItems
+                        .map((sel) => {
+                          const meta = itemAvailabilityMap.get(sel.item_id);
+                          return `${meta?.name ?? `Barang #${sel.item_id}`} (${sel.quantity} unit)`;
+                        })
+                        .join(', ')}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* 2. Form Khusus Data Kegiatan */}
+              <div className="org-step3-section">
+                <h4 className="org-section-title">Detail Kegiatan</h4>
+                <div className="org-form-grid">
+                  <FormField
+                    id="org-event-name"
+                    label="Nama Kegiatan *"
+                    error={errors.event_name?.message}
+                  >
+                    <Input
+                      id="org-event-name"
+                      placeholder="Contoh: Musyawarah Kerja HIMARPL"
+                      {...register('event_name')}
+                    />
+                  </FormField>
+
+                  {needsRoom && selectedRoom && (
+                    <FormField
+                      id="org-attendee-count"
+                      label={`Jumlah Peserta * (Maks ${selectedRoom.capacity})`}
+                      error={errors.attendee_count?.message}
+                    >
+                      <Input
+                        id="org-attendee-count"
+                        type="number"
+                        min={1}
+                        max={selectedRoom.capacity}
+                        {...register('attendee_count', { valueAsNumber: true })}
+                      />
+                    </FormField>
+                  )}
+                </div>
+
+                <FormField
+                  id="org-event-description"
+                  label="Deskripsi / Keterangan Acara (Opsional)"
+                  error={errors.event_description?.message}
+                >
+                  <textarea
+                    id="org-event-description"
+                    className={clsx(
+                      'pj-textarea',
+                      errors.event_description && 'pj-textarea--error',
+                    )}
+                    placeholder="Jelaskan susunan singkat atau kebutuhan tambahan kegiatan..."
+                    {...register('event_description')}
+                  />
+                </FormField>
+              </div>
+
+              {/* 3. Identitas Otomatis dari Profil (Read-Only) */}
               <div
                 className="org-profile-identity-card"
                 data-testid="org-profile-identity-card"
@@ -1845,109 +2043,6 @@ export function OrganisasiRoomSelectionPage() {
                 )}
               </div>
 
-              {/* Ringkasan Fasilitas Dipilih */}
-              <div className="org-meta-grid">
-                <div className="org-meta-item">
-                  <span className="org-meta-item__label">Tanggal &amp; Jam</span>
-                  <span className="org-meta-item__value">
-                    {getDayNameFromDate(bookingDate)},{' '}
-                    {formatIsoDateId(bookingDate)}
-                  </span>
-                  <span className="org-meta-item__value">
-                    {effectiveTimeRange.start} – {effectiveTimeRange.end}
-                  </span>
-                </div>
-
-                <div className="org-meta-item">
-                  <span className="org-meta-item__label">Ruangan</span>
-                  {needsRoom && selectedRoom ? (
-                    <>
-                      <span className="org-meta-item__value">
-                        <span className="org-mono">
-                          {selectedRoom.shortCode ?? selectedRoom.code}
-                        </span>{' '}
-                        • {selectedRoom.name}
-                      </span>
-                      <span className="org-muted-text">
-                        {activeBuilding?.name} • Kapasitas{' '}
-                        {selectedRoom.capacity} orang
-                      </span>
-                    </>
-                  ) : (
-                    <span className="org-meta-item__value">
-                      Barang Saja (Tanpa Ruangan)
-                    </span>
-                  )}
-                </div>
-
-                <div className="org-meta-item">
-                  <span className="org-meta-item__label">
-                    Barang Dipinjam ({selectedItems.length})
-                  </span>
-                  {selectedItems.length === 0 ? (
-                    <span className="org-muted-text">
-                      Tidak menyertakan barang
-                    </span>
-                  ) : (
-                    <span className="org-meta-item__value">
-                      {selectedItems
-                        .map((sel) => {
-                          const meta = itemAvailabilityMap.get(sel.item_id);
-                          return `${meta?.name ?? `Barang #${sel.item_id}`} (${sel.quantity} unit)`;
-                        })
-                        .join(', ')}
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              {/* Form Khusus Data Kegiatan */}
-              <div className="org-form-grid">
-                <FormField
-                  id="org-event-name"
-                  label="Nama Kegiatan *"
-                  error={errors.event_name?.message}
-                >
-                  <Input
-                    id="org-event-name"
-                    placeholder="Contoh: Musyawarah Kerja HIMARPL"
-                    {...register('event_name')}
-                  />
-                </FormField>
-
-                {needsRoom && selectedRoom && (
-                  <FormField
-                    id="org-attendee-count"
-                    label={`Jumlah Peserta * (Maks ${selectedRoom.capacity})`}
-                    error={errors.attendee_count?.message}
-                  >
-                    <Input
-                      id="org-attendee-count"
-                      type="number"
-                      min={1}
-                      max={selectedRoom.capacity}
-                      {...register('attendee_count', { valueAsNumber: true })}
-                    />
-                  </FormField>
-                )}
-              </div>
-
-              <FormField
-                id="org-event-description"
-                label="Deskripsi / Keterangan Acara (Opsional)"
-                error={errors.event_description?.message}
-              >
-                <textarea
-                  id="org-event-description"
-                  className={clsx(
-                    'pj-textarea',
-                    errors.event_description && 'pj-textarea--error',
-                  )}
-                  placeholder="Jelaskan susunan singkat atau kebutuhan tambahan kegiatan..."
-                  {...register('event_description')}
-                />
-              </FormField>
-
               <Alert tone="info">
                 <div
                   style={{
@@ -1970,7 +2065,7 @@ export function OrganisasiRoomSelectionPage() {
                 <Alert tone="danger">{submitServerError}</Alert>
               )}
 
-              <div className="org-action-box__footer">
+              <div className="org-action-box__footer org-action-box__footer--split">
                 <Button
                   type="button"
                   variant="outline"
@@ -1980,27 +2075,34 @@ export function OrganisasiRoomSelectionPage() {
                   <ArrowLeft size={14} aria-hidden="true" />
                   <span>Kembali</span>
                 </Button>
-                <Button
-                  type="submit"
-                  variant="primary"
-                  disabled={isSubmitting || !identity.isCompleteForBooking}
-                >
-                  {isSubmitting ? (
-                    <>
-                      <Loader2
-                        size={15}
-                        className="pj-spin"
-                        aria-hidden="true"
-                      />
-                      <span>Menyimpan Pengajuan...</span>
-                    </>
-                  ) : (
-                    <>
-                      <span>Simpan &amp; Lanjut ke Proses Dokumen</span>
-                      <ArrowRight size={15} aria-hidden="true" />
-                    </>
+                <div className="org-action-box__footer-right">
+                  {!identity.isCompleteForBooking && (
+                    <span className="org-footer-hint">
+                      Lengkapi No. WhatsApp PIC di Pengaturan Profil.
+                    </span>
                   )}
-                </Button>
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    disabled={isSubmitting || !identity.isCompleteForBooking}
+                  >
+                    {isSubmitting ? (
+                      <>
+                        <Loader2
+                          size={15}
+                          className="pj-spin"
+                          aria-hidden="true"
+                        />
+                        <span>Menyimpan Pengajuan...</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>Simpan &amp; Lanjut ke Proses Dokumen</span>
+                        <ArrowRight size={15} aria-hidden="true" />
+                      </>
+                    )}
+                  </Button>
+                </div>
               </div>
             </form>
           </Card>
@@ -2045,6 +2147,14 @@ function ItemSelectionSection({
   onRemoveItem,
   required,
 }: ItemSelectionSectionProps) {
+  const selectedQtyMap = new Map(
+    selectedItems.map((item) => [item.item_id, item.quantity]),
+  );
+  const totalUnits = selectedItems.reduce(
+    (sum, item) => sum + item.quantity,
+    0,
+  );
+
   return (
     <section
       className="org-item-picker-box"
@@ -2064,13 +2174,16 @@ function ItemSelectionSection({
 
       {!hasValidRange ? (
         <p className="org-muted-text">
-          Pilih tanggal dan rentang jam yang valid terlebih dahulu untuk
-          melihat ketersediaan stok barang.
+          Pilih tanggal dan rentang jam yang valid terlebih dahulu untuk melihat
+          ketersediaan stok barang.
         </p>
       ) : (
         <>
           <div className="org-item-picker-controls">
-            <div className="rmb-search-wrap" style={{ minWidth: '200px', flex: '1 1 220px' }}>
+            <div
+              className="rmb-search-wrap"
+              style={{ minWidth: '200px', flex: '1 1 220px' }}
+            >
               <Search
                 size={15}
                 className="rmb-search-wrap__icon"
@@ -2136,82 +2249,162 @@ function ItemSelectionSection({
 
           {filteredOptions.length > 0 && (
             <div className="org-item-catalog-grid">
-              {filteredOptions.slice(0, 6).map((entry) => (
-                <div key={entry.id} className="org-item-catalog-card">
-                  <div className="org-item-catalog-card__info">
-                    <strong>{entry.name}</strong>
-                    <span className="org-muted-text">
-                      <span className="org-mono">{entry.code}</span> •{' '}
-                      {entry.category}
-                    </span>
-                  </div>
-                  <div className="org-item-catalog-card__actions">
-                    <Badge
-                      tone={
-                        entry.available_quantity > 0 ? 'success' : 'secondary'
-                      }
-                    >
-                      Sisa {entry.available_quantity}/{entry.total_stock}
-                    </Badge>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={entry.available_quantity < 1}
-                      onClick={() => onAddItem(entry.id, 1)}
-                    >
-                      <Plus size={13} aria-hidden="true" />
-                      <span>Pilih</span>
-                    </Button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {selectedItems.length > 0 && (
-            <div className="org-selected-items-list">
-              {selectedItems.map((sel) => {
-                const meta = itemAvailabilityMap.get(sel.item_id);
-                const availQty = meta?.available_quantity ?? sel.quantity;
+              {filteredOptions.map((entry) => {
+                const selectedQty = selectedQtyMap.get(entry.id) ?? 0;
+                const isSelected = selectedQty > 0;
                 return (
-                  <div key={sel.item_id} className="org-selected-item-row">
-                    <div className="org-selected-item-row__info">
-                      <strong>{meta?.name ?? `Barang #${sel.item_id}`}</strong>
+                  <div
+                    key={entry.id}
+                    className={clsx(
+                      'org-item-catalog-card',
+                      isSelected && 'org-item-catalog-card--selected',
+                    )}
+                  >
+                    <div className="org-item-catalog-card__info">
+                      <strong>{entry.name}</strong>
                       <span className="org-muted-text">
-                        Stok waktu ini: {availQty} unit
+                        <span className="org-mono">{entry.code}</span> •{' '}
+                        {entry.category}
                       </span>
                     </div>
-                    <div className="org-selected-item-row__actions">
-                      <Input
-                        type="number"
-                        aria-label={`Jumlah ${meta?.name ?? 'barang'}`}
-                        min={1}
-                        max={Math.max(1, availQty)}
-                        value={sel.quantity}
-                        onChange={(e) =>
-                          onUpdateQty(sel.item_id, Number(e.target.value))
-                        }
-                        style={{ width: '80px' }}
-                      />
+                    <div className="org-item-catalog-card__actions">
                       <Badge
-                        tone={sel.quantity <= availQty ? 'success' : 'danger'}
+                        tone={
+                          entry.available_quantity > 0 ? 'success' : 'secondary'
+                        }
                       >
-                        {sel.quantity} unit
+                        Sisa {entry.available_quantity}/{entry.total_stock}
                       </Badge>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        aria-label={`Hapus ${meta?.name ?? 'barang'}`}
-                        onClick={() => onRemoveItem(sel.item_id)}
-                      >
-                        <Trash2 size={14} aria-hidden="true" />
-                      </Button>
+                      {isSelected ? (
+                        <div
+                          className="org-inline-qty"
+                          role="group"
+                          aria-label={`Atur jumlah ${entry.name}`}
+                        >
+                          <button
+                            type="button"
+                            className="org-inline-qty__btn"
+                            aria-label={`Kurangi ${entry.name}`}
+                            onClick={() =>
+                              selectedQty <= 1
+                                ? onRemoveItem(entry.id)
+                                : onUpdateQty(entry.id, selectedQty - 1)
+                            }
+                          >
+                            <Minus size={13} aria-hidden="true" />
+                          </button>
+                          <span className="org-inline-qty__val">
+                            {selectedQty}
+                          </span>
+                          <button
+                            type="button"
+                            className="org-inline-qty__btn"
+                            aria-label={`Tambah ${entry.name}`}
+                            disabled={selectedQty >= entry.available_quantity}
+                            onClick={() =>
+                              onUpdateQty(entry.id, selectedQty + 1)
+                            }
+                          >
+                            <Plus size={13} aria-hidden="true" />
+                          </button>
+                        </div>
+                      ) : (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={entry.available_quantity < 1}
+                          onClick={() => onAddItem(entry.id, 1)}
+                        >
+                          <Plus size={13} aria-hidden="true" />
+                          <span>Pilih</span>
+                        </Button>
+                      )}
                     </div>
                   </div>
                 );
               })}
+            </div>
+          )}
+
+          {selectedItems.length > 0 && (
+            <div className="org-selected-items-box">
+              <div className="org-selected-items-box__head">
+                <strong>Barang Dipilih</strong>
+                <Badge tone="primary">
+                  {selectedItems.length} jenis · {totalUnits} unit
+                </Badge>
+              </div>
+              <div className="org-selected-items-list">
+                {selectedItems.map((sel) => {
+                  const meta = itemAvailabilityMap.get(sel.item_id);
+                  const availQty = meta?.available_quantity ?? sel.quantity;
+                  return (
+                    <div key={sel.item_id} className="org-selected-item-row">
+                      <div className="org-selected-item-row__info">
+                        <strong>
+                          {meta?.name ?? `Barang #${sel.item_id}`}
+                        </strong>
+                        <span className="org-muted-text">
+                          Stok waktu ini: {availQty} unit
+                        </span>
+                      </div>
+                      <div className="org-selected-item-row__actions">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          aria-label={`Kurangi jumlah ${meta?.name ?? 'barang'}`}
+                          onClick={() =>
+                            sel.quantity <= 1
+                              ? onRemoveItem(sel.item_id)
+                              : onUpdateQty(sel.item_id, sel.quantity - 1)
+                          }
+                        >
+                          <Minus size={13} aria-hidden="true" />
+                        </Button>
+                        <Input
+                          type="number"
+                          aria-label={`Jumlah ${meta?.name ?? 'barang'}`}
+                          min={1}
+                          max={Math.max(1, availQty)}
+                          value={sel.quantity}
+                          onChange={(e) =>
+                            onUpdateQty(sel.item_id, Number(e.target.value))
+                          }
+                          style={{ width: '76px' }}
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          aria-label={`Tambah jumlah ${meta?.name ?? 'barang'}`}
+                          disabled={sel.quantity >= availQty}
+                          onClick={() =>
+                            onUpdateQty(sel.item_id, sel.quantity + 1)
+                          }
+                        >
+                          <Plus size={13} aria-hidden="true" />
+                        </Button>
+                        <Badge
+                          tone={sel.quantity <= availQty ? 'success' : 'danger'}
+                        >
+                          {sel.quantity} unit
+                        </Badge>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          aria-label={`Hapus ${meta?.name ?? 'barang'}`}
+                          onClick={() => onRemoveItem(sel.item_id)}
+                        >
+                          <Trash2 size={14} aria-hidden="true" />
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           )}
         </>

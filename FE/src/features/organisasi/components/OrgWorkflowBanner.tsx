@@ -35,7 +35,11 @@ export function OrgWorkflowBanner({
         return bookingStep > 1 ? 'done' : 'active';
       }
       if (stageNum === 2) {
-        return bookingStep === 3 ? 'done' : bookingStep === 2 ? 'active' : 'upcoming';
+        return bookingStep === 3
+          ? 'done'
+          : bookingStep === 2
+            ? 'active'
+            : 'upcoming';
       }
       return 'upcoming';
     }
@@ -63,29 +67,20 @@ export function OrgWorkflowBanner({
         </div>
 
         <div className="org-workflow-banner__nav">
-          <Link
-            to="/organisasi"
-            className={clsx(
-              'org-workflow-nav-pill',
-              activePhase === 'booking' && 'org-workflow-nav-pill--active',
-            )}
-          >
-            <CalendarDays size={14} aria-hidden="true" />
-            <span>Ajukan Peminjaman</span>
-          </Link>
-          <Link
-            to="/organisasi/pengajuan"
-            className={clsx(
-              'org-workflow-nav-pill',
-              activePhase === 'tracking' && 'org-workflow-nav-pill--active',
-            )}
-          >
-            <ClipboardList size={14} aria-hidden="true" />
-            <span>Status &amp; Dokumen Final</span>
-            {pendingActionCount > 0 && (
-              <Badge tone="warning">{pendingActionCount}</Badge>
-            )}
-          </Link>
+          {activePhase === 'booking' ? (
+            <Link to="/organisasi/pengajuan" className="org-workflow-nav-pill">
+              <ClipboardList size={14} aria-hidden="true" />
+              <span>Status &amp; Dokumen Final</span>
+              {pendingActionCount > 0 && (
+                <Badge tone="warning">{pendingActionCount}</Badge>
+              )}
+            </Link>
+          ) : (
+            <Link to="/organisasi" className="org-workflow-nav-pill">
+              <CalendarDays size={14} aria-hidden="true" />
+              <span>Ajukan Peminjaman</span>
+            </Link>
+          )}
         </div>
       </div>
 
@@ -101,7 +96,11 @@ export function OrgWorkflowBanner({
               )}
             >
               <span className="org-workflow-step__num" aria-hidden="true">
-                {state === 'done' ? <Check size={13} strokeWidth={2.6} /> : stage.num}
+                {state === 'done' ? (
+                  <Check size={13} strokeWidth={2.6} />
+                ) : (
+                  stage.num
+                )}
               </span>
               <span className="org-workflow-step__label">{stage.label}</span>
             </li>

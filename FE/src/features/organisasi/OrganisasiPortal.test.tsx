@@ -138,9 +138,7 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
     ).toBeTruthy();
 
     // Step 1: Select Ruangan & Barang -> Lanjut Pilih Fasilitas
-    fireEvent.click(
-      screen.getByRole('radio', { name: /Ruangan & Barang/i }),
-    );
+    fireEvent.click(screen.getByRole('radio', { name: /Ruangan & Barang/i }));
     fireEvent.click(
       screen.getByRole('button', { name: /Lanjut Pilih Fasilitas/i }),
     );
@@ -187,7 +185,9 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
 
     // Step 3: Profile identity shown read-only (no manual org/PIC inputs)
     const identityCard = await screen.findByTestId('org-profile-identity-card');
-    expect(within(identityCard).getByText(/Himpunan Mahasiswa RPL/i)).toBeTruthy();
+    expect(
+      within(identityCard).getByText(/Himpunan Mahasiswa RPL/i),
+    ).toBeTruthy();
     expect(within(identityCard).getByText('Alya Rahmadani')).toBeTruthy();
     expect(within(identityCard).getByText('081234567890')).toBeTruthy();
     expect(screen.queryByLabelText(/Nama Organisasi/i)).toBeNull();
@@ -217,7 +217,9 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
     });
 
     expect(
-      await screen.findByText(/Pengajuan baru tersimpan dan slot\/stok telah ditahan/i),
+      await screen.findByText(
+        /Pengajuan baru tersimpan dan slot\/stok telah ditahan/i,
+      ),
     ).toBeTruthy();
   });
 
@@ -275,6 +277,60 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
       expect(store[0].pic_name).toBe('Alya Rahmadani');
       expect(store[0].items[0].item_id).toBe(105);
     });
+  });
+
+  it('shows Hari Ini shortcut, disables past dates, displays blocker hint, and transitions inline item stepper', async () => {
+    renderWithProviders(
+      <Routes>
+        <Route path="/organisasi" element={<OrganisasiRoomSelectionPage />} />
+      </Routes>,
+      '/organisasi?jenis=barang',
+    );
+
+    expect(
+      screen.getByRole('radio', { name: /Ruangan & Barang/i }),
+    ).toBeTruthy();
+    expect(screen.getByRole('radio', { name: /Ruangan Saja/i })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: /Barang Saja/i })).toBeTruthy();
+
+    const todayBtn = screen.getByRole('button', { name: /^Hari Ini$/i });
+    expect(todayBtn).toBeTruthy();
+
+    // Go to previous month so all calendar day buttons are strictly in the past
+    fireEvent.click(screen.getByRole('button', { name: /Bulan sebelumnya/i }));
+    const grid = screen.getByRole('grid');
+    const pastButtons = within(grid).getAllByRole('button');
+    expect(pastButtons.length).toBeGreaterThan(0);
+    expect((pastButtons[0] as HTMLButtonElement).disabled).toBe(true);
+
+    // Jump back with Hari Ini shortcut
+    fireEvent.click(todayBtn);
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /Lanjut Pilih Fasilitas/i }),
+    );
+
+    const proceedBtn = (await screen.findByRole('button', {
+      name: /Lanjut Konfirmasi Pengajuan/i,
+    })) as HTMLButtonElement;
+    expect(proceedBtn.disabled).toBe(true);
+    expect(
+      screen.getByText(/Pilih minimal 1 barang untuk melanjutkan/i),
+    ).toBeTruthy();
+
+    // Select an item directly from catalog card and verify inline -/+ stepper appears
+    const selectButtons = await screen.findAllByRole('button', {
+      name: /^Pilih$/i,
+    });
+    fireEvent.click(selectButtons[0]);
+
+    expect(
+      await screen.findByRole('button', { name: /^Kurangi Proyektor/i }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: /^Tambah Proyektor/i }),
+    ).toBeTruthy();
+    expect(proceedBtn.disabled).toBe(false);
   });
 
   it('handles final document upload, revision re-upload, and item return checklist on OrganisasiLoansPage', async () => {
