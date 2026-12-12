@@ -5,6 +5,7 @@ namespace App\Modules\ScheduleChanges\Services;
 use App\Models\User;
 use App\Modules\Academic\Models\TimeSlot;
 use App\Modules\Facilities\Models\Room;
+use App\Modules\Penjadwalan\Services\PenjadwalanSchedulingBridge;
 use App\Modules\ScheduleChanges\Exceptions\ScheduleChangeDomainException;
 use App\Modules\ScheduleChanges\Models\PjAssignment;
 use App\Modules\ScheduleChanges\Models\ScheduleChange;
@@ -20,6 +21,7 @@ class ScheduleChangeService
     public function __construct(
         private readonly RoomAvailabilityService $availabilityService,
         private readonly BusinessDayCalculator $businessDayCalculator,
+        private readonly PenjadwalanSchedulingBridge $penjadwalanBridge,
     ) {}
 
     /**
@@ -557,6 +559,10 @@ class ScheduleChangeService
                 }
 
                 $lockedChange->update($updateData);
+
+                if ($lockedChange->change_type === ScheduleChange::TYPE_PERMANENT) {
+                    $this->penjadwalanBridge->applyApprovedPermanentChange($lockedChange);
+                }
             } else {
                 $lockedChange->update([
                     'status' => ScheduleChange::STATUS_REJECTED,

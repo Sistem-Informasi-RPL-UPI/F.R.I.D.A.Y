@@ -21,6 +21,7 @@ import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { ApiError } from '../../../shared/api/client';
 import { RoomMappingBoard } from '../../../shared/campus-map';
+import { useOptionalJadwalStore } from '../../../shared/jadwal';
 import {
   Alert,
   Badge,
@@ -436,6 +437,7 @@ function AdminScheduleChangeCard({
 
 export function AdminScheduleApprovalsPage() {
   const queryClient = useQueryClient();
+  const jadwalStore = useOptionalJadwalStore();
   const [changeStatusFilter, setChangeStatusFilter] = useState<string>('');
   const [changeTypeFilter, setChangeTypeFilter] = useState<string>('');
   const [mergeStatusFilter, setMergeStatusFilter] = useState<string>('');
@@ -514,6 +516,18 @@ export function AdminScheduleApprovalsPage() {
       void queryClient.invalidateQueries({
         queryKey: ADMIN_SCHEDULE_QUERY_KEYS.allPrefix,
       });
+      void queryClient.invalidateQueries({
+        queryKey: ['shared', 'jadwal', 'scheduled-courses'],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ['mapping-board'],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ['pj'],
+      });
+      if (variables.decision === 'approved') {
+        void jadwalStore?.refreshFromBackend();
+      }
     },
     onError: (err) => {
       const msg =

@@ -5,6 +5,7 @@ namespace App\Modules\ScheduleChanges\Services;
 use App\Models\User;
 use App\Modules\Academic\Models\AcademicPeriod;
 use App\Modules\MataKuliah\Models\MataKuliah;
+use App\Modules\Penjadwalan\Services\PenjadwalanSchedulingBridge;
 use App\Modules\ScheduleChanges\Exceptions\ScheduleChangeDomainException;
 use App\Modules\ScheduleChanges\Models\PjAssignment;
 use App\Modules\ScheduleChanges\Notifications\PjAssignmentStatusNotification;
@@ -16,9 +17,13 @@ use Illuminate\Support\Facades\DB;
 
 class PjAssignmentService
 {
+    public function __construct(
+        private readonly PenjadwalanSchedulingBridge $bridge,
+    ) {}
+
     public function claimWithToken(User $user, string $token): PjAssignment
     {
-        return DB::transaction(function () use ($user, $token): PjAssignment {
+        $assignment = DB::transaction(function () use ($user, $token): PjAssignment {
             $student = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
             if (! $student->hasRole('student') || ! $student->canUseAccount()
                 || ! $student->hasVerifiedEmail() || $student->profile_completed_at === null) {
@@ -61,6 +66,13 @@ class PjAssignmentService
                 'status' => PjAssignment::STATUS_APPROVED,
             ])->setRelation('mataKuliah', $course);
         });
+
+        if ($assignment->schedule_requirement_id === null && $assignment->mataKuliah !== null) {
+            $this->bridge->syncForMataKuliah($assignment->mataKuliah, $user);
+            $assignment->refresh()->load('mataKuliah');
+        }
+
+        return $assignment;
     }
 
     /**
