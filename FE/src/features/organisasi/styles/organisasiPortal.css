@@ -2097,6 +2097,25 @@ button.org-booking-steps__item {
   container-type: inline-size;
 }
 
+.org-booking-dates {
+  display: grid;
+  gap: var(--space-2);
+  font-size: var(--text-body-sm-size);
+}
+
+.org-booking-dates p {
+  margin: 0;
+}
+
+.org-booking-dates__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 .org-booking .org-section-title {
   font-size: var(--text-h6-size);
 }

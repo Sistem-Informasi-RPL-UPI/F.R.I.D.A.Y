@@ -23,9 +23,9 @@ import { toast } from 'sonner';
 import { ApiError } from '../../../shared/api/client';
 import {
   RoomMappingBoard,
-  formatIsoDateId,
   formatIsoDateTimeId,
 } from '../../../shared/campus-map';
+import { formatRoomLoanDates } from '../../organisasi/utils/roomLoanHelpers';
 import { Alert, Badge, Button, Card, Input } from '../../../shared/ui';
 import { useAuth } from '../../auth';
 import {
@@ -256,7 +256,7 @@ function AdminLoanCard({
               aria-hidden="true"
             />
             {loan.day_name ? `${loan.day_name}, ` : ''}
-            {formatIsoDateId(loan.booking_date)}
+            {formatRoomLoanDates(loan)}
           </span>
           <span className="admin-rl-meta-item__value">
             <Clock

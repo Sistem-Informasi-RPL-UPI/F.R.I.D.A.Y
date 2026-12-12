@@ -1,3 +1,4 @@
+import { formatIsoDateId } from '../../../shared/campus-map';
 import type { BadgeTone } from '../../../shared/ui';
 import type {
   ExecutionStatus,
@@ -6,6 +7,14 @@ import type {
 } from '../api/organisasiApi';
 
 export const MAX_UPLOAD_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
+
+export function formatRoomLoanDates(
+  loan: Pick<RoomLoanItem, 'booking_date' | 'booking_dates'>,
+): string {
+  return (loan.booking_dates ?? [loan.booking_date])
+    .map(formatIsoDateId)
+    .join(' · ');
+}
 
 const ALLOWED_EXTENSIONS = new Set(['pdf', 'jpg', 'jpeg', 'png']);
 const ALLOWED_MIME_TYPES = new Set([

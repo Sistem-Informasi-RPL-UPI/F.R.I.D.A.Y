@@ -67,6 +67,7 @@ import {
 import { AUTH_ME_QUERY_KEY, useCurrentUser, type AuthUser } from '../../auth';
 import {
   DEMO_ORGANISASI_USER,
+  MAX_ORG_BOOKING_DATES,
   ORGANISASI_QUERY_KEYS,
   fetchItemAvailability,
   fetchMyRoomLoans,
@@ -166,7 +167,10 @@ export function OrganisasiRoomSelectionPage() {
   const [selectedRoom, setSelectedRoom] = useState<BookableRoom | null>(null);
   const [hoveredRoomId, setHoveredRoomId] = useState<string | null>(null);
   const [roomSearch, setRoomSearch] = useState('');
-  const [bookingDate, setBookingDate] = useState<string>(getTodayIsoDate());
+  const [dateSelection, setDateSelection] = useState<string[] | null>(null);
+  const bookingDates = dateSelection ?? [getTodayIsoDate()];
+  const bookingDate = bookingDates[0] ?? '';
+  const isMultiDate = bookingDates.length > 1;
 
   // Waktu kegiatan & barang
   const [timeInputMode, setTimeInputMode] = useState<'slot' | 'manual'>('slot');
@@ -277,29 +281,50 @@ export function OrganisasiRoomSelectionPage() {
     selectedRoom?.backendRoomId ??
     (demoRoomIndex >= 0 ? demoRoomIndex + 1 : null);
 
+  const roomSummary = {
+    id: resolvedRoomId ?? 1,
+    code: selectedRoom?.code ?? '',
+    short_code: selectedRoom?.shortCode ?? null,
+    name: selectedRoom?.name ?? '',
+    floor: selectedRoom?.floor ?? 1,
+    capacity: selectedRoom?.capacity,
+    room_type: selectedRoom?.category,
+  };
+  const shouldFetchRoomAvailability =
+    needsRoom &&
+    wizardStep >= 2 &&
+    roomSubStep === 'schedule' &&
+    Boolean(selectedRoom && resolvedRoomId && bookingDate);
   const availabilityQuery = useQuery({
     queryKey: ORGANISASI_QUERY_KEYS.roomAvailability(
       resolvedRoomId,
       bookingDate,
     ),
+    queryFn: () => fetchOrgRoomAvailability(roomSummary, bookingDate),
+    enabled: shouldFetchRoomAvailability,
+  });
+  const otherDateAvailabilityQuery = useQuery({
+    queryKey: [
+      'organisasi',
+      'room-availability',
+      resolvedRoomId,
+      'additional-dates',
+      ...bookingDates.slice(1),
+    ],
     queryFn: () =>
-      fetchOrgRoomAvailability(
-        {
-          id: resolvedRoomId ?? 1,
-          code: selectedRoom?.code ?? '',
-          short_code: selectedRoom?.shortCode ?? null,
-          name: selectedRoom?.name ?? '',
-          floor: selectedRoom?.floor ?? 1,
-          capacity: selectedRoom?.capacity,
-          room_type: selectedRoom?.category,
-        },
-        bookingDate,
+      Promise.all(
+        bookingDates.slice(1).map(async (date) => {
+          const availability = await fetchOrgRoomAvailability(
+            roomSummary,
+            date,
+          );
+          return availability.blocks.map((block) => ({
+            ...block,
+            target_date: date,
+          }));
+        }),
       ),
-    enabled:
-      needsRoom &&
-      wizardStep >= 2 &&
-      roomSubStep === 'schedule' &&
-      Boolean(selectedRoom && resolvedRoomId),
+    enabled: shouldFetchRoomAvailability && isMultiDate,
   });
 
   const timeSlots = useMemo(
@@ -328,9 +353,8 @@ export function OrganisasiRoomSelectionPage() {
     return taken;
   }, [selectableSlots, blocks]);
 
-  const effectiveTimeInputMode: 'slot' | 'manual' = needsRoom
-    ? timeInputMode
-    : 'manual';
+  const effectiveTimeInputMode: 'slot' | 'manual' =
+    needsRoom && !isMultiDate ? timeInputMode : 'manual';
 
   const effectiveTimeRange = useMemo(() => {
     if (!needsRoom) return DEFAULT_BOOKING_TIME;
@@ -372,24 +396,71 @@ export function OrganisasiRoomSelectionPage() {
     return findBlockConflicts(
       effectiveTimeRange.start,
       effectiveTimeRange.end,
-      blocks,
+      [
+        ...blocks.map((block) => ({ ...block, target_date: bookingDate })),
+        ...(otherDateAvailabilityQuery.data ?? []).flat(),
+      ],
     );
-  }, [needsRoom, selectedRoom, hasValidRange, effectiveTimeRange, blocks]);
+  }, [
+    needsRoom,
+    selectedRoom,
+    hasValidRange,
+    effectiveTimeRange,
+    blocks,
+    bookingDate,
+    otherDateAvailabilityQuery.data,
+  ]);
 
   const itemAvailabilityQuery = useQuery({
-    queryKey: ORGANISASI_QUERY_KEYS.itemAvailability(
-      bookingDate,
-      effectiveTimeRange.start,
-      effectiveTimeRange.end,
-    ),
-    queryFn: () =>
-      fetchItemAvailability({
-        booking_date: bookingDate,
-        start_time: effectiveTimeRange.start,
-        end_time: effectiveTimeRange.end,
-      }),
+    queryKey: [
+      ...ORGANISASI_QUERY_KEYS.itemAvailability(
+        bookingDate,
+        effectiveTimeRange.start,
+        effectiveTimeRange.end,
+      ),
+      ...bookingDates.slice(1),
+    ],
+    queryFn: async () => {
+      const [first, ...others] = await Promise.all(
+        bookingDates.map((date) =>
+          fetchItemAvailability({
+            booking_date: date,
+            start_time: effectiveTimeRange.start,
+            end_time: effectiveTimeRange.end,
+          }),
+        ),
+      );
+      if (!first || others.length === 0) return first ?? [];
+
+      const availabilityByDate = others.map(
+        (items) =>
+          new Map(items.map((item) => [item.id, item.available_quantity])),
+      );
+      return first.map((item) => {
+        const available = Math.min(
+          item.available_quantity,
+          ...availabilityByDate.map((stock) => stock.get(item.id) ?? 0),
+        );
+        return {
+          ...item,
+          available_quantity: available,
+          reserved_quantity: item.total_stock - available,
+        };
+      });
+    },
     enabled: needsItems && wizardStep >= 2 && hasValidRange,
   });
+
+  const multiDateAvailabilityPending =
+    isMultiDate &&
+    ((needsRoom &&
+      (availabilityQuery.isPending || otherDateAvailabilityQuery.isPending)) ||
+      (needsItems && itemAvailabilityQuery.isPending));
+  const multiDateAvailabilityError =
+    isMultiDate &&
+    ((needsRoom &&
+      (availabilityQuery.isError || otherDateAvailabilityQuery.isError)) ||
+      (needsItems && itemAvailabilityQuery.isError));
 
   const itemAvailabilityMap = useMemo(() => {
     const map = new Map<number, ItemAvailabilityEntry>();
@@ -557,12 +628,31 @@ export function OrganisasiRoomSelectionPage() {
     setSelectionError(null);
   }
 
+  function toggleBookingDate(date: string) {
+    setDateSelection((selected) => {
+      if (selected === null) return date === bookingDate ? [] : [date];
+      if (selected.includes(date))
+        return selected.filter((value) => value !== date);
+      return selected.length >= MAX_ORG_BOOKING_DATES
+        ? selected
+        : [...selected, date].sort();
+    });
+    setSelectedSlotIds([]);
+    setSelectionError(null);
+  }
+
   function handleProceedToConfirmation() {
     setSelectionError(null);
     if (!hasValidRange) {
       setSelectionError(
         effectiveTimeRange.error ||
           'Pilih tanggal dan rentang waktu kegiatan yang valid terlebih dahulu.',
+      );
+      return;
+    }
+    if (multiDateAvailabilityPending || multiDateAvailabilityError) {
+      setSelectionError(
+        'Tunggu hingga ketersediaan semua tanggal berhasil diperiksa.',
       );
       return;
     }
@@ -600,6 +690,13 @@ export function OrganisasiRoomSelectionPage() {
 
   async function onSubmitFinalBooking(values: OrganizationBookingFormValues) {
     setSubmitServerError(null);
+
+    if (multiDateAvailabilityPending || multiDateAvailabilityError) {
+      setSubmitServerError(
+        'Ketersediaan semua tanggal belum berhasil diperiksa.',
+      );
+      return;
+    }
 
     if (!identity.isCompleteForBooking) {
       setSubmitServerError(
@@ -640,6 +737,7 @@ export function OrganisasiRoomSelectionPage() {
         pic_phone: identity.picPhone,
         event_description: values.event_description || undefined,
         booking_date: bookingDate,
+        booking_dates: isMultiDate ? bookingDates : undefined,
         time_input_mode: effectiveTimeInputMode,
         time_slot_ids:
           effectiveTimeInputMode === 'slot' ? selectedSlotIds : undefined,
@@ -676,10 +774,7 @@ export function OrganisasiRoomSelectionPage() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['organisasi', 'calendar'] }),
         queryClient.invalidateQueries({
-          queryKey: ORGANISASI_QUERY_KEYS.roomAvailability(
-            resolvedRoomId,
-            bookingDate,
-          ),
+          queryKey: ['organisasi', 'room-availability', resolvedRoomId],
         }),
         queryClient.invalidateQueries({
           queryKey: ['organisasi', 'room-loans'],
@@ -703,17 +798,23 @@ export function OrganisasiRoomSelectionPage() {
   const canEnterStep2 = bookingDate >= getTodayIsoDate();
   const canEnterStep3 =
     hasValidRange &&
+    !multiDateAvailabilityPending &&
+    !multiDateAvailabilityError &&
     (!needsRoom || (Boolean(selectedRoom) && clientConflicts.length === 0)) &&
     (facilityMode !== 'items_only' || selectedItems.length > 0);
   const step3BlockerHint = !hasValidRange
     ? 'Pilih rentang jam kegiatan yang valid terlebih dahulu.'
-    : needsRoom && !selectedRoom
-      ? 'Pilih ruangan kegiatan terlebih dahulu.'
-      : needsRoom && clientConflicts.length > 0
-        ? 'Sesuaikan jam karena masih bentrok dengan jadwal lain.'
-        : facilityMode === 'items_only' && selectedItems.length === 0
-          ? 'Pilih minimal 1 barang untuk melanjutkan.'
-          : null;
+    : multiDateAvailabilityPending
+      ? 'Memeriksa ketersediaan pada semua tanggal…'
+      : multiDateAvailabilityError
+        ? 'Ketersediaan pada semua tanggal belum berhasil diperiksa.'
+        : needsRoom && !selectedRoom
+          ? 'Pilih ruangan kegiatan terlebih dahulu.'
+          : needsRoom && clientConflicts.length > 0
+            ? 'Sesuaikan jam karena masih bentrok dengan jadwal lain.'
+            : facilityMode === 'items_only' && selectedItems.length === 0
+              ? 'Pilih minimal 1 barang untuk melanjutkan.'
+              : null;
   const facilitySteps = needsRoom
     ? ['Gedung', 'Ruangan', needsItems ? 'Jam & perlengkapan' : 'Jam ruangan']
     : ['Barang'];
@@ -839,11 +940,8 @@ export function OrganisasiRoomSelectionPage() {
         {wizardStep === 1 && (
           <div className="org-booking-setup">
             <OrgActivityCalendar
-              selectedDate={bookingDate}
-              onSelectDate={(nextDate) => {
-                setBookingDate(nextDate);
-                setSelectedSlotIds([]);
-              }}
+              selectedDates={bookingDates}
+              onSelectDate={toggleBookingDate}
               facilityField={
                 <FormField
                   id="org-facility-mode"
@@ -1329,25 +1427,39 @@ export function OrganisasiRoomSelectionPage() {
                   </div>
 
                   <div className="org-room-summary-card__controls">
-                    <div className="org-date-control">
-                      <label
-                        htmlFor="org-booking-date"
-                        className="org-date-control__label"
+                    {isMultiDate ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setWizardStep(1)}
                       >
-                        <Calendar size={13} aria-hidden="true" />
-                        <span>Tanggal Kegiatan</span>
-                      </label>
-                      <Input
-                        id="org-booking-date"
-                        type="date"
-                        min={getTodayIsoDate()}
-                        value={bookingDate}
-                        onChange={(e) => {
-                          setBookingDate(e.target.value);
-                          setSelectedSlotIds([]);
-                        }}
-                      />
-                    </div>
+                        <Calendar size={14} aria-hidden="true" />
+                        Ubah {bookingDates.length} tanggal
+                      </Button>
+                    ) : (
+                      <div className="org-date-control">
+                        <label
+                          htmlFor="org-booking-date"
+                          className="org-date-control__label"
+                        >
+                          <Calendar size={13} aria-hidden="true" />
+                          <span>Tanggal Kegiatan</span>
+                        </label>
+                        <Input
+                          id="org-booking-date"
+                          type="date"
+                          min={getTodayIsoDate()}
+                          value={bookingDate}
+                          onChange={(e) => {
+                            setDateSelection(
+                              e.target.value ? [e.target.value] : [],
+                            );
+                            setSelectedSlotIds([]);
+                          }}
+                        />
+                      </div>
+                    )}
 
                     <Button
                       variant="outline"
@@ -1375,17 +1487,41 @@ export function OrganisasiRoomSelectionPage() {
               ) : availabilityQuery.data ? (
                 <SharedRoomScheduleTimeline
                   availability={availabilityQuery.data}
-                  onSelectEmptySlot={handleSelectEmptySlot}
+                  onSelectEmptySlot={
+                    isMultiDate
+                      ? (slot) => {
+                          setManualStartTime(slot.start_time.slice(0, 5));
+                          setManualEndTime(slot.end_time.slice(0, 5));
+                          setSelectionError(null);
+                        }
+                      : handleSelectEmptySlot
+                  }
                   emptySlotHint="Klik untuk memilih slot waktu kegiatan"
                 />
               ) : null}
+
+              {isMultiDate && otherDateAvailabilityQuery.isError && (
+                <Alert tone="danger">
+                  Jadwal tanggal lainnya gagal dimuat.{' '}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void otherDateAvailabilityQuery.refetch()}
+                  >
+                    Coba lagi
+                  </Button>
+                </Alert>
+              )}
 
               <Card>
                 <div className="org-step2-time-and-items">
                   <div className="org-time-head">
                     <div>
                       <h4 className="org-section-title">
-                        Pilih Waktu Kegiatan ({formatIsoDateId(bookingDate)})
+                        {isMultiDate
+                          ? `Pilih waktu untuk ${bookingDates.length} tanggal`
+                          : `Pilih Waktu Kegiatan (${formatIsoDateId(bookingDate)})`}
                       </h4>
                     </div>
                     <span
@@ -1403,38 +1539,45 @@ export function OrganisasiRoomSelectionPage() {
                     </span>
                   </div>
 
-                  <div className="pj-type-toggle">
-                    <button
-                      type="button"
-                      className={clsx(
-                        'pj-type-toggle__btn',
-                        timeInputMode === 'slot' &&
-                          'pj-type-toggle__btn--active',
-                      )}
-                      onClick={() => {
-                        setTimeInputMode('slot');
-                        setSelectionError(null);
-                      }}
-                    >
-                      Pilih Blok Slot
-                    </button>
-                    <button
-                      type="button"
-                      className={clsx(
-                        'pj-type-toggle__btn',
-                        timeInputMode === 'manual' &&
-                          'pj-type-toggle__btn--active',
-                      )}
-                      onClick={() => {
-                        setTimeInputMode('manual');
-                        setSelectionError(null);
-                      }}
-                    >
-                      Input Jam Manual
-                    </button>
-                  </div>
+                  {isMultiDate ? (
+                    <p className="org-muted-text">
+                      Gunakan jam yang sama untuk semua tanggal. Denah jadwal di
+                      atas menampilkan {formatIsoDateId(bookingDate)}.
+                    </p>
+                  ) : (
+                    <div className="pj-type-toggle">
+                      <button
+                        type="button"
+                        className={clsx(
+                          'pj-type-toggle__btn',
+                          timeInputMode === 'slot' &&
+                            'pj-type-toggle__btn--active',
+                        )}
+                        onClick={() => {
+                          setTimeInputMode('slot');
+                          setSelectionError(null);
+                        }}
+                      >
+                        Pilih Blok Slot
+                      </button>
+                      <button
+                        type="button"
+                        className={clsx(
+                          'pj-type-toggle__btn',
+                          timeInputMode === 'manual' &&
+                            'pj-type-toggle__btn--active',
+                        )}
+                        onClick={() => {
+                          setTimeInputMode('manual');
+                          setSelectionError(null);
+                        }}
+                      >
+                        Input Jam Manual
+                      </button>
+                    </div>
+                  )}
 
-                  {timeInputMode === 'slot' ? (
+                  {effectiveTimeInputMode === 'slot' ? (
                     selectableSlots.length === 0 ? (
                       <Alert tone="info">
                         Tidak ada blok waktu kuliah pada hari ini. Gunakan mode{' '}
@@ -1522,7 +1665,11 @@ export function OrganisasiRoomSelectionPage() {
 
                   {clientConflicts.length > 0 && (
                     <Alert tone="warning">
-                      Rentang jam yang dipilih bertabrakan dengan jadwal{' '}
+                      Rentang jam bertabrakan pada{' '}
+                      {formatIsoDateId(
+                        clientConflicts[0].target_date ?? bookingDate,
+                      )}{' '}
+                      dengan jadwal{' '}
                       <strong>
                         {clientConflicts[0].organization_booking?.event_name ??
                           clientConflicts[0].course?.name ??
@@ -1667,8 +1814,9 @@ export function OrganisasiRoomSelectionPage() {
                     </span>
                   </div>
                   <span className="org-meta-item__value">
-                    {getDayNameFromDate(bookingDate)},{' '}
-                    {formatIsoDateId(bookingDate)}
+                    {isMultiDate
+                      ? bookingDates.map(formatIsoDateId).join(' · ')
+                      : `${getDayNameFromDate(bookingDate)}, ${formatIsoDateId(bookingDate)}`}
                   </span>
                   <span className="org-muted-text">
                     {effectiveTimeRange.start} – {effectiveTimeRange.end}

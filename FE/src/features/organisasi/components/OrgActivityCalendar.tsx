@@ -8,6 +8,7 @@ import {
   Clock,
   Loader2,
   MapPin,
+  X,
   Package,
 } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
@@ -24,6 +25,7 @@ import {
   PopoverTrigger,
 } from '../../../shared/ui';
 import {
+  MAX_ORG_BOOKING_DATES,
   ORGANISASI_QUERY_KEYS,
   fetchOrgCalendar,
   type RoomLoanItem,
@@ -31,7 +33,7 @@ import {
 import { getRoomLoanStatusMeta } from '../utils/roomLoanHelpers';
 
 export interface OrgActivityCalendarProps {
-  selectedDate: string;
+  selectedDates: readonly string[];
   onSelectDate: (date: string) => void;
   facilityField: ReactNode;
   continueAction: ReactNode;
@@ -74,23 +76,17 @@ function buildCalendarCells(monthKey: string): string[] {
 }
 
 export function OrgActivityCalendar({
-  selectedDate,
+  selectedDates,
   onSelectDate,
   facilityField,
   continueAction,
 }: OrgActivityCalendarProps) {
   const todayIso = getTodayIsoDate();
-  const selectedMonth = getMonthKey(selectedDate);
+  const [agendaDate, setAgendaDate] = useState(selectedDates[0] ?? todayIso);
+  const selectedMonth = getMonthKey(agendaDate);
   const [monthOffsetKey, setMonthOffsetKey] = useState(selectedMonth);
   const [datePickerOpen, setDatePickerOpen] = useState(false);
   const [pickerMonth, setPickerMonth] = useState(selectedMonth);
-  const [previousSelectedMonth, setPreviousSelectedMonth] =
-    useState(selectedMonth);
-  if (selectedMonth !== previousSelectedMonth) {
-    setPreviousSelectedMonth(selectedMonth);
-    setMonthOffsetKey(selectedMonth);
-  }
-
   const calendarQuery = useQuery({
     queryKey: ORGANISASI_QUERY_KEYS.calendar(monthOffsetKey),
     queryFn: () => fetchOrgCalendar(monthOffsetKey),
@@ -105,17 +101,25 @@ export function OrgActivityCalendar({
 
   const eventsByDate = useMemo(() => {
     const map = new Map<string, RoomLoanItem[]>();
-    for (const ev of calendarQuery.data ?? []) {
-      const list = map.get(ev.booking_date) ?? [];
-      list.push(ev);
-      map.set(ev.booking_date, list);
+    for (const event of calendarQuery.data ?? []) {
+      for (const date of event.booking_dates ?? [event.booking_date]) {
+        const list = map.get(date) ?? [];
+        list.push(event);
+        map.set(date, list);
+      }
     }
     return map;
   }, [calendarQuery.data]);
 
   const selectedDayEvents =
-    agendaQuery.data?.filter((event) => event.booking_date === selectedDate) ??
-    [];
+    agendaQuery.data?.filter((event) =>
+      (event.booking_dates ?? [event.booking_date]).includes(agendaDate),
+    ) ?? [];
+
+  function handleDateClick(date: string) {
+    setAgendaDate(date);
+    onSelectDate(date);
+  }
 
   function renderCalendarGrid(
     monthKey: string,
@@ -147,7 +151,7 @@ export function OrgActivityCalendar({
               );
             }
             const eventCount = eventCounts?.get(isoDate)?.length ?? 0;
-            const isSelected = isoDate === selectedDate;
+            const isSelected = selectedDates.includes(isoDate);
             const isToday = isoDate === todayIso;
             const isPast = isoDate < todayIso;
 
@@ -155,7 +159,10 @@ export function OrgActivityCalendar({
               <button
                 key={isoDate}
                 type="button"
-                disabled={isPast}
+                disabled={
+                  isPast ||
+                  (!isSelected && selectedDates.length >= MAX_ORG_BOOKING_DATES)
+                }
                 className={clsx(
                   'org-calendar-cell',
                   isSelected && 'org-calendar-cell--selected',
@@ -263,9 +270,8 @@ export function OrgActivityCalendar({
                   </div>
                 </div>
                 {renderCalendarGrid(pickerMonth, (date) => {
-                  onSelectDate(date);
+                  handleDateClick(date);
                   setMonthOffsetKey(getMonthKey(date));
-                  setDatePickerOpen(false);
                 })}
                 <PopoverDescription className="org-date-picker__hint">
                   Tanggal sebelum {formatIsoDateId(todayIso)} tidak dapat
@@ -308,7 +314,7 @@ export function OrgActivityCalendar({
               size="sm"
               onClick={() => {
                 setMonthOffsetKey(getMonthKey(todayIso));
-                onSelectDate(todayIso);
+                setAgendaDate(todayIso);
               }}
             >
               Hari Ini
@@ -332,7 +338,7 @@ export function OrgActivityCalendar({
           </ul>
         </div>
 
-        {renderCalendarGrid(monthOffsetKey, onSelectDate, eventsByDate)}
+        {renderCalendarGrid(monthOffsetKey, handleDateClick, eventsByDate)}
       </Card>
 
       <div className="org-calendar-sidebar">
@@ -342,6 +348,31 @@ export function OrgActivityCalendar({
               <Building2 size={18} />
             </span>
             <h3 className="org-calendar-header__title">Kebutuhan fasilitas</h3>
+          </div>
+          <div className="org-booking-dates">
+            <strong>{selectedDates.length} tanggal dipilih</strong>
+            <p className="org-muted-text">
+              Klik tanggal untuk menambah atau menghapusnya. Maksimal{' '}
+              {MAX_ORG_BOOKING_DATES} tanggal.
+            </p>
+            {selectedDates.length > 0 && (
+              <ul className="org-booking-dates__list">
+                {selectedDates.map((date) => (
+                  <li key={date}>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      aria-label={`Hapus tanggal ${formatIsoDateId(date)}`}
+                      onClick={() => onSelectDate(date)}
+                    >
+                      {formatIsoDateId(date)}
+                      <X size={12} aria-hidden="true" />
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
           {facilityField}
         </Card>
@@ -357,7 +388,7 @@ export function OrgActivityCalendar({
                 Agenda tanggal terpilih
               </p>
               <h3 className="org-calendar-header__title">
-                {selectedDate ? formatIsoDateId(selectedDate) : 'Pilih tanggal'}
+                {agendaDate ? formatIsoDateId(agendaDate) : 'Pilih tanggal'}
               </h3>
             </div>
             {selectedDayEvents.length > 0 && (
@@ -374,13 +405,13 @@ export function OrgActivityCalendar({
             aria-label="Daftar kegiatan pada tanggal terpilih"
             tabIndex={0}
           >
-            {!selectedDate ||
+            {!agendaDate ||
             agendaQuery.isLoading ||
             agendaQuery.isError ||
             selectedDayEvents.length === 0 ? (
               <div className="org-calendar-agenda__empty">
                 <p className="org-muted-text">
-                  {!selectedDate
+                  {!agendaDate
                     ? 'Pilih tanggal untuk melihat agenda.'
                     : agendaQuery.isLoading
                       ? 'Memuat agenda…'

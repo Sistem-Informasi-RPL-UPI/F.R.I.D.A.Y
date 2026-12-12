@@ -41,6 +41,7 @@ import { LoanStatusStepper } from '../components/LoanStatusStepper';
 import { OrgNotificationPanel } from '../components/OrgNotificationPanel';
 import { OrgWorkflowBanner } from '../components/OrgWorkflowBanner';
 import {
+  formatRoomLoanDates,
   formatFileSize,
   getExecutionStatusMeta,
   getRoomLoanStatusMeta,
@@ -281,6 +282,7 @@ function ReturnItemsChecklistBox({ loan }: { loan: RoomLoanItem }) {
               <input
                 type="checkbox"
                 checked={Boolean(checkedMap[item.id])}
+                disabled={item.return_available === false}
                 onChange={(e) =>
                   setCheckedMap((prev) => ({
                     ...prev,
@@ -289,8 +291,11 @@ function ReturnItemsChecklistBox({ loan }: { loan: RoomLoanItem }) {
                 }
               />
               <span>
-                <strong>{item.item_name ?? 'Barang'}</strong> ({item.quantity}{' '}
-                unit)
+                <strong>{item.item_name ?? 'Barang'}</strong>
+                {(loan.booking_dates?.length ?? 0) > 1 && item.booking_date
+                  ? ' · ' + formatIsoDateId(item.booking_date)
+                  : ''}{' '}
+                ({item.quantity} unit)
               </span>
             </label>
 
@@ -620,8 +625,7 @@ export function OrganisasiLoansPage() {
                     <span className="org-meta-item__value">
                       <Calendar size={14} aria-hidden="true" />
                       <span>
-                        {loan.day_name ?? ''}{' '}
-                        {formatIsoDateId(loan.booking_date)}
+                        {loan.day_name ?? ''} {formatRoomLoanDates(loan)}
                       </span>
                     </span>
                     <span className="org-meta-item__value">
@@ -678,7 +682,12 @@ export function OrganisasiLoansPage() {
                       {loan.items.map((item) => (
                         <div key={item.id} className="org-items-summary-row">
                           <span>
-                            <strong>{item.item_name ?? 'Barang'}</strong> (
+                            <strong>{item.item_name ?? 'Barang'}</strong>
+                            {(loan.booking_dates?.length ?? 0) > 1 &&
+                            item.booking_date
+                              ? ' · ' + formatIsoDateId(item.booking_date)
+                              : ''}{' '}
+                            (
                             <span className="org-mono">
                               {item.item_code ?? '-'}
                             </span>

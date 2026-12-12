@@ -21,7 +21,10 @@ import {
   ORGANISASI_QUERY_KEYS,
   fetchMyRoomLoanDetail,
 } from '../api/organisasiApi';
-import { getRoomLoanStatusMeta } from '../utils/roomLoanHelpers';
+import {
+  formatRoomLoanDates,
+  getRoomLoanStatusMeta,
+} from '../utils/roomLoanHelpers';
 
 export function OrganisasiApprovalProofPage() {
   const { loanId } = useParams<{ loanId: string }>();
@@ -133,7 +136,7 @@ export function OrganisasiApprovalProofPage() {
                 <span className="org-meta-item__value">
                   <Calendar size={14} aria-hidden="true" />
                   <span>
-                    {formatIsoDateId(loan.booking_date)} • {loan.start_time}–
+                    {formatRoomLoanDates(loan)} • {loan.start_time}–
                     {loan.end_time}
                   </span>
                 </span>
@@ -187,8 +190,12 @@ export function OrganisasiApprovalProofPage() {
                             verticalAlign: '-2px',
                           }}
                         />
-                        <strong>{item.item_name ?? 'Barang'}</strong> (
-                        {item.quantity} unit)
+                        <strong>{item.item_name ?? 'Barang'}</strong>
+                        {(loan.booking_dates?.length ?? 0) > 1 &&
+                        item.booking_date
+                          ? ' · ' + formatIsoDateId(item.booking_date)
+                          : ''}{' '}
+                        ({item.quantity} unit)
                       </span>
                       <Badge
                         tone={item.is_returned_checked ? 'success' : 'accent'}

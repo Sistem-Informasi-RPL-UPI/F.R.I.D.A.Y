@@ -274,10 +274,17 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
     const bookingDate = new Date(Date.UTC(year, month, 1))
       .toISOString()
       .slice(0, 10);
+    const secondDate = new Date(Date.UTC(year, month, 3))
+      .toISOString()
+      .slice(0, 10);
     fireEvent.click(screen.getByRole('button', { name: 'Bulan berikutnya' }));
     fireEvent.click(
       screen.getByRole('button', { name: formatIsoDateId(bookingDate) }),
     );
+    fireEvent.click(
+      screen.getByRole('button', { name: formatIsoDateId(secondDate) }),
+    );
+    expect(screen.getByText('2 tanggal dipilih')).toBeTruthy();
     fireEvent.click(
       screen.getByRole('button', { name: /Lanjut Pilih Fasilitas/i }),
     );
@@ -316,12 +323,17 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
       expect(store[0].room_id).toBeNull();
       expect(store[0].room).toBeNull();
       expect(store[0].booking_date).toBe(bookingDate);
+      expect(store[0].booking_dates).toEqual([bookingDate, secondDate]);
       expect(store[0].start_time).toBe('09:00');
       expect(store[0].end_time).toBe('11:00');
       expect(store[0].has_items).toBe(true);
       expect(store[0].organization_name).toBe('Himpunan Mahasiswa RPL');
       expect(store[0].pic_name).toBe('Alya Rahmadani');
       expect(store[0].items[0].item_id).toBe(105);
+      expect(store[0].items.map((item) => item.booking_date)).toEqual([
+        bookingDate,
+        secondDate,
+      ]);
     });
   });
 
@@ -378,6 +390,7 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
     })[0];
     const dateLabel = firstDate.getAttribute('aria-label');
     fireEvent.click(firstDate);
+    fireEvent.click(within(picker).getByRole('button', { name: 'Tutup' }));
     await waitFor(() => {
       expect(
         screen.queryByRole('dialog', { name: 'Pilih tanggal kegiatan' }),

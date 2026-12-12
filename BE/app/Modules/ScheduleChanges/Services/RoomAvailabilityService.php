@@ -420,10 +420,11 @@ class RoomAvailabilityService
             $blocks = array_merge($blocks, $this->loadPenjadwalanBlocksForRoomAndDay($room, $dayOfWeek));
         }
 
-        foreach ($this->loadUpcomingHoldingRoomLoansForDayOfWeek($room->id, $dayOfWeek, $refDateString, $ignoreRoomLoanId) as $roomLoan) {
-            $loanDate = $this->resolveRoomLoanDateString($roomLoan);
-            if ($loanDate !== null) {
-                $blocks[] = $this->buildOrganizationLoanBlock($roomLoan, $loanDate);
+        foreach ($this->loadUpcomingHoldingRoomLoans($room->id, $refDateString, $ignoreRoomLoanId) as $roomLoan) {
+            foreach ($roomLoan->bookingDateStrings() as $loanDate) {
+                if ($loanDate >= $refDateString && Carbon::parse($loanDate)->dayOfWeekIso === $dayOfWeek) {
+                    $blocks[] = $this->buildOrganizationLoanBlock($roomLoan, $loanDate);
+                }
             }
         }
 
@@ -977,6 +978,7 @@ class RoomAvailabilityService
             )
             ->where(function ($query) use ($dateString): void {
                 $query->whereDate('booking_date', $dateString)
+                    ->orWhereHas('extraDates', fn ($dates) => $dates->where('booking_date', $dateString))
                     ->orWhere(function ($legacyQuery) use ($dateString): void {
                         $legacyQuery->whereNull('booking_date')
                             ->whereDate('start_at', '<=', $dateString)
@@ -989,14 +991,13 @@ class RoomAvailabilityService
     /**
      * @return Collection<int, RoomLoan>
      */
-    private function loadUpcomingHoldingRoomLoansForDayOfWeek(
+    private function loadUpcomingHoldingRoomLoans(
         int $roomId,
-        int $dayOfWeek,
         string $refDateString,
         ?int $ignoreRoomLoanId,
     ): Collection {
-        $candidates = RoomLoan::query()
-            ->with(['user:id,name,nim_nip'])
+        return RoomLoan::query()
+            ->with(['user:id,name,nim_nip', 'extraDates'])
             ->whereNotNull('room_id')
             ->where('room_id', $roomId)
             ->whereIn('status', RoomLoanStatus::blockingValues())
@@ -1006,30 +1007,13 @@ class RoomAvailabilityService
             )
             ->where(function ($query) use ($refDateString): void {
                 $query->whereDate('booking_date', '>=', $refDateString)
+                    ->orWhereHas('extraDates', fn ($dates) => $dates->where('booking_date', '>=', $refDateString))
                     ->orWhere(function ($legacyQuery) use ($refDateString): void {
                         $legacyQuery->whereNull('booking_date')
                             ->whereDate('end_at', '>=', $refDateString);
                     });
             })
             ->get();
-
-        return $candidates->filter(function (RoomLoan $loan) use ($dayOfWeek): bool {
-            $dateString = $this->resolveRoomLoanDateString($loan);
-            if ($dateString === null) {
-                return false;
-            }
-
-            return Carbon::parse($dateString)->dayOfWeekIso === $dayOfWeek;
-        })->values();
-    }
-
-    private function resolveRoomLoanDateString(RoomLoan $loan): ?string
-    {
-        if ($loan->booking_date !== null) {
-            return $loan->booking_date->toDateString();
-        }
-
-        return $loan->start_at?->toDateString();
     }
 
     /**
