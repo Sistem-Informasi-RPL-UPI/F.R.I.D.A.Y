@@ -60,6 +60,16 @@ describe('AdminScheduleApprovalsPage', () => {
     expect(screen.queryByRole('tab', { name: /Klaim PJ/i })).toBeNull();
 
     // Default tab is Perubahan Jadwal
+    const sortSelect = screen.getByLabelText(/Urutkan/i) as HTMLSelectElement;
+    expect(sortSelect.value).toBe('newest');
+    fireEvent.change(sortSelect, { target: { value: 'oldest' } });
+    await waitFor(() => {
+      expect(adminApi.fetchAdminScheduleChanges).toHaveBeenCalledWith(
+        expect.objectContaining({ is_merge_request: false, sort: 'oldest' }),
+      );
+    });
+    fireEvent.change(sortSelect, { target: { value: 'newest' } });
+
     const card501 = await screen.findByTestId('admin-change-card-501');
     fireEvent.click(
       within(card501).getByRole('button', { name: /Setujui \(ACC\)/i }),

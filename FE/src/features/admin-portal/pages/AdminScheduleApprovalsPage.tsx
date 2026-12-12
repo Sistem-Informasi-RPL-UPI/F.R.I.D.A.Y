@@ -52,6 +52,7 @@ import {
   fetchScheduleChangeSettings,
   reviewAdminScheduleChange,
   updateScheduleChangeSettings,
+  type AdminScheduleSortOrder,
 } from '../api/adminScheduleChangesApi';
 import {
   adminScheduleRejectionSchema,
@@ -440,7 +441,9 @@ export function AdminScheduleApprovalsPage() {
   const jadwalStore = useOptionalJadwalStore();
   const [changeStatusFilter, setChangeStatusFilter] = useState<string>('');
   const [changeTypeFilter, setChangeTypeFilter] = useState<string>('');
+  const [changeSort, setChangeSort] = useState<AdminScheduleSortOrder>('newest');
   const [mergeStatusFilter, setMergeStatusFilter] = useState<string>('');
+  const [mergeSort, setMergeSort] = useState<AdminScheduleSortOrder>('newest');
   const [rejectTarget, setRejectTarget] = useState<ScheduleChangeItem | null>(
     null,
   );
@@ -450,12 +453,14 @@ export function AdminScheduleApprovalsPage() {
       false,
       changeStatusFilter,
       changeTypeFilter,
+      changeSort,
     ),
     queryFn: () =>
       fetchAdminScheduleChanges({
         is_merge_request: false,
         status: changeStatusFilter || undefined,
         change_type: changeTypeFilter || undefined,
+        sort: changeSort,
       }),
   });
 
@@ -464,11 +469,13 @@ export function AdminScheduleApprovalsPage() {
       true,
       mergeStatusFilter,
       '',
+      mergeSort,
     ),
     queryFn: () =>
       fetchAdminScheduleChanges({
         is_merge_request: true,
         status: mergeStatusFilter || undefined,
+        sort: mergeSort,
       }),
   });
 
@@ -694,6 +701,32 @@ export function AdminScheduleApprovalsPage() {
                 <option value="permanent">Pindah Permanen</option>
               </select>
             </div>
+
+            <div
+              style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}
+            >
+              <label
+                htmlFor="admin-change-sort-filter"
+                style={{
+                  fontSize: 'var(--text-body-sm-size)',
+                  fontWeight: 600,
+                  color: 'var(--color-ink-secondary)',
+                }}
+              >
+                Urutkan
+              </label>
+              <select
+                id="admin-change-sort-filter"
+                className="admin-sc-select"
+                value={changeSort}
+                onChange={(e) =>
+                  setChangeSort(e.target.value as AdminScheduleSortOrder)
+                }
+              >
+                <option value="newest">Pengajuan Terbaru</option>
+                <option value="oldest">Pengajuan Terlama</option>
+              </select>
+            </div>
           </div>
 
           {changesQuery.isLoading ? (
@@ -766,6 +799,32 @@ export function AdminScheduleApprovalsPage() {
                 <option value="approved">Disetujui</option>
                 <option value="rejected">Ditolak</option>
                 <option value="expired">Kedaluwarsa</option>
+              </select>
+            </div>
+
+            <div
+              style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}
+            >
+              <label
+                htmlFor="admin-merge-sort-filter"
+                style={{
+                  fontSize: 'var(--text-body-sm-size)',
+                  fontWeight: 600,
+                  color: 'var(--color-ink-secondary)',
+                }}
+              >
+                Urutkan
+              </label>
+              <select
+                id="admin-merge-sort-filter"
+                className="admin-sc-select"
+                value={mergeSort}
+                onChange={(e) =>
+                  setMergeSort(e.target.value as AdminScheduleSortOrder)
+                }
+              >
+                <option value="newest">Pengajuan Terbaru</option>
+                <option value="oldest">Pengajuan Terlama</option>
               </select>
             </div>
           </div>

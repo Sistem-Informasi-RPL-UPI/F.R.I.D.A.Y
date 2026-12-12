@@ -112,6 +112,7 @@ class ScheduleChangeController extends Controller
             'status' => ['nullable', 'string', 'in:pending,approved,rejected,cancelled,expired'],
             'change_type' => ['nullable', 'string', 'in:temporary,permanent'],
             'is_merge_request' => ['nullable', 'boolean'],
+            'sort' => ['nullable', 'string', 'in:newest,oldest'],
         ]);
 
         $query = ScheduleChange::query()->with($this->defaultRelations());
@@ -126,12 +127,20 @@ class ScheduleChangeController extends Controller
             $query->where('is_merge_request', (bool) $validated['is_merge_request']);
         }
 
-        $changes = $query
-            ->orderByRaw("CASE WHEN status = 'pending' THEN 0 ELSE 1 END")
-            ->orderByRaw('CASE WHEN expires_at IS NULL THEN 1 ELSE 0 END')
-            ->orderBy('expires_at')
-            ->latest('id')
-            ->get();
+        $sort = (string) ($validated['sort'] ?? 'newest');
+
+        if ($sort === 'oldest') {
+            $query->orderBy('created_at')->orderBy('id');
+        } else {
+            $query
+                ->orderByRaw("CASE WHEN status = 'pending' THEN 0 ELSE 1 END")
+                ->orderByRaw("CASE WHEN status = 'pending' AND expires_at IS NOT NULL THEN 0 ELSE 1 END")
+                ->orderByRaw("CASE WHEN status = 'pending' THEN expires_at ELSE NULL END ASC")
+                ->orderByDesc('created_at')
+                ->orderByDesc('id');
+        }
+
+        $changes = $query->get();
 
         return ScheduleChangeResource::collection($changes);
     }
