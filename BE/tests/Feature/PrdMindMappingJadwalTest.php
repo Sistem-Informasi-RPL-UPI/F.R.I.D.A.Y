@@ -826,6 +826,16 @@ it('syncs approved permanent schedule change back to jadwal_segmen and frees ori
     expect($courseAFromApi['segments'][0]['startTime'])->toBe('09:30');
     expect($courseAFromApi['segments'][0]['endTime'])->toBe('12:00');
 
+    // 2b. /api/v1/pj/claimed-course-schedule for PJ A immediately reflects RABU in B2.006
+    $this->actingAs($pjA)
+        ->getJson('/api/v1/pj/claimed-course-schedule')
+        ->assertOk()
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.day', 'RABU')
+        ->assertJsonPath('data.0.roomKode', 'B2.006')
+        ->assertJsonPath('data.0.startTime', '09:30')
+        ->assertJsonPath('data.0.endTime', '12:00');
+
     // 3. Original Tuesday slot in B2.002 is now free
     $nextTuesday = now()->next('Tuesday')->toDateString();
     $this->actingAs($pjB)
@@ -857,4 +867,135 @@ it('syncs approved permanent schedule change back to jadwal_segmen and frees ori
         ])
         ->assertCreated()
         ->assertJsonPath('data.status', 'pending');
+});
+
+it('reflects approved permanent move to non-penjadwalan room in /api/v1/pj/claimed-course-schedule', function (): void {
+    $admin = User::factory()->admin()->create();
+    $pj = User::factory()->create([
+        'role' => 'student',
+        'is_active' => true,
+        'email_verified_at' => now(),
+        'profile_completed_at' => now(),
+    ]);
+
+    $building = Building::query()->create(['code' => 'GD-B-NON', 'name' => 'Gedung B Non']);
+    Room::query()->create([
+        'building_id' => $building->id,
+        'code' => 'B.02.002-NON',
+        'short_code' => 'B2.002',
+        'name' => 'Ruang Perkuliahan B2.002',
+        'floor' => 2,
+        'capacity' => 40,
+        'room_type' => 'kelas',
+        'is_bookable' => true,
+        'is_schedulable' => true,
+    ]);
+    $roomB04000 = Room::query()->create([
+        'building_id' => $building->id,
+        'code' => 'B.04.000',
+        'short_code' => null,
+        'name' => 'Ruang Perkuliahan',
+        'floor' => 4,
+        'capacity' => 40,
+        'room_type' => 'kelas',
+        'is_bookable' => true,
+        'is_schedulable' => true,
+    ]);
+
+    $this->actingAs($admin)
+        ->postJson('/api/v1/jadwal/sync', [
+            'courses' => [
+                [
+                    'prodi' => 'RPL',
+                    'kode' => 'RL301',
+                    'nama' => 'Kualitas, Verifikasi, dan Validasi Perangkat Lunak',
+                    'sks' => 3,
+                    'semester' => '5',
+                    'kelas' => '5A',
+                    'kebutuhanRuang' => 'Ruang Kelas Biasa',
+                    'statusAntrean' => 'ready',
+                    'pjmkToken' => 'RPL3C9N5',
+                    'segments' => [
+                        ['day' => 'SENIN', 'room' => 1, 'pos' => 1, 'len' => 3],
+                    ],
+                ],
+            ],
+        ])
+        ->assertOk();
+
+    $this->actingAs($pj)->postJson('/api/v1/pj/claim-token', ['token' => 'RPL3C9N5'])->assertCreated();
+
+    $entryId = (int) $this->actingAs($pj)
+        ->getJson('/api/v1/pj/my-schedules')
+        ->assertOk()
+        ->json('data.0.schedule_entry_id');
+
+    $changeId = (int) $this->actingAs($pj)
+        ->postJson('/api/v1/pj/schedule-changes', [
+            'schedule_entry_id' => $entryId,
+            'change_type' => 'permanent',
+            'target_room_id' => $roomB04000->id,
+            'target_day_of_week' => 5,
+            'time_input_mode' => 'manual',
+            'target_start_time' => '07:00',
+            'target_end_time' => '09:30',
+            'reason' => 'Pindah ke B.04.000 hari Jumat',
+        ])
+        ->assertCreated()
+        ->json('data.id');
+
+    $this->actingAs($admin)
+        ->postJson("/api/v1/admin/schedule-changes/{$changeId}/review", ['decision' => 'approved'])
+        ->assertOk();
+
+    $this->actingAs($pj)
+        ->getJson('/api/v1/pj/claimed-course-schedule')
+        ->assertOk()
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.day', 'JUMAT')
+        ->assertJsonPath('data.0.roomKode', 'B.04.000')
+        ->assertJsonPath('data.0.timeDisplay', '07:00 - 09:30');
+
+    // Now PJ submits a temporary move from the new permanent Friday slot (B.04.000 07:00-09:30) to 15:30-18:00
+    $nextFriday = now()->next('Friday')->toDateString();
+    $tempRes = $this->actingAs($pj)
+        ->postJson('/api/v1/pj/schedule-changes', [
+            'schedule_entry_id' => $entryId,
+            'change_type' => 'temporary',
+            'target_room_id' => $roomB04000->id,
+            'target_date' => $nextFriday,
+            'time_input_mode' => 'manual',
+            'target_start_time' => '15:30',
+            'target_end_time' => '18:00',
+            'reason' => 'Pindah sementara dari jadwal permanen Jumat',
+        ])
+        ->assertCreated();
+
+    $tempId = (int) $tempRes->json('data.id');
+
+    $historyRes = $this->actingAs($pj)
+        ->getJson('/api/v1/pj/schedule-changes')
+        ->assertOk();
+
+    $tempItem = collect($historyRes->json('data'))->firstWhere('id', $tempId);
+    $permItem = collect($historyRes->json('data'))->firstWhere('id', $changeId);
+
+    expect($tempItem['original_slot']['day_name'])->toBe('Jumat');
+    expect($tempItem['original_slot']['start_time'])->toBe('07:00');
+    expect($tempItem['original_slot']['end_time'])->toBe('09:30');
+    expect($tempItem['original_slot']['room']['code'])->toBe('B.04.000');
+
+    // Prior permanent move still keeps its own original slot (Senin B2.002)
+    expect($permItem['original_slot']['day_name'])->toBe('Senin');
+    expect($permItem['original_slot']['room']['short_code'])->toBe('B2.002');
+
+    // Room availability timeline reflects the prior permanent slot in origin_label
+    $availRes = $this->actingAs($pj)
+        ->getJson("/api/v1/rooms/{$roomB04000->id}/availability?date={$nextFriday}")
+        ->assertOk();
+
+    $pendingBlock = collect($availRes->json('data.blocks'))
+        ->firstWhere('schedule_change_id', $tempId);
+    expect($pendingBlock)->not->toBeNull();
+    expect($pendingBlock['origin_label'])->toBe('Pindahan dari Jumat 07:00–09:30 (B.04.000)');
 });

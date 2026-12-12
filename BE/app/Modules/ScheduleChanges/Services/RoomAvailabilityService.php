@@ -884,22 +884,104 @@ class RoomAvailabilityService
     }
 
     /**
-     * @param  Collection<int, Collection<int, TimeSlot>>  $timeSlotsByDay
+     * Resolve the effective origin slot for a `ScheduleChange`, preferring any prior approved permanent move.
+     *
+     * @param  Collection<int, Collection<int, TimeSlot>>|null  $timeSlotsByDay
+     * @return array<string, mixed>|null
      */
-    private function buildOriginLabel(ScheduleChange $change, Collection $timeSlotsByDay): ?string
+    public function resolveOriginSlotForChange(ScheduleChange $change, ?Collection $timeSlotsByDay = null): ?array
     {
-        $entry = $change->scheduleEntry;
+        $entry = $change->relationLoaded('scheduleEntry')
+            ? $change->scheduleEntry
+            : $change->scheduleEntry()->with(['room.building', 'timeSlot'])->first();
+
+        $priorPermanent = ScheduleChange::query()
+            ->with('targetRoom.building')
+            ->where('schedule_entry_id', $change->schedule_entry_id)
+            ->where('id', '<', $change->id)
+            ->where('change_type', ScheduleChange::TYPE_PERMANENT)
+            ->where('status', ScheduleChange::STATUS_APPROVED)
+            ->when(
+                $change->target_date !== null,
+                function ($query) use ($change): void {
+                    $dateStr = $change->target_date->toDateString();
+                    $query->where(function ($q) use ($dateStr): void {
+                        $q->whereNull('effective_from')->orWhereDate('effective_from', '<=', $dateStr);
+                    })->where(function ($q) use ($dateStr): void {
+                        $q->whereNull('effective_until')->orWhereDate('effective_until', '>=', $dateStr);
+                    });
+                },
+            )
+            ->orderByDesc('effective_from')
+            ->orderByDesc('id')
+            ->first();
+
+        if ($priorPermanent !== null) {
+            $room = $priorPermanent->targetRoom;
+            $building = $room?->building;
+
+            return [
+                'room' => $room ? [
+                    'id' => $room->id,
+                    'code' => $room->code,
+                    'short_code' => $room->short_code,
+                    'name' => $room->name,
+                    'floor' => $room->floor,
+                    'building_code' => $building?->code,
+                    'building_name' => $building?->name,
+                ] : null,
+                'day_of_week' => $priorPermanent->target_day_of_week,
+                'day_name' => self::DAY_NAMES[$priorPermanent->target_day_of_week] ?? (string) $priorPermanent->target_day_of_week,
+                'start_time' => $this->formatShortTime((string) $priorPermanent->target_start_time),
+                'end_time' => $this->formatShortTime((string) $priorPermanent->target_end_time),
+                'duration_slots' => $entry?->duration_slots ?? 1,
+            ];
+        }
+
         if ($entry === null) {
             return null;
         }
 
-        $origRange = $this->resolveEntryTimeRange($entry, $timeSlotsByDay);
-        $origDayName = self::DAY_NAMES[$entry->day_of_week] ?? (string) $entry->day_of_week;
-        $origStartShort = $this->formatShortTime($origRange['start_time']);
-        $origEndShort = $this->formatShortTime($origRange['end_time']);
-        $origRoomCode = $entry->room?->short_code ?? $entry->room?->code ?? '-';
+        $entry->loadMissing(['room.building', 'timeSlot']);
+        if ($entry->timeSlot === null) {
+            return null;
+        }
 
-        return "Pindahan dari {$origDayName} {$origStartShort}–{$origEndShort} ({$origRoomCode})";
+        $origRoom = $entry->room;
+        $origBuilding = $origRoom?->building;
+        $origRange = $this->resolveEntryTimeRange($entry, $timeSlotsByDay);
+
+        return [
+            'room' => $origRoom ? [
+                'id' => $origRoom->id,
+                'code' => $origRoom->code,
+                'short_code' => $origRoom->short_code,
+                'name' => $origRoom->name,
+                'floor' => $origRoom->floor,
+                'building_code' => $origBuilding?->code,
+                'building_name' => $origBuilding?->name,
+            ] : null,
+            'day_of_week' => $entry->day_of_week,
+            'day_name' => self::DAY_NAMES[$entry->day_of_week] ?? (string) $entry->day_of_week,
+            'start_time' => $this->formatShortTime($origRange['start_time']),
+            'end_time' => $this->formatShortTime($origRange['end_time']),
+            'duration_slots' => $entry->duration_slots,
+        ];
+    }
+
+    /**
+     * @param  Collection<int, Collection<int, TimeSlot>>  $timeSlotsByDay
+     */
+    private function buildOriginLabel(ScheduleChange $change, Collection $timeSlotsByDay): ?string
+    {
+        $origin = $this->resolveOriginSlotForChange($change, $timeSlotsByDay);
+        if ($origin === null) {
+            return null;
+        }
+
+        $origRoomCode = $origin['room']['short_code'] ?? $origin['room']['code'] ?? '-';
+
+        return "Pindahan dari {$origin['day_name']} {$origin['start_time']}–{$origin['end_time']} ({$origRoomCode})";
     }
 
     /**
@@ -1266,9 +1348,9 @@ class RoomAvailabilityService
                     'id' => $ruangan?->id ?? $seg->ruangan_id,
                     'code' => $ruangan?->kode ?? "R-{$seg->ruangan_id}",
                     'short_code' => $ruangan?->kode ?? "R-{$seg->ruangan_id}",
-                    'name' => $ruangan?->nama ?? "Ruangan {$seg->ruangan_id}",
-                    'floor' => $ruangan?->lantai ?? 1,
-                    'capacity' => $ruangan?->kapasitas ?? 0,
+                    'name' => $ruangan?->label ?? "Ruangan {$seg->ruangan_id}",
+                    'floor' => 1,
+                    'capacity' => 0,
                     'building' => $ruangan ? [
                         'id' => 0,
                         'code' => $ruangan->gedung,

@@ -23,29 +23,10 @@ class ScheduleChangeResource extends JsonResource
 
         $entry = $this->relationLoaded('scheduleEntry') ? $this->scheduleEntry : null;
         $scheduleRun = $entry && $entry->relationLoaded('scheduleRun') ? $entry->scheduleRun : null;
-        $origRoom = $entry && $entry->relationLoaded('room') ? $entry->room : null;
-        $origBuilding = $origRoom && $origRoom->relationLoaded('building') ? $origRoom->building : null;
 
-        $originalSlot = null;
-        if ($entry !== null && $entry->relationLoaded('timeSlot') && $entry->timeSlot !== null) {
-            $origRange = $availability->resolveEntryTimeRange($entry);
-            $originalSlot = [
-                'room' => $origRoom ? [
-                    'id' => $origRoom->id,
-                    'code' => $origRoom->code,
-                    'short_code' => $origRoom->short_code,
-                    'name' => $origRoom->name,
-                    'floor' => $origRoom->floor,
-                    'building_code' => $origBuilding?->code,
-                    'building_name' => $origBuilding?->name,
-                ] : null,
-                'day_of_week' => $entry->day_of_week,
-                'day_name' => RoomAvailabilityService::DAY_NAMES[$entry->day_of_week] ?? (string) $entry->day_of_week,
-                'start_time' => $availability->formatShortTime($origRange['start_time']),
-                'end_time' => $availability->formatShortTime($origRange['end_time']),
-                'duration_slots' => $entry->duration_slots,
-            ];
-        }
+        $originalSlot = $entry !== null
+            ? $availability->resolveOriginSlotForChange($this->resource)
+            : null;
 
         $requirement = $this->relationLoaded('scheduleRequirement') ? $this->scheduleRequirement : null;
         $course = $requirement && $requirement->relationLoaded('course') ? $requirement->course : null;
