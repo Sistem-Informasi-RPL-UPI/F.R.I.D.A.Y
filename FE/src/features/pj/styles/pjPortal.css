@@ -1014,3 +1014,233 @@
     transform: rotate(90deg);
   }
 }
+
+/* Token Claim Form & Claimed Course Schedule */
+.pj-claim-card {
+  max-width: 42rem;
+}
+
+.pj-claim-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.pj-claim-card__header {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.pj-claim-card__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-md);
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+
+.pj-claim-card__title {
+  margin: 0 0 var(--space-1);
+  font-family: var(--font-heading);
+  font-size: var(--text-h5-size);
+  line-height: var(--text-h5-lh);
+  color: var(--color-ink-primary);
+}
+
+.pj-claim-card__subtitle {
+  margin: 0;
+  font-size: var(--text-body-sm-size);
+  line-height: var(--text-body-sm-lh);
+  color: var(--color-ink-secondary);
+}
+
+.pj-claim-card__note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-primary-tint);
+  font-size: var(--text-body-sm-size);
+  line-height: var(--text-body-sm-lh);
+  color: var(--color-ink-primary);
+}
+
+.pj-claim-card__note svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--color-primary);
+}
+
+.pj-claim-card__form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+
+.pj-claim-card__form .ds-field {
+  width: 100%;
+  max-width: 24rem;
+}
+
+.pj-claim-token-wrap {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.pj-claim-token-input {
+  max-width: 15rem;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.pj-claim-token-count {
+  font-family: var(--font-mono);
+  font-size: var(--text-caption-size);
+  font-weight: 600;
+  color: var(--color-ink-muted);
+}
+
+.pj-claim-submit {
+  min-height: 44px;
+}
+
+.pj-active-course-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.pj-active-course-card__badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.pj-active-course-card__title {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: var(--text-h5-size);
+  line-height: var(--text-h5-lh);
+  color: var(--color-ink-primary);
+}
+
+.pj-active-course-card__meta {
+  margin: 0;
+  font-size: var(--text-body-sm-size);
+  font-weight: 600;
+  color: var(--color-ink-secondary);
+}
+
+.pj-active-course-card__note {
+  margin: 0;
+  font-size: var(--text-body-sm-size);
+  line-height: var(--text-body-sm-lh);
+  color: var(--color-ink-secondary);
+}
+
+.pj-claimed-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.pj-section-title {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: var(--text-h6-size);
+  line-height: var(--text-h6-lh);
+  color: var(--color-ink-primary);
+}
+
+.pj-claimed-loading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.pj-alert-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.pj-empty-schedule {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.pj-empty-schedule__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-md);
+  background: var(--color-primary-tint);
+  color: var(--color-primary);
+}
+
+.pj-empty-schedule__title {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: var(--text-h6-size);
+  line-height: var(--text-h6-lh);
+  color: var(--color-ink-primary);
+}
+
+.pj-empty-schedule__desc {
+  margin: 0;
+  max-width: 38rem;
+  font-size: var(--text-body-sm-size);
+  line-height: var(--text-body-sm-lh);
+  color: var(--color-ink-secondary);
+}
+
+.pj-claimed-schedule-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.pj-claimed-detail-label {
+  font-weight: 600;
+  color: var(--color-ink-primary);
+}
+
+@media (max-width: 640px) {
+  .pj-cards-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .pj-claim-card__header {
+    flex-direction: column;
+  }
+
+  .pj-claim-token-wrap {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .pj-claim-token-input,
+  .pj-claim-submit {
+    max-width: none;
+    width: 100%;
+  }
+}

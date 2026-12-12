@@ -1,5 +1,5 @@
 import { Loader2, ShieldAlert } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
 import { Link, Navigate, Outlet, useLocation } from 'react-router';
 import { ApiError } from '../../../shared/api/client';
 import { Alert, Button, Card } from '../../../shared/ui';
@@ -9,6 +9,8 @@ import {
   type UserRole,
 } from '../api/authApi';
 import { useCurrentUser } from '../hooks/useCurrentUser';
+import { ProfileCompletionModal } from './ProfileCompletionModal';
+import { ProfileGateActiveContext } from './ProfileGateContext';
 
 type AllowedRole = Exclude<UserRole, null>;
 
@@ -34,16 +36,26 @@ function buildDemoUser(role: AllowedRole): AuthUser {
     };
   }
 
-  if (role === 'organisasi') {
+  if (role === 'organisasi' || role === 'organization') {
     return {
       id: 3,
-      name: 'Himpunan Mahasiswa RPL',
+      name: 'Alya Rahmadani',
       email: 'org.hima@friday.upi.edu',
       role: 'organisasi',
       nim_nip: 'ORG001',
-      phone: null,
+      phone: '081234567890',
+      profile_completed_at: '2026-01-01T00:00:00.000Z',
       is_active: true,
       study_program: null,
+      organization: {
+        id: 10,
+        code: 'HIMARPL',
+        name: 'Himpunan Mahasiswa RPL',
+        faculty: 'Kampus Cibiru',
+        logo_url: null,
+        contact_email: 'org.hima@friday.upi.edu',
+        contact_phone: '081234567890',
+      },
       active_pj_assignment: null,
     };
   }
@@ -136,6 +148,7 @@ function AuthenticatedRoleGuard({
   children?: ReactNode;
 }) {
   const location = useLocation();
+  const hasParentGate = useContext(ProfileGateActiveContext);
   const { data: user, isLoading, error } = useCurrentUser(true);
 
   if (isLoading) {
@@ -196,7 +209,14 @@ function AuthenticatedRoleGuard({
     return <ForbiddenView user={user} />;
   }
 
-  return <>{children ?? <Outlet />}</>;
+  const showProfileModal = !hasParentGate && user.profile_completed_at === null;
+
+  return (
+    <ProfileGateActiveContext.Provider value={true}>
+      {children ?? <Outlet />}
+      {showProfileModal ? <ProfileCompletionModal user={user} /> : null}
+    </ProfileGateActiveContext.Provider>
+  );
 }
 
 export function RoleGuard({

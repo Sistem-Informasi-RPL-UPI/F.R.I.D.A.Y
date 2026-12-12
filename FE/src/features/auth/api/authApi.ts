@@ -8,6 +8,7 @@ export type UserRole =
   | 'student'
   | 'organization'
   | 'sarpras'
+  | 'arsip'
   | 'super_admin'
   | 'admin'
   | 'pj_mata_kuliah'
@@ -23,12 +24,16 @@ export interface AuthStudyProgram {
 
 export interface AuthActivePjAssignment {
   id: number;
-  schedule_requirement_id: number;
+  schedule_requirement_id: number | null;
+  mata_kuliah_id?: number | null;
   status: 'pending' | 'approved' | 'rejected';
   rejection_reason: string | null;
   course_code: string | null;
   course_name: string | null;
   class_name: string | null;
+  prodi?: string | null;
+  sks?: number | null;
+  semester?: string | null;
   lecturer_name: string | null;
   lecturer_nip: string | null;
 }
@@ -42,9 +47,14 @@ export interface AuthUser {
   study_program_id?: number | null;
   study_program?: AuthStudyProgram | null;
   phone: string | null;
+  avatar_url?: string | null;
+  gender?: 'L' | 'P' | null;
+  birth_date?: string | null;
+  address?: string | null;
   is_active: boolean;
   email_verified_at?: string | null;
   activated_at?: string | null;
+  profile_completed_at?: string | null;
   organization?: OrganizationProfile | null;
   active_pj_assignment?: AuthActivePjAssignment | null;
 }
@@ -57,12 +67,13 @@ export function getDefaultHomeRoute(role: UserRole): string {
     case 'super_admin':
     case 'sarpras':
       return '/admin/dashboard';
+    case 'arsip':
+      return '/admin/peminjaman-ruangan';
     case 'pj_mata_kuliah':
       return '/pj/jadwal';
     case 'student':
       return '/pj';
     case 'organisasi':
-      return '/organisasi/ruangan';
     case 'organization':
       return '/organisasi';
     default:
@@ -78,6 +89,62 @@ export interface OrganizationProfile {
   logo_url: string | null;
   contact_email: string | null;
   contact_phone: string | null;
+}
+
+export interface UniversityDomain {
+  id: number | null;
+  domain: string;
+  is_active: boolean;
+  source: 'environment' | 'database';
+}
+
+export interface AccountInput {
+  name?: string;
+  email: string;
+  role: AuthUser['role'];
+  nim_nip?: string;
+  phone?: string;
+  organization?: {
+    code: string;
+    name: string;
+    faculty?: string;
+    logo_url?: string;
+    contact_email?: string;
+    contact_phone?: string;
+  };
+}
+
+export interface ProfileCompletionInput {
+  name?: string;
+  phone?: string | null;
+  nim_nip?: string | null;
+  study_program_id?: number | null;
+  gender?: 'L' | 'P' | null;
+  birth_date?: string | null;
+  address?: string | null;
+  avatar?: File | null;
+  remove_avatar?: boolean;
+  organization?: {
+    code: string;
+    name: string;
+    faculty?: string | null;
+    contact_email?: string | null;
+    contact_phone?: string | null;
+  };
+  organization_logo?: File | null;
+  remove_organization_logo?: boolean;
+}
+
+export interface AccountListMeta {
+  current_page: number;
+  last_page: number;
+  per_page: number;
+  total: number;
+}
+
+export interface AccountListResponse {
+  data: AuthUser[];
+  meta?: AccountListMeta;
 }
 
 export interface ApiResource<T> {
@@ -117,28 +184,35 @@ export async function logout(): Promise<void> {
   await apiRequest<void>('/api/v1/auth/logout', { method: 'POST' });
 }
 
-export async function registerStudent(input: {
-  name: string;
-  email: string;
-  password: string;
-  password_confirmation: string;
-}): Promise<AuthUser> {
-  await ensureCsrfCookie();
-  const response = await apiRequest<ApiResource<AuthUser>>(
-    '/api/v1/auth/register',
-    {
-      method: 'POST',
-      body: JSON.stringify(input),
-    },
-  );
-  return response.data;
-}
-
 export async function requestPasswordReset(email: string): Promise<void> {
   await ensureCsrfCookie();
   await apiRequest('/api/v1/auth/forgot-password', {
     method: 'POST',
     body: JSON.stringify({ email }),
+  });
+}
+
+export interface RegisterStudentResult {
+  message: string;
+  course?: {
+    id: number;
+    code: string;
+    name: string;
+    class_name: string;
+  } | null;
+}
+
+export async function registerStudent(input: {
+  email: string;
+  token: string;
+}): Promise<RegisterStudentResult> {
+  await ensureCsrfCookie();
+  return apiRequest<RegisterStudentResult>('/api/v1/auth/register', {
+    method: 'POST',
+    body: JSON.stringify({
+      email: input.email.trim(),
+      token: input.token.trim().toUpperCase(),
+    }),
   });
 }
 
@@ -155,14 +229,6 @@ export async function resetPassword(input: {
   });
 }
 
-export async function resendVerification(email: string): Promise<void> {
-  await ensureCsrfCookie();
-  await apiRequest('/api/v1/auth/verification/resend', {
-    method: 'POST',
-    body: JSON.stringify({ email }),
-  });
-}
-
 export async function changePassword(input: {
   current_password: string;
   password: string;
@@ -173,4 +239,97 @@ export async function changePassword(input: {
     method: 'POST',
     body: JSON.stringify(input),
   });
+}
+
+export async function fetchStudyPrograms(
+  signal?: AbortSignal,
+): Promise<AuthStudyProgram[]> {
+  const res = await apiRequest<{ data: AuthStudyProgram[] }>(
+    '/api/v1/auth/study-programs',
+    { signal },
+  );
+  return res.data;
+}
+
+function appendFormValue(
+  formData: FormData,
+  key: string,
+  value: string | number | boolean | null | undefined,
+): void {
+  if (value === undefined) {
+    return;
+  }
+  if (value === null) {
+    formData.append(key, '');
+    return;
+  }
+  if (typeof value === 'boolean') {
+    formData.append(key, value ? '1' : '0');
+    return;
+  }
+  formData.append(key, String(value));
+}
+
+export async function updateProfile(
+  input: ProfileCompletionInput,
+): Promise<AuthUser> {
+  await ensureCsrfCookie();
+
+  const hasFiles =
+    input.avatar instanceof File || input.organization_logo instanceof File;
+
+  if (hasFiles) {
+    const formData = new FormData();
+    appendFormValue(formData, 'name', input.name);
+    appendFormValue(formData, 'phone', input.phone);
+    appendFormValue(formData, 'nim_nip', input.nim_nip);
+    appendFormValue(formData, 'study_program_id', input.study_program_id);
+    appendFormValue(formData, 'gender', input.gender);
+    appendFormValue(formData, 'birth_date', input.birth_date);
+    appendFormValue(formData, 'address', input.address);
+    appendFormValue(formData, 'remove_avatar', input.remove_avatar);
+    appendFormValue(
+      formData,
+      'remove_organization_logo',
+      input.remove_organization_logo,
+    );
+
+    if (input.avatar instanceof File) {
+      formData.append('avatar', input.avatar);
+    }
+    if (input.organization_logo instanceof File) {
+      formData.append('organization_logo', input.organization_logo);
+    }
+    if (input.organization) {
+      appendFormValue(formData, 'organization[code]', input.organization.code);
+      appendFormValue(formData, 'organization[name]', input.organization.name);
+      appendFormValue(
+        formData,
+        'organization[faculty]',
+        input.organization.faculty,
+      );
+      appendFormValue(
+        formData,
+        'organization[contact_email]',
+        input.organization.contact_email,
+      );
+      appendFormValue(
+        formData,
+        'organization[contact_phone]',
+        input.organization.contact_phone,
+      );
+    }
+
+    const res = await apiRequest<{ data: AuthUser }>('/api/v1/auth/profile', {
+      method: 'POST',
+      body: formData,
+    });
+    return res.data;
+  }
+
+  const res = await apiRequest<{ data: AuthUser }>('/api/v1/auth/profile', {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  });
+  return res.data;
 }

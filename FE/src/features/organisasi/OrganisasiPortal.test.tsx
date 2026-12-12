@@ -8,9 +8,18 @@ import {
 } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import { getTodayIsoDate } from '../../shared/campus-map';
 import { JadwalProvider } from '../../shared/jadwal';
+import { MahasiswaSidebar } from '../../shared/ui';
 import {
   getDemoRoomLoansStore,
   setDemoRoomLoansStore,
@@ -20,7 +29,6 @@ import { OrganisasiLayout } from './components/OrganisasiLayout';
 import { OrganisasiApprovalProofPage } from './pages/OrganisasiApprovalProofPage';
 import { OrganisasiLoansPage } from './pages/OrganisasiLoansPage';
 import { OrganisasiRoomSelectionPage } from './pages/OrganisasiRoomSelectionPage';
-import { MahasiswaSidebar } from '../../shared/ui';
 
 function renderWithProviders(ui: ReactElement, initialEntry = '/') {
   const queryClient = new QueryClient({
@@ -42,8 +50,6 @@ function makeSampleLoan(overrides: Partial<RoomLoanItem> = {}): RoomLoanItem {
   const today = getTodayIsoDate();
   return {
     id: 900,
-    approval_code: null,
-    is_approval_valid: false,
     user_id: 3,
     room_id: 14,
     event_name: 'Kegiatan Sample Ormawa',
@@ -61,19 +67,20 @@ function makeSampleLoan(overrides: Partial<RoomLoanItem> = {}): RoomLoanItem {
     start_at: `${today}T13:00:00Z`,
     end_at: `${today}T15:00:00Z`,
     attendee_count: 35,
-    status: 'pending_verification',
-    status_label: 'Menunggu Verifikasi',
+    status: 'awaiting_final_document',
+    status_label: 'Menunggu Dokumen Final',
+    execution_status: 'upcoming',
     is_holding_slot: true,
-    has_surat_pengantar: false,
-    revision_stage: null,
+    is_blocking_slot: true,
+    has_items: false,
+    all_items_returned: true,
     revision_note: null,
     rejection_reason: null,
     notes: null,
-    verified_at: null,
-    sik_submitted_at: null,
-    sik_verified_at: null,
-    sik_deadline_at: null,
-    expires_at: new Date(Date.now() + 86400_000).toISOString(),
+    final_document_submitted_at: null,
+    archived_at: null,
+    items_returned_at: null,
+    expires_at: `${today}T13:00:00Z`,
     reviewed_at: null,
     created_at: new Date().toISOString(),
     room: {
@@ -88,31 +95,16 @@ function makeSampleLoan(overrides: Partial<RoomLoanItem> = {}): RoomLoanItem {
       capacity: 60,
       room_type: 'kelas',
     },
+    items: [],
     user: { id: 3, name: 'HIMARPL', email: 'org.hima@friday.upi.edu' },
     reviewer: null,
-    verifier: null,
-    sik_verifier: null,
-    documents: [
-      {
-        id: 8001,
-        room_loan_id: 900,
-        document_type: 'spm',
-        document_type_label: 'Surat Permohonan (SPM)',
-        version: 1,
-        is_current: true,
-        original_filename: 'SPM-Sample.pdf',
-        mime_type: 'application/pdf',
-        size_bytes: 128000,
-        download_url: '/api/v1/room-loan-documents/8001/download',
-        uploaded_by: { id: 3, name: 'HIMARPL' },
-        created_at: new Date().toISOString(),
-      },
-    ],
+    archived_by: null,
+    documents: [],
     ...overrides,
   };
 }
 
-describe('Portal Organisasi (Pemilihan Ruangan, Status/SIK, & Bukti Persetujuan)', () => {
+describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Final & Pengembalian)', () => {
   beforeAll(() => {
     if (typeof window.ResizeObserver === 'undefined') {
       window.ResizeObserver = class ResizeObserver {
@@ -132,214 +124,196 @@ describe('Portal Organisasi (Pemilihan Ruangan, Status/SIK, & Bukti Persetujuan)
     vi.unstubAllEnvs();
   });
 
-  it('navigates building -> floor -> room -> timeline and submits booking with SPM upload', async () => {
-    renderWithProviders(<OrganisasiRoomSelectionPage />);
+  it('displays activity calendar and 6-stage banner, navigates single flow room+item booking with profile auto-fill, and redirects to /organisasi/pengajuan', async () => {
+    renderWithProviders(
+      <Routes>
+        <Route path="/organisasi" element={<OrganisasiRoomSelectionPage />} />
+        <Route path="/organisasi/pengajuan" element={<OrganisasiLoansPage />} />
+      </Routes>,
+      '/organisasi',
+    );
 
-    // Pill breadcrumb appears with 4 steps
-    const breadcrumb = screen.getByRole('navigation', {
-      name: /Tahapan pemilihan ruangan organisasi/i,
-    });
-    expect(within(breadcrumb).getByText('Pilih Gedung')).toBeTruthy();
-    expect(within(breadcrumb).getByText('Lantai & Ruangan')).toBeTruthy();
-    expect(within(breadcrumb).getByText('Jadwal Ruangan')).toBeTruthy();
-    expect(within(breadcrumb).getByText('Ajukan Peminjaman')).toBeTruthy();
+    expect(
+      screen.getByRole('heading', { name: /Kalender Kegiatan Ormawa/i }),
+    ).toBeTruthy();
 
-    // Step 1: Select Gedung E on CampusMapSelector (dual selector present)
-    const gedungBtn = screen.getByTestId('map-building-E');
+    // Step 1: Select Ruangan & Barang -> Lanjut Pilih Fasilitas
+    fireEvent.click(
+      screen.getByRole('radio', { name: /Ruangan & Barang/i }),
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: /Lanjut Pilih Fasilitas/i }),
+    );
+
+    // Step 2: Select Gedung E -> floor/room -> schedule timeline
+    const gedungBtn = await screen.findByTestId('map-building-E');
     fireEvent.click(gedungBtn);
 
     const nextFloorBtn = await screen.findByRole('button', {
-      name: /Lihat Ruangan \(Gedung E\)/i,
+      name: /Lanjut Pilih Lantai & Denah/i,
     });
     fireEvent.click(nextFloorBtn);
 
-    // Step 2: Embedded floor dropdown & search, without redundant context heading
-    expect(
-      await screen.findByText(/Denah Gedung E — Lantai 1/i),
-    ).toBeTruthy();
-    expect(screen.queryByText(/Pilih Ruangan — Gedung E/i)).toBeNull();
-    expect(screen.getByLabelText(/Pilih lantai gedung/i)).toBeTruthy();
-    expect(screen.getByLabelText(/Cari ruangan organisasi/i)).toBeTruthy();
-
-    // Direct click on floor plan room opens Step 3 timeline
-    fireEvent.click(await screen.findByTestId('floorplan-room-20.4E.01.000'));
-
-    // Step 3: Inline booking form renders right beside 24-hour Timeline Jam Nyata
-    expect(
-      await screen.findByRole('heading', {
-        name: /Ajukan Peminjaman Ruangan Organisasi/i,
-      }),
-    ).toBeTruthy();
-
-    const timelineTrack = screen.getByLabelText(
-      /Timeline proporsional jadwal ruangan/i,
-    );
-    expect(within(timelineTrack).getByText('00:00')).toBeTruthy();
-    expect(within(timelineTrack).getByText('23:00')).toBeTruthy();
-
-    // Multi-room: add another room in the same booking
-    const addRoomSelect = screen.getByLabelText(
-      /Tambah ruangan lain untuk pengajuan/i,
-    ) as HTMLSelectElement;
-    const secondRoomOption = Array.from(addRoomSelect.options).find(
-      (opt) => opt.value && !opt.value.includes('20-4e-01-000'),
-    );
-    expect(secondRoomOption).toBeTruthy();
-    fireEvent.change(addRoomSelect, {
-      target: { value: secondRoomOption!.value },
+    const selectRoomBtns = await screen.findAllByRole('button', {
+      name: /Lihat Jadwal & Pilih/i,
     });
+    fireEvent.click(selectRoomBtns[0]);
 
-    // Switch to manual mode and test 24-hour range (20:00 - 22:00)
+    const legend = await screen.findByRole('list', {
+      name: /Legenda penanda slot ruangan/i,
+    });
+    expect(within(legend).getByText('Acara Ormawa')).toBeTruthy();
+    expect(within(legend).getByText('Proses Ormawa')).toBeTruthy();
+
+    const emptySlotBtn = await screen.findByTestId('slot-empty-3');
+    fireEvent.click(emptySlotBtn);
+
+    // Add an item to the same submission
+    const itemSelect = (await screen.findByLabelText(
+      /Pilih barang/i,
+    )) as HTMLSelectElement;
+    await waitFor(() => {
+      expect(itemSelect.options.length).toBeGreaterThan(1);
+    });
+    fireEvent.change(itemSelect, { target: { value: '101' } });
+    fireEvent.change(screen.getByLabelText(/^Jumlah barang$/i), {
+      target: { value: '2' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Tambah/i }));
+
     fireEvent.click(
-      screen.getByRole('button', { name: /Input Jam Manual/i }),
+      screen.getByRole('button', { name: /Lanjut Konfirmasi Pengajuan/i }),
     );
-    fireEvent.change(screen.getByLabelText(/Jam Mulai/i), {
-      target: { value: '20:00' },
-    });
-    fireEvent.change(screen.getByLabelText(/Jam Selesai/i), {
-      target: { value: '22:00' },
-    });
+
+    // Step 3: Profile identity shown read-only (no manual org/PIC inputs)
+    const identityCard = await screen.findByTestId('org-profile-identity-card');
+    expect(within(identityCard).getByText(/Himpunan Mahasiswa RPL/i)).toBeTruthy();
+    expect(within(identityCard).getByText('Alya Rahmadani')).toBeTruthy();
+    expect(within(identityCard).getByText('081234567890')).toBeTruthy();
+    expect(screen.queryByLabelText(/Nama Organisasi/i)).toBeNull();
+    expect(screen.queryByLabelText(/Penanggung Jawab \(PIC\)/i)).toBeNull();
 
     fireEvent.change(screen.getByLabelText(/Nama Kegiatan/i), {
       target: { value: 'Seminar Teknologi Kampus' },
     });
-    fireEvent.change(screen.getByLabelText(/Penanggung Jawab Kegiatan/i), {
-      target: { value: 'Dina Amelia' },
-    });
-    fireEvent.change(screen.getByLabelText(/No\. WhatsApp/i), {
-      target: { value: '081234567899' },
-    });
 
-    const spmInput = screen.getByLabelText(
-      /Upload Surat Permohonan \/ SPM/i,
-    ) as HTMLInputElement;
-    const validPdf = new File(['%PDF-1.4\n%%EOF'], 'spm-seminar.pdf', {
-      type: 'application/pdf',
-    });
-    fireEvent.change(spmInput, { target: { files: [validPdf] } });
-
-    const submitBtn = screen.getByRole('button', {
-      name: /Ajukan Peminjaman \(2 Ruangan\)/i,
-    });
-    fireEvent.click(submitBtn);
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: /Simpan & Lanjut ke Proses Dokumen/i,
+      }),
+    );
 
     await waitFor(() => {
       const store = getDemoRoomLoansStore();
-      expect(store).toHaveLength(2);
+      expect(store).toHaveLength(1);
       expect(store[0].event_name).toBe('Seminar Teknologi Kampus');
-      expect(store[0].pic_name).toBe('Dina Amelia');
-      expect(store[0].start_time).toBe('20:00');
-      expect(store[0].end_time).toBe('22:00');
-      expect(store[0].status).toBe('pending_verification');
-      expect(store[0].approval_code).toBeNull();
+      expect(store[0].organization_name).toBe('Himpunan Mahasiswa RPL');
+      expect(store[0].pic_name).toBe('Alya Rahmadani');
+      expect(store[0].pic_phone).toBe('081234567890');
+      expect(store[0].status).toBe('awaiting_final_document');
+      expect(store[0].items).toHaveLength(1);
+      expect(store[0].items[0].item_id).toBe(101);
+      expect(store[0].items[0].quantity).toBe(2);
     });
+
+    expect(
+      await screen.findByText(/Pengajuan baru tersimpan dan slot\/stok telah ditahan/i),
+    ).toBeTruthy();
   });
 
-  it('warns and asks for confirmation before submitting during break time', async () => {
-    renderWithProviders(<OrganisasiRoomSelectionPage />);
+  it('supports items-only flow with real-time stock check and profile auto-fill', async () => {
+    renderWithProviders(
+      <Routes>
+        <Route path="/organisasi" element={<OrganisasiRoomSelectionPage />} />
+        <Route path="/organisasi/pengajuan" element={<OrganisasiLoansPage />} />
+      </Routes>,
+      '/organisasi?jenis=barang',
+    );
 
-    fireEvent.click(screen.getByTestId('map-building-E'));
+    // Pre-selected Barang Saja from ?jenis=barang -> proceed to Step 2
     fireEvent.click(
-      await screen.findByRole('button', {
-        name: /Lihat Ruangan \(Gedung E\)/i,
+      screen.getByRole('button', { name: /Lanjut Pilih Fasilitas/i }),
+    );
+
+    expect(
+      await screen.findByRole('heading', {
+        name: /Cek Ketersediaan Barang & Tentukan Waktu/i,
+      }),
+    ).toBeTruthy();
+
+    const itemSelect = (await screen.findByLabelText(
+      /Pilih barang/i,
+    )) as HTMLSelectElement;
+    await waitFor(() => {
+      expect(itemSelect.options.length).toBeGreaterThan(1);
+    });
+    fireEvent.change(itemSelect, { target: { value: '105' } });
+    fireEvent.click(screen.getByRole('button', { name: /Tambah/i }));
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /Lanjut Konfirmasi Pengajuan/i }),
+    );
+
+    await screen.findByTestId('org-profile-identity-card');
+    fireEvent.change(screen.getByLabelText(/Nama Kegiatan/i), {
+      target: { value: 'Bazar Kreatif Mahasiswa' },
+    });
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: /Simpan & Lanjut ke Proses Dokumen/i,
       }),
     );
-    fireEvent.click(await screen.findByTestId('floorplan-room-20.4E.01.000'));
-
-    await screen.findByRole('heading', {
-      name: /Ajukan Peminjaman Ruangan Organisasi/i,
-    });
-
-    fireEvent.click(
-      screen.getByRole('button', { name: /Input Jam Manual/i }),
-    );
-    fireEvent.change(screen.getByLabelText(/Jam Mulai/i), {
-      target: { value: '11:30' },
-    });
-    fireEvent.change(screen.getByLabelText(/Jam Selesai/i), {
-      target: { value: '13:30' },
-    });
-
-    expect(
-      await screen.findByText(/melewati jam istirahat/i),
-    ).toBeTruthy();
-
-    fireEvent.change(screen.getByLabelText(/Nama Kegiatan/i), {
-      target: { value: 'Rapat Panitia Siang' },
-    });
-    fireEvent.change(screen.getByLabelText(/Penanggung Jawab Kegiatan/i), {
-      target: { value: 'Dina Amelia' },
-    });
-    fireEvent.change(screen.getByLabelText(/No\. WhatsApp/i), {
-      target: { value: '081234567899' },
-    });
-    const spmInput = screen.getByLabelText(
-      /Upload Surat Permohonan \/ SPM/i,
-    ) as HTMLInputElement;
-    fireEvent.change(spmInput, {
-      target: {
-        files: [
-          new File(['%PDF-1.4\n%%EOF'], 'spm-siang.pdf', {
-            type: 'application/pdf',
-          }),
-        ],
-      },
-    });
-
-    fireEvent.click(
-      screen.getByRole('button', { name: /Ajukan Peminjaman/i }),
-    );
-
-    expect(
-      await screen.findByText(/Konfirmasi Penggunaan Jam Istirahat/i),
-    ).toBeTruthy();
-    expect(getDemoRoomLoansStore()).toHaveLength(0);
-
-    fireEvent.click(screen.getByRole('button', { name: /Ya, Tetap Ajukan/i }));
 
     await waitFor(() => {
-      expect(getDemoRoomLoansStore()).toHaveLength(1);
+      const store = getDemoRoomLoansStore();
+      expect(store).toHaveLength(1);
+      expect(store[0].room_id).toBeNull();
+      expect(store[0].room).toBeNull();
+      expect(store[0].has_items).toBe(true);
+      expect(store[0].organization_name).toBe('Himpunan Mahasiswa RPL');
+      expect(store[0].pic_name).toBe('Alya Rahmadani');
+      expect(store[0].items[0].item_id).toBe(105);
     });
   });
 
-  it('displays stepper, hides surat pengantar until awaiting_sik, supports revision & SIK upload', async () => {
+  it('handles final document upload, revision re-upload, and item return checklist on OrganisasiLoansPage', async () => {
     setDemoRoomLoansStore([
       makeSampleLoan({
         id: 901,
-        event_name: 'Menunggu Verifikasi Awal',
-        status: 'pending_verification',
-        status_label: 'Menunggu Verifikasi',
-        has_surat_pengantar: false,
+        event_name: 'Acara Menunggu Dokumen Final',
+        status: 'awaiting_final_document',
+        status_label: 'Menunggu Dokumen Final',
       }),
       makeSampleLoan({
         id: 902,
-        event_name: 'Perlu Revisi Berkas SPM',
+        event_name: 'Acara Perlu Revisi Arsip',
         status: 'needs_revision',
         status_label: 'Perlu Revisi',
-        revision_stage: 'initial',
-        revision_note: 'Mohon lampirkan tanda tangan ketua.',
+        revision_note: 'Cap Akademik belum terlihat jelas.',
       }),
       makeSampleLoan({
         id: 903,
-        event_name: 'Menunggu Upload SIK',
-        status: 'awaiting_sik',
-        status_label: 'Menunggu SIK',
-        has_surat_pengantar: true,
-        verified_at: new Date().toISOString(),
-        documents: [
+        event_name: 'Acara Menunggu Pengembalian Barang',
+        status: 'awaiting_item_return',
+        status_label: 'Menunggu Pengembalian Barang',
+        has_items: true,
+        all_items_returned: false,
+        archived_at: new Date().toISOString(),
+        archived_by: { id: 5, name: 'Bagian Arsip' },
+        items: [
           {
-            id: 8010,
-            room_loan_id: 903,
-            document_type: 'surat_pengantar',
-            document_type_label: 'Surat Pengantar',
-            version: 1,
-            is_current: true,
-            original_filename: 'Surat-Pengantar-903.pdf',
-            mime_type: 'application/pdf',
-            size_bytes: 150000,
-            download_url: '/api/v1/room-loan-documents/8010/download',
-            uploaded_by: { id: 1, name: 'Admin Sarpras' },
-            created_at: new Date().toISOString(),
+            id: 7701,
+            item_id: 101,
+            item_code: 'PRJ-01',
+            item_name: 'Proyektor Epson LCD',
+            item_category: 'Elektronik',
+            quantity: 1,
+            is_returned_checked: false,
+            returned_checked_at: null,
+            returned_checked_by: null,
+            return_condition_note: null,
+            status: 'reserved',
           },
         ],
       }),
@@ -347,78 +321,94 @@ describe('Portal Organisasi (Pemilihan Ruangan, Status/SIK, & Bukti Persetujuan)
 
     renderWithProviders(<OrganisasiLoansPage />);
 
+    // 901 uploads final document -> pending_archive_verification
     const card901 = await screen.findByTestId('org-loan-card-901');
-    expect(within(card901).queryByText('Surat Pengantar (v1)')).toBeNull();
-
-    const card902 = screen.getByTestId('org-loan-card-902');
-    expect(
-      within(card902).getByText(/Mohon lampirkan tanda tangan ketua/i),
-    ).toBeTruthy();
-
-    const revInput = within(card902).getByLabelText(
-      /Unggah Ulang File SPM/i,
+    const fileInput901 = within(card901).getByLabelText(
+      /Unggah Dokumen Final/i,
     ) as HTMLInputElement;
-    fireEvent.change(revInput, {
+    fireEvent.change(fileInput901, {
       target: {
         files: [
-          new File(['%PDF-1.4\n%%EOF'], 'spm-revisi.pdf', {
+          new File(['%PDF-1.4\n%%EOF'], 'final-901.pdf', {
             type: 'application/pdf',
           }),
         ],
       },
     });
     fireEvent.click(
-      within(card902).getByRole('button', { name: /Kirim Perbaikan/i }),
+      within(card901).getByRole('button', { name: /Unggah Dokumen Final/i }),
+    );
+
+    await waitFor(() => {
+      const updated = getDemoRoomLoansStore().find((l) => l.id === 901);
+      expect(updated?.status).toBe('pending_archive_verification');
+    });
+
+    // 902 displays revision note and allows re-uploading final doc
+    const card902 = screen.getByTestId('org-loan-card-902');
+    expect(
+      within(card902).getByText(/Cap Akademik belum terlihat jelas/i),
+    ).toBeTruthy();
+
+    const fileInput902 = within(card902).getByLabelText(
+      /Unggah Ulang Dokumen Final/i,
+    ) as HTMLInputElement;
+    fireEvent.change(fileInput902, {
+      target: {
+        files: [
+          new File(['%PDF-1.4\n%%EOF'], 'final-902-revisi.pdf', {
+            type: 'application/pdf',
+          }),
+        ],
+      },
+    });
+    fireEvent.click(
+      within(card902).getByRole('button', {
+        name: /Unggah Ulang Dokumen Final/i,
+      }),
     );
 
     await waitFor(() => {
       const updated = getDemoRoomLoansStore().find((l) => l.id === 902);
-      expect(updated?.status).toBe('pending_verification');
+      expect(updated?.status).toBe('pending_archive_verification');
     });
 
+    // 903 checks returned item -> completed
     const card903 = screen.getByTestId('org-loan-card-903');
-    expect(within(card903).getByText('Surat-Pengantar-903.pdf')).toBeTruthy();
-
-    const sikInput = within(card903).getByLabelText(
-      /Upload Scan SIK/i,
-    ) as HTMLInputElement;
-    fireEvent.change(sikInput, {
-      target: {
-        files: [
-          new File(['%PDF-1.4\n%%EOF'], 'sik-resmi.pdf', {
-            type: 'application/pdf',
-          }),
-        ],
-      },
-    });
+    const checkbox = within(card903).getByRole('checkbox');
+    fireEvent.click(checkbox);
+    fireEvent.change(
+      within(card903).getByLabelText(/Catatan kondisi Proyektor Epson LCD/i),
+      { target: { value: 'Kondisi lengkap dan baik' } },
+    );
     fireEvent.click(
-      within(card903).getByRole('button', { name: /Kirim Scan SIK/i }),
+      within(card903).getByRole('button', {
+        name: /Simpan Ceklis Pengembalian/i,
+      }),
     );
 
     await waitFor(() => {
       const updated = getDemoRoomLoansStore().find((l) => l.id === 903);
-      expect(updated?.status).toBe('verifying_sik');
+      expect(updated?.status).toBe('completed');
+      expect(updated?.all_items_returned).toBe(true);
     });
   });
 
-  it('shows official approval proof only when server status is approved', async () => {
+  it('shows digital archive receipt only after Arsip verification', async () => {
     setDemoRoomLoansStore([
       makeSampleLoan({
         id: 950,
-        event_name: 'Acara Belum Disetujui',
-        status: 'pending_verification',
-        status_label: 'Menunggu Verifikasi',
-        approval_code: null,
-        is_approval_valid: false,
+        event_name: 'Acara Belum Diverifikasi',
+        status: 'awaiting_final_document',
+        status_label: 'Menunggu Dokumen Final',
       }),
       makeSampleLoan({
         id: 951,
-        event_name: 'Acara Resmi Disetujui',
-        status: 'approved',
-        status_label: 'Disetujui',
-        approval_code: 'ORG/RNG/2026/00951-X9K2',
-        is_approval_valid: true,
-        sik_verified_at: new Date().toISOString(),
+        event_name: 'Acara Resmi Terarsip',
+        status: 'completed',
+        status_label: 'Selesai',
+        archived_at: new Date().toISOString(),
+        archived_by: { id: 5, name: 'Bagian Arsip' },
       }),
     ]);
 
@@ -433,7 +423,9 @@ describe('Portal Organisasi (Pemilihan Ruangan, Status/SIK, & Bukti Persetujuan)
     );
 
     expect(
-      await screen.findByText(/Bukti Persetujuan Tidak Berlaku/i),
+      await screen.findByText(
+        /Ringkasan arsip digital hanya tersedia setelah dokumen final diverifikasi Bagian Arsip/i,
+      ),
     ).toBeTruthy();
 
     renderWithProviders(
@@ -446,11 +438,13 @@ describe('Portal Organisasi (Pemilihan Ruangan, Status/SIK, & Bukti Persetujuan)
       '/organisasi/pengajuan/951/bukti',
     );
 
-    expect(await screen.findByText('ORG/RNG/2026/00951-X9K2')).toBeTruthy();
-    expect(screen.getByText('Acara Resmi Disetujui')).toBeTruthy();
+    expect(
+      await screen.findByText(/Terarsipkan di Sistem F\.R\.I\.D\.A\.Y/i),
+    ).toBeTruthy();
+    expect(screen.getByText('Acara Resmi Terarsip')).toBeTruthy();
   });
 
-  it('renders isolated portal dropdowns in MahasiswaSidebar and back-to-home link', () => {
+  it('renders clean linear sidebar for OrganisasiLayout without PJ menus', () => {
     const firstRender = renderWithProviders(
       <MahasiswaSidebar visibleGroups={['pj']} />,
       '/',
@@ -460,7 +454,7 @@ describe('Portal Organisasi (Pemilihan Ruangan, Status/SIK, & Bukti Persetujuan)
       name: /Perubahan Jadwal \(PJ\)/i,
     });
     expect(
-      screen.queryByRole('button', { name: /Peminjaman Organisasi/i }),
+      screen.queryByRole('link', { name: /Ajukan Peminjaman/i }),
     ).toBeNull();
 
     expect(pjTrigger.getAttribute('aria-expanded')).toBe('false');
@@ -475,24 +469,26 @@ describe('Portal Organisasi (Pemilihan Ruangan, Status/SIK, & Bukti Persetujuan)
     renderWithProviders(
       <Routes>
         <Route path="/organisasi" element={<OrganisasiLayout />}>
-          <Route path="ruangan" element={<div>Konten Ruangan</div>} />
+          <Route index element={<div>Konten Ormawa</div>} />
         </Route>
       </Routes>,
-      '/organisasi/ruangan',
+      '/organisasi',
     );
 
-    const orgTrigger = screen.getByRole('button', {
-      name: /Peminjaman Organisasi/i,
-    });
-    expect(orgTrigger.getAttribute('aria-expanded')).toBe('true');
+    expect(
+      screen.getByRole('link', { name: /^Ajukan Peminjaman$/i }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('link', { name: /Status, Dokumen & Arsip/i }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('link', { name: /Pengaturan Profil/i }),
+    ).toBeTruthy();
     expect(
       screen.queryByRole('button', { name: /Perubahan Jadwal \(PJ\)/i }),
     ).toBeNull();
     expect(
-      screen.getByRole('link', { name: /Status & Unggah SIK/i }),
-    ).toBeTruthy();
-    expect(
-      screen.getByRole('link', { name: /Kembali ke Beranda/i }),
-    ).toBeTruthy();
+      screen.queryByRole('link', { name: /Riwayat Peminjaman/i }),
+    ).toBeNull();
   });
 });

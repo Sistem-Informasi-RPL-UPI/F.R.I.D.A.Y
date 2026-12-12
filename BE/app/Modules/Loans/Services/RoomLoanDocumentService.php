@@ -4,7 +4,6 @@ namespace App\Modules\Loans\Services;
 
 use App\Models\User;
 use App\Modules\Loans\Enums\RoomLoanDocumentType;
-use App\Modules\Loans\Enums\RoomLoanStatus;
 use App\Modules\Loans\Exceptions\RoomLoanDomainException;
 use App\Modules\Loans\Models\RoomLoan;
 use App\Modules\Loans\Models\RoomLoanDocument;
@@ -178,7 +177,7 @@ class RoomLoanDocumentService
         $document->loadMissing('roomLoan');
         $loan = $document->roomLoan;
 
-        if ($user->isAdmin()) {
+        if ($user->canViewAllLoans()) {
             return true;
         }
 
@@ -191,28 +190,6 @@ class RoomLoanDocumentService
 
     public function isDocumentVisibleToOwner(RoomLoan $loan, RoomLoanDocument $document): bool
     {
-        if ($document->document_type !== RoomLoanDocumentType::SuratPengantar->value) {
-            return true;
-        }
-
-        if ($loan->verified_at === null) {
-            return false;
-        }
-
-        if (in_array($loan->status, [
-            RoomLoanStatus::PendingVerification->value,
-            RoomLoanStatus::Rejected->value,
-        ], true)) {
-            return false;
-        }
-
-        if (
-            $loan->status === RoomLoanStatus::NeedsRevision->value
-            && $loan->revision_stage === RoomLoan::REVISION_STAGE_INITIAL
-        ) {
-            return false;
-        }
-
         return true;
     }
 

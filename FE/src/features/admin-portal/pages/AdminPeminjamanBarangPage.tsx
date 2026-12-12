@@ -65,7 +65,6 @@ export function AdminPeminjamanBarangPage() {
     initialState.records,
   );
   const [search, setSearch] = useState('');
-  const [pjPage, setPjPage] = useState(1);
   const [orgPage, setOrgPage] = useState(1);
   const [selectedLoanId, setSelectedLoanId] = useState<string | null>(null);
 
@@ -149,13 +148,6 @@ export function AdminPeminjamanBarangPage() {
     page: number;
     setPage: (page: number) => void;
   }[] = [
-    {
-      title: 'Peminjaman dari PJ Mahasiswa',
-      role: 'pj_mahasiswa',
-      loans: filtered.filter((item) => item.borrowerType === 'pj_mahasiswa'),
-      page: pjPage,
-      setPage: setPjPage,
-    },
     {
       title: 'Peminjaman dari Organisasi',
       role: 'organisasi_mahasiswa',
@@ -246,7 +238,6 @@ export function AdminPeminjamanBarangPage() {
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);
-              setPjPage(1);
               setOrgPage(1);
             }}
           />

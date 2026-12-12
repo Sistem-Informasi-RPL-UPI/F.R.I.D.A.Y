@@ -13,7 +13,7 @@ import {
   AdminWorkspaceLayout,
   AccountManagementPage,
   ChangePasswordPage,
-  EmailVerificationPage,
+  CompleteProfilePage,
   ForgotPasswordPage,
   LoginPage,
   ProtectedRoute,
@@ -35,7 +35,6 @@ import { LoansPage } from '../features/loans';
 import { ActivityLogPage } from '../features/activity-log';
 import {
   MahasiswaDashboardPage,
-  PeminjamanBarangPage,
   PengaturanAkunPage,
   RiwayatPeminjamanPage,
 } from '../features/mahasiswa';
@@ -62,22 +61,42 @@ import { SchedulingPage } from '../features/scheduling';
 import { JadwalProvider } from '../shared/jadwal';
 import { Button, Navbar } from '../shared/ui';
 
-function PeminjamanBarangRoute() {
+function isOrganizationAccount(role: string | null | undefined): boolean {
+  return role === 'organization' || role === 'organisasi';
+}
+
+function RoleHomeRoute() {
   const auth = useAuth();
-  const route =
-    auth.data?.role === 'organization'
-      ? '/organisasi/peminjaman-barang'
-      : '/pj/peminjaman-barang';
+  const route = isOrganizationAccount(auth.data?.role) ? '/organisasi' : '/pj';
 
   return <Navigate to={route} replace />;
 }
 
+function RoleSubRoute({ subpath }: { subpath: string }) {
+  const auth = useAuth();
+  if (isOrganizationAccount(auth.data?.role)) {
+    const target =
+      subpath === 'ruangan' ? '/organisasi' : `/organisasi/${subpath}`;
+    return <Navigate to={target} replace />;
+  }
+
+  return <Navigate to={`/pj/${subpath}`} replace />;
+}
+
+function PeminjamanBarangRoute() {
+  const auth = useAuth();
+  if (isOrganizationAccount(auth.data?.role)) {
+    return <Navigate to="/organisasi?jenis=barang" replace />;
+  }
+
+  return <Navigate to="/unauthorized" replace />;
+}
+
 function RiwayatPeminjamanRoute() {
   const auth = useAuth();
-  const route =
-    auth.data?.role === 'organization'
-      ? '/organisasi/riwayat-peminjaman'
-      : '/pj/riwayat-peminjaman';
+  const route = isOrganizationAccount(auth.data?.role)
+    ? '/organisasi/pengajuan?tab=completed'
+    : '/pj/riwayat-peminjaman';
 
   return <Navigate to={route} replace />;
 }
@@ -89,7 +108,7 @@ export function App() {
   const isAuthRoute =
     location.pathname === '/login' ||
     location.pathname === '/register' ||
-    location.pathname === '/verify-email' ||
+    location.pathname === '/complete-profile' ||
     location.pathname === '/forgot-password' ||
     location.pathname === '/reset-password' ||
     location.pathname === '/unauthorized';
@@ -145,6 +164,10 @@ export function App() {
       )}
 
       <Routes>
+        <Route element={<ProtectedRoute />}>
+          <Route path="/complete-profile" element={<CompleteProfilePage />} />
+        </Route>
+
         <Route
           element={
             <ProtectedRoute
@@ -160,84 +183,62 @@ export function App() {
             />
           }
         >
+          <Route index element={<RoleHomeRoute />} />
+          <Route path="user" element={<RoleHomeRoute />} />
+          <Route path="user/*" element={<RoleHomeRoute />} />
+          <Route
+            path="peminjaman-barang/*"
+            element={<PeminjamanBarangRoute />}
+          />
+          <Route
+            path="riwayat-peminjaman/*"
+            element={<RiwayatPeminjamanRoute />}
+          />
+          <Route
+            path="peminjaman-ruangan"
+            element={<RoleSubRoute subpath="ruangan" />}
+          />
+          <Route
+            path="log-aktivitas"
+            element={<RoleSubRoute subpath="log-aktivitas" />}
+          />
+          <Route
+            path="pengaturan-akun"
+            element={<RoleSubRoute subpath="pengaturan-akun" />}
+          />
+          <Route
+            path="ubah-kata-sandi"
+            element={<RoleSubRoute subpath="ubah-kata-sandi" />}
+          />
+        </Route>
+
+        <Route
+          element={
+            <ProtectedRoute
+              allowedRoles={[
+                'student',
+                'pj_mata_kuliah',
+                'super_admin',
+                'sarpras',
+                'admin',
+              ]}
+            />
+          }
+        >
           <Route element={<StudentWorkspaceLayout />}>
-            <Route path="user" element={<Navigate to="/pj" replace />} />
-            <Route index element={<Navigate to="/pj" replace />} />
             <Route path="pj" element={<MahasiswaDashboardPage />} />
             <Route path="pj/" element={<MahasiswaDashboardPage />} />
-            <Route path="organisasi" element={<MahasiswaDashboardPage />} />
-            <Route path="organisasi/" element={<MahasiswaDashboardPage />} />
-            <Route
-              path="pj/peminjaman-barang"
-              element={
-                <PeminjamanBarangPage key="pj" verifiedRole="pj_mahasiswa" />
-              }
-            />
-            <Route
-              path="organisasi/peminjaman-barang"
-              element={
-                <PeminjamanBarangPage
-                  key="organisasi"
-                  verifiedRole="organisasi_mahasiswa"
-                />
-              }
-            />
             <Route
               path="pj/peminjaman-ruangan"
               element={<Navigate to="/pj/ruangan" replace />}
             />
             <Route
-              path="organisasi/peminjaman-ruangan"
-              element={<Navigate to="/organisasi/ruangan" replace />}
-            />
-            <Route
               path="pj/riwayat-peminjaman"
               element={<RiwayatPeminjamanPage />}
             />
-            <Route
-              path="organisasi/riwayat-peminjaman"
-              element={<RiwayatPeminjamanPage />}
-            />
             <Route path="pj/log-aktivitas" element={<ActivityLogPage />} />
-            <Route
-              path="organisasi/log-aktivitas"
-              element={<ActivityLogPage />}
-            />
             <Route path="pj/pengaturan-akun" element={<PengaturanAkunPage />} />
-            <Route
-              path="organisasi/pengaturan-akun"
-              element={<PengaturanAkunPage />}
-            />
             <Route path="pj/ubah-kata-sandi" element={<ChangePasswordPage />} />
-            <Route
-              path="organisasi/ubah-kata-sandi"
-              element={<ChangePasswordPage />}
-            />
-            <Route path="user/*" element={<Navigate to="/pj" replace />} />
-            <Route
-              path="peminjaman-barang/*"
-              element={<PeminjamanBarangRoute />}
-            />
-            <Route
-              path="riwayat-peminjaman/*"
-              element={<RiwayatPeminjamanRoute />}
-            />
-            <Route
-              path="peminjaman-ruangan"
-              element={<Navigate to="/pj/ruangan" replace />}
-            />
-            <Route
-              path="log-aktivitas"
-              element={<Navigate to="/pj/log-aktivitas" replace />}
-            />
-            <Route
-              path="pengaturan-akun"
-              element={<Navigate to="/pj/pengaturan-akun" replace />}
-            />
-            <Route
-              path="ubah-kata-sandi"
-              element={<Navigate to="/pj/ubah-kata-sandi" replace />}
-            />
           </Route>
         </Route>
 
@@ -260,29 +261,48 @@ export function App() {
           <Route path="gabung" element={<PjMergeInboxPage />} />
         </Route>
 
-        {/* Portal Organisasi */}
+        {/* Portal Organisasi Terpadu */}
         <Route
-          path="/organisasi"
           element={
-            <RoleGuard
-              allowedRoles={['organisasi', 'organization']}
-              demoRole="organisasi"
-            >
-              <OrganisasiLayout />
-            </RoleGuard>
+            <ProtectedRoute allowedRoles={['organization', 'organisasi']} />
           }
         >
-          <Route path="ruangan" element={<OrganisasiRoomSelectionPage />} />
-          <Route path="pengajuan" element={<OrganisasiLoansPage />} />
-          <Route
-            path="pengajuan/:loanId/bukti"
-            element={<OrganisasiApprovalProofPage />}
-          />
+          <Route path="/organisasi" element={<OrganisasiLayout />}>
+            <Route index element={<OrganisasiRoomSelectionPage />} />
+            <Route
+              path="ruangan"
+              element={<Navigate to="/organisasi" replace />}
+            />
+            <Route
+              path="peminjaman-ruangan"
+              element={<Navigate to="/organisasi" replace />}
+            />
+            <Route
+              path="peminjaman-barang"
+              element={<Navigate to="/organisasi?jenis=barang" replace />}
+            />
+            <Route path="pengajuan" element={<OrganisasiLoansPage />} />
+            <Route
+              path="pengajuan/:loanId/bukti"
+              element={<OrganisasiApprovalProofPage />}
+            />
+            <Route
+              path="riwayat-peminjaman"
+              element={
+                <Navigate to="/organisasi/pengajuan?tab=completed" replace />
+              }
+            />
+            <Route path="pengaturan-akun" element={<PengaturanAkunPage />} />
+            <Route path="ubah-kata-sandi" element={<ChangePasswordPage />} />
+            <Route path="log-aktivitas" element={<ActivityLogPage />} />
+          </Route>
         </Route>
 
         <Route
           element={
-            <ProtectedRoute allowedRoles={['super_admin', 'sarpras', 'admin']} />
+            <ProtectedRoute
+              allowedRoles={['super_admin', 'sarpras', 'arsip', 'admin']}
+            />
           }
         >
           <Route path="/admin" element={<AdminWorkspaceLayout />}>
@@ -292,10 +312,7 @@ export function App() {
               path="peminjaman-barang"
               element={<AdminPeminjamanBarangPage />}
             />
-            <Route
-              path="peminjaman-ruangan"
-              element={<AdminRoomLoansPage />}
-            />
+            <Route path="peminjaman-ruangan" element={<AdminRoomLoansPage />} />
             <Route
               path="persetujuan-jadwal"
               element={<AdminScheduleApprovalsPage />}
@@ -312,7 +329,9 @@ export function App() {
             <Route path="ubah-kata-sandi" element={<ChangePasswordPage />} />
 
             <Route
-              element={<ProtectedRoute allowedRoles={['super_admin', 'admin']} />}
+              element={
+                <ProtectedRoute allowedRoles={['super_admin', 'admin']} />
+              }
             >
               <Route path="users" element={<AccountManagementPage />} />
               <Route path="dosen" element={<KelolaDosenPage />} />
@@ -342,6 +361,7 @@ export function App() {
                 'student',
                 'organization',
                 'sarpras',
+                'arsip',
                 'super_admin',
               ]}
             />
@@ -356,7 +376,10 @@ export function App() {
 
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
-        <Route path="/verify-email" element={<EmailVerificationPage />} />
+        <Route
+          path="/verify-email"
+          element={<Navigate to="/login" replace />}
+        />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/unauthorized" element={<UnauthorizedPage />} />

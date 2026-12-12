@@ -1,8 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, ArrowUp, Bell, FileCheck2, LogOut } from 'lucide-react';
-import { Link, Outlet, useLocation, useNavigate } from 'react-router';
+import { ArrowUp, Bell, FileCheck2, LogOut } from 'lucide-react';
+import { Outlet, useLocation, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import '../../../shared/campus-map/campusMap.css';
+import { shouldUseBackendApi } from '../../../shared/api/client';
 import { MahasiswaSidebar } from '../../../shared/ui';
 import {
   AUTH_ME_QUERY_KEY,
@@ -11,16 +12,26 @@ import {
   type AuthUser,
 } from '../../auth';
 import { DEMO_ORGANISASI_USER } from '../api/organisasiApi';
+import { resolveOrgProfileIdentity } from '../utils/orgProfileIdentity';
 import '../styles/organisasiPortal.css';
 
 function getPageTitle(pathname: string): string {
   if (pathname.includes('/bukti')) {
-    return 'Bukti Persetujuan Ruangan';
+    return 'Bukti Arsip Digital Peminjaman';
   }
   if (pathname.startsWith('/organisasi/pengajuan')) {
-    return 'Status Pengajuan & Unggah SIK';
+    return 'Status Pengajuan, Dokumen Final & Arsip';
   }
-  return 'Peminjaman Ruangan Organisasi';
+  if (pathname.startsWith('/organisasi/pengaturan-akun')) {
+    return 'Pengaturan Profil Organisasi';
+  }
+  if (pathname.startsWith('/organisasi/ubah-kata-sandi')) {
+    return 'Ubah Kata Sandi';
+  }
+  if (pathname.startsWith('/organisasi/log-aktivitas')) {
+    return 'Log Aktivitas';
+  }
+  return 'Kalender & Pengajuan Ormawa';
 }
 
 function getInitials(name: string): string {
@@ -35,16 +46,17 @@ function LiveOrganisasiLayout({ user }: { user: AuthUser }) {
   const navigate = useNavigate();
 
   const currentTitle = getPageTitle(location.pathname);
+  const identity = resolveOrgProfileIdentity(user);
 
   const orgStatusCard = (
     <div className="mhs-help-card">
       <div className="mhs-help-card__icon" aria-hidden="true">
         <FileCheck2 size={16} strokeWidth={2} />
       </div>
-      <div className="mhs-help-card__title">Alur Hybrid SIK</div>
+      <div className="mhs-help-card__title">Alur Peminjaman Ormawa</div>
       <div className="mhs-help-card__desc">
-        Ajukan SPM → unduh Surat Pengantar → urus SIK ke arsip &amp; akademik
-        offline → unggah scan SIK.
+        Cek kalender, pilih ruangan/barang, urus tanda tangan &amp; cap manual,
+        lalu unggah dokumen final untuk diverifikasi Bagian Arsip.
       </div>
       <button
         type="button"
@@ -59,6 +71,7 @@ function LiveOrganisasiLayout({ user }: { user: AuthUser }) {
   return (
     <div className="mhs-container">
       <MahasiswaSidebar
+        rolePrefix="organisasi"
         portalSubtitle="Portal Organisasi / Ormawa"
         visibleGroups={['organisasi']}
         statusCard={orgStatusCard}
@@ -75,17 +88,6 @@ function LiveOrganisasiLayout({ user }: { user: AuthUser }) {
           </div>
 
           <div className="mhs-header__right">
-            <Link
-              to="/"
-              className="mhs-header__admin-link"
-              aria-label="Kembali ke Beranda"
-            >
-              <span className="mhs-header__admin-badge">
-                <ArrowLeft size={14} strokeWidth={2} aria-hidden="true" />
-                <span>Beranda</span>
-              </span>
-            </Link>
-
             <button
               type="button"
               className="mhs-header__icon-btn"
@@ -97,12 +99,24 @@ function LiveOrganisasiLayout({ user }: { user: AuthUser }) {
 
             <div className="mhs-header__profile">
               <div className="mhs-header__avatar" aria-hidden="true">
-                {getInitials(user.name)}
+                {identity.logoUrl ? (
+                  <img
+                    src={identity.logoUrl}
+                    alt={identity.organizationName}
+                    width={36}
+                    height={36}
+                    className="mhs-header__avatar-img"
+                  />
+                ) : (
+                  getInitials(identity.organizationName)
+                )}
               </div>
               <div className="mhs-header__user-info">
-                <span className="mhs-header__user-name">{user.name}</span>
+                <span className="mhs-header__user-name">
+                  {identity.organizationName}
+                </span>
                 <span className="mhs-header__user-meta">
-                  Organisasi • {user.nim_nip ?? user.email}
+                  Ormawa • {identity.organizationCode} • PIC: {identity.picName}
                 </span>
               </div>
             </div>
@@ -129,7 +143,7 @@ function LiveOrganisasiLayout({ user }: { user: AuthUser }) {
 
 function OrgLogoutButton() {
   const navigate = useNavigate();
-  if (!import.meta.env.VITE_API_ORIGIN) {
+  if (!shouldUseBackendApi()) {
     return (
       <button
         type="button"
@@ -185,13 +199,18 @@ export function OrganisasiLayout({
 }: {
   overrideUser?: AuthUser;
 }) {
+  const queryClient = useQueryClient();
+  const cachedUser = queryClient.getQueryData<AuthUser | null>(
+    AUTH_ME_QUERY_KEY,
+  );
+
   if (overrideUser) {
     return <LiveOrganisasiLayout user={overrideUser} />;
   }
 
-  if (import.meta.env.VITE_API_ORIGIN) {
+  if (shouldUseBackendApi()) {
     return <BackendOrganisasiLayout />;
   }
 
-  return <LiveOrganisasiLayout user={DEMO_ORGANISASI_USER} />;
+  return <LiveOrganisasiLayout user={cachedUser ?? DEMO_ORGANISASI_USER} />;
 }

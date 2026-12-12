@@ -2,6 +2,8 @@ import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   buildDayTimeSlots,
+  buildFilteredCoursesCsv,
+  buildFilteredCoursesXlsx,
   buildFullMatrixXlsx,
   buildKaprodiTemplateXlsx,
   buildKbkNightTimeSlots,
@@ -792,7 +794,8 @@ describe('PRD Mind Mapping Jadwal 2023/2024 (v1.3) shared utilities', () => {
 
     expect(entries['xl/workbook.xml']).toContain('Matriks Jadwal');
     expect(entries['xl/workbook.xml']).toContain('KBK Malam Online');
-    expect(entries['xl/workbook.xml']).toContain('Rincian MK');
+    expect(entries['xl/workbook.xml']).not.toContain('Rincian MK');
+    expect(entries['xl/worksheets/sheet3.xml']).toBeUndefined();
 
     const sheet1 = entries['xl/worksheets/sheet1.xml'] ?? '';
     const sheet2 = entries['xl/worksheets/sheet2.xml'] ?? '';
@@ -814,24 +817,142 @@ describe('PRD Mind Mapping Jadwal 2023/2024 (v1.3) shared utilities', () => {
     // Placed course appears in Sheet 1 with vertical merge
     expect(sheet1).toContain(regularCourse.kode);
     expect(sheet1).toContain(`<mergeCell ref="D4:D${3 + regularCourse.sks}"/>`);
+  });
 
-    // Sheet 3 (Rincian MK) starts with Hari, Jam, Ruang, Kode MK, Nama Mata Kuliah
-    const sheet3 = entries['xl/worksheets/sheet3.xml'] ?? '';
-    expect(sheet3).toContain(
-      'r="A1" s="1" t="inlineStr"><is><t xml:space="preserve">Hari</t>',
+  it('assigns immutable 8-char PJMK tokens and exports filtered Daftar Mata Kuliah sorted by day & time as CSV & XLSX', async () => {
+    const firstMount = renderHook(() => useJadwalStore(), {
+      wrapper: JadwalProvider,
+    });
+
+    // Add a manual course with split classes plus another afternoon course to test chronological sorting
+    act(() => {
+      firstMount.result.current.addManualCourse({
+        prodi: 'RPL',
+        kode: 'RL998',
+        nama: 'Arsitektur Enterprise',
+        sks: 2,
+        semester: '5',
+        kelas: '5C',
+        kodeDosen1: 'DSN001',
+        kebutuhanRuang: 'Ruang Kelas Biasa',
+      });
+    });
+    act(() => {
+      firstMount.result.current.addManualCourse({
+        prodi: 'RPL',
+        kode: 'RL999',
+        nama: 'Proyek Perangkat Lunak',
+        sks: 3,
+        semester: '5',
+        kelas: '5A, 5B',
+        kodeDosen1: 'DSN001',
+        kebutuhanRuang: 'Ruang Kelas Biasa',
+      });
+    });
+
+    const initialCourses = firstMount.result.current.readyCourses;
+    const tokenSet = new Set(initialCourses.map((c) => c.pjmkToken));
+    expect(tokenSet.size).toBe(initialCourses.length);
+    for (const token of tokenSet) {
+      expect(token).toMatch(/^[A-HJ-NP-Z2-9]{8}$/);
+    }
+
+    const tokenSnapshot = new Map(
+      initialCourses.map((c) => [c.id, c.pjmkToken]),
     );
-    expect(sheet3).toContain(
-      'r="B1" s="1" t="inlineStr"><is><t xml:space="preserve">Jam</t>',
+
+    // Place RL998 on SENIN afternoon (pos 7) and RL999 (5A) on SELASA morning (pos 1); RL301 is already SENIN pos 1; RL999 (5B) stays parked
+    const rl998 = initialCourses.find((c) => c.kode === 'RL998')!;
+    const rl999A = initialCourses.find(
+      (c) => c.kode === 'RL999' && c.kelas === '5A',
+    )!;
+    const rl999B = initialCourses.find(
+      (c) => c.kode === 'RL999' && c.kelas === '5B',
+    )!;
+    act(() => {
+      firstMount.result.current.placeCourse(rl998.id, [
+        { day: 'SENIN', room: 2, pos: 7, len: 2 },
+      ]);
+      firstMount.result.current.placeCourse(rl999A.id, [
+        { day: 'SELASA', room: 1, pos: 1, len: 3 },
+      ]);
+    });
+
+    for (const c of firstMount.result.current.readyCourses) {
+      expect(c.pjmkToken).toBe(tokenSnapshot.get(c.id));
+    }
+
+    // Remounting reads from localStorage and preserves identical tokens
+    firstMount.unmount();
+    const secondMount = renderHook(() => useJadwalStore(), {
+      wrapper: JadwalProvider,
+    });
+    const rplCourses = secondMount.result.current.readyCourses.filter(
+      (c) => c.prodi === 'RPL',
     );
-    expect(sheet3).toContain(
-      'r="C1" s="1" t="inlineStr"><is><t xml:space="preserve">Ruang</t>',
+    for (const c of rplCourses) {
+      expect(c.pjmkToken).toBe(tokenSnapshot.get(c.id));
+    }
+
+    // Verify CSV header order (11 columns, SKS kept, Status removed) and chronological row order:
+    // 1) RL301 (SENIN pos 1) -> 2) RL998 (SENIN pos 7) -> 3) RL999 5A (SELASA pos 1) -> 4) RL999 5B (unscheduled)
+    const csv = buildFilteredCoursesCsv(rplCourses);
+    const csvLines = csv.replace(/^\uFEFF/, '').split('\r\n');
+    expect(csvLines[0]).toBe(
+      'Hari;Jam;Ruang;Kode MK;Nama Mata Kuliah;SKS;Semester;Kelas;Dosen 1;Dosen 2;Token',
     );
-    expect(sheet3).toContain(
-      'r="D1" s="1" t="inlineStr"><is><t xml:space="preserve">Kode MK</t>',
+    const exportedOrder = csvLines.slice(1).map((line) => {
+      const cols = line.split(';');
+      expect(cols).toHaveLength(11);
+      return `${cols[0]}|${cols[3]}|${cols[7]}|${cols[10]}`;
+    });
+    expect(exportedOrder).toEqual([
+      `SENIN|RL301|5A|${tokenSnapshot.get(1)}`,
+      `SENIN|RL998|5C|${tokenSnapshot.get(rl998.id)}`,
+      `SELASA|RL999|5A|${tokenSnapshot.get(rl999A.id)}`,
+      `-|RL999|5B|${tokenSnapshot.get(rl999B.id)}`,
+    ]);
+
+    // Verify XLSX structure, freeze panes, autoFilter, 11 headers, chronological order, and token cell
+    const xlsxBytes = buildFilteredCoursesXlsx(rplCourses, 'MK RPL');
+    const entries = await extractZipEntries(xlsxBytes.buffer as ArrayBuffer);
+    expect(entries['xl/workbook.xml']).toContain('name="MK RPL"');
+
+    const sheet1 = entries['xl/worksheets/sheet1.xml'] ?? '';
+    expect(sheet1).toContain(
+      '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>',
     );
-    expect(sheet3).toContain(
-      'r="E1" s="1" t="inlineStr"><is><t xml:space="preserve">Nama Mata Kuliah</t>',
-    );
-    expect(sheet3).toMatch(/<autoFilter ref="A1:M\d+"\/>/);
+    expect(sheet1).toMatch(/<autoFilter ref="A1:K\d+"\/>/);
+
+    const expectedHeaders = [
+      'Hari',
+      'Jam',
+      'Ruang',
+      'Kode MK',
+      'Nama Mata Kuliah',
+      'SKS',
+      'Semester',
+      'Kelas',
+      'Dosen 1',
+      'Dosen 2',
+      'Token',
+    ];
+    expectedHeaders.forEach((header, idx) => {
+      const col = String.fromCharCode(65 + idx);
+      expect(sheet1).toContain(
+        `r="${col}1" s="1" t="inlineStr"><is><t xml:space="preserve">${header}</t>`,
+      );
+    });
+    expect(sheet1).not.toContain('>Status<');
+    for (const c of rplCourses) {
+      expect(sheet1).toContain(`>${c.pjmkToken}<`);
+    }
+    const idxRow2 = sheet1.indexOf('>RL301<');
+    const idxRow3 = sheet1.indexOf('>RL998<');
+    const idxRow4 = sheet1.indexOf(`>${tokenSnapshot.get(rl999A.id)}<`);
+    const idxRow5 = sheet1.indexOf(`>${tokenSnapshot.get(rl999B.id)}<`);
+    expect(idxRow2).toBeLessThan(idxRow3);
+    expect(idxRow3).toBeLessThan(idxRow4);
+    expect(idxRow4).toBeLessThan(idxRow5);
   });
 });

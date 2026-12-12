@@ -1,52 +1,102 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRef, useState, type FormEvent } from 'react';
+import {
+  Globe,
+  Loader2,
+  RotateCcw,
+  Search,
+  UserPlus,
+  Users,
+} from 'lucide-react';
+import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
+import { ConfirmDialog } from '@/shared/components';
 import {
   ApiError,
   apiRequest,
   ensureCsrfCookie,
 } from '../../../shared/api/client';
-import { Alert, Button, Card, FormField, Input } from '../../../shared/ui';
-import type { AuthUser } from '../api/authApi';
+import {
+  Alert,
+  Badge,
+  Button,
+  FormField,
+  Input,
+  Pagination,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from '../../../shared/ui';
+import type {
+  AccountListResponse,
+  AuthUser,
+  UniversityDomain,
+} from '../api/authApi';
+import { InviteAccountDialog } from '../components/InviteAccountDialog';
+import {
+  ACCOUNT_ROLE_OPTIONS,
+  getAccountRoleMeta,
+  type ManagedAccountRole,
+} from '../data/accountRoles';
+import { useAuth } from '../hooks/useAuth';
+import '../styles/accountManagement.css';
 
-interface UniversityDomain {
-  id: number | null;
-  domain: string;
-  is_active: boolean;
-  source: 'environment' | 'database';
-}
+type RoleFilter = 'all' | ManagedAccountRole;
 
-interface AccountInput {
-  name: string;
-  email: string;
-  role: AuthUser['role'];
-  phone?: string;
-  organization?: {
-    code: string;
-    name: string;
-    faculty?: string;
-    logo_url?: string;
-    contact_email?: string;
-    contact_phone?: string;
-  };
-}
+const roleFilterOptions = [
+  { value: 'all' as const, label: 'Semua jenis akun' },
+  ...ACCOUNT_ROLE_OPTIONS.map(({ role, shortLabel }) => ({
+    value: role,
+    label: shortLabel,
+  })),
+];
 
+const PAGE_SIZE = 25;
 const accountKey = ['auth', 'accounts'] as const;
 const domainKey = ['auth', 'university-domains'] as const;
 
+function getAccountStatus(user: AuthUser): {
+  label: string;
+  tone: 'success' | 'accent' | 'secondary' | 'danger';
+} {
+  if (!user.is_active) {
+    return { label: 'Nonaktif', tone: 'danger' };
+  }
+  if (!user.activated_at) {
+    return { label: 'Menunggu Aktivasi', tone: 'accent' };
+  }
+  if (user.profile_completed_at === null) {
+    return { label: 'Menunggu Profil', tone: 'secondary' };
+  }
+  return { label: 'Aktif', tone: 'success' };
+}
+
 export function AccountManagementPage() {
+  const auth = useAuth();
   const queryClient = useQueryClient();
-  const accountFormRef = useRef<HTMLFormElement | null>(null);
   const domainFormRef = useRef<HTMLFormElement | null>(null);
-  const [role, setRole] =
-    useState<Exclude<AuthUser['role'], null>>('organization');
-  const [formError, setFormError] = useState<string | null>(null);
+
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [roleFilter, setRoleFilter] = useState<RoleFilter>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [domainError, setDomainError] = useState<string | null>(null);
+  const [resendingUserId, setResendingUserId] = useState<number | null>(null);
+  const [accountToDelete, setAccountToDelete] = useState<AuthUser | null>(null);
+
   const accounts = useQuery({
     queryKey: accountKey,
     queryFn: ({ signal }) =>
-      apiRequest<{ data: AuthUser[] }>('/api/v1/auth/users', { signal }),
+      apiRequest<AccountListResponse>('/api/v1/auth/users', { signal }),
     retry: false,
   });
+
   const domains = useQuery({
     queryKey: domainKey,
     queryFn: ({ signal }) =>
@@ -56,27 +106,7 @@ export function AccountManagementPage() {
       ),
     retry: false,
   });
-  const createAccount = useMutation({
-    mutationFn: async (input: AccountInput) => {
-      await ensureCsrfCookie();
-      return apiRequest('/api/v1/auth/users', {
-        method: 'POST',
-        body: JSON.stringify(input),
-      });
-    },
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: accountKey });
-      setFormError(null);
-      accountFormRef.current?.reset();
-      toast.success(
-        'Akun berhasil dibuat dan instruksi aktivasi telah dikirim.',
-      );
-    },
-    onError: (error) =>
-      setFormError(
-        error instanceof ApiError ? error.message : 'Akun tidak dapat dibuat.',
-      ),
-  });
+
   const addDomainMutation = useMutation({
     mutationFn: async (domain: string) => {
       await ensureCsrfCookie();
@@ -87,17 +117,19 @@ export function AccountManagementPage() {
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: domainKey });
-      setFormError(null);
+      setDomainError(null);
       domainFormRef.current?.reset();
       toast.success('Domain universitas berhasil ditambahkan.');
     },
-    onError: (error) =>
-      setFormError(
+    onError: (error) => {
+      const message =
         error instanceof ApiError
           ? error.message
-          : 'Domain tidak dapat ditambahkan.',
-      ),
+          : 'Domain tidak dapat ditambahkan.';
+      setDomainError(message);
+    },
   });
+
   const toggleDomainMutation = useMutation({
     mutationFn: async ({
       domain,
@@ -117,16 +149,18 @@ export function AccountManagementPage() {
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: domainKey });
-      setFormError(null);
+      setDomainError(null);
       toast.success('Status domain berhasil diperbarui.');
     },
-    onError: (error) =>
-      setFormError(
+    onError: (error) => {
+      const message =
         error instanceof ApiError
           ? error.message
-          : 'Domain tidak dapat diperbarui.',
-      ),
+          : 'Domain tidak dapat diperbarui.';
+      setDomainError(message);
+    },
   });
+
   const statusMutation = useMutation({
     mutationFn: async ({
       userId,
@@ -143,303 +177,572 @@ export function AccountManagementPage() {
     },
     onSuccess: async (_, variables) => {
       await queryClient.invalidateQueries({ queryKey: accountKey });
-      setFormError(null);
+      setActionError(null);
       toast.success(
         variables.active
           ? 'Akun berhasil diaktifkan.'
           : 'Akun berhasil dinonaktifkan.',
       );
     },
-    onError: (error) =>
-      setFormError(
+    onError: (error) => {
+      const message =
         error instanceof ApiError
           ? error.message
-          : 'Status akun tidak dapat diperbarui.',
-      ),
+          : 'Status akun tidak dapat diperbarui.';
+      setActionError(message);
+    },
   });
 
-  function submitAccount(event: FormEvent<HTMLFormElement>): void {
-    event.preventDefault();
-    const formData = new FormData(event.currentTarget);
-    const input: AccountInput = {
-      name: String(formData.get('name') ?? ''),
-      email: String(formData.get('email') ?? ''),
-      role,
-      phone: String(formData.get('phone') ?? '') || undefined,
-    };
-    if (role === 'organization') {
-      input.organization = {
-        code: String(formData.get('organization_code') ?? ''),
-        name: String(formData.get('organization_name') ?? ''),
-        faculty: String(formData.get('faculty') ?? '') || undefined,
-        logo_url: String(formData.get('logo_url') ?? '') || undefined,
-        contact_email: String(formData.get('contact_email') ?? '') || undefined,
-        contact_phone: String(formData.get('contact_phone') ?? '') || undefined,
-      };
-    }
-    createAccount.mutate(input);
-  }
+  const resendInviteMutation = useMutation({
+    mutationFn: async (userId: number) => {
+      setResendingUserId(userId);
+      await ensureCsrfCookie();
+      return apiRequest(`/api/v1/auth/users/${userId}/resend-invite`, {
+        method: 'POST',
+      });
+    },
+    onSuccess: () => {
+      setActionError(null);
+      toast.success('Tautan aktivasi berhasil dikirim ulang.');
+    },
+    onError: (error) => {
+      const message =
+        error instanceof ApiError
+          ? error.message
+          : 'Tautan aktivasi tidak dapat dikirim ulang.';
+      setActionError(message);
+    },
+    onSettled: () => {
+      setResendingUserId(null);
+    },
+  });
 
-  function submitDomain(event: FormEvent<HTMLFormElement>): void {
-    event.preventDefault();
-    const domain = new FormData(event.currentTarget).get('domain');
-    if (typeof domain === 'string') {
-      addDomainMutation.mutate(domain.toLowerCase().trim());
-    }
-  }
+  const deleteAccountMutation = useMutation({
+    mutationFn: async (userId: number) => {
+      await ensureCsrfCookie();
+      await apiRequest(`/api/v1/auth/users/${userId}`, { method: 'DELETE' });
+    },
+    onSuccess: async () => {
+      setAccountToDelete(null);
+      setActionError(null);
+      await queryClient.invalidateQueries({ queryKey: accountKey });
+      toast.success('Akun berhasil dihapus.');
+    },
+    onError: (error) => {
+      toast.error(
+        error instanceof ApiError ? error.message : 'Akun tidak dapat dihapus.',
+      );
+    },
+  });
+
+  const isAccountMutating =
+    statusMutation.isPending ||
+    resendInviteMutation.isPending ||
+    deleteAccountMutation.isPending;
+
+  const allAccounts = useMemo(() => accounts.data?.data ?? [], [accounts.data]);
+
+  const filteredAccounts = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    return allAccounts.filter((user) => {
+      if (
+        roleFilter !== 'all' &&
+        getAccountRoleMeta(user.role).role !== roleFilter
+      ) {
+        return false;
+      }
+      if (!query) {
+        return true;
+      }
+      const haystack = [
+        user.name,
+        user.email,
+        user.nim_nip ?? '',
+        user.organization?.code ?? '',
+        user.organization?.name ?? '',
+      ]
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(query);
+    });
+  }, [allAccounts, roleFilter, searchQuery]);
+
+  const pageCount = Math.max(1, Math.ceil(filteredAccounts.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, pageCount);
+  const pagedAccounts = useMemo(() => {
+    const start = (safePage - 1) * PAGE_SIZE;
+    return filteredAccounts.slice(start, start + PAGE_SIZE);
+  }, [filteredAccounts, safePage]);
+
+  const activeDomainList = useMemo(
+    () =>
+      (domains.data?.data ?? [])
+        .filter((item) => item.is_active)
+        .map((item) => item.domain),
+    [domains.data],
+  );
 
   const isDomainMutating =
     addDomainMutation.isPending || toggleDomainMutation.isPending;
 
+  const hasActiveFilter = roleFilter !== 'all' || searchQuery.trim() !== '';
+
+  function submitDomain(event: FormEvent<HTMLFormElement>): void {
+    event.preventDefault();
+    setDomainError(null);
+    const domain = new FormData(event.currentTarget).get('domain');
+    if (typeof domain === 'string') {
+      const normalized = domain.toLowerCase().trim();
+      if (!normalized) {
+        setDomainError('Nama domain universitas wajib diisi.');
+        return;
+      }
+      addDomainMutation.mutate(normalized);
+    }
+  }
+
+  function resetFilters(): void {
+    setRoleFilter('all');
+    setSearchQuery('');
+    setCurrentPage(1);
+  }
+
   return (
-    <main style={{ display: 'grid', gap: '1.5rem' }}>
-      <section>
-        <h1>Manajemen akun</h1>
-        <p>
-          Buat akun terkelola, atur akses, dan kelola domain email universitas.
-        </p>
-      </section>
-      {formError ? (
-        <Alert tone="danger" role="alert">
-          {formError}
-        </Alert>
-      ) : null}
-      <Card>
-        <h2>Buat akun</h2>
-        <form
-          ref={accountFormRef}
-          onSubmit={submitAccount}
-          style={{ display: 'grid', gap: '1rem' }}
+    <div className="acc-page">
+      <header className="acc-header">
+        <div className="acc-header__text">
+          <span className="acc-header__eyebrow">Administrasi Identitas</span>
+          <h2 className="acc-header__title">Manajemen Akun</h2>
+          <p className="acc-header__desc">
+            Kelola akun terundang untuk PJ Mata Kuliah, Ormawa, Petugas Sarpras,
+            dan Admin Utama beserta whitelist domain email universitas.
+          </p>
+        </div>
+
+        <Button
+          type="button"
+          variant="primary"
+          size="md"
+          onClick={() => setInviteOpen(true)}
         >
-          <FormField id="account-name" label="Nama">
-            <Input
-              id="account-name"
-              name="name"
-              required
-              maxLength={255}
-              disabled={createAccount.isPending}
-            />
-          </FormField>
-          <FormField id="account-email" label="Email">
-            <Input
-              id="account-email"
-              name="email"
-              type="email"
-              required
-              maxLength={255}
-              disabled={createAccount.isPending}
-            />
-          </FormField>
-          <FormField id="account-role" label="Jenis akun">
-            <select
-              id="account-role"
-              value={role}
-              onChange={(event) =>
-                setRole(event.target.value as Exclude<AuthUser['role'], null>)
-              }
-              disabled={createAccount.isPending}
-            >
-              <option value="student">Mahasiswa</option>
-              <option value="organization">Ormawa</option>
-              <option value="sarpras">Sarpras</option>
-              <option value="super_admin">Admin Utama</option>
-            </select>
-          </FormField>
-          <FormField id="account-phone" label="Nomor kontak">
-            <Input
-              id="account-phone"
-              name="phone"
-              type="tel"
-              maxLength={24}
-              disabled={createAccount.isPending}
-            />
-          </FormField>
-          {role === 'organization' ? (
-            <fieldset style={{ display: 'grid', gap: '1rem' }}>
-              <legend>Profil organisasi</legend>
-              <FormField id="organization-code" label="Kode organisasi">
-                <Input
-                  id="organization-code"
-                  name="organization_code"
-                  required
-                  maxLength={64}
-                  disabled={createAccount.isPending}
-                />
-              </FormField>
-              <FormField id="organization-name" label="Nama organisasi">
-                <Input
-                  id="organization-name"
-                  name="organization_name"
-                  required
-                  maxLength={255}
-                  disabled={createAccount.isPending}
-                />
-              </FormField>
-              <FormField id="organization-faculty" label="Fakultas">
-                <Input
-                  id="organization-faculty"
-                  name="faculty"
-                  maxLength={255}
-                  disabled={createAccount.isPending}
-                />
-              </FormField>
-              <FormField id="organization-logo" label="URL logo">
-                <Input
-                  id="organization-logo"
-                  name="logo_url"
-                  type="url"
-                  maxLength={2048}
-                  disabled={createAccount.isPending}
-                />
-              </FormField>
-              <FormField id="organization-contact-email" label="Email kontak">
-                <Input
-                  id="organization-contact-email"
-                  name="contact_email"
-                  type="email"
-                  maxLength={255}
-                  disabled={createAccount.isPending}
-                />
-              </FormField>
-              <FormField id="organization-contact-phone" label="Telepon kontak">
-                <Input
-                  id="organization-contact-phone"
-                  name="contact_phone"
-                  type="tel"
-                  maxLength={24}
-                  disabled={createAccount.isPending}
-                />
-              </FormField>
-            </fieldset>
-          ) : null}
-          <Button type="submit" disabled={createAccount.isPending}>
-            {createAccount.isPending
-              ? 'Membuat akun…'
-              : 'Buat akun dan kirim instruksi'}
-          </Button>
-        </form>
-      </Card>
-      <Card>
-        <h2>Akun terdaftar</h2>
-        {accounts.isPending ? <p role="status">Memuat akun…</p> : null}
-        {accounts.isError ? (
-          <Alert tone="danger">Daftar akun tidak dapat dimuat.</Alert>
-        ) : null}
-        {accounts.data ? (
-          <div style={{ overflowX: 'auto' }}>
-            <table>
-              <thead>
-                <tr>
-                  <th>Nama</th>
-                  <th>Email</th>
-                  <th>Role</th>
-                  <th>Status</th>
-                  <th>Aksi</th>
-                </tr>
-              </thead>
-              <tbody>
-                {accounts.data.data.map((user) => (
-                  <tr key={user.id}>
-                    <td>{user.name}</td>
-                    <td>{user.email}</td>
-                    <td>{user.role}</td>
-                    <td>
-                      {user.is_active
-                        ? user.activated_at
-                          ? 'Aktif'
-                          : 'Menunggu pengaturan password'
-                        : 'Dinonaktifkan'}
-                    </td>
-                    <td>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant={user.is_active ? 'danger' : 'primary'}
-                        disabled={statusMutation.isPending}
-                        onClick={() =>
-                          statusMutation.mutate({
-                            userId: user.id,
-                            active: !user.is_active,
-                          })
-                        }
-                      >
-                        {user.is_active ? 'Nonaktifkan' : 'Aktifkan'}
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : null}
-      </Card>
-      <Card>
-        <h2>Whitelist domain universitas</h2>
-        <form
-          ref={domainFormRef}
-          onSubmit={submitDomain}
-          style={{
-            display: 'flex',
-            gap: '0.75rem',
-            flexWrap: 'wrap',
-            alignItems: 'end',
-          }}
-        >
-          <FormField id="university-domain" label="Domain email">
-            <Input
-              id="university-domain"
-              name="domain"
-              placeholder="domain.universitas"
-              required
-              maxLength={253}
-              disabled={isDomainMutating}
-            />
-          </FormField>
-          <Button type="submit" disabled={isDomainMutating}>
-            {addDomainMutation.isPending ? 'Menyimpan…' : 'Tambahkan domain'}
-          </Button>
-        </form>
-        {domains.isPending ? <p role="status">Memuat domain…</p> : null}
-        {domains.isError ? (
-          <Alert tone="danger">Daftar domain tidak dapat dimuat.</Alert>
-        ) : null}
-        {domains.data ? (
-          <ul>
-            {domains.data.data.map((domain) => (
-              <li
-                key={domain.domain}
-                style={{
-                  display: 'flex',
-                  gap: '1rem',
-                  alignItems: 'center',
-                  marginBlock: '0.5rem',
+          <UserPlus size={16} strokeWidth={2} aria-hidden="true" />
+          <span>Undang Akun</span>
+        </Button>
+      </header>
+
+      <Tabs defaultValue="accounts" className="acc-tabs">
+        <TabsList className="acc-tabs__list" aria-label="Bagian manajemen akun">
+          <TabsTrigger value="accounts" className="acc-tabs__trigger">
+            <Users size={16} strokeWidth={1.75} aria-hidden="true" />
+            <span>Daftar Akun</span>
+            {accounts.data ? (
+              <span className="acc-tabs__count">{allAccounts.length}</span>
+            ) : null}
+          </TabsTrigger>
+          <TabsTrigger value="domains" className="acc-tabs__trigger">
+            <Globe size={16} strokeWidth={1.75} aria-hidden="true" />
+            <span>Domain Universitas</span>
+            {domains.data ? (
+              <span className="acc-tabs__count">{activeDomainList.length}</span>
+            ) : null}
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="accounts" className="acc-card">
+          <div className="acc-toolbar">
+            <div className="acc-search">
+              <Search
+                size={16}
+                strokeWidth={1.75}
+                className="acc-search__icon"
+                aria-hidden="true"
+              />
+              <Input
+                type="search"
+                aria-label="Cari akun"
+                className="acc-search__input"
+                placeholder="Cari nama, email, NIM/NIP, atau organisasi"
+                value={searchQuery}
+                onChange={(event) => {
+                  setSearchQuery(event.target.value);
+                  setCurrentPage(1);
                 }}
+              />
+            </div>
+
+            <Select<RoleFilter>
+              items={roleFilterOptions}
+              value={roleFilter}
+              onValueChange={(value) => {
+                if (value) {
+                  setRoleFilter(value);
+                  setCurrentPage(1);
+                }
+              }}
+            >
+              <SelectTrigger
+                className="acc-role-filter"
+                aria-label="Filter jenis akun"
               >
-                <span>
-                  {domain.domain} —{' '}
-                  {domain.is_active ? 'Diizinkan' : 'Dinonaktifkan'} (
-                  {domain.source === 'environment' ? 'environment' : 'database'}
-                  )
-                </span>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {roleFilterOptions.map(({ value, label }) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {actionError ? (
+            <Alert tone="danger" role="alert">
+              {actionError}
+            </Alert>
+          ) : null}
+
+          {accounts.isPending ? (
+            <div className="acc-skeleton-list" role="status" aria-live="polite">
+              <p className="acc-header__desc">Memuat daftar akun…</p>
+              <div className="acc-skeleton-row" aria-hidden="true" />
+              <div className="acc-skeleton-row" aria-hidden="true" />
+              <div className="acc-skeleton-row" aria-hidden="true" />
+            </div>
+          ) : accounts.isError ? (
+            <div className="acc-error-box">
+              <Alert tone="danger">
+                Daftar akun tidak dapat dimuat. Periksa koneksi lalu coba lagi.
+              </Alert>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void accounts.refetch()}
+              >
+                <RotateCcw size={16} strokeWidth={1.75} aria-hidden="true" />
+                <span>Coba lagi</span>
+              </Button>
+            </div>
+          ) : allAccounts.length === 0 ? (
+            <div className="acc-state">
+              <span className="acc-state__icon">
+                <Users size={20} strokeWidth={1.75} aria-hidden="true" />
+              </span>
+              <h3 className="acc-state__title">Belum ada akun terdaftar</h3>
+              <p className="acc-state__desc">
+                Mulai dengan mengundang PJ Mata Kuliah, Ormawa, atau Petugas
+                Sarpras pertama ke sistem.
+              </p>
+              <Button
+                type="button"
+                variant="primary"
+                size="md"
+                onClick={() => setInviteOpen(true)}
+              >
+                <UserPlus size={16} strokeWidth={2} aria-hidden="true" />
+                <span>Undang Akun</span>
+              </Button>
+            </div>
+          ) : filteredAccounts.length === 0 ? (
+            <div className="acc-state">
+              <span className="acc-state__icon">
+                <Search size={20} strokeWidth={1.75} aria-hidden="true" />
+              </span>
+              <h3 className="acc-state__title">
+                Tidak ada akun yang sesuai filter
+              </h3>
+              <p className="acc-state__desc">
+                Ubah kata kunci pencarian atau pilih jenis akun lain untuk
+                melihat daftar akun.
+              </p>
+              {hasActiveFilter ? (
                 <Button
                   type="button"
+                  variant="outline"
                   size="sm"
-                  variant="secondary"
-                  disabled={isDomainMutating}
-                  onClick={() =>
-                    toggleDomainMutation.mutate({
-                      domain: domain.domain,
-                      is_active: !domain.is_active,
-                    })
-                  }
+                  onClick={resetFilters}
                 >
-                  {domain.is_active ? 'Nonaktifkan' : 'Aktifkan'}
+                  <RotateCcw size={16} strokeWidth={1.75} aria-hidden="true" />
+                  <span>Reset filter</span>
                 </Button>
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </Card>
-    </main>
+              ) : null}
+            </div>
+          ) : (
+            <>
+              <div className="acc-table-wrap">
+                <table className="acc-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Pengguna</th>
+                      <th scope="col">Jenis Akun</th>
+                      <th scope="col">Status</th>
+                      <th scope="col">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pagedAccounts.map((user) => {
+                      const roleMeta = getAccountRoleMeta(user.role);
+                      const status = getAccountStatus(user);
+                      const isSelf = auth.data?.id === user.id;
+
+                      return (
+                        <tr key={user.id}>
+                          <td>
+                            <div className="acc-user-cell">
+                              <span className="acc-user-cell__name">
+                                {user.name}
+                              </span>
+                              <span className="acc-user-cell__email">
+                                {user.email}
+                              </span>
+                              {user.nim_nip || user.organization ? (
+                                <div className="acc-user-cell__meta">
+                                  {user.nim_nip ? (
+                                    <span className="acc-mono">
+                                      {user.role === 'student' ? 'NIM' : 'NIP'}:{' '}
+                                      {user.nim_nip}
+                                    </span>
+                                  ) : null}
+                                  {user.organization ? (
+                                    <span className="acc-mono">
+                                      {user.organization.code} (
+                                      {user.organization.name})
+                                    </span>
+                                  ) : null}
+                                </div>
+                              ) : null}
+                            </div>
+                          </td>
+                          <td data-label="Jenis Akun">
+                            <Badge tone={roleMeta.badgeTone}>
+                              {roleMeta.shortLabel}
+                            </Badge>
+                          </td>
+                          <td data-label="Status">
+                            <Badge tone={status.tone}>{status.label}</Badge>
+                          </td>
+                          <td>
+                            {isSelf ? (
+                              <span className="acc-self-label">Akun Anda</span>
+                            ) : (
+                              <div className="acc-table__actions flex flex-wrap items-center justify-end gap-2">
+                                {user.is_active && !user.activated_at ? (
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    isLoading={resendingUserId === user.id}
+                                    disabled={isAccountMutating}
+                                    onClick={() =>
+                                      resendInviteMutation.mutate(user.id)
+                                    }
+                                  >
+                                    Kirim Ulang Tautan
+                                  </Button>
+                                ) : null}
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant={
+                                    user.is_active ? 'danger' : 'primary'
+                                  }
+                                  disabled={isAccountMutating}
+                                  onClick={() =>
+                                    statusMutation.mutate({
+                                      userId: user.id,
+                                      active: !user.is_active,
+                                    })
+                                  }
+                                >
+                                  {user.is_active ? 'Nonaktifkan' : 'Aktifkan'}
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  aria-label={`Hapus akun ${user.email}`}
+                                  disabled={isAccountMutating}
+                                  onClick={() => setAccountToDelete(user)}
+                                >
+                                  Hapus
+                                </Button>
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {filteredAccounts.length > PAGE_SIZE ? (
+                <Pagination
+                  currentPage={safePage}
+                  totalItems={filteredAccounts.length}
+                  pageSize={PAGE_SIZE}
+                  onPageChange={setCurrentPage}
+                  ariaLabel="Navigasi halaman daftar akun"
+                  itemLabel="akun"
+                />
+              ) : null}
+            </>
+          )}
+        </TabsContent>
+
+        <TabsContent value="domains" className="acc-card">
+          <div className="acc-domain-header">
+            <h3 className="acc-domain-header__title">
+              Whitelist Domain Universitas
+            </h3>
+            <p className="acc-domain-header__desc">
+              Email akun PJ Mata Kuliah yang diundang harus menggunakan salah
+              satu domain universitas yang aktif di bawah ini.
+            </p>
+          </div>
+
+          {domainError ? (
+            <Alert tone="danger" role="alert">
+              {domainError}
+            </Alert>
+          ) : null}
+
+          <form
+            ref={domainFormRef}
+            onSubmit={submitDomain}
+            className="acc-domain-form"
+          >
+            <div className="acc-domain-form__field">
+              <FormField id="university-domain" label="Domain email">
+                <Input
+                  id="university-domain"
+                  name="domain"
+                  className="acc-input-mono"
+                  placeholder="student.upi.edu"
+                  required
+                  maxLength={253}
+                  disabled={isDomainMutating}
+                />
+              </FormField>
+            </div>
+            <Button type="submit" disabled={isDomainMutating}>
+              {addDomainMutation.isPending ? (
+                <Loader2 size={16} className="acc-spin" aria-hidden="true" />
+              ) : null}
+              <span>
+                {addDomainMutation.isPending
+                  ? 'Menyimpan…'
+                  : 'Tambahkan domain'}
+              </span>
+            </Button>
+          </form>
+
+          {domains.isPending ? (
+            <div className="acc-skeleton-list" role="status" aria-live="polite">
+              <p className="acc-header__desc">Memuat daftar domain…</p>
+              <div className="acc-skeleton-row" aria-hidden="true" />
+              <div className="acc-skeleton-row" aria-hidden="true" />
+            </div>
+          ) : domains.isError ? (
+            <div className="acc-error-box">
+              <Alert tone="danger">
+                Daftar domain tidak dapat dimuat. Periksa koneksi lalu coba
+                lagi.
+              </Alert>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void domains.refetch()}
+              >
+                <RotateCcw size={16} strokeWidth={1.75} aria-hidden="true" />
+                <span>Coba lagi</span>
+              </Button>
+            </div>
+          ) : domains.data.data.length === 0 ? (
+            <div className="acc-state">
+              <span className="acc-state__icon">
+                <Globe size={20} strokeWidth={1.75} aria-hidden="true" />
+              </span>
+              <h4 className="acc-state__title">
+                Belum ada domain universitas terdaftar
+              </h4>
+              <p className="acc-state__desc">
+                Tambahkan domain email kampus agar admin dapat mengundang akun
+                PJ Mata Kuliah.
+              </p>
+            </div>
+          ) : (
+            <ul className="acc-domain-list">
+              {domains.data.data.map((domain) => (
+                <li key={domain.domain} className="acc-domain-item">
+                  <div className="acc-domain-item__info">
+                    <span className="acc-domain-item__name">
+                      {domain.domain}
+                    </span>
+                    <Badge tone={domain.is_active ? 'success' : 'danger'}>
+                      {domain.is_active ? 'Diizinkan' : 'Dinonaktifkan'}
+                    </Badge>
+                    <span className="acc-domain-item__source">
+                      (
+                      {domain.source === 'environment'
+                        ? 'bawaan sistem'
+                        : 'database'}
+                      )
+                    </span>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={isDomainMutating}
+                    onClick={() =>
+                      toggleDomainMutation.mutate({
+                        domain: domain.domain,
+                        is_active: !domain.is_active,
+                      })
+                    }
+                  >
+                    {domain.is_active ? 'Nonaktifkan' : 'Aktifkan'}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </TabsContent>
+      </Tabs>
+
+      <ConfirmDialog
+        open={accountToDelete !== null}
+        onOpenChange={(open) => {
+          if (!open && !deleteAccountMutation.isPending) {
+            setAccountToDelete(null);
+          }
+        }}
+        title="Hapus akun?"
+        description={
+          accountToDelete
+            ? `Akun ${accountToDelete.name} (${accountToDelete.email}) akan kehilangan akses. Riwayat aktivitasnya tetap tersimpan.`
+            : undefined
+        }
+        tone="destructive"
+        confirmLabel="Hapus akun"
+        isLoading={deleteAccountMutation.isPending}
+        onConfirm={() => {
+          if (accountToDelete) {
+            deleteAccountMutation.mutate(accountToDelete.id);
+          }
+        }}
+      />
+
+      <InviteAccountDialog
+        open={inviteOpen}
+        onOpenChange={setInviteOpen}
+        activeDomains={activeDomainList}
+        onCreated={() =>
+          queryClient.invalidateQueries({ queryKey: accountKey })
+        }
+      />
+    </div>
   );
 }

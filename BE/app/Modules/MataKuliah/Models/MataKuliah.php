@@ -7,6 +7,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class MataKuliah extends Model
 {
+    public const PJMK_TOKEN_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+    public const PJMK_TOKEN_LENGTH = 8;
+
     protected $table = 'mata_kuliah';
 
     protected $fillable = [
@@ -24,8 +28,49 @@ class MataKuliah extends Model
         'kebutuhan_ruang',
         'status_antrean',
         'source_file',
+        'pjmk_token',
         'parked_reason',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (MataKuliah $mk): void {
+            if (! is_string($mk->pjmk_token) || trim($mk->pjmk_token) === '') {
+                $mk->pjmk_token = self::generateUniquePjmkToken();
+            }
+        });
+    }
+
+    public static function generateUniquePjmkToken(): string
+    {
+        $maxIndex = strlen(self::PJMK_TOKEN_ALPHABET) - 1;
+        do {
+            $token = '';
+            for ($i = 0; $i < self::PJMK_TOKEN_LENGTH; $i++) {
+                $token .= self::PJMK_TOKEN_ALPHABET[random_int(0, $maxIndex)];
+            }
+        } while (self::query()->where('pjmk_token', $token)->exists());
+
+        return $token;
+    }
+
+    public static function normalizeCandidatePjmkToken(?string $raw): ?string
+    {
+        if (! is_string($raw)) {
+            return null;
+        }
+
+        $token = mb_strtoupper(trim($raw));
+        if (preg_match('/^[A-HJ-NP-Z2-9]{8}$/', $token) !== 1) {
+            return null;
+        }
+
+        if (self::query()->where('pjmk_token', $token)->exists()) {
+            return null;
+        }
+
+        return $token;
+    }
 
     protected function casts(): array
     {

@@ -3,6 +3,7 @@ import {
   Activity,
   Building2,
   CalendarClock,
+  CalendarDays,
   ChevronDown,
   ClipboardList,
   GitMerge,
@@ -10,8 +11,6 @@ import {
   History,
   LayoutGrid,
   LogOut,
-  MapPin,
-  Package,
   Settings,
   type LucideIcon,
 } from 'lucide-react';
@@ -43,6 +42,25 @@ interface SidebarDropdownGroup {
   items: readonly SidebarNavItem[];
 }
 
+const ORGANISASI_LINEAR_NAV_ITEMS: readonly SidebarNavItem[] = [
+  {
+    to: '/organisasi',
+    label: 'Ajukan Peminjaman',
+    Icon: CalendarDays,
+    end: true,
+  },
+  {
+    to: '/organisasi/pengajuan',
+    label: 'Status, Dokumen & Arsip',
+    Icon: ClipboardList,
+  },
+  {
+    to: '/organisasi/pengaturan-akun',
+    label: 'Pengaturan Profil',
+    Icon: Settings,
+  },
+];
+
 const DROPDOWN_GROUPS: readonly SidebarDropdownGroup[] = [
   {
     key: 'pj',
@@ -54,24 +72,6 @@ const DROPDOWN_GROUPS: readonly SidebarDropdownGroup[] = [
       { to: '/pj/ruangan', label: 'Pilih Ruangan & Ajukan', Icon: Building2 },
       { to: '/pj/riwayat', label: 'Riwayat Pengajuan', Icon: History },
       { to: '/pj/gabung', label: 'Inbox Gabung Kelas', Icon: GitMerge },
-    ],
-  },
-  {
-    key: 'organisasi',
-    prefix: '/organisasi',
-    label: 'Peminjaman Organisasi',
-    Icon: Building2,
-    items: [
-      {
-        to: '/organisasi/ruangan',
-        label: 'Pilih Ruangan & Ajukan',
-        Icon: MapPin,
-      },
-      {
-        to: '/organisasi/pengajuan',
-        label: 'Status & Unggah SIK',
-        Icon: ClipboardList,
-      },
     ],
   },
 ];
@@ -89,42 +89,44 @@ export function MahasiswaSidebar({
     {},
   );
   const resolvedGroups = visibleGroups ?? (rolePrefix ? [rolePrefix] : ['pj']);
-  const shownGroups = DROPDOWN_GROUPS.filter((group) =>
-    resolvedGroups.includes(group.key),
-  );
+  const isOrganisasiOnly =
+    rolePrefix === 'organisasi' ||
+    (resolvedGroups.length === 1 && resolvedGroups[0] === 'organisasi');
+  const shownGroups = isOrganisasiOnly
+    ? []
+    : DROPDOWN_GROUPS.filter((group) => resolvedGroups.includes(group.key));
   const basePrefix = rolePrefix ? `/${rolePrefix}` : '';
 
-  const topNavItems: readonly SidebarNavItem[] = [
-    {
-      to: basePrefix || '/',
-      label: 'Dashboard',
-      Icon: LayoutGrid,
-      end: true,
-    },
-    {
-      to: `${basePrefix}/peminjaman-barang`,
-      label: 'Peminjaman Barang',
-      Icon: Package,
-    },
-  ];
+  const topNavItems: readonly SidebarNavItem[] = isOrganisasiOnly
+    ? ORGANISASI_LINEAR_NAV_ITEMS
+    : [
+        {
+          to: basePrefix || '/',
+          label: 'Dashboard',
+          Icon: LayoutGrid,
+          end: true,
+        },
+      ];
 
-  const bottomNavItems: readonly SidebarNavItem[] = [
-    {
-      to: `${basePrefix}/riwayat-peminjaman`,
-      label: 'Riwayat Peminjaman',
-      Icon: History,
-    },
-    {
-      to: `${basePrefix}/log-aktivitas`,
-      label: 'Log Aktivitas',
-      Icon: Activity,
-    },
-    {
-      to: `${basePrefix}/pengaturan-akun`,
-      label: 'Pengaturan Akun',
-      Icon: Settings,
-    },
-  ];
+  const bottomNavItems: readonly SidebarNavItem[] = isOrganisasiOnly
+    ? []
+    : [
+        {
+          to: `${basePrefix}/riwayat-peminjaman`,
+          label: 'Riwayat Peminjaman',
+          Icon: History,
+        },
+        {
+          to: `${basePrefix}/log-aktivitas`,
+          label: 'Log Aktivitas',
+          Icon: Activity,
+        },
+        {
+          to: `${basePrefix}/pengaturan-akun`,
+          label: 'Pengaturan Akun',
+          Icon: Settings,
+        },
+      ];
 
   function renderNavItem({ to, label, Icon, end, badge }: SidebarNavItem) {
     return (
@@ -152,7 +154,10 @@ export function MahasiswaSidebar({
     <aside className="mhs-sidebar" aria-label="Sidebar Navigasi Mahasiswa">
       <div className="mhs-sidebar__top">
         {/* Brand Header */}
-        <Link to="/" className="mhs-sidebar__brand">
+        <Link
+          to={isOrganisasiOnly ? '/organisasi' : '/'}
+          className="mhs-sidebar__brand"
+        >
           <div className="mhs-sidebar__logo-box" aria-hidden="true">
             F
           </div>

@@ -2,7 +2,6 @@
 
 namespace App\Providers;
 
-use App\Modules\Identity\Actions\CreateStudent;
 use App\Modules\Identity\Actions\ResetPassword;
 use App\Modules\Identity\Http\Requests\LoginRequest;
 use Illuminate\Support\ServiceProvider;
@@ -26,7 +25,6 @@ class FortifyServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        Fortify::createUsersUsing(CreateStudent::class);
         Fortify::resetUserPasswordsUsing(ResetPassword::class);
     }
 }

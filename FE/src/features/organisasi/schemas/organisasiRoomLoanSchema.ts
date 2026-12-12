@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { timeToMinutes } from '../../../shared/campus-map';
 
-export function createOrganizationBookingSchema(roomCapacity: number) {
+export function createOrganizationBookingSchema(roomCapacity: number | null) {
   return z
     .object({
       event_name: z
@@ -18,13 +18,15 @@ export function createOrganizationBookingSchema(roomCapacity: number) {
       pic_name: z
         .string()
         .trim()
-        .min(2, 'Nama penanggung jawab wajib diisi.')
-        .max(120, 'Nama penanggung jawab maksimal 120 karakter.'),
+        .max(120, 'Nama penanggung jawab maksimal 120 karakter.')
+        .optional()
+        .or(z.literal('')),
       pic_phone: z
         .string()
         .trim()
-        .min(8, 'Nomor telepon/WA penanggung jawab minimal 8 digit.')
-        .max(32, 'Nomor telepon maksimal 32 karakter.'),
+        .max(32, 'Nomor telepon maksimal 32 karakter.')
+        .optional()
+        .or(z.literal('')),
       event_description: z
         .string()
         .trim()
@@ -38,14 +40,7 @@ export function createOrganizationBookingSchema(roomCapacity: number) {
       time_slot_ids: z.array(z.number()),
       start_time: z.string(),
       end_time: z.string(),
-      attendee_count: z
-        .number({ error: 'Jumlah peserta wajib berupa angka.' })
-        .int('Jumlah peserta harus berupa bilangan bulat.')
-        .min(1, 'Jumlah peserta minimal 1 orang.')
-        .max(
-          roomCapacity,
-          `Jumlah peserta melebihi kapasitas ruangan (${roomCapacity} orang).`,
-        ),
+      attendee_count: z.number().nullable().optional(),
       notes: z
         .string()
         .trim()
@@ -54,12 +49,40 @@ export function createOrganizationBookingSchema(roomCapacity: number) {
         .or(z.literal('')),
     })
     .superRefine((values, ctx) => {
+      if (roomCapacity !== null) {
+        const count = values.attendee_count;
+        if (
+          count === null ||
+          count === undefined ||
+          Number.isNaN(count) ||
+          !Number.isInteger(count)
+        ) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['attendee_count'],
+            message: 'Jumlah peserta wajib diisi.',
+          });
+        } else if (count < 1) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['attendee_count'],
+            message: 'Jumlah peserta minimal 1 orang.',
+          });
+        } else if (count > roomCapacity) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['attendee_count'],
+            message: `Jumlah peserta melebihi kapasitas ruangan (${roomCapacity} orang).`,
+          });
+        }
+      }
+
       if (values.time_input_mode === 'slot') {
         if (values.time_slot_ids.length === 0) {
           ctx.addIssue({
             code: 'custom',
             path: ['time_slot_ids'],
-            message: 'Pilih minimal 1 blok waktu ruangan.',
+            message: 'Pilih minimal 1 blok waktu.',
           });
         }
       } else {

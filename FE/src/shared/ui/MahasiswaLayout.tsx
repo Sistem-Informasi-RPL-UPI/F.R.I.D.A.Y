@@ -4,15 +4,19 @@ import { MahasiswaSidebar } from './MahasiswaSidebar';
 export interface MahasiswaLayoutProps {
   displayName?: string;
   roleLabel?: string;
+  avatarUrl?: string | null;
   onLogout?: () => void;
   rolePrefix?: 'pj' | 'organisasi';
+  showAdminSwitch?: boolean;
 }
 
 export function MahasiswaLayout({
   displayName = 'Mahasiswa',
   roleLabel = 'Mahasiswa',
+  avatarUrl,
   onLogout,
   rolePrefix = 'pj',
+  showAdminSwitch = false,
 }: MahasiswaLayoutProps) {
   const location = useLocation();
 
@@ -23,7 +27,6 @@ export function MahasiswaLayout({
     '/pj/': 'Dashboard',
     '/organisasi': 'Dashboard',
     '/organisasi/': 'Dashboard',
-    '/pj/peminjaman-barang': 'Peminjaman Barang Kuliah',
     '/organisasi/peminjaman-barang': 'Peminjaman Barang Kegiatan',
     '/pj/peminjaman-ruangan': 'Peminjaman Ruangan',
     '/organisasi/peminjaman-ruangan': 'Peminjaman Ruangan',
@@ -63,17 +66,28 @@ export function MahasiswaLayout({
           </div>
 
           <div className="mhs-header__right">
-            <Link to="/organisasi/ruangan" className="mhs-header__admin-link">
-              <span className="mhs-header__admin-badge">Portal Organisasi</span>
-            </Link>
-            <Link to="/admin/dashboard" className="mhs-header__admin-link">
-              <span className="mhs-header__admin-badge">Area Admin Jadwal</span>
-            </Link>
+            {showAdminSwitch ? (
+              <Link to="/admin/dashboard" className="mhs-header__admin-link">
+                <span className="mhs-header__admin-badge">
+                  Area Admin Jadwal
+                </span>
+              </Link>
+            ) : null}
 
             {/* User Profile Pill */}
             <div className="mhs-header__profile">
               <div className="mhs-header__avatar" aria-hidden="true">
-                {displayName.slice(0, 2).toUpperCase()}
+                {avatarUrl ? (
+                  <img
+                    src={avatarUrl}
+                    alt={displayName}
+                    width={36}
+                    height={36}
+                    className="mhs-header__avatar-img"
+                  />
+                ) : (
+                  displayName.slice(0, 2).toUpperCase()
+                )}
               </div>
               <div className="mhs-header__user-info">
                 <span className="mhs-header__user-name">{displayName}</span>

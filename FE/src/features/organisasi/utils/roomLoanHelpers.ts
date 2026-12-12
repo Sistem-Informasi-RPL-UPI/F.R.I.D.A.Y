@@ -1,5 +1,9 @@
 import type { BadgeTone } from '../../../shared/ui';
-import type { RoomLoanItem, RoomLoanStatus } from '../api/organisasiApi';
+import type {
+  ExecutionStatus,
+  RoomLoanItem,
+  RoomLoanStatus,
+} from '../api/organisasiApi';
 
 export const MAX_UPLOAD_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
 
@@ -15,24 +19,34 @@ export function getRoomLoanStatusMeta(status: RoomLoanStatus): {
   tone: BadgeTone;
 } {
   switch (status) {
-    case 'pending_verification':
-      return { label: 'Menunggu Verifikasi', tone: 'accent' };
+    case 'awaiting_final_document':
+      return { label: 'Menunggu Dokumen Final', tone: 'accent' };
+    case 'pending_archive_verification':
+      return { label: 'Menunggu Verifikasi Arsip', tone: 'primary' };
     case 'needs_revision':
-      return { label: 'Perlu Revisi', tone: 'accent' };
-    case 'awaiting_sik':
-      return { label: 'Menunggu SIK', tone: 'secondary' };
-    case 'verifying_sik':
-      return { label: 'Verifikasi SIK', tone: 'primary' };
-    case 'approved':
-      return { label: 'Disetujui', tone: 'success' };
+      return { label: 'Perlu Revisi', tone: 'warning' };
+    case 'awaiting_item_return':
+      return { label: 'Menunggu Pengembalian Barang', tone: 'info' };
     case 'completed':
-      return { label: 'Selesai', tone: 'secondary' };
-    case 'rejected':
-      return { label: 'Ditolak', tone: 'danger' };
+      return { label: 'Selesai (Arsip Digital)', tone: 'success' };
     case 'cancelled':
       return { label: 'Dibatalkan', tone: 'secondary' };
     case 'expired':
       return { label: 'Kedaluwarsa', tone: 'danger' };
+  }
+}
+
+export function getExecutionStatusMeta(status: ExecutionStatus): {
+  label: string;
+  tone: BadgeTone;
+} {
+  switch (status) {
+    case 'upcoming':
+      return { label: 'Akan Datang', tone: 'info' };
+    case 'ongoing':
+      return { label: 'Berlangsung', tone: 'primary' };
+    case 'finished':
+      return { label: 'Waktu Acara Selesai', tone: 'secondary' };
   }
 }
 
@@ -43,24 +57,29 @@ export interface LoanStepperStep {
 }
 
 export function getRoomLoanStepperSteps(loan: RoomLoanItem): LoanStepperStep[] {
-  const stepDefs = [
-    { key: 'initial', label: 'Verifikasi SPM' },
-    { key: 'awaiting_sik', label: 'Urus & Upload SIK' },
-    { key: 'verifying_sik', label: 'Verifikasi SIK' },
-    { key: 'approved', label: 'Disetujui' },
-    { key: 'completed', label: 'Selesai' },
-  ];
+  const stepDefs = loan.has_items
+    ? [
+        { key: 'submitted', label: 'Pengajuan Tersimpan' },
+        { key: 'final_doc', label: 'Dokumen Manual & Upload Final' },
+        { key: 'archive_verify', label: 'Verifikasi Arsip' },
+        { key: 'item_return', label: 'Pengembalian Barang' },
+        { key: 'completed', label: 'Arsip & Selesai' },
+      ]
+    : [
+        { key: 'submitted', label: 'Pengajuan Tersimpan' },
+        { key: 'final_doc', label: 'Dokumen Manual & Upload Final' },
+        { key: 'archive_verify', label: 'Verifikasi Arsip' },
+        { key: 'completed', label: 'Arsip & Selesai' },
+      ];
 
-  const { status, revision_stage: revStage } = loan;
+  const { status } = loan;
 
-  if (status === 'rejected' || status === 'cancelled' || status === 'expired') {
-    const reachedIndex = loan.sik_verified_at
+  if (status === 'cancelled' || status === 'expired') {
+    const reachedIndex = loan.archived_at
       ? 3
-      : loan.sik_submitted_at
+      : loan.final_document_submitted_at
         ? 2
-        : loan.verified_at
-          ? 1
-          : 0;
+        : 1;
 
     return stepDefs.map((step, index) => ({
       ...step,
@@ -73,28 +92,25 @@ export function getRoomLoanStepperSteps(loan: RoomLoanItem): LoanStepperStep[] {
     }));
   }
 
-  let activeIndex = 0;
-  let isRevisionWarning = false;
+  let activeIndex = 1;
+  let isWarning = false;
 
   switch (status) {
-    case 'pending_verification':
-      activeIndex = 0;
-      break;
-    case 'needs_revision':
-      activeIndex = revStage === 'sik' ? 2 : 0;
-      isRevisionWarning = true;
-      break;
-    case 'awaiting_sik':
+    case 'awaiting_final_document':
       activeIndex = 1;
       break;
-    case 'verifying_sik':
+    case 'needs_revision':
+      activeIndex = 1;
+      isWarning = true;
+      break;
+    case 'pending_archive_verification':
       activeIndex = 2;
       break;
-    case 'approved':
+    case 'awaiting_item_return':
       activeIndex = 3;
       break;
     case 'completed':
-      activeIndex = 4;
+      activeIndex = stepDefs.length - 1;
       break;
   }
 
@@ -108,11 +124,7 @@ export function getRoomLoanStepperSteps(loan: RoomLoanItem): LoanStepperStep[] {
     if (index === activeIndex) {
       return {
         ...step,
-        state: isRevisionWarning
-          ? 'warning'
-          : status === 'approved'
-            ? 'done'
-            : 'active',
+        state: isWarning ? 'warning' : 'active',
       };
     }
     return { ...step, state: 'upcoming' };

@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Loader2,
   MapPin,
+  Package,
   Printer,
   ShieldCheck,
   Users,
@@ -39,7 +40,7 @@ export function OrganisasiApprovalProofPage() {
         <Card>
           <div className="org-loading-box">
             <Loader2 size={18} className="org-spin" aria-hidden="true" />
-            <span>Memverifikasi status persetujuan terkini dari server...</span>
+            <span>Memuat ringkasan arsip pengajuan...</span>
           </div>
         </Card>
       </div>
@@ -50,8 +51,8 @@ export function OrganisasiApprovalProofPage() {
     return (
       <div className="org-proof-shell">
         <Alert tone="danger">
-          Data pengajuan tidak ditemukan atau Anda tidak memiliki akses ke bukti
-          persetujuan ini.
+          Data pengajuan tidak ditemukan atau Anda tidak memiliki akses ke
+          dokumen ini.
         </Alert>
         <div>
           <Link to="/organisasi/pengajuan">
@@ -67,10 +68,8 @@ export function OrganisasiApprovalProofPage() {
 
   const loan = detailQuery.data;
   const statusMeta = getRoomLoanStatusMeta(loan.status);
-  const isApprovedValid =
-    loan.status === 'approved' &&
-    loan.is_approval_valid &&
-    Boolean(loan.approval_code);
+  const isArchivedValid =
+    loan.status === 'completed' || loan.status === 'awaiting_item_return';
 
   return (
     <div className="org-proof-shell">
@@ -82,145 +81,135 @@ export function OrganisasiApprovalProofPage() {
           </Button>
         </Link>
 
-        {isApprovedValid && (
+        {isArchivedValid && (
           <Button variant="primary" size="sm" onClick={() => window.print()}>
             <Printer size={14} aria-hidden="true" />
-            <span>Cetak / Simpan Bukti</span>
+            <span>Cetak Ringkasan</span>
           </Button>
         )}
       </div>
 
-      {!isApprovedValid ? (
+      {!isArchivedValid ? (
         <Card>
-          <div className="org-proof-invalid-head">
-            <AlertTriangle size={20} aria-hidden="true" />
-            <h4 style={{ margin: 0 }}>Bukti Persetujuan Tidak Berlaku</h4>
-          </div>
-          <Alert tone="danger">
-            Pengajuan <strong>{loan.event_name}</strong> saat ini berstatus{' '}
-            <strong>{statusMeta.label}</strong> ({loan.status}), bukan{' '}
-            <strong>Disetujui</strong>. Halaman ini tidak dapat digunakan
-            sebagai bukti izin pemakaian ruangan kepada petugas gedung.
+          <Alert tone="warning">
+            <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+              <AlertTriangle size={18} aria-hidden="true" />
+              <span>
+                Ringkasan arsip digital hanya tersedia setelah dokumen final
+                diverifikasi Bagian Arsip. Status saat ini:{' '}
+                <strong>{statusMeta.label}</strong>.
+              </span>
+            </div>
           </Alert>
         </Card>
       ) : (
-        <article
-          className="org-proof-card"
-          aria-label="Bukti Persetujuan Peminjaman Ruangan"
-        >
+        <article className="org-proof-card" aria-label="Bukti Arsip Digital">
           <div className="org-proof-header-band">
             <div>
               <span className="org-page-header__eyebrow">
-                BUKTI PERSETUJUAN RESMI • UPI KAMPUS CIBIRU
+                F.R.I.D.A.Y • UPI Kampus Cibiru
               </span>
-              <h3 className="org-proof-title">
-                Izin Penggunaan Ruangan Kegiatan Organisasi
-              </h3>
+              <h1 className="org-proof-title">
+                Bukti Arsip Digital Peminjaman Ormawa
+              </h1>
             </div>
-            <Badge tone="success">
-              <ShieldCheck
-                size={14}
-                style={{ display: 'inline', marginRight: '4px' }}
-                aria-hidden="true"
-              />
-              {statusMeta.label.toUpperCase()}
-            </Badge>
+            <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
           </div>
 
           <div className="org-proof-body">
-            <div className="org-proof-code-box">
-              <span className="org-meta-item__label">
-                Nomor Bukti Persetujuan
-              </span>
-              <span className="org-proof-code-box__code">
-                {loan.approval_code}
-              </span>
-              <span className="org-proof-code-box__meta">
-                Diverifikasi dan disetujui pada{' '}
-                {formatIsoDateTimeId(loan.sik_verified_at ?? loan.reviewed_at)}{' '}
-                oleh{' '}
-                {loan.sik_verifier?.name ??
-                  loan.reviewer?.name ??
-                  'Admin Sarpras'}
-                .
-              </span>
-            </div>
-
             <div className="org-meta-grid">
-              <div className="org-meta-item">
-                <span className="org-meta-item__label">Organisasi / UKM</span>
-                <span className="org-meta-item__value">
-                  {loan.organization_name}
-                </span>
-              </div>
-
               <div className="org-meta-item">
                 <span className="org-meta-item__label">Nama Kegiatan</span>
                 <span className="org-meta-item__value">{loan.event_name}</span>
               </div>
-
               <div className="org-meta-item">
-                <span className="org-meta-item__label">Penanggung Jawab</span>
+                <span className="org-meta-item__label">Organisasi</span>
                 <span className="org-meta-item__value">
-                  <Users size={13} aria-hidden="true" />
+                  {loan.organization_name}
+                </span>
+              </div>
+              <div className="org-meta-item">
+                <span className="org-meta-item__label">Tanggal &amp; Jam</span>
+                <span className="org-meta-item__value">
+                  <Calendar size={14} aria-hidden="true" />
                   <span>
-                    {loan.pic_name ?? '-'} ({loan.pic_phone ?? '-'})
+                    {formatIsoDateId(loan.booking_date)} • {loan.start_time}–
+                    {loan.end_time}
                   </span>
                 </span>
               </div>
-
-              <div className="org-meta-item">
-                <span className="org-meta-item__label">
-                  Ruangan &amp; Gedung
-                </span>
-                <span className="org-meta-item__value">
-                  <MapPin size={13} aria-hidden="true" />
-                  <span className="org-mono">
-                    {loan.room?.short_code ?? loan.room?.code}
-                  </span>
-                  <span>
-                    — {loan.room?.name} ({loan.room?.building_name ?? 'Gedung'},
-                    Lt. {loan.room?.floor})
-                  </span>
-                </span>
-              </div>
-
-              <div className="org-meta-item">
-                <span className="org-meta-item__label">
-                  Hari, Tanggal &amp; Jam
-                </span>
-                <span className="org-meta-item__value">
-                  <Calendar size={13} aria-hidden="true" />
-                  <span>
-                    {loan.day_name}, {formatIsoDateId(loan.booking_date)} •{' '}
-                    <span className="org-mono">
-                      {loan.start_time} – {loan.end_time}
+              {loan.room && (
+                <div className="org-meta-item">
+                  <span className="org-meta-item__label">Ruangan</span>
+                  <span className="org-meta-item__value">
+                    <MapPin size={14} aria-hidden="true" />
+                    <span>
+                      {loan.room.short_code ?? loan.room.code} •{' '}
+                      {loan.room.name}
                     </span>
                   </span>
-                </span>
-              </div>
-
+                </div>
+              )}
+              {loan.attendee_count && (
+                <div className="org-meta-item">
+                  <span className="org-meta-item__label">Peserta</span>
+                  <span className="org-meta-item__value">
+                    <Users size={14} aria-hidden="true" />
+                    <span>{loan.attendee_count} orang</span>
+                  </span>
+                </div>
+              )}
               <div className="org-meta-item">
-                <span className="org-meta-item__label">Jumlah Peserta</span>
+                <span className="org-meta-item__label">Diverifikasi Arsip</span>
                 <span className="org-meta-item__value">
-                  {loan.attendee_count} orang
+                  <ShieldCheck size={14} aria-hidden="true" />
+                  <span>
+                    {loan.archived_by?.name ?? 'Bagian Arsip'} •{' '}
+                    {formatIsoDateTimeId(loan.archived_at)}
+                  </span>
                 </span>
               </div>
             </div>
 
-            <Alert tone="info">
-              <CheckCircle2
-                size={15}
-                style={{
-                  display: 'inline',
-                  verticalAlign: '-2px',
-                  marginRight: '6px',
-                }}
-                aria-hidden="true"
-              />
-              Tunjukkan halaman ini beserta dokumen SIK fisik/digital kepada
-              petugas gedung pada hari pelaksanaan kegiatan.
-            </Alert>
+            {loan.items.length > 0 && (
+              <div>
+                <h2 className="org-section-label">Daftar Barang Dipinjam</h2>
+                <div className="org-items-summary-list">
+                  {loan.items.map((item) => (
+                    <div key={item.id} className="org-items-summary-row">
+                      <span>
+                        <Package
+                          size={14}
+                          aria-hidden="true"
+                          style={{
+                            display: 'inline',
+                            marginRight: '6px',
+                            verticalAlign: '-2px',
+                          }}
+                        />
+                        <strong>{item.item_name ?? 'Barang'}</strong> (
+                        {item.quantity} unit)
+                      </span>
+                      <Badge
+                        tone={item.is_returned_checked ? 'success' : 'accent'}
+                      >
+                        {item.is_returned_checked
+                          ? 'Sudah Dikembalikan'
+                          : 'Belum Diceklis'}
+                      </Badge>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="org-proof-footer">
+              <span className="org-proof-footer__status">
+                <CheckCircle2 size={16} aria-hidden="true" />
+                <span>Terarsipkan di Sistem F.R.I.D.A.Y</span>
+              </span>
+              <span>ID Pengajuan: #{loan.id}</span>
+            </div>
           </div>
         </article>
       )}

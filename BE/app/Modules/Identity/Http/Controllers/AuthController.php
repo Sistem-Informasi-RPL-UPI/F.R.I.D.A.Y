@@ -4,67 +4,188 @@ namespace App\Modules\Identity\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
-use App\Modules\Identity\Actions\CreateStudent;
+use App\Modules\Academic\Models\StudyProgram;
 use App\Modules\Identity\Actions\ResetPassword;
 use App\Modules\Identity\Http\Resources\UserResource;
-use Illuminate\Auth\Events\Registered;
-use Illuminate\Auth\Events\Verified;
+use App\Modules\Identity\Models\UniversityDomain;
+use App\Modules\Identity\Services\ProfileMediaService;
+use App\Modules\MataKuliah\Models\MataKuliah;
+use App\Modules\ScheduleChanges\Models\PjAssignment;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
-use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password as PasswordRule;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+use Throwable;
 
 class AuthController extends Controller
 {
+    public function register(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'email' => ['required', 'email', 'max:255'],
+            'token' => ['required', 'string', 'regex:/^[A-HJ-NP-Z2-9]{8}$/i'],
+        ], [
+            'email.required' => 'Email universitas wajib diisi.',
+            'email.email' => 'Masukkan alamat email universitas yang valid.',
+            'token.required' => 'Token mata kuliah wajib diisi.',
+            'token.regex' => 'Token mata kuliah harus terdiri dari 8 karakter yang valid.',
+        ]);
+        $email = strtolower(trim($data['email']));
+        $token = strtoupper(trim($data['token']));
+
+        if (! UniversityDomain::allows($email)) {
+            return response()->json([
+                'message' => 'Gunakan email universitas yang diizinkan untuk mendaftar.',
+                'code' => 'university_domain_not_allowed',
+                'errors' => [
+                    'email' => ['Gunakan email universitas yang diizinkan untuk mendaftar.'],
+                ],
+            ], 422);
+        }
+
+        /** @var array{status: int, should_send_link: bool, body: array<string, mixed>} $result */
+        $result = DB::transaction(function () use ($email, $token): array {
+            $course = MataKuliah::query()->where('pjmk_token', $token)->lockForUpdate()->first();
+            if ($course === null) {
+                return [
+                    'status' => 422,
+                    'should_send_link' => false,
+                    'body' => [
+                        'message' => 'Token mata kuliah tidak valid.',
+                        'code' => 'invalid_course_token',
+                        'errors' => [
+                            'token' => ['Token mata kuliah tidak valid.'],
+                        ],
+                    ],
+                ];
+            }
+
+            $coursePayload = [
+                'id' => $course->id,
+                'code' => $course->kode,
+                'name' => $course->nama,
+                'class_name' => $course->kelas,
+            ];
+
+            $activeAssignment = PjAssignment::query()
+                ->with('user')
+                ->where('mata_kuliah_id', $course->id)
+                ->where('status', PjAssignment::STATUS_APPROVED)
+                ->whereHas('user')
+                ->lockForUpdate()
+                ->first();
+
+            if ($activeAssignment !== null) {
+                $owner = $activeAssignment->user;
+                if (
+                    $owner !== null
+                    && $owner->email === $email
+                    && $owner->role === 'student'
+                    && $owner->is_active
+                    && $owner->activated_at === null
+                ) {
+                    return [
+                        'status' => 202,
+                        'should_send_link' => true,
+                        'body' => [
+                            'message' => 'Tautan aktivasi telah dikirim ke email universitas Anda.',
+                            'course' => $coursePayload,
+                        ],
+                    ];
+                }
+
+                return [
+                    'status' => 409,
+                    'should_send_link' => false,
+                    'body' => [
+                        'message' => 'Kelas ini sudah memiliki PJ.',
+                        'code' => 'requirement_already_assigned',
+                        'errors' => [
+                            'token' => ['Kelas ini sudah memiliki PJ.'],
+                        ],
+                    ],
+                ];
+            }
+
+            $existingUser = User::withTrashed()->where('email', $email)->lockForUpdate()->first();
+            if ($existingUser !== null) {
+                if (
+                    $existingUser->trashed()
+                    || ! $existingUser->is_active
+                    || $existingUser->role !== 'student'
+                    || $existingUser->activated_at !== null
+                ) {
+                    return [
+                        'status' => 409,
+                        'should_send_link' => false,
+                        'body' => [
+                            'message' => 'Email ini sudah terdaftar. Silakan masuk dengan akun Anda.',
+                            'code' => 'email_already_registered',
+                            'errors' => [
+                                'email' => ['Email ini sudah terdaftar. Silakan masuk dengan akun Anda.'],
+                            ],
+                        ],
+                    ];
+                }
+
+                if ($existingUser->activePjAssignment()->exists()) {
+                    return [
+                        'status' => 409,
+                        'should_send_link' => false,
+                        'body' => [
+                            'message' => 'Email ini sudah terdaftar sebagai PJ untuk kelas lain.',
+                            'code' => 'pj_assignment_already_exists',
+                            'errors' => [
+                                'email' => ['Email ini sudah terdaftar sebagai PJ untuk kelas lain.'],
+                            ],
+                        ],
+                    ];
+                }
+
+                $user = $existingUser;
+            } else {
+                $user = User::query()->create([
+                    'name' => strstr($email, '@', true) ?: 'Mahasiswa',
+                    'email' => $email,
+                    'password' => Hash::make(str()->random(64)),
+                    'role' => 'student',
+                    'is_active' => true,
+                ]);
+            }
+
+            $user->pjAssignments()->create([
+                'mata_kuliah_id' => $course->id,
+                'status' => PjAssignment::STATUS_APPROVED,
+            ]);
+
+            return [
+                'status' => 202,
+                'should_send_link' => true,
+                'body' => [
+                    'message' => 'Tautan aktivasi telah dikirim ke email universitas Anda.',
+                    'course' => $coursePayload,
+                ],
+            ];
+        });
+
+        if ($result['should_send_link']) {
+            Password::sendResetLink(['email' => $email]);
+        }
+
+        return response()->json($result['body'], $result['status']);
+    }
+
     public function me(Request $request): JsonResponse
     {
         return (new UserResource($this->loadIdentityRelations($request->user())))
             ->response()
             ->header('Cache-Control', 'private, no-store');
-    }
-
-    public function register(Request $request, CreateStudent $createStudent): JsonResponse
-    {
-        $user = $createStudent->create($request->only(['name', 'email', 'password', 'password_confirmation']));
-        event(new Registered($user));
-
-        return (new UserResource($user))->response()->setStatusCode(201);
-    }
-
-    public function resendVerification(Request $request): JsonResponse
-    {
-        $data = $request->validate(['email' => ['required', 'email']]);
-        $user = User::query()->where('email', strtolower($data['email']))->first();
-        if ($user && $user->is_active && in_array($user->role, ['student', 'mahasiswa'], true) && ! $user->hasVerifiedEmail()) {
-            $user->sendEmailVerificationNotification();
-        }
-
-        return response()->json(['message' => 'Jika akun memerlukan verifikasi, instruksi telah dikirim.'], 202);
-    }
-
-    public function verifyEmail(Request $request): Response
-    {
-        $user = User::query()->findOrFail($request->route('id'));
-        abort_unless(
-            URL::hasValidSignature($request)
-            && hash_equals((string) $request->route('hash'), sha1($user->getEmailForVerification())),
-            403,
-            'Tautan verifikasi tidak valid atau sudah kedaluwarsa.',
-        );
-        if ($user->hasVerifiedEmail()) {
-            return redirect()->to(rtrim(config('identity.frontend_url'), '/').'/verify-email?verified=1');
-        }
-
-        if ($user->markEmailAsVerified()) {
-            $user->forceFill(['activated_at' => now()])->save();
-            event(new Verified($user));
-        }
-
-        return redirect()->to(rtrim(config('identity.frontend_url'), '/').'/verify-email?verified=1');
     }
 
     public function forgotPassword(Request $request): JsonResponse
@@ -129,22 +250,255 @@ class AuthController extends Controller
         return response()->noContent();
     }
 
-    public function updateProfile(Request $request): JsonResponse
+    public function showMedia(string $type, string $filename): StreamedResponse
     {
-        $user = $request->user();
-
-        if ($user->isPjMataKuliah()) {
-            $validated = $request->validate([
-                'phone' => ['nullable', 'string', 'max:24'],
-            ]);
-        } else {
-            $validated = $request->validate([
-                'name' => ['sometimes', 'string', 'max:255'],
-                'phone' => ['nullable', 'string', 'max:24'],
-            ]);
+        if (! in_array($type, ProfileMediaService::ALLOWED_TYPES, true) || ! ProfileMediaService::isValidFilename($filename)) {
+            abort(404);
         }
 
-        $user->update($validated);
+        $path = "{$type}/{$filename}";
+        if (! Storage::disk(ProfileMediaService::DISK)->exists($path)) {
+            abort(404);
+        }
+
+        return Storage::disk(ProfileMediaService::DISK)->response($path, null, [
+            'Cache-Control' => 'public, max-age=86400',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    public function studyPrograms(): JsonResponse
+    {
+        return response()->json([
+            'data' => StudyProgram::query()
+                ->orderBy('name')
+                ->get(['id', 'code', 'name', 'degree']),
+        ]);
+    }
+
+    public function updateProfile(Request $request, ProfileMediaService $mediaService): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $isCompletingProfile = $user->profile_completed_at === null;
+
+        foreach (['nim_nip', 'phone', 'gender', 'birth_date', 'address', 'study_program_id'] as $nullableField) {
+            if ($request->has($nullableField) && is_string($request->input($nullableField))) {
+                $trimmed = trim($request->input($nullableField));
+                $request->merge([$nullableField => $trimmed === '' ? null : $trimmed]);
+            }
+        }
+
+        if ($request->has('organization') && is_array($request->input('organization'))) {
+            $orgInput = $request->input('organization');
+            foreach (['faculty', 'contact_email', 'contact_phone', 'logo_url'] as $nullableOrgField) {
+                if (array_key_exists($nullableOrgField, $orgInput) && is_string($orgInput[$nullableOrgField])) {
+                    $trimmedOrgValue = trim($orgInput[$nullableOrgField]);
+                    $orgInput[$nullableOrgField] = $trimmedOrgValue === '' ? null : $trimmedOrgValue;
+                }
+            }
+            $request->merge(['organization' => $orgInput]);
+        }
+
+        $validationMessages = [
+            'nim_nip.required' => 'NIM wajib diisi untuk akun PJ Mata Kuliah.',
+            'nim_nip.unique' => 'NIM/NIP sudah terdaftar.',
+            'phone.required' => 'Nomor telepon/WhatsApp wajib diisi untuk akun Organisasi.',
+            'phone.min' => 'Nomor telepon/WhatsApp minimal 8 digit.',
+            'gender.in' => 'Jenis kelamin harus Laki-laki (L) atau Perempuan (P).',
+            'birth_date.before_or_equal' => 'Tanggal lahir tidak boleh melebihi hari ini.',
+            'avatar.max' => 'Ukuran foto profil maksimal 2 MB.',
+            'organization_logo.max' => 'Ukuran logo organisasi maksimal 2 MB.',
+        ];
+
+        $newlyStoredPaths = [];
+        $pathsToDeleteAfterCommit = [];
+
+        if ($user->isPjMataKuliah() && ! $isCompletingProfile) {
+            $validated = $request->validate([
+                'phone' => ['nullable', 'string', 'max:24'],
+                'study_program_id' => ['nullable', 'integer', 'exists:study_programs,id'],
+                'gender' => ['nullable', Rule::in(['L', 'P'])],
+                'birth_date' => ['nullable', 'date', 'before_or_equal:today'],
+                'address' => ['nullable', 'string', 'max:500'],
+                'avatar' => ProfileMediaService::imageValidationRules(),
+                'remove_avatar' => ['sometimes', 'boolean'],
+            ], $validationMessages);
+
+            $userAttributes = [];
+            foreach (['phone', 'study_program_id', 'gender', 'birth_date', 'address'] as $field) {
+                if (array_key_exists($field, $validated)) {
+                    $userAttributes[$field] = $validated[$field];
+                }
+            }
+
+            if ($request->hasFile('avatar')) {
+                $storedAvatarPath = $mediaService->storeImage($request->file('avatar'), 'avatars');
+                $newlyStoredPaths[] = $storedAvatarPath;
+                $userAttributes['avatar_path'] = $storedAvatarPath;
+                if ($user->avatar_path !== null) {
+                    $pathsToDeleteAfterCommit[] = $user->avatar_path;
+                }
+            } elseif ($request->boolean('remove_avatar') && $user->avatar_path !== null) {
+                $userAttributes['avatar_path'] = null;
+                $pathsToDeleteAfterCommit[] = $user->avatar_path;
+            }
+
+            try {
+                if ($userAttributes !== []) {
+                    $user->update($userAttributes);
+                }
+            } catch (Throwable $exception) {
+                foreach ($newlyStoredPaths as $storedPath) {
+                    $mediaService->deleteIfExists($storedPath);
+                }
+                throw $exception;
+            }
+        } else {
+            $rules = [
+                'name' => [$isCompletingProfile ? 'required' : 'sometimes', 'string', 'max:255'],
+                'phone' => ['nullable', 'string', 'max:24'],
+                'gender' => ['nullable', Rule::in(['L', 'P'])],
+                'birth_date' => ['nullable', 'date', 'before_or_equal:today'],
+                'address' => ['nullable', 'string', 'max:500'],
+                'avatar' => ProfileMediaService::imageValidationRules(),
+                'remove_avatar' => ['sometimes', 'boolean'],
+            ];
+
+            if ($user->hasRole('student')) {
+                $rules['nim_nip'] = [
+                    $isCompletingProfile ? 'required' : 'sometimes',
+                    'nullable',
+                    'string',
+                    'max:32',
+                    Rule::unique('users', 'nim_nip')->ignore($user->id),
+                ];
+                $rules['study_program_id'] = ['nullable', 'integer', 'exists:study_programs,id'];
+            } elseif (! $user->hasRole('organization')) {
+                $rules['nim_nip'] = [
+                    'sometimes',
+                    'nullable',
+                    'string',
+                    'max:32',
+                    Rule::unique('users', 'nim_nip')->ignore($user->id),
+                ];
+            }
+
+            if ($user->hasRole('organization')) {
+                if ($isCompletingProfile) {
+                    $rules['phone'] = ['required', 'string', 'min:8', 'max:24'];
+                }
+                $rules['organization'] = [$isCompletingProfile ? 'required' : 'sometimes', 'array'];
+                $rules['organization.code'] = [
+                    $isCompletingProfile ? 'required_with:organization' : 'sometimes',
+                    'string',
+                    'max:64',
+                    Rule::unique('organizations', 'code')->ignore($user->organization?->id),
+                ];
+                $rules['organization.name'] = [
+                    $isCompletingProfile ? 'required_with:organization' : 'sometimes',
+                    'string',
+                    'max:255',
+                    Rule::unique('organizations', 'name')->ignore($user->organization?->id),
+                ];
+                $rules['organization.faculty'] = ['nullable', 'string', 'max:255'];
+                $rules['organization.logo_url'] = ['nullable', 'url', 'max:2048'];
+                $rules['organization.contact_email'] = ['nullable', 'email', 'max:255'];
+                $rules['organization.contact_phone'] = ['nullable', 'string', 'max:24'];
+                $rules['organization_logo'] = ProfileMediaService::imageValidationRules();
+                $rules['remove_organization_logo'] = ['sometimes', 'boolean'];
+            }
+
+            $validated = $request->validate($rules, $validationMessages);
+
+            $storedAvatarPath = null;
+            if ($request->hasFile('avatar')) {
+                $storedAvatarPath = $mediaService->storeImage($request->file('avatar'), 'avatars');
+                $newlyStoredPaths[] = $storedAvatarPath;
+            }
+
+            $storedOrgLogoPath = null;
+            if ($user->hasRole('organization') && $request->hasFile('organization_logo')) {
+                $storedOrgLogoPath = $mediaService->storeImage($request->file('organization_logo'), 'organization-logos');
+                $newlyStoredPaths[] = $storedOrgLogoPath;
+            }
+
+            $oldAvatarPath = $user->avatar_path;
+            $oldOrgLogoPath = $user->organization?->logo_path;
+
+            try {
+                DB::transaction(function () use (
+                    $user,
+                    $validated,
+                    $isCompletingProfile,
+                    $request,
+                    $storedAvatarPath,
+                    $storedOrgLogoPath,
+                    $oldAvatarPath,
+                    $oldOrgLogoPath,
+                    &$pathsToDeleteAfterCommit,
+                ): void {
+                    $userAttributes = [];
+                    if (array_key_exists('name', $validated)) {
+                        $userAttributes['name'] = trim($validated['name']);
+                    }
+                    foreach (['phone', 'nim_nip', 'study_program_id', 'gender', 'birth_date', 'address'] as $field) {
+                        if (array_key_exists($field, $validated)) {
+                            $userAttributes[$field] = $validated[$field];
+                        }
+                    }
+                    if ($storedAvatarPath !== null) {
+                        $userAttributes['avatar_path'] = $storedAvatarPath;
+                        if ($oldAvatarPath !== null) {
+                            $pathsToDeleteAfterCommit[] = $oldAvatarPath;
+                        }
+                    } elseif ($request->boolean('remove_avatar') && $oldAvatarPath !== null) {
+                        $userAttributes['avatar_path'] = null;
+                        $pathsToDeleteAfterCommit[] = $oldAvatarPath;
+                    }
+                    if ($isCompletingProfile) {
+                        $userAttributes['profile_completed_at'] = now();
+                    }
+
+                    if ($userAttributes !== []) {
+                        $user->update($userAttributes);
+                    }
+
+                    if ($user->hasRole('organization')) {
+                        $orgData = $validated['organization'] ?? [];
+                        if ($storedOrgLogoPath !== null) {
+                            $orgData['logo_path'] = $storedOrgLogoPath;
+                            $orgData['logo_url'] = null;
+                            if ($oldOrgLogoPath !== null) {
+                                $pathsToDeleteAfterCommit[] = $oldOrgLogoPath;
+                            }
+                        } elseif ($request->boolean('remove_organization_logo')) {
+                            $orgData['logo_path'] = null;
+                            $orgData['logo_url'] = null;
+                            if ($oldOrgLogoPath !== null) {
+                                $pathsToDeleteAfterCommit[] = $oldOrgLogoPath;
+                            }
+                        }
+
+                        if ($orgData !== []) {
+                            $user->organization()->updateOrCreate(
+                                ['user_id' => $user->id],
+                                $orgData,
+                            );
+                        }
+                    }
+                });
+            } catch (Throwable $exception) {
+                foreach ($newlyStoredPaths as $storedPath) {
+                    $mediaService->deleteIfExists($storedPath);
+                }
+                throw $exception;
+            }
+        }
+
+        foreach ($pathsToDeleteAfterCommit as $oldPath) {
+            $mediaService->deleteIfExists($oldPath);
+        }
 
         return (new UserResource($this->loadIdentityRelations($user->fresh())))
             ->response()
@@ -159,6 +513,7 @@ class AuthController extends Controller
             'activePjAssignment.scheduleRequirement.course',
             'activePjAssignment.scheduleRequirement.studentClass',
             'activePjAssignment.scheduleRequirement.lecturer',
+            'activePjAssignment.mataKuliah',
         ]);
     }
 }

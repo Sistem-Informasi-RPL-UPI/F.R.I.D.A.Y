@@ -11,6 +11,10 @@ Route::middleware(['auth', 'role:pj_mata_kuliah'])
     ->prefix('pj')
     ->name('pj.')
     ->group(function (): void {
+        Route::post('/claim-token', [PjAssignmentController::class, 'claimToken'])
+            ->middleware(['active.account', 'throttle:6,1'])->name('claim-token');
+        Route::get('/claimed-course-schedule', [PjAssignmentController::class, 'claimedCourseSchedule'])
+            ->middleware('active.account')->name('claimed-course-schedule');
         Route::get('/requirements', [PjAssignmentController::class, 'requirements'])->name('requirements.index');
         Route::get('/assignment', [PjAssignmentController::class, 'current'])->name('assignment.current');
         Route::post('/assignments', [PjAssignmentController::class, 'store'])->name('assignments.store');

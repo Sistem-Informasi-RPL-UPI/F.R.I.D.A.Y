@@ -15,13 +15,28 @@ export function StudentWorkspaceLayout() {
           ? auth.data.organization?.name
             ? `Ormawa • ${auth.data.organization.name}`
             : 'Ormawa'
-          : 'Mahasiswa';
+          : auth.data?.role === 'student' &&
+              auth.data.active_pj_assignment?.status === 'approved'
+            ? 'PJ Mata Kuliah'
+            : 'Mahasiswa';
+
+  const avatarUrl =
+    auth.data?.role === 'organization'
+      ? (auth.data.organization?.logo_url ?? auth.data.avatar_url)
+      : auth.data?.avatar_url;
+
+  const showAdminSwitch =
+    auth.data?.role === 'super_admin' ||
+    auth.data?.role === 'sarpras' ||
+    auth.data?.role === 'admin';
 
   return (
     <MahasiswaLayout
       displayName={auth.data?.name ?? 'Mahasiswa'}
       roleLabel={roleLabel}
+      avatarUrl={avatarUrl}
       rolePrefix={auth.data?.role === 'organization' ? 'organisasi' : 'pj'}
+      showAdminSwitch={showAdminSwitch}
       onLogout={() =>
         logout.mutate(undefined, {
           onSuccess: () => navigate('/login', { replace: true }),

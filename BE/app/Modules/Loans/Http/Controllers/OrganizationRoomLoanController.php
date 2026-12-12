@@ -5,12 +5,13 @@ namespace App\Modules\Loans\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\Loans\Enums\RoomLoanStatus;
 use App\Modules\Loans\Exceptions\RoomLoanDomainException;
-use App\Modules\Loans\Http\Requests\ReviseOrganizationRoomLoanRequest;
+use App\Modules\Loans\Http\Requests\ConfirmItemsReturnRequest;
 use App\Modules\Loans\Http\Requests\StoreOrganizationRoomLoanRequest;
-use App\Modules\Loans\Http\Requests\SubmitSikRoomLoanRequest;
+use App\Modules\Loans\Http\Requests\UploadFinalRoomLoanDocumentRequest;
 use App\Modules\Loans\Http\Resources\RoomLoanResource;
 use App\Modules\Loans\Models\RoomLoan;
 use App\Modules\Loans\Services\OrganizationRoomLoanService;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -21,6 +22,28 @@ class OrganizationRoomLoanController extends Controller
     public function __construct(
         private readonly OrganizationRoomLoanService $service,
     ) {}
+
+    public function calendar(Request $request): AnonymousResourceCollection
+    {
+        $validated = $request->validate([
+            'month' => ['nullable', 'date_format:Y-m'],
+            'start_date' => ['nullable', 'date_format:Y-m-d'],
+            'end_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:start_date'],
+        ]);
+
+        if (! empty($validated['start_date']) && ! empty($validated['end_date'])) {
+            $startDate = Carbon::parse($validated['start_date'])->startOfDay();
+            $endDate = Carbon::parse($validated['end_date'])->endOfDay();
+        } else {
+            $month = ! empty($validated['month']) ? $validated['month'].'-01' : now()->startOfMonth()->toDateString();
+            $startDate = Carbon::parse($month)->startOfMonth();
+            $endDate = $startDate->copy()->endOfMonth();
+        }
+
+        return RoomLoanResource::collection(
+            $this->service->getCalendarEvents($startDate, $endDate),
+        );
+    }
 
     public function index(Request $request): AnonymousResourceCollection
     {
@@ -44,7 +67,7 @@ class OrganizationRoomLoanController extends Controller
     public function show(Request $request, RoomLoan $roomLoan): RoomLoanResource
     {
         $user = $request->user();
-        if (! $user->isAdmin() && $roomLoan->user_id !== $user->id) {
+        if (! $user->canViewAllLoans() && $roomLoan->user_id !== $user->id) {
             throw new RoomLoanDomainException(
                 'Anda tidak memiliki izin mengakses pengajuan ini.',
                 'forbidden',
@@ -69,7 +92,6 @@ class OrganizationRoomLoanController extends Controller
             $loans = $this->service->submitBatch(
                 organization: $request->user(),
                 payload: $validated,
-                spmFile: $request->file('spm_file'),
             );
 
             return response()->json([
@@ -85,7 +107,6 @@ class OrganizationRoomLoanController extends Controller
         $loan = $this->service->submit(
             organization: $request->user(),
             payload: $validated,
-            spmFile: $request->file('spm_file'),
         );
 
         return (new RoomLoanResource($loan))
@@ -93,31 +114,29 @@ class OrganizationRoomLoanController extends Controller
             ->setStatusCode(201);
     }
 
-    public function revise(ReviseOrganizationRoomLoanRequest $request, RoomLoan $roomLoan): RoomLoanResource
-    {
-        $supportingFiles = $request->file('supporting_files') ?? [];
-
-        $updated = $this->service->revise(
+    public function uploadFinalDocument(
+        UploadFinalRoomLoanDocumentRequest $request,
+        RoomLoan $roomLoan,
+    ): RoomLoanResource {
+        $updated = $this->service->uploadFinalDocument(
             organization: $request->user(),
             loan: $roomLoan,
-            payload: $request->validated(),
-            spmFile: $request->file('spm_file'),
-            sikFile: $request->file('sik_file'),
-            supportingFiles: is_array($supportingFiles) ? $supportingFiles : [],
+            finalFile: $request->file('final_file'),
         );
 
         return new RoomLoanResource($updated);
     }
 
-    public function submitSik(SubmitSikRoomLoanRequest $request, RoomLoan $roomLoan): RoomLoanResource
-    {
-        $supportingFiles = $request->file('supporting_files') ?? [];
+    public function confirmItemsReturn(
+        ConfirmItemsReturnRequest $request,
+        RoomLoan $roomLoan,
+    ): RoomLoanResource {
+        $validated = $request->validated();
 
-        $updated = $this->service->submitSik(
+        $updated = $this->service->confirmItemsReturn(
             organization: $request->user(),
             loan: $roomLoan,
-            sikFile: $request->file('sik_file'),
-            supportingFiles: is_array($supportingFiles) ? $supportingFiles : [],
+            returnedItems: $validated['items'],
         );
 
         return new RoomLoanResource($updated);

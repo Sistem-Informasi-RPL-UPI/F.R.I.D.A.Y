@@ -7,10 +7,7 @@ import type {
 } from '../../../shared/campus-map/campusBuildings';
 
 export type RoomBookingStatus =
-  | 'Menunggu Persetujuan'
-  | 'Disetujui'
-  | 'Ditolak'
-  | 'Dibatalkan';
+  'Menunggu Persetujuan' | 'Disetujui' | 'Ditolak' | 'Dibatalkan';
 
 export interface RoomBookingRecord {
   id: string;

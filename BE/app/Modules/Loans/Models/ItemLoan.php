@@ -11,12 +11,17 @@ class ItemLoan extends Model
 {
     protected $fillable = [
         'user_id',
+        'room_loan_id',
         'item_id',
         'quantity',
         'purpose',
         'borrowed_at',
         'due_at',
         'returned_at',
+        'is_returned_checked',
+        'returned_checked_at',
+        'returned_checked_by',
+        'return_condition_note',
         'status',
         'reviewed_by',
         'reviewed_at',
@@ -31,6 +36,8 @@ class ItemLoan extends Model
             'borrowed_at' => 'datetime',
             'due_at' => 'datetime',
             'returned_at' => 'datetime',
+            'is_returned_checked' => 'boolean',
+            'returned_checked_at' => 'datetime',
             'reviewed_at' => 'datetime',
         ];
     }
@@ -40,8 +47,18 @@ class ItemLoan extends Model
         return $this->belongsTo(User::class);
     }
 
+    public function roomLoan(): BelongsTo
+    {
+        return $this->belongsTo(RoomLoan::class);
+    }
+
     public function item(): BelongsTo
     {
         return $this->belongsTo(Item::class);
+    }
+
+    public function returnedChecker(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'returned_checked_by');
     }
 }

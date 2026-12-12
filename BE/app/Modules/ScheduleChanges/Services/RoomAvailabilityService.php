@@ -519,15 +519,19 @@ class RoomAvailabilityService
             ])
             ->first();
 
-        if ($assignment === null || $assignment->scheduleRequirement === null) {
+        if ($assignment === null) {
             throw new ScheduleChangeDomainException(
-                'Akun Anda belum memiliki penugasan PJ yang disetujui admin.',
+                'Akun Anda belum memiliki penugasan PJ aktif.',
                 'pj_assignment_not_approved',
                 403,
             );
         }
 
         $requirement = $assignment->scheduleRequirement;
+        if ($requirement === null) {
+            return [];
+        }
+
         $approvedRun = $this->resolveApprovedRun(null, $requirement->academic_period_id);
         if ($approvedRun === null) {
             return [];
@@ -964,8 +968,9 @@ class RoomAvailabilityService
     {
         return RoomLoan::query()
             ->with(['user:id,name,nim_nip'])
+            ->whereNotNull('room_id')
             ->where('room_id', $roomId)
-            ->whereIn('status', RoomLoanStatus::holdingValues())
+            ->whereIn('status', RoomLoanStatus::blockingValues())
             ->when(
                 $ignoreRoomLoanId !== null,
                 fn ($query) => $query->whereKeyNot($ignoreRoomLoanId),
@@ -992,8 +997,9 @@ class RoomAvailabilityService
     ): Collection {
         $candidates = RoomLoan::query()
             ->with(['user:id,name,nim_nip'])
+            ->whereNotNull('room_id')
             ->where('room_id', $roomId)
-            ->whereIn('status', RoomLoanStatus::holdingValues())
+            ->whereIn('status', RoomLoanStatus::blockingValues())
             ->when(
                 $ignoreRoomLoanId !== null,
                 fn ($query) => $query->whereKeyNot($ignoreRoomLoanId),
@@ -1037,7 +1043,10 @@ class RoomAvailabilityService
         $endFull = $this->normalizeTime((string) $rawEnd);
 
         $statusEnum = $loan->statusEnum();
-        $slotType = $loan->status === RoomLoanStatus::Approved->value
+        $slotType = in_array($loan->status, [
+            RoomLoanStatus::Completed->value,
+            RoomLoanStatus::AwaitingItemReturn->value,
+        ], true)
             ? 'organization'
             : 'organization_pending';
         $organizationName = $loan->organization_name ?? $loan->user?->name ?? 'Organisasi';

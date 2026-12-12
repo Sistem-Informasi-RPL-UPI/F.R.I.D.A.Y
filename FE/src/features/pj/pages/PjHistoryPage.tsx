@@ -1,4 +1,3 @@
-import * as Dialog from '@radix-ui/react-dialog';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Archive,
@@ -10,14 +9,23 @@ import {
   PlusCircle,
   ShieldAlert,
   UserCheck,
-  X,
   XCircle,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
 import { ApiError } from '../../../shared/api/client';
-import { Alert, Badge, Button, Card } from '../../../shared/ui';
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '../../../shared/ui';
 import {
   cancelScheduleChange,
   fetchMyScheduleChanges,
@@ -475,7 +483,7 @@ export function PjHistoryPage() {
       />
 
       {/* Dialog Konfirmasi Batalkan */}
-      <Dialog.Root
+      <Dialog
         open={cancelTarget !== null}
         onOpenChange={(isOpen) => {
           if (!isOpen && !cancelMutation.isPending) {
@@ -483,90 +491,64 @@ export function PjHistoryPage() {
           }
         }}
       >
-        <Dialog.Portal>
-          <Dialog.Overlay className="pj-dialog-overlay" />
-          <Dialog.Content className="pj-dialog-content">
-            <div className="pj-dialog-header">
-              <div>
-                <Dialog.Title
-                  style={{
-                    margin: 0,
-                    fontFamily: 'var(--font-heading)',
-                    fontSize: 'var(--text-h6-size)',
-                  }}
-                >
-                  Konfirmasi Pembatalan Pengajuan
-                </Dialog.Title>
-                <Dialog.Description
-                  style={{
-                    margin: 'var(--space-1) 0 0',
-                    color: 'var(--color-ink-secondary)',
-                    fontSize: 'var(--text-body-sm-size)',
-                  }}
-                >
-                  Pengajuan yang dibatalkan akan langsung melepas penahanan slot
-                  ruangan tujuan.
-                </Dialog.Description>
-              </div>
-              <Dialog.Close asChild>
-                <button
-                  type="button"
-                  className="pj-dialog-close"
-                  aria-label="Tutup dialog konfirmasi"
-                >
-                  <X size={16} />
-                </button>
-              </Dialog.Close>
-            </div>
+        <DialogContent
+          className="max-w-lg"
+          showCloseButton={!cancelMutation.isPending}
+        >
+          <DialogHeader>
+            <DialogTitle>Konfirmasi Pembatalan Pengajuan</DialogTitle>
+            <DialogDescription>
+              Pengajuan yang dibatalkan akan langsung melepas penahanan slot
+              ruangan tujuan.
+            </DialogDescription>
+          </DialogHeader>
 
-            {cancelTarget && (
-              <Alert tone="warning">
-                Anda akan membatalkan pengajuan{' '}
-                <strong>
-                  {cancelTarget.course?.code} ({cancelTarget.course?.name})
-                </strong>{' '}
-                ke ruang{' '}
-                <strong>
-                  {cancelTarget.target_room?.short_code ??
-                    cancelTarget.target_room?.code}
-                </strong>{' '}
-                pukul{' '}
-                <span className="pj-mono">
-                  {cancelTarget.target_start_time}–
-                  {cancelTarget.target_end_time}
-                </span>
-                .
-              </Alert>
-            )}
+          {cancelTarget && (
+            <Alert tone="warning">
+              Anda akan membatalkan pengajuan{' '}
+              <strong>
+                {cancelTarget.course?.code} ({cancelTarget.course?.name})
+              </strong>{' '}
+              ke ruang{' '}
+              <strong>
+                {cancelTarget.target_room?.short_code ??
+                  cancelTarget.target_room?.code}
+              </strong>{' '}
+              pukul{' '}
+              <span className="pj-mono">
+                {cancelTarget.target_start_time}–{cancelTarget.target_end_time}
+              </span>
+              .
+            </Alert>
+          )}
 
-            <div className="pj-dialog-footer">
-              <Button
-                variant="outline"
-                size="md"
-                disabled={cancelMutation.isPending}
-                onClick={() => setCancelTarget(null)}
-              >
-                Kembali
-              </Button>
-              <Button
-                variant="danger"
-                size="md"
-                disabled={cancelMutation.isPending}
-                onClick={() => {
-                  if (cancelTarget) {
-                    cancelMutation.mutate(cancelTarget.id);
-                  }
-                }}
-              >
-                {cancelMutation.isPending && (
-                  <Loader2 size={15} className="pj-spin" aria-hidden="true" />
-                )}
-                <span>Ya, Batalkan Pengajuan</span>
-              </Button>
-            </div>
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>
+          <div className="pj-dialog-footer">
+            <Button
+              variant="outline"
+              size="md"
+              disabled={cancelMutation.isPending}
+              onClick={() => setCancelTarget(null)}
+            >
+              Kembali
+            </Button>
+            <Button
+              variant="danger"
+              size="md"
+              disabled={cancelMutation.isPending}
+              onClick={() => {
+                if (cancelTarget) {
+                  cancelMutation.mutate(cancelTarget.id);
+                }
+              }}
+            >
+              {cancelMutation.isPending && (
+                <Loader2 size={15} className="pj-spin" aria-hidden="true" />
+              )}
+              <span>Ya, Batalkan Pengajuan</span>
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

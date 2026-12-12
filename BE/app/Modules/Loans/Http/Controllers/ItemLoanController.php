@@ -94,7 +94,7 @@ class ItemLoanController extends Controller
             ], 422);
         }
 
-        $itemLoan->user->notify(new LoanStatusNotification(
+        $itemLoan->user?->notify(new LoanStatusNotification(
             'item',
             $itemLoan->id,
             $itemLoan->status,

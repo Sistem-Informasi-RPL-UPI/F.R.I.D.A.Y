@@ -1,15 +1,18 @@
 <?php
 
 use App\Models\User;
+use App\Modules\Academic\Models\StudyProgram;
 use App\Modules\Identity\Models\Organization;
 use App\Modules\Identity\Models\UniversityDomain;
+use App\Modules\MataKuliah\Models\MataKuliah;
 use Illuminate\Auth\Notifications\ResetPassword as ResetPasswordNotification;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
-use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Facades\Storage;
 
 uses(DatabaseTransactions::class);
 
@@ -99,39 +102,205 @@ it('distinguishes invalid credentials from structural validation errors and thro
     expect($throttled->headers->has('Retry-After'))->toBeTrue();
 });
 
-it('enforces university email domain allowlist during registration and completes verification lifecycle', function (): void {
+it('registers only students with an unclaimed course token and creates their approved PJ assignment', function (): void {
+    Notification::fake();
+    UniversityDomain::factory()->create(['domain' => 'student.example.edu', 'is_active' => true]);
+    $this->withHeaders(['Origin' => 'http://localhost:5173']);
+
+    $course = MataKuliah::query()->create([
+        'prodi' => 'RPL',
+        'kode' => 'REG-TOKEN',
+        'nama' => 'Rekayasa Kebutuhan',
+        'sks' => 3,
+        'semester' => '5',
+        'kelas' => '5A',
+    ]);
+    $secondCourse = MataKuliah::query()->create([
+        'prodi' => 'RPL',
+        'kode' => 'REG-TOKEN-2',
+        'nama' => 'Arsitektur Perangkat Lunak',
+        'sks' => 3,
+        'semester' => '5',
+        'kelas' => '5B',
+    ]);
+
+    // Missing token is rejected without creating a user
+    $this->postJson('/api/v1/auth/register', ['email' => 'student@student.example.edu'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['token']);
+    expect(User::query()->where('email', 'student@student.example.edu')->exists())->toBeFalse();
+
+    // Invalid token is rejected without creating a user
+    $this->postJson('/api/v1/auth/register', [
+        'email' => 'student@student.example.edu',
+        'token' => 'AAAAAAAA',
+    ])
+        ->assertUnprocessable()
+        ->assertJsonPath('code', 'invalid_course_token');
+    expect(User::query()->where('email', 'student@student.example.edu')->exists())->toBeFalse();
+
+    // Disallowed university domain is rejected even with valid token
+    $this->postJson('/api/v1/auth/register', [
+        'email' => 'outside@example.net',
+        'token' => $course->pjmk_token,
+    ])
+        ->assertUnprocessable()
+        ->assertJsonPath('code', 'university_domain_not_allowed');
+    expect(User::query()->where('email', 'outside@example.net')->exists())->toBeFalse();
+
+    // Valid university email + valid token creates student account + immediate approved PJ assignment
+    $this->postJson('/api/v1/auth/register', [
+        'email' => 'STUDENT@student.example.edu',
+        'token' => strtolower($course->pjmk_token),
+        'role' => 'super_admin',
+        'is_active' => false,
+    ])
+        ->assertAccepted()
+        ->assertJsonPath('course.code', 'REG-TOKEN')
+        ->assertJsonPath('course.class_name', '5A');
+
+    $student = User::query()->where('email', 'student@student.example.edu')->sole();
+    expect($student->role)->toBe('student')
+        ->and($student->activated_at)->toBeNull()
+        ->and($student->email_verified_at)->toBeNull()
+        ->and($student->profile_completed_at)->toBeNull()
+        ->and($student->activePjAssignment()->first()?->mata_kuliah_id)->toBe($course->id)
+        ->and($student->activePjAssignment()->first()?->status)->toBe('approved');
+    Notification::assertSentToTimes($student, ResetPasswordNotification::class, 1);
+
+    // Idempotent retry by same unactivated student re-sends activation link without duplicating user/assignment
+    $this->postJson('/api/v1/auth/register', [
+        'email' => 'student@student.example.edu',
+        'token' => $course->pjmk_token,
+    ])
+        ->assertAccepted()
+        ->assertJsonPath('course.id', $course->id);
+    expect($student->pjAssignments()->count())->toBe(1);
+
+    // Second student (from another IP) attempting to register with the same claimed token gets 409 and no user is created
+    $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.2'])
+        ->postJson('/api/v1/auth/register', [
+            'email' => 'other@student.example.edu',
+            'token' => $course->pjmk_token,
+        ])
+        ->assertConflict()
+        ->assertJsonPath('code', 'requirement_already_assigned');
+    expect(User::query()->where('email', 'other@student.example.edu')->exists())->toBeFalse();
+
+    // Activated student cannot re-register via /register even with another course token
+    $student->forceFill(['activated_at' => now(), 'email_verified_at' => now()])->save();
+    $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.3'])
+        ->postJson('/api/v1/auth/register', [
+            'email' => 'student@student.example.edu',
+            'token' => $secondCourse->pjmk_token,
+        ])
+        ->assertConflict()
+        ->assertJsonPath('code', 'email_already_registered');
+
+    // Soft-deleting the PJ frees the course token for a new student registration
+    $student->delete();
+    $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.4'])
+        ->postJson('/api/v1/auth/register', [
+            'email' => 'replacement@student.example.edu',
+            'token' => $course->pjmk_token,
+        ])->assertAccepted();
+    $replacement = User::query()->where('email', 'replacement@student.example.edu')->sole();
+    expect($replacement->activePjAssignment()->first()?->mata_kuliah_id)->toBe($course->id);
+});
+
+it('assigns a verified student to the class token before a schedule exists', function (): void {
+    $student = User::factory()->create(['role' => 'student']);
+    $class = MataKuliah::query()->create([
+        'prodi' => 'RPL',
+        'kode' => 'TOKEN-TEST',
+        'nama' => 'Mata Kuliah Uji Token',
+        'sks' => 3,
+        'semester' => '5',
+        'kelas' => '3A',
+    ]);
+    $claimEndpoint = '/api/v1/pj/claim-token';
+    $scheduleEndpoint = '/api/v1/pj/claimed-course-schedule';
+
+    $this->postJson($claimEndpoint, ['token' => $class->pjmk_token])->assertUnauthorized();
+    $this->actingAs($student)->postJson($claimEndpoint, ['token' => 'AAAAAAAA'])
+        ->assertUnprocessable()->assertJsonPath('code', 'invalid_course_token');
+    $claim = $this->postJson($claimEndpoint, ['token' => strtolower($class->pjmk_token)])
+        ->assertCreated()
+        ->assertJsonPath('data.status', 'approved')
+        ->assertJsonPath('data.mata_kuliah.class_name', '3A')
+        ->assertJsonPath('data.schedule_requirement', null);
+    $this->postJson($claimEndpoint, ['token' => $class->pjmk_token])
+        ->assertOk()->assertJsonPath('data.id', $claim->json('data.id'));
+    $this->getJson('/api/v1/auth/me')->assertOk()
+        ->assertJsonPath('data.active_pj_assignment.mata_kuliah_id', $class->id)
+        ->assertJsonPath('data.active_pj_assignment.prodi', 'RPL')
+        ->assertJsonPath('data.active_pj_assignment.sks', $class->sks)
+        ->assertJsonPath('data.active_pj_assignment.semester', $class->semester);
+    $this->getJson($scheduleEndpoint)->assertExactJson(['data' => []]);
+
+    $class->segments()->create(['hari' => 'SENIN', 'ruangan_id' => 1, 'pos_awal' => 1, 'panjang' => 2]);
+    $this->getJson($scheduleEndpoint)->assertOk()
+        ->assertJsonPath('data.0.day', 'SENIN')
+        ->assertJsonPath('data.0.roomKode', 'B2.002')
+        ->assertJsonPath('data.0.roomLabel', 'Ruang Kelas')
+        ->assertJsonPath('data.0.gedung', 'Gedung B');
+    $this->getJson('/api/v1/mata-kuliah')->assertOk()->assertDontSee($class->pjmk_token);
+    $this->getJson('/api/v1/jadwal')->assertOk()->assertDontSee($class->pjmk_token);
+
+    $otherStudent = User::factory()->create(['role' => 'student']);
+    $this->actingAs($otherStudent)->postJson($claimEndpoint, ['token' => $class->pjmk_token])
+        ->assertConflict()->assertJsonPath('code', 'requirement_already_assigned');
+    $this->getJson($scheduleEndpoint)->assertExactJson(['data' => []]);
+
+    $admin = User::factory()->create(['role' => 'super_admin']);
+    $this->actingAs($admin)->getJson('/api/v1/mata-kuliah')->assertOk()->assertSee($class->pjmk_token);
+});
+
+it('activates invited PJ Mata Kuliah accounts via a single password setup email', function (): void {
     Notification::fake();
     UniversityDomain::factory()->create([
         'domain' => 'upi.edu',
         'is_active' => true,
     ]);
+    $superAdmin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
 
-    $this->withHeaders(['Origin' => 'http://localhost:5173'])
-        ->postJson('/api/v1/auth/register', [
+    // Disallowed university domain is rejected
+    $this->actingAs($superAdmin)
+        ->withHeaders(['Origin' => 'http://localhost:5173'])
+        ->postJson('/api/v1/auth/users', [
             'name' => 'Outside User',
             'email' => 'user@gmail.com',
-            'password' => 'secret1234',
-            'password_confirmation' => 'secret1234',
+            'role' => 'student',
+            'nim_nip' => '2301001',
         ])
         ->assertStatus(422)
-        ->assertJsonPath('code', 'validation_failed');
+        ->assertJsonPath('code', 'university_domain_not_allowed');
 
-    $registered = $this->withHeaders(['Origin' => 'http://localhost:5173'])
-        ->postJson('/api/v1/auth/register', [
-            'name' => 'Alya Mahasiswa',
+    // Valid invite-only creates unactivated student with null profile_completed_at and sends only 1 password setup email
+    $invited = $this->actingAs($superAdmin)
+        ->withHeaders(['Origin' => 'http://localhost:5173'])
+        ->postJson('/api/v1/auth/users', [
             'email' => 'ALYA@upi.edu',
-            'password' => 'secret1234',
-            'password_confirmation' => 'secret1234',
+            'role' => 'student',
         ])
         ->assertCreated();
 
     $student = User::query()->where('email', 'alya@upi.edu')->firstOrFail();
     expect($student->role)->toBe('student');
+    expect($student->nim_nip)->toBeNull();
     expect($student->email_verified_at)->toBeNull();
     expect($student->activated_at)->toBeNull();
-    Notification::assertSentTo($student, VerifyEmail::class);
+    expect($student->profile_completed_at)->toBeNull();
+    Notification::assertNotSentTo($student, VerifyEmail::class);
 
-    // Unverified student cannot log in yet
+    $resetToken = null;
+    Notification::assertSentTo($student, ResetPasswordNotification::class, function (ResetPasswordNotification $notification) use (&$resetToken): bool {
+        $resetToken = $notification->token;
+
+        return true;
+    });
+
+    // Invited student cannot log in before setting password
     $this->withHeaders(['Origin' => 'http://localhost:5173'])
         ->postJson('/api/v1/auth/login', [
             'email' => 'alya@upi.edu',
@@ -140,24 +309,67 @@ it('enforces university email domain allowlist during registration and completes
         ->assertStatus(422)
         ->assertJsonPath('code', 'invalid_credentials');
 
-    // Resend verification is non-enumerating
+    // Admin can resend activation link while account is still unactivated
+    $this->actingAs($superAdmin)
+        ->withHeaders(['Origin' => 'http://localhost:5173'])
+        ->postJson("/api/v1/auth/users/{$student->id}/resend-invite")
+        ->assertOk()
+        ->assertJsonPath('code', 'invite_resent');
+
+    Notification::assertSentTo($student, ResetPasswordNotification::class, function (ResetPasswordNotification $notification) use (&$resetToken): bool {
+        $resetToken = $notification->token;
+
+        return true;
+    });
+
+    // Setting password verifies email and activates account in one step
     $this->withHeaders(['Origin' => 'http://localhost:5173'])
-        ->postJson('/api/v1/auth/verification/resend', ['email' => 'unknown@upi.edu'])
-        ->assertStatus(202);
-
-    $verifyUrl = URL::temporarySignedRoute(
-        'v1.identity.verification.verify',
-        now()->addMinutes(30),
-        ['id' => $student->id, 'hash' => sha1($student->email)],
-    );
-
-    $this->get($verifyUrl)
-        ->assertRedirect(rtrim(config('identity.frontend_url'), '/').'/verify-email?verified=1');
+        ->postJson('/api/v1/auth/reset-password', [
+            'token' => $resetToken,
+            'email' => 'ALYA@upi.edu',
+            'password' => 'secret1234',
+            'password_confirmation' => 'secret1234',
+        ])
+        ->assertOk()
+        ->assertJsonPath('code', 'password_reset');
 
     $student->refresh();
     expect($student->hasVerifiedEmail())->toBeTrue();
     expect($student->activated_at)->not->toBeNull();
-    $registered->assertJsonPath('data.email', 'alya@upi.edu');
+    expect($student->profile_completed_at)->toBeNull();
+    $invited->assertJsonPath('data.email', 'alya@upi.edu');
+    $invited->assertJsonPath('data.profile_completed_at', null);
+
+    $this->withHeaders(['Origin' => 'http://localhost:5173'])
+        ->postJson('/api/v1/auth/login', [
+            'email' => 'alya@upi.edu',
+            'password' => 'secret1234',
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.role', 'student')
+        ->assertJsonPath('data.profile_completed_at', null);
+
+    // Completing profile on first login requires NIM for student
+    $this->actingAs($student)
+        ->withHeaders(['Origin' => 'http://localhost:5173'])
+        ->patchJson('/api/v1/auth/profile', [
+            'name' => 'Alya Mahasiswa',
+        ])
+        ->assertStatus(422)
+        ->assertJsonPath('code', 'validation_failed');
+
+    $completed = $this->actingAs($student)
+        ->withHeaders(['Origin' => 'http://localhost:5173'])
+        ->patchJson('/api/v1/auth/profile', [
+            'name' => 'Alya Mahasiswa',
+            'nim_nip' => '2301099',
+            'phone' => '081234567890',
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.name', 'Alya Mahasiswa')
+        ->assertJsonPath('data.nim_nip', '2301099');
+
+    expect($completed->json('data.profile_completed_at'))->not->toBeNull();
 });
 
 it('supports forgot password, reset password, and change password with session invalidation', function (): void {
@@ -249,4 +461,163 @@ it('blocks inactive accounts mid-session with account_inactive', function (): vo
         ->getJson('/api/v1/auth/me')
         ->assertStatus(403)
         ->assertJsonPath('code', 'account_inactive');
+});
+
+it('completes student biodata with direct avatar upload and serves media securely', function (): void {
+    Storage::fake('public');
+
+    $prodi = StudyProgram::query()->create([
+        'code' => 'RPL-BIO',
+        'name' => 'Rekayasa Perangkat Lunak',
+        'degree' => 'S1',
+    ]);
+
+    $student = User::factory()->create([
+        'name' => 'budi.pj',
+        'email' => 'budi.pj@upi.edu',
+        'role' => 'student',
+        'nim_nip' => null,
+        'profile_completed_at' => null,
+    ]);
+
+    $avatar = UploadedFile::fake()->image('avatar.png', 200, 200);
+
+    $response = $this->actingAs($student)
+        ->withHeaders(['Origin' => 'http://localhost:5173'])
+        ->post('/api/v1/auth/profile', [
+            'name' => 'Budi Santoso',
+            'nim_nip' => '2301088',
+            'study_program_id' => $prodi->id,
+            'gender' => 'L',
+            'birth_date' => '2004-05-15',
+            'phone' => '081234567890',
+            'address' => 'Jl. Pendidikan No. 15, Cibiru',
+            'avatar' => $avatar,
+        ], ['Accept' => 'application/json']);
+
+    $response->assertOk()
+        ->assertJsonPath('data.name', 'Budi Santoso')
+        ->assertJsonPath('data.nim_nip', '2301088')
+        ->assertJsonPath('data.study_program.id', $prodi->id)
+        ->assertJsonPath('data.gender', 'L')
+        ->assertJsonPath('data.birth_date', '2004-05-15')
+        ->assertJsonPath('data.address', 'Jl. Pendidikan No. 15, Cibiru');
+
+    $avatarUrl = $response->json('data.avatar_url');
+    expect($avatarUrl)->toBeString()
+        ->and($avatarUrl)->toContain('/api/v1/auth/media/avatars/')
+        ->and($response->json('data.profile_completed_at'))->not->toBeNull();
+
+    $student->refresh();
+    expect($student->avatar_path)->not->toBeNull();
+    Storage::disk('public')->assertExists($student->avatar_path);
+
+    $mediaPath = parse_url($avatarUrl, PHP_URL_PATH);
+    $mediaResponse = $this->get($mediaPath);
+    $mediaResponse->assertOk()
+        ->assertHeader('X-Content-Type-Options', 'nosniff');
+    expect($mediaResponse->headers->get('Content-Type'))->toContain('image/png');
+
+    $this->get('/api/v1/auth/media/avatars/00000000-0000-0000-0000-000000000000.png')
+        ->assertNotFound();
+
+    // Removing avatar deletes file and clears avatar_url
+    $removed = $this->actingAs($student)
+        ->withHeaders(['Origin' => 'http://localhost:5173'])
+        ->patchJson('/api/v1/auth/profile', [
+            'remove_avatar' => true,
+        ])
+        ->assertOk();
+
+    expect($removed->json('data.avatar_url'))->toBeNull();
+    Storage::disk('public')->assertMissing($student->avatar_path);
+});
+
+it('uploads organization logo directly without URL input and rejects non-image uploads', function (): void {
+    Storage::fake('public');
+
+    $orgUser = User::factory()->create([
+        'name' => 'Ketua HIMA',
+        'email' => 'hima.upload@upi.edu',
+        'role' => 'organization',
+        'profile_completed_at' => null,
+    ]);
+
+    // Requires phone when organization completes initial profile
+    $this->actingAs($orgUser)
+        ->withHeaders(['Origin' => 'http://localhost:5173'])
+        ->post('/api/v1/auth/profile', [
+            'name' => 'Ketua HIMA',
+            'organization' => [
+                'code' => 'HIMAUPLOAD',
+                'name' => 'HIMA Upload Test',
+            ],
+        ], ['Accept' => 'application/json'])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors(['phone']);
+
+    $badFile = UploadedFile::fake()->create('evil.pdf', 100, 'application/pdf');
+    $this->actingAs($orgUser)
+        ->withHeaders(['Origin' => 'http://localhost:5173'])
+        ->post('/api/v1/auth/profile', [
+            'name' => 'Ketua HIMA',
+            'phone' => '081299988877',
+            'avatar' => $badFile,
+            'organization' => [
+                'code' => 'HIMAUPLOAD',
+                'name' => 'HIMA Upload Test',
+            ],
+        ], ['Accept' => 'application/json'])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors(['avatar']);
+
+    $logo = UploadedFile::fake()->image('logo.jpg', 300, 300);
+    $response = $this->actingAs($orgUser)
+        ->withHeaders(['Origin' => 'http://localhost:5173'])
+        ->post('/api/v1/auth/profile', [
+            'name' => 'Ketua HIMA RPL',
+            'phone' => '081299988877',
+            'organization' => [
+                'code' => 'HIMAUPLOAD',
+                'name' => 'HIMA Upload Test',
+                'faculty' => 'Kampus Cibiru',
+            ],
+            'organization_logo' => $logo,
+        ], ['Accept' => 'application/json']);
+
+    $response->assertOk()
+        ->assertJsonPath('data.organization.code', 'HIMAUPLOAD')
+        ->assertJsonPath('data.organization.name', 'HIMA Upload Test');
+
+    $logoUrl = $response->json('data.organization.logo_url');
+    expect($logoUrl)->toBeString()
+        ->and($logoUrl)->toContain('/api/v1/auth/media/organization-logos/');
+
+    $orgUser->refresh()->load('organization');
+    expect($orgUser->organization?->logo_path)->not->toBeNull();
+    Storage::disk('public')->assertExists($orgUser->organization->logo_path);
+
+    $mediaPath = parse_url($logoUrl, PHP_URL_PATH);
+    $this->get($mediaPath)->assertOk();
+});
+
+it('lists study programs only for authenticated users', function (): void {
+    $this->getJson('/api/v1/auth/study-programs')->assertUnauthorized();
+
+    $prodi = StudyProgram::query()->create([
+        'code' => 'RPL-LIST',
+        'name' => 'Rekayasa Perangkat Lunak',
+        'degree' => 'S1',
+    ]);
+
+    $student = User::factory()->create(['role' => 'student']);
+
+    $this->actingAs($student)
+        ->getJson('/api/v1/auth/study-programs')
+        ->assertOk()
+        ->assertJsonFragment([
+            'id' => $prodi->id,
+            'code' => 'RPL-LIST',
+            'name' => 'Rekayasa Perangkat Lunak',
+        ]);
 });

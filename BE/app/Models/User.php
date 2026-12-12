@@ -14,15 +14,16 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
-#[Fillable(['name', 'email', 'password', 'role', 'nim_nip', 'study_program_id', 'phone', 'is_active', 'activated_at'])]
+#[Fillable(['name', 'email', 'password', 'role', 'nim_nip', 'study_program_id', 'phone', 'avatar_path', 'gender', 'birth_date', 'address', 'is_active', 'activated_at', 'profile_completed_at'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable implements MustVerifyEmail
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, Notifiable;
+    use HasFactory, Notifiable, SoftDeletes;
 
     public function isAdmin(): bool
     {
@@ -32,6 +33,21 @@ class User extends Authenticatable implements MustVerifyEmail
     public function canManageLoans(): bool
     {
         return in_array($this->role, ['super_admin', 'sarpras', UserRole::Admin->value], true);
+    }
+
+    public function isArsip(): bool
+    {
+        return $this->role === UserRole::Arsip->value;
+    }
+
+    public function canVerifyArchive(): bool
+    {
+        return $this->isAdmin() || $this->isArsip();
+    }
+
+    public function canViewAllLoans(): bool
+    {
+        return $this->canManageLoans() || $this->isArsip();
     }
 
     public function isPjMataKuliah(): bool
@@ -120,6 +136,8 @@ class User extends Authenticatable implements MustVerifyEmail
             'password' => 'hashed',
             'is_active' => 'boolean',
             'activated_at' => 'datetime',
+            'profile_completed_at' => 'datetime',
+            'birth_date' => 'date',
         ];
     }
 }

@@ -21,6 +21,7 @@ class PjAssignmentResource extends JsonResource
         $lecturer = $requirement && $requirement->relationLoaded('lecturer') ? $requirement->lecturer : null;
         $studentClass = $requirement && $requirement->relationLoaded('studentClass') ? $requirement->studentClass : null;
         $reviewer = $this->relationLoaded('reviewer') ? $this->reviewer : null;
+        $claimedCourse = $this->relationLoaded('mataKuliah') ? $this->mataKuliah : null;
 
         return [
             'id' => $this->id,
@@ -29,6 +30,12 @@ class PjAssignmentResource extends JsonResource
             'rejection_reason' => $this->rejection_reason,
             'reviewed_at' => $this->reviewed_at?->toIso8601String(),
             'created_at' => $this->created_at?->toIso8601String(),
+            'mata_kuliah' => $claimedCourse ? [
+                'id' => $claimedCourse->id,
+                'code' => $claimedCourse->kode,
+                'name' => $claimedCourse->nama,
+                'class_name' => $claimedCourse->kelas,
+            ] : null,
             'user' => $user ? [
                 'id' => $user->id,
                 'name' => $user->name,

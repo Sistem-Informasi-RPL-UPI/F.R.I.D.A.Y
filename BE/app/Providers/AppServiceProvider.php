@@ -7,13 +7,11 @@ use App\Modules\Identity\Http\Responses\SessionLoginResponse;
 use App\Modules\Identity\Http\Responses\SessionLogoutResponse;
 use App\Policies\UserPolicy;
 use Illuminate\Auth\Notifications\ResetPassword as ResetPasswordNotification;
-use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
-use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password as PasswordRule;
@@ -51,11 +49,6 @@ class AppServiceProvider extends ServiceProvider
                 ? $user
                 : null;
         });
-        VerifyEmail::createUrlUsing(static fn (User $user): string => URL::temporarySignedRoute(
-            'v1.identity.verification.verify',
-            now()->addMinutes(60),
-            ['id' => $user->getKey(), 'hash' => sha1($user->getEmailForVerification())],
-        ));
         ResetPasswordNotification::createUrlUsing(static fn (User $user, string $token): string => rtrim(config('identity.frontend_url'), '/')
             .'/reset-password?'.http_build_query(['token' => $token, 'email' => $user->email]));
     }

@@ -32,11 +32,19 @@ class ScheduleChangeService
                 ->with(['scheduleRequirement.academicPeriod', 'scheduleRequirement.studentClass'])
                 ->first();
 
-            if ($assignment === null || $assignment->scheduleRequirement === null) {
+            if ($assignment === null) {
                 throw new ScheduleChangeDomainException(
-                    'Akun Anda belum memiliki penugasan PJ yang disetujui admin.',
+                    'Akun Anda belum memiliki penugasan PJ aktif.',
                     'pj_assignment_not_approved',
                     403,
+                );
+            }
+
+            if ($assignment->scheduleRequirement === null) {
+                throw new ScheduleChangeDomainException(
+                    'Kelas Anda belum terhubung ke jadwal resmi untuk pengajuan perubahan.',
+                    'official_schedule_unavailable',
+                    422,
                 );
             }
 
@@ -669,6 +677,7 @@ class ScheduleChangeService
             ->with('user:id,name')
             ->where('schedule_requirement_id', $host['schedule_requirement_id'])
             ->where('status', PjAssignment::STATUS_APPROVED)
+            ->whereHas('user')
             ->first();
 
         return [

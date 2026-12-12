@@ -9,11 +9,8 @@ import {
 import { MemoryRouter } from 'react-router';
 import { Toaster } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  setDemoRoomLoanSettingsStore,
-  setDemoRoomLoansStore,
-  type RoomLoanItem,
-} from '../organisasi';
+import { authQueryKey, type AuthUser } from '../auth';
+import { setDemoRoomLoansStore, type RoomLoanItem } from '../organisasi';
 import { resetAdminDemoLoansFlagForTest } from './api/adminRoomLoansApi';
 import { AdminRoomLoansPage } from './pages/AdminRoomLoansPage';
 
@@ -21,8 +18,6 @@ function makeBaseLoans(): RoomLoanItem[] {
   return [
     {
       id: 501,
-      approval_code: null,
-      is_approval_valid: false,
       user_id: 3,
       room_id: 14,
       event_name: 'Musyawarah Kerja Himpunan RPL',
@@ -40,20 +35,21 @@ function makeBaseLoans(): RoomLoanItem[] {
       start_at: '2026-12-12T08:00:00Z',
       end_at: '2026-12-12T12:00:00Z',
       attendee_count: 45,
-      status: 'awaiting_sik',
-      status_label: 'Menunggu SIK',
+      status: 'pending_archive_verification',
+      status_label: 'Menunggu Verifikasi Arsip',
+      execution_status: 'upcoming',
       is_holding_slot: true,
-      has_surat_pengantar: true,
-      revision_stage: null,
+      is_blocking_slot: true,
+      has_items: false,
+      all_items_returned: true,
       revision_note: null,
       rejection_reason: null,
       notes: null,
-      verified_at: '2026-11-29T10:00:00Z',
-      sik_submitted_at: null,
-      sik_verified_at: null,
-      sik_deadline_at: '2026-12-08T17:00:00Z',
-      expires_at: '2026-12-08T17:00:00Z',
-      reviewed_at: '2026-11-29T10:00:00Z',
+      final_document_submitted_at: '2026-12-01T10:00:00Z',
+      archived_at: null,
+      items_returned_at: null,
+      expires_at: null,
+      reviewed_at: null,
       created_at: '2026-11-28T10:00:00Z',
       room: {
         id: 14,
@@ -67,24 +63,49 @@ function makeBaseLoans(): RoomLoanItem[] {
         capacity: 60,
         room_type: 'kelas',
       },
+      items: [],
       user: {
         id: 3,
         name: 'Himpunan Mahasiswa RPL',
         email: 'org.hima@friday.upi.edu',
         nim_nip: 'ORG-HIMA-RPL',
       },
-      reviewer: { id: 1, name: 'Admin Sarpras' },
-      verifier: { id: 1, name: 'Admin Sarpras' },
-      sik_verifier: null,
-      documents: [],
+      reviewer: null,
+      archived_by: null,
+      documents: [
+        {
+          id: 7001,
+          room_loan_id: 501,
+          document_type: 'final',
+          document_type_label: 'Dokumen Final',
+          version: 1,
+          is_current: true,
+          original_filename: 'Dokumen-Final-Muker-501.pdf',
+          mime_type: 'application/pdf',
+          size_bytes: 256000,
+          download_url: '/api/v1/room-loan-documents/7001/download',
+          uploaded_by: { id: 3, name: 'Himpunan Mahasiswa RPL' },
+          created_at: '2026-12-01T10:00:00Z',
+        },
+      ],
     },
   ];
 }
 
-function renderPage() {
+function renderPage(role: AuthUser['role'] = 'arsip') {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
+  client.setQueryData(authQueryKey, {
+    id: 5,
+    name: role === 'sarpras' ? 'Petugas Sarpras' : 'Petugas Arsip',
+    email: `${role}@upi.edu`,
+    role,
+    nim_nip: null,
+    phone: null,
+    is_active: true,
+  } satisfies AuthUser);
+
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
@@ -95,202 +116,104 @@ function renderPage() {
   );
 }
 
-describe('AdminRoomLoansPage', () => {
+describe('AdminRoomLoansPage (Verifikasi Arsip & Monitoring)', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     vi.stubEnv('VITE_API_ORIGIN', '');
     resetAdminDemoLoansFlagForTest();
     setDemoRoomLoansStore(makeBaseLoans());
-    setDemoRoomLoanSettingsStore({
-      admin_review_deadline_business_days: 3,
-      revision_deadline_business_days: 3,
-      sik_upload_deadline_business_days: 7,
-      updated_at: null,
-      updated_by: null,
-    });
   });
 
   afterEach(() => {
     vi.unstubAllEnvs();
   });
 
-  it('requires Surat Pengantar file to approve initial verification and moves loan to awaiting_sik', async () => {
-    renderPage();
+  it('allows Arsip to approve room-only submission directly into Arsip Digital (completed)', async () => {
+    renderPage('arsip');
 
-    const card = await screen.findByTestId('admin-room-loan-card-503');
-    expect(card.textContent).toContain('Seminar Nasional Teknologi Pendidikan');
+    const card = await screen.findByTestId('admin-room-loan-card-501');
+    expect(card.textContent).toContain('Musyawarah Kerja Himpunan RPL');
+    expect(card.textContent).toContain('Dokumen-Final-Muker-501.pdf');
 
-    // Open Approve & Upload Surat Pengantar panel
     fireEvent.click(
-      within(card).getByRole('button', {
-        name: /Setujui & Unggah Surat Pengantar/i,
-      }),
+      within(card).getByRole('button', { name: /Verifikasi & Arsipkan/i }),
     );
 
-    // Submitting without file should show validation alert
-    fireEvent.click(
-      within(card).getByRole('button', { name: /Kirim Persetujuan Awal/i }),
-    );
     await waitFor(() => {
-      expect(within(card).getByRole('alert').textContent).toContain(
-        'Surat Pengantar wajib diunggah',
-      );
+      expect(screen.queryByTestId('admin-room-loan-card-501')).toBeNull();
     });
 
-    // Attach valid PDF and approve
-    const fileInput = within(card).getByLabelText(/File Surat Pengantar/i);
-    const pdfFile = new File(['%PDF-1.4 surat'], 'Surat-Pengantar-503.pdf', {
-      type: 'application/pdf',
-    });
-    fireEvent.change(fileInput, { target: { files: [pdfFile] } });
-
-    fireEvent.click(
-      within(card).getByRole('button', { name: /Kirim Persetujuan Awal/i }),
-    );
-
-    // Card leaves Perlu Verifikasi Awal and moves to Menunggu SIK & Revisi
-    await waitFor(() => {
-      expect(screen.queryByTestId('admin-room-loan-card-503')).toBeNull();
-    });
-
-    fireEvent.click(
-      screen.getByRole('tab', { name: /Menunggu SIK & Revisi/i }),
-    );
-    const movedCard = await screen.findByTestId('admin-room-loan-card-503');
-    expect(movedCard.textContent).toContain('Menunggu SIK');
-    expect(movedCard.textContent).toContain('Surat-Pengantar-503.pdf');
+    fireEvent.click(screen.getByRole('tab', { name: /Arsip Digital/i }));
+    const archivedCard = await screen.findByTestId('admin-room-loan-card-501');
+    expect(archivedCard.textContent).toContain('Selesai (Arsip Digital)');
   });
 
-  it('validates mandatory revision note and rejection reason on initial verification', async () => {
-    renderPage();
+  it('moves loan with unreturned items to awaiting_item_return upon Arsip approval', async () => {
+    renderPage('arsip');
 
-    const card = await screen.findByTestId('admin-room-loan-card-503');
-
-    // Test needs_revision validation
-    fireEvent.click(
-      within(card).getByRole('button', { name: /Minta Revisi/i }),
-    );
-    fireEvent.click(
-      within(card).getByRole('button', { name: /Kirim Permintaan Revisi/i }),
-    );
-    await waitFor(() => {
-      expect(within(card).getByRole('alert').textContent).toContain(
-        'Catatan revisi wajib diisi',
-      );
-    });
-
-    // Test reject validation then valid rejection
-    fireEvent.click(within(card).getByRole('button', { name: /Tolak/i }));
-    fireEvent.click(
-      within(card).getByRole('button', { name: /Konfirmasi Penolakan/i }),
-    );
-    await waitFor(() => {
-      expect(within(card).getByRole('alert').textContent).toContain(
-        'Alasan penolakan wajib diisi',
-      );
-    });
-
-    fireEvent.change(within(card).getByLabelText(/Alasan Penolakan/i), {
-      target: { value: 'Jadwal berbenturan dengan agenda rektorat.' },
-    });
-    fireEvent.click(
-      within(card).getByRole('button', { name: /Konfirmasi Penolakan/i }),
-    );
-
-    await waitFor(() => {
-      expect(screen.queryByTestId('admin-room-loan-card-503')).toBeNull();
-    });
-
-    fireEvent.click(screen.getByRole('tab', { name: /Riwayat/i }));
-    const rejectedCard = await screen.findByTestId('admin-room-loan-card-503');
-    expect(rejectedCard.textContent).toContain('Ditolak');
-    expect(rejectedCard.textContent).toContain(
-      'Jadwal berbenturan dengan agenda rektorat.',
-    );
-  });
-
-  it('approves SIK verification (issuing approval_code) and supports uploading final document', async () => {
-    renderPage();
-
-    fireEvent.click(screen.getByRole('tab', { name: /Verifikasi SIK/i }));
-    const sikCard = await screen.findByTestId('admin-room-loan-card-504');
-    expect(sikCard.textContent).toContain(
-      'Latihan Kepemimpinan Manajemen Mahasiswa',
-    );
+    const cardWithItems = await screen.findByTestId('admin-room-loan-card-504');
+    expect(cardWithItems.textContent).toContain('Proyektor Epson LCD');
 
     fireEvent.click(
-      within(sikCard).getByRole('button', {
-        name: /Setujui SIK & Terbitkan Kode/i,
+      within(cardWithItems).getByRole('button', {
+        name: /Verifikasi & Arsipkan/i,
       }),
-    );
-    fireEvent.click(
-      within(sikCard).getByRole('button', { name: /Setujui SIK Sekarang/i }),
     );
 
     await waitFor(() => {
       expect(screen.queryByTestId('admin-room-loan-card-504')).toBeNull();
     });
 
-    fireEvent.click(screen.getByRole('tab', { name: /Disetujui/i }));
-    const approvedCard = await screen.findByTestId('admin-room-loan-card-504');
-    expect(approvedCard.textContent).toMatch(/ORG\/RNG\/\d{4}\/00504-/);
-
-    // Upload final archive document
-    const finalInput = within(approvedCard).getByLabelText(
-      /Unggah \/ Perbarui Dokumen Final/i,
-    );
-    const finalPdf = new File(['%PDF-1.4 final'], 'Arsip-Final-504.pdf', {
-      type: 'application/pdf',
-    });
-    fireEvent.change(finalInput, { target: { files: [finalPdf] } });
     fireEvent.click(
-      within(approvedCard).getByRole('button', {
-        name: /Unggah Dokumen Final/i,
-      }),
+      screen.getByRole('tab', { name: /Menunggu Pengembalian Barang/i }),
     );
-
-    await waitFor(() => {
-      expect(approvedCard.textContent).toContain('Arsip-Final-504.pdf');
-    });
+    const awaitingCard = await screen.findByTestId('admin-room-loan-card-504');
+    expect(awaitingCard.textContent).toContain('Menunggu Pengembalian Barang');
   });
 
-  it('loads and updates room loan business-day deadline settings', async () => {
-    renderPage();
+  it('validates mandatory revision note when Arsip requests revision', async () => {
+    renderPage('arsip');
 
+    const card = await screen.findByTestId('admin-room-loan-card-501');
     fireEvent.click(
-      screen.getByRole('tab', { name: /Pengaturan Batas Hari/i }),
+      within(card).getByRole('button', { name: /Minta Revisi/i }),
+    );
+    fireEvent.click(
+      within(card).getByRole('button', { name: /Kirim Catatan Revisi/i }),
     );
 
-    const adminDaysInput = (await screen.findByLabelText(
-      /Batas Verifikasi Admin/i,
-    )) as HTMLInputElement;
-    const revDaysInput = screen.getByLabelText(
-      /Batas Perbaikan Revisi Organisasi/i,
-    ) as HTMLInputElement;
-    const sikDaysInput = screen.getByLabelText(
-      /Batas Unggah Scan SIK/i,
-    ) as HTMLInputElement;
+    expect(
+      await within(card).findByText(/Catatan revisi wajib diisi/i),
+    ).toBeTruthy();
 
-    expect(adminDaysInput.value).toBe('3');
-    expect(revDaysInput.value).toBe('3');
-    expect(sikDaysInput.value).toBe('7');
-
-    fireEvent.change(adminDaysInput, { target: { value: '4' } });
-    fireEvent.change(revDaysInput, { target: { value: '5' } });
-    fireEvent.change(sikDaysInput, { target: { value: '10' } });
-
-    fireEvent.click(screen.getByRole('button', { name: /Simpan Pengaturan/i }));
+    fireEvent.change(within(card).getByLabelText(/Catatan Revisi \(Wajib\)/i), {
+      target: { value: 'Cap Akademik kurang jelas.' },
+    });
+    fireEvent.click(
+      within(card).getByRole('button', { name: /Kirim Catatan Revisi/i }),
+    );
 
     await waitFor(() => {
-      expect(
-        screen.getByText(
-          /Pengaturan batas hari kerja peminjaman ruangan disimpan/i,
-        ),
-      ).toBeTruthy();
+      expect(screen.queryByTestId('admin-room-loan-card-501')).toBeNull();
     });
 
-    expect(adminDaysInput.value).toBe('4');
-    expect(revDaysInput.value).toBe('5');
-    expect(sikDaysInput.value).toBe('10');
+    fireEvent.click(
+      screen.getByRole('tab', { name: /Menunggu Dokumen \/ Revisi/i }),
+    );
+    const revisedCard = await screen.findByTestId('admin-room-loan-card-501');
+    expect(revisedCard.textContent).toContain('Cap Akademik kurang jelas.');
+  });
+
+  it('shows read-only monitoring mode for Sarpras and hides archive verification buttons', async () => {
+    renderPage('sarpras');
+
+    const card = await screen.findByTestId('admin-room-loan-card-501');
+    expect(screen.getByText(/Mode Petugas Sarpras/i)).toBeTruthy();
+    expect(
+      within(card).queryByRole('button', { name: /Verifikasi & Arsipkan/i }),
+    ).toBeNull();
+    expect(
+      within(card).queryByRole('button', { name: /Minta Revisi/i }),
+    ).toBeNull();
   });
 });

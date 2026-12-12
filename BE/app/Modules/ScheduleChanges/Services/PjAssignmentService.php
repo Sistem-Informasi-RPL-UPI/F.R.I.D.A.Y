@@ -4,6 +4,7 @@ namespace App\Modules\ScheduleChanges\Services;
 
 use App\Models\User;
 use App\Modules\Academic\Models\AcademicPeriod;
+use App\Modules\MataKuliah\Models\MataKuliah;
 use App\Modules\ScheduleChanges\Exceptions\ScheduleChangeDomainException;
 use App\Modules\ScheduleChanges\Models\PjAssignment;
 use App\Modules\ScheduleChanges\Notifications\PjAssignmentStatusNotification;
@@ -15,6 +16,53 @@ use Illuminate\Support\Facades\DB;
 
 class PjAssignmentService
 {
+    public function claimWithToken(User $user, string $token): PjAssignment
+    {
+        return DB::transaction(function () use ($user, $token): PjAssignment {
+            $student = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+            if (! $student->hasRole('student') || ! $student->canUseAccount()
+                || ! $student->hasVerifiedEmail() || $student->profile_completed_at === null) {
+                throw new ScheduleChangeDomainException(
+                    'Aktifkan akun dan lengkapi profil untuk menggunakan token mata kuliah.',
+                    'student_profile_incomplete',
+                    403,
+                );
+            }
+
+            $course = MataKuliah::query()->where('pjmk_token', $token)->lockForUpdate()->first();
+            if ($course === null) {
+                throw new ScheduleChangeDomainException('Token mata kuliah tidak valid.', 'invalid_course_token', 422);
+            }
+
+            $existing = $student->activePjAssignment()->first();
+            if ($existing !== null) {
+                if ($existing->mata_kuliah_id === $course->id && $existing->status === PjAssignment::STATUS_APPROVED) {
+                    return $existing->load('mataKuliah');
+                }
+
+                throw new ScheduleChangeDomainException(
+                    'Anda sudah memiliki pengajuan atau penugasan PJ aktif.',
+                    'pj_assignment_already_exists',
+                    409,
+                );
+            }
+
+            if (PjAssignment::query()->where('mata_kuliah_id', $course->id)
+                ->where('status', PjAssignment::STATUS_APPROVED)->whereHas('user')->exists()) {
+                throw new ScheduleChangeDomainException(
+                    'Kelas ini sudah memiliki PJ.',
+                    'requirement_already_assigned',
+                    409,
+                );
+            }
+
+            return $student->pjAssignments()->create([
+                'mata_kuliah_id' => $course->id,
+                'status' => PjAssignment::STATUS_APPROVED,
+            ])->setRelation('mataKuliah', $course);
+        });
+    }
+
     /**
      * List schedule requirements that already belong to an approved schedule run.
      *
@@ -67,6 +115,7 @@ class PjAssignmentService
             ->with('user:id,name,nim_nip')
             ->whereIn('schedule_requirement_id', $requirementIds)
             ->where('status', PjAssignment::STATUS_APPROVED)
+            ->whereHas('user')
             ->get()
             ->keyBy('schedule_requirement_id');
 
@@ -155,6 +204,7 @@ class PjAssignmentService
             $requirementHasApprovedPj = PjAssignment::query()
                 ->where('schedule_requirement_id', $requirement->id)
                 ->where('status', PjAssignment::STATUS_APPROVED)
+                ->whereHas('user')
                 ->exists();
 
             if ($requirementHasApprovedPj) {
@@ -195,9 +245,18 @@ class PjAssignmentService
                 ->firstOrFail();
 
             if ($decision === PjAssignment::STATUS_APPROVED) {
+                if (! $lockedAssignment->user()->exists()) {
+                    throw new ScheduleChangeDomainException(
+                        'Akun pemohon PJ sudah dihapus.',
+                        'assignment_user_deleted',
+                        422,
+                    );
+                }
+
                 $existingApproved = PjAssignment::query()
                     ->where('schedule_requirement_id', $requirement->id)
                     ->where('status', PjAssignment::STATUS_APPROVED)
+                    ->whereHas('user')
                     ->whereKeyNot($lockedAssignment->id)
                     ->exists();
 

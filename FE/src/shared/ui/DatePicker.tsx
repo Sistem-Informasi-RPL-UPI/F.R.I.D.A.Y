@@ -1,7 +1,28 @@
 import { Calendar, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
+import { cn } from '@/shared/lib/utils';
+import { Button } from './Button';
+import { Popover, PopoverContent, PopoverTrigger } from './Popover';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from './Select';
+import { Separator } from './Separator';
 
 const WEEKDAYS = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'] as const;
+
+const MONTHS = Array.from({ length: 12 }, (_, index) => ({
+  index,
+  label: new Intl.DateTimeFormat('id-ID', { month: 'long' }).format(
+    new Date(2024, index, 1),
+  ),
+  shortLabel: new Intl.DateTimeFormat('id-ID', { month: 'short' }).format(
+    new Date(2024, index, 1),
+  ),
+}));
 
 function parseIsoDate(isoDate: string): Date | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) {
@@ -41,11 +62,20 @@ function formatMonthTitle(year: number, monthIndex: number): string {
 function getInitialViewMonth(
   value: string,
   minDate?: string,
+  maxDate?: string,
 ): { year: number; month: number } {
+  const today = new Date();
+  const todayIso = toIsoDate(
+    today.getFullYear(),
+    today.getMonth(),
+    today.getDate(),
+  );
   const anchor =
     parseIsoDate(value) ??
     (minDate ? parseIsoDate(minDate) : null) ??
-    new Date();
+    (maxDate && todayIso > maxDate ? parseIsoDate(maxDate) : null) ??
+    today;
+
   return { year: anchor.getFullYear(), month: anchor.getMonth() };
 }
 
@@ -54,63 +84,61 @@ export interface DatePickerProps {
   value: string;
   onChange: (value: string) => void;
   minDate?: string;
+  maxDate?: string;
+  captionLayout?: 'label' | 'dropdown';
+  fromYear?: number;
+  toYear?: number;
+  clearable?: boolean;
   placeholder?: string;
   hasError?: boolean;
   disabled?: boolean;
   className?: string;
 }
 
-/** App-styled custom calendar date picker replacing native browser date inputs. */
+/** Shadcn/Base UI calendar date picker replacing native browser date inputs. */
 export function DatePicker({
   id,
   value,
   onChange,
   minDate,
+  maxDate,
+  captionLayout = 'label',
+  fromYear = 1950,
+  toYear,
+  clearable = false,
   placeholder = 'Pilih tanggal',
   hasError = false,
   disabled = false,
-  className = '',
+  className,
 }: DatePickerProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [viewMonth, setViewMonth] = useState(() =>
-    getInitialViewMonth(value, minDate),
+    getInitialViewMonth(value, minDate, maxDate),
   );
-  const rootRef = useRef<HTMLDivElement>(null);
   const displayValue = formatDisplayDate(value);
 
-  useEffect(() => {
-    if (!isOpen) {
-      return;
-    }
+  const today = new Date();
+  const todayIso = toIsoDate(
+    today.getFullYear(),
+    today.getMonth(),
+    today.getDate(),
+  );
 
-    function handlePointerDown(event: MouseEvent) {
-      if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
-        setIsOpen(false);
-      }
-    }
+  const resolvedToYear =
+    toYear ?? (maxDate ? Number(maxDate.slice(0, 4)) : today.getFullYear() + 5);
+  const years = Array.from(
+    { length: Math.max(1, resolvedToYear - fromYear + 1) },
+    (_, index) => resolvedToYear - index,
+  );
 
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
-        setIsOpen(false);
-      }
+  function handleOpenChange(nextOpen: boolean): void {
+    if (nextOpen) {
+      setViewMonth(getInitialViewMonth(value, minDate, maxDate));
     }
-
-    document.addEventListener('mousedown', handlePointerDown);
-    window.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', handlePointerDown);
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [isOpen]);
-
-  function handleToggleOpen() {
-    if (!isOpen) {
-      setViewMonth(getInitialViewMonth(value, minDate));
-    }
-    setIsOpen((previous) => !previous);
+    setIsOpen(nextOpen);
   }
 
-  function handlePrevMonth() {
+  function handlePrevMonth(): void {
     setViewMonth((previous) => {
       if (previous.month === 0) {
         return { year: previous.year - 1, month: 11 };
@@ -119,7 +147,7 @@ export function DatePicker({
     });
   }
 
-  function handleNextMonth() {
+  function handleNextMonth(): void {
     setViewMonth((previous) => {
       if (previous.month === 11) {
         return { year: previous.year + 1, month: 0 };
@@ -140,124 +168,219 @@ export function DatePicker({
     ...Array.from({ length: daysInMonth }, (_, index) => index + 1),
   ];
 
-  const triggerClasses = [
-    'ds-input',
-    'ds-date-picker__trigger',
-    hasError ? 'ds-input--error' : '',
-    isOpen ? 'ds-date-picker__trigger--open' : '',
-    className,
-  ]
-    .filter(Boolean)
-    .join(' ');
-
   return (
-    <div ref={rootRef} className="ds-date-picker">
-      <button
+    <Popover open={isOpen} onOpenChange={handleOpenChange}>
+      <PopoverTrigger
         id={id}
         type="button"
-        className={triggerClasses}
         disabled={disabled}
-        aria-haspopup="dialog"
-        aria-expanded={isOpen}
-        onClick={handleToggleOpen}
+        aria-invalid={hasError || undefined}
+        className={cn(
+          'ds-input ds-date-picker__trigger flex min-h-11 w-full items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-input bg-surface px-3.5 py-2.5 text-left font-sans text-[length:var(--text-body-md-size)] text-ink-primary transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:border-primary focus-visible:ring-3 focus-visible:ring-primary-soft data-[popup-open]:border-primary data-[popup-open]:ring-3 data-[popup-open]:ring-primary-soft disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-ink-muted disabled:opacity-70',
+          hasError &&
+            'ds-input--error border-danger focus-visible:border-danger focus-visible:ring-danger-soft',
+          className,
+        )}
       >
-        <Calendar
-          size={16}
-          strokeWidth={1.9}
-          className="ds-date-picker__icon"
-          aria-hidden="true"
-        />
-        <span
-          className={
-            displayValue
-              ? 'ds-date-picker__value'
-              : 'ds-date-picker__placeholder'
-          }
-        >
-          {displayValue || placeholder}
+        <span className="flex min-w-0 items-center gap-2">
+          <Calendar
+            size={16}
+            strokeWidth={1.9}
+            className="shrink-0 text-ink-muted"
+            aria-hidden="true"
+          />
+          <span
+            className={cn(
+              'truncate',
+              displayValue ? 'text-ink-primary' : 'text-ink-muted',
+            )}
+          >
+            {displayValue || placeholder}
+          </span>
         </span>
         <ChevronDown
           size={14}
           strokeWidth={2}
-          className="ds-date-picker__chevron"
+          className="shrink-0 text-ink-muted"
           aria-hidden="true"
         />
-      </button>
+      </PopoverTrigger>
 
-      {isOpen ? (
-        <div
-          className="ds-date-picker__popover"
-          role="dialog"
-          aria-label="Pilih tanggal"
-        >
-          <div className="ds-date-picker__header">
-            <button
-              type="button"
-              className="ds-date-picker__nav"
-              aria-label="Bulan sebelumnya"
-              onClick={handlePrevMonth}
-            >
-              <ChevronLeft size={16} strokeWidth={2} aria-hidden="true" />
-            </button>
-            <span className="ds-date-picker__month">
+      <PopoverContent
+        align="start"
+        sideOffset={6}
+        role="dialog"
+        aria-label="Pilih tanggal"
+        className="w-[19rem] p-3"
+      >
+        <div className="mb-2.5 flex items-center justify-between gap-1.5">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="size-8 shrink-0 p-0"
+            aria-label="Bulan sebelumnya"
+            onClick={handlePrevMonth}
+          >
+            <ChevronLeft className="size-4" aria-hidden="true" />
+          </Button>
+
+          {captionLayout === 'dropdown' ? (
+            <div className="flex min-w-0 flex-1 items-center justify-center gap-1.5">
+              <Select
+                value={String(viewMonth.month)}
+                onValueChange={(val) => {
+                  if (val !== null) {
+                    setViewMonth((prev) => ({
+                      ...prev,
+                      month: Number(val),
+                    }));
+                  }
+                }}
+              >
+                <SelectTrigger
+                  aria-label="Pilih bulan"
+                  className="min-h-8 flex-1 px-2 py-1 text-[length:var(--text-body-sm-size)] font-semibold"
+                >
+                  <SelectValue>
+                    {(val: string | null) =>
+                      MONTHS[Number(val ?? viewMonth.month)]?.shortLabel ??
+                      'Bulan'
+                    }
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {MONTHS.map((month) => (
+                    <SelectItem key={month.index} value={String(month.index)}>
+                      {month.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
+              <Select
+                value={String(viewMonth.year)}
+                onValueChange={(val) => {
+                  if (val !== null) {
+                    setViewMonth((prev) => ({
+                      ...prev,
+                      year: Number(val),
+                    }));
+                  }
+                }}
+              >
+                <SelectTrigger
+                  aria-label="Pilih tahun"
+                  className="min-h-8 w-[5.25rem] shrink-0 px-2 py-1 text-[length:var(--text-body-sm-size)] font-semibold"
+                >
+                  <SelectValue>
+                    {(val: string | null) => val ?? String(viewMonth.year)}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {years.map((year) => (
+                    <SelectItem key={year} value={String(year)}>
+                      {year}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          ) : (
+            <span className="font-heading text-[length:var(--text-body-sm-size)] font-bold capitalize text-ink-primary">
               {formatMonthTitle(viewMonth.year, viewMonth.month)}
             </span>
-            <button
-              type="button"
-              className="ds-date-picker__nav"
-              aria-label="Bulan berikutnya"
-              onClick={handleNextMonth}
-            >
-              <ChevronRight size={16} strokeWidth={2} aria-hidden="true" />
-            </button>
-          </div>
+          )}
 
-          <div className="ds-date-picker__weekdays" aria-hidden="true">
-            {WEEKDAYS.map((dayName) => (
-              <span key={dayName} className="ds-date-picker__weekday">
-                {dayName}
-              </span>
-            ))}
-          </div>
-
-          <div className="ds-date-picker__grid">
-            {calendarCells.map((dayNumber, index) => {
-              if (dayNumber === null) {
-                return (
-                  <span
-                    key={`empty-${index}`}
-                    className="ds-date-picker__spacer"
-                    aria-hidden="true"
-                  />
-                );
-              }
-
-              const iso = toIsoDate(viewMonth.year, viewMonth.month, dayNumber);
-              const isBeforeMin = Boolean(minDate && iso < minDate);
-              const isSelected = iso === value;
-
-              return (
-                <button
-                  key={iso}
-                  type="button"
-                  className={`ds-date-picker__day ${
-                    isSelected ? 'ds-date-picker__day--selected' : ''
-                  }`.trim()}
-                  disabled={isBeforeMin}
-                  aria-label={formatDisplayDate(iso)}
-                  aria-pressed={isSelected}
-                  onClick={() => {
-                    onChange(iso);
-                    setIsOpen(false);
-                  }}
-                >
-                  {dayNumber}
-                </button>
-              );
-            })}
-          </div>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="size-8 shrink-0 p-0"
+            aria-label="Bulan berikutnya"
+            onClick={handleNextMonth}
+          >
+            <ChevronRight className="size-4" aria-hidden="true" />
+          </Button>
         </div>
-      ) : null}
-    </div>
+
+        <div
+          className="mb-1 grid grid-cols-7 gap-1 text-center"
+          aria-hidden="true"
+        >
+          {WEEKDAYS.map((dayName) => (
+            <span
+              key={dayName}
+              className="py-1 text-[length:var(--text-caption-size)] font-semibold text-ink-muted"
+            >
+              {dayName}
+            </span>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-7 gap-1">
+          {calendarCells.map((dayNumber, index) => {
+            if (dayNumber === null) {
+              return (
+                <span
+                  key={`empty-${index}`}
+                  className="size-8"
+                  aria-hidden="true"
+                />
+              );
+            }
+
+            const iso = toIsoDate(viewMonth.year, viewMonth.month, dayNumber);
+            const isDisabled =
+              Boolean(minDate && iso < minDate) ||
+              Boolean(maxDate && iso > maxDate);
+            const isSelected = iso === value;
+            const isToday = iso === todayIso;
+
+            return (
+              <button
+                key={iso}
+                type="button"
+                className={cn(
+                  'inline-flex size-8 items-center justify-center rounded-[var(--radius-sm)] text-[length:var(--text-body-sm-size)] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-1 disabled:cursor-not-allowed disabled:opacity-35',
+                  isSelected
+                    ? 'bg-primary font-semibold text-ink-inverse hover:bg-primary'
+                    : isToday
+                      ? 'font-semibold text-primary ring-1 ring-primary/40 hover:bg-primary-tint'
+                      : 'text-ink-primary hover:bg-primary-tint hover:text-primary',
+                )}
+                disabled={isDisabled}
+                aria-label={formatDisplayDate(iso)}
+                aria-pressed={isSelected}
+                onClick={() => {
+                  onChange(iso);
+                  setIsOpen(false);
+                }}
+              >
+                {dayNumber}
+              </button>
+            );
+          })}
+        </div>
+
+        {clearable && value ? (
+          <>
+            <Separator className="my-2.5" />
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              fullWidth
+              onClick={() => {
+                onChange('');
+                setIsOpen(false);
+              }}
+            >
+              Hapus tanggal
+            </Button>
+          </>
+        ) : null}
+      </PopoverContent>
+    </Popover>
   );
 }

@@ -40,17 +40,28 @@ const SUPER_ADMIN_ONLY_PREFIXES = [
 
 function isPathAllowedForRole(path: string, role: AuthUser['role']): boolean {
   const pathname = path.split(/[?#]/, 1)[0] ?? '/';
-  if (
-    role === 'student' ||
-    role === 'organization' ||
-    role === 'pj_mata_kuliah' ||
-    role === 'organisasi'
-  ) {
-    return !pathname.startsWith('/admin');
+  if (pathname === '/') {
+    return false;
+  }
+  if (role === 'student' || role === 'pj_mata_kuliah') {
+    return (
+      !pathname.startsWith('/admin') && !pathname.startsWith('/organisasi')
+    );
+  }
+  if (role === 'organization' || role === 'organisasi') {
+    return !pathname.startsWith('/admin') && !pathname.startsWith('/pj');
   }
   if (
-    role === 'sarpras' &&
+    (role === 'sarpras' || role === 'arsip') &&
     SUPER_ADMIN_ONLY_PREFIXES.some((prefix) => pathname.startsWith(prefix))
+  ) {
+    return false;
+  }
+  if (
+    role === 'arsip' &&
+    (pathname.startsWith('/admin/persetujuan-jadwal') ||
+      pathname.startsWith('/admin/peminjaman-barang') ||
+      pathname.startsWith('/admin/riwayat-layanan'))
   ) {
     return false;
   }
@@ -116,10 +127,7 @@ export function LoginPage() {
         'from' in routeState
           ? routeState.from
           : null;
-      const home =
-        user.role === 'student' || user.role === 'organization'
-          ? '/'
-          : getDefaultHomeRoute(user.role);
+      const home = getDefaultHomeRoute(user.role);
       const target =
         isLocalPath(from) && isPathAllowedForRole(from, user.role)
           ? from
@@ -346,11 +354,8 @@ export function LoginPage() {
         </div>
 
         <p className="login-panel__note">
-          Belum punya akun? <Link to="/register">Daftar di sini</Link>
-        </p>
-        <p className="login-panel__note">
-          Belum menerima email verifikasi?{' '}
-          <Link to="/verify-email">Verifikasi di sini</Link>
+          PJ Mata Kuliah baru?{' '}
+          <Link to="/register">Daftar dengan email universitas</Link>
         </p>
       </section>
     </main>

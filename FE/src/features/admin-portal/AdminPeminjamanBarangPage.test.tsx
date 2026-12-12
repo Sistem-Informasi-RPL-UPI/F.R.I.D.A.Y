@@ -12,17 +12,18 @@ describe('AdminPeminjamanBarangPage', () => {
     window.localStorage.clear();
   });
 
-  it('shows Dokumen Surat column only in the Organisasi table and opens full detail via Lihat Selengkapnya', () => {
+  it('shows only Organisasi table with Dokumen Surat column and opens full detail via Lihat Selengkapnya', () => {
     render(<AdminPeminjamanBarangPage />);
 
-    const pjTable = screen.getByRole('table', {
-      name: 'Peminjaman dari PJ Mahasiswa',
-    });
+    expect(
+      screen.queryByRole('table', {
+        name: 'Peminjaman dari PJ Mahasiswa',
+      }),
+    ).toBeNull();
     const orgTable = screen.getByRole('table', {
       name: 'Peminjaman dari Organisasi',
     });
 
-    expect(within(pjTable).queryByText('Dokumen Surat')).toBeNull();
     expect(within(orgTable).getByText('Dokumen Surat')).toBeTruthy();
     expect(
       within(orgTable).getByRole('button', {
@@ -80,27 +81,9 @@ describe('AdminPeminjamanBarangPage', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('displays PJ Mahasiswa academic metadata inside Lihat Selengkapnya modal', () => {
-    render(<AdminPeminjamanBarangPage />);
-
-    const pjTable = screen.getByRole('table', {
-      name: 'Peminjaman dari PJ Mahasiswa',
-    });
-    const detailButtons = within(pjTable).getAllByRole('button', {
-      name: 'Lihat Selengkapnya',
-    });
-    fireEvent.click(detailButtons[0]);
-
-    const dialog = screen.getByRole('dialog');
-    expect(within(dialog).getByText('Program Studi')).toBeTruthy();
-    expect(within(dialog).getByText('Kelas / Angkatan')).toBeTruthy();
-    expect(within(dialog).getByText('Ruangan Kuliah')).toBeTruthy();
-    expect(within(dialog).queryByText('Dokumen Surat Peminjaman')).toBeNull();
-  });
-
-  it('caps each card table to 5 items per page with independent pagination', () => {
+  it('caps the Organisasi table to 5 items per page with pagination and search', () => {
     const pjSeedRecords: ItemLoanRecord[] = Array.from(
-      { length: 7 },
+      { length: 2 },
       (_, index) => ({
         id: `pj-page-${index + 1}`,
         referenceNo: `RPL/PJ/2026/${String(index + 1).padStart(3, '0')}`,
@@ -165,40 +148,21 @@ describe('AdminPeminjamanBarangPage', () => {
 
     render(<AdminPeminjamanBarangPage />);
 
-    const pjTable = screen.getByRole('table', {
-      name: 'Peminjaman dari PJ Mahasiswa',
-    });
+    expect(
+      screen.queryByRole('table', {
+        name: 'Peminjaman dari PJ Mahasiswa',
+      }),
+    ).toBeNull();
     const orgTable = screen.getByRole('table', {
       name: 'Peminjaman dari Organisasi',
     });
 
     expect(
-      within(pjTable.querySelector('tbody') as HTMLElement).getAllByRole('row'),
-    ).toHaveLength(5);
-    expect(
       within(orgTable.querySelector('tbody') as HTMLElement).getAllByRole(
         'row',
       ),
     ).toHaveLength(5);
-    expect(screen.getByText('Menampilkan 1–5 dari 7 pengajuan')).toBeTruthy();
     expect(screen.getByText('Menampilkan 1–5 dari 6 pengajuan')).toBeTruthy();
-
-    const pjNav = screen.getByRole('navigation', {
-      name: 'Navigasi halaman Peminjaman dari PJ Mahasiswa',
-    });
-    fireEvent.click(within(pjNav).getByRole('button', { name: 'Halaman 2' }));
-
-    expect(
-      within(pjTable.querySelector('tbody') as HTMLElement).getAllByRole('row'),
-    ).toHaveLength(2);
-    expect(within(pjTable).getByText('Mahasiswa PJ 6')).toBeTruthy();
-    expect(within(pjTable).getByText('Mahasiswa PJ 7')).toBeTruthy();
-    expect(screen.getByText('Menampilkan 6–7 dari 7 pengajuan')).toBeTruthy();
-    expect(
-      within(orgTable.querySelector('tbody') as HTMLElement).getAllByRole(
-        'row',
-      ),
-    ).toHaveLength(5);
 
     const orgNav = screen.getByRole('navigation', {
       name: 'Navigasi halaman Peminjaman dari Organisasi',
@@ -218,9 +182,9 @@ describe('AdminPeminjamanBarangPage', () => {
       screen.getByPlaceholderText(
         'Cari peminjam, organisasi, barang, atau dokumen...',
       ),
-      { target: { value: 'Mahasiswa PJ 1' } },
+      { target: { value: 'Kegiatan 6' } },
     );
     expect(screen.getByText('Menampilkan 1–1 dari 1 pengajuan')).toBeTruthy();
-    expect(within(pjTable).getByText('Mahasiswa PJ 1')).toBeTruthy();
+    expect(within(orgTable).getByText('surat-6.pdf')).toBeTruthy();
   });
 });

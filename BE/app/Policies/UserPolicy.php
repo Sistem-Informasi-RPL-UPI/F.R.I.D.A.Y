@@ -21,6 +21,11 @@ class UserPolicy
         return $user->isAdmin();
     }
 
+    public function delete(User $user, User $subject): bool
+    {
+        return $user->isAdmin();
+    }
+
     public function manageDomains(User $user): bool
     {
         return $user->isAdmin();

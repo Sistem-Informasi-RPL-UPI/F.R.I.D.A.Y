@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -152,9 +152,11 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
     expect(screen.queryByText(/\(1\/2\) Terpisah/i)).toBeNull();
   });
 
-  it('restricts sarpras from /admin/users and scheduling menus while allowing super_admin', () => {
+  it('renders role-specific dashboard for sarpras and blocks admin-only routes', () => {
     renderApp('/admin/dashboard', 'sarpras');
 
+    expect(screen.getByText('Dashboard Petugas Sarpras')).toBeTruthy();
+    expect(screen.queryByText(/MK Terjadwal di Matriks/i)).toBeNull();
     expect(screen.queryByRole('link', { name: 'Manajemen Akun' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Kelola Dosen' })).toBeNull();
     expect(
@@ -172,7 +174,41 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
     ).toBe('/admin/dashboard');
   });
 
-  it('allows organization (Ormawa) on borrower workspace and displays Ormawa label', () => {
+  it('renders role-specific Arsip dashboard without unauthorized links and blocks super_admin routes', () => {
+    const arsipDashboard = renderApp('/admin/dashboard', 'arsip');
+
+    expect(screen.getByText('Dashboard Bagian Arsip')).toBeTruthy();
+    expect(screen.getAllByText(/Perlu Verifikasi Arsip/i).length).toBeGreaterThan(
+      0,
+    );
+    expect(
+      screen.queryByRole('link', { name: /Lihat Portal Mahasiswa/i }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole('link', { name: /Penjadwalan & Mind Mapping/i }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole('link', { name: /Riwayat & Laporan/i }),
+    ).toBeNull();
+    arsipDashboard.unmount();
+
+    const arsipLoans = renderApp('/admin/peminjaman-ruangan', 'arsip');
+    expect(
+      screen.getByRole('link', { name: /Verifikasi & Arsip Ormawa/i }),
+    ).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Manajemen Akun' })).toBeNull();
+    expect(
+      screen.queryByRole('link', { name: /Kelola Peminjaman Barang/i }),
+    ).toBeNull();
+    arsipLoans.unmount();
+
+    renderApp('/admin/users', 'arsip');
+    expect(
+      screen.getByRole('heading', { name: 'Akses tidak diizinkan' }),
+    ).toBeTruthy();
+  });
+
+  it('routes organization (Ormawa) directly into unified single-flow workspace with profile identity', () => {
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     });
@@ -182,18 +218,19 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
       email: 'hima@upi.edu',
       role: 'organization',
       nim_nip: null,
-      phone: null,
+      phone: '081234567890',
       is_active: true,
       email_verified_at: '2026-01-01T00:00:00.000Z',
       activated_at: '2026-01-01T00:00:00.000Z',
+      profile_completed_at: '2026-01-01T00:00:00.000Z',
       organization: {
         id: 10,
         code: 'HIMARPL',
         name: 'HIMA RPL',
         faculty: 'Kampus Cibiru',
         logo_url: null,
-        contact_email: null,
-        contact_phone: null,
+        contact_email: 'hima@upi.edu',
+        contact_phone: '081234567890',
       },
     } satisfies AuthUser);
 
@@ -205,80 +242,107 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
       </QueryClientProvider>,
     );
 
-    expect(screen.getByText('Ormawa • HIMA RPL')).toBeTruthy();
+    const sidebar = screen.getByRole('complementary', {
+      name: /Sidebar Navigasi Mahasiswa/i,
+    });
+    expect(
+      screen.getByRole('heading', { name: /Kalender Kegiatan Ormawa/i }),
+    ).toBeTruthy();
+    expect(
+      within(sidebar).getByRole('link', { name: /^Ajukan Peminjaman$/i }),
+    ).toBeTruthy();
+    expect(
+      within(sidebar).getByRole('link', { name: /Status, Dokumen & Arsip/i }),
+    ).toBeTruthy();
+    expect(
+      within(sidebar).getByRole('link', { name: /Pengaturan Profil/i }),
+    ).toBeTruthy();
+    expect(screen.getAllByText('HIMA RPL').length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Halo, Alya Rahmadani/i)).toBeNull();
   });
 
-  it('routes user item-loan and history URLs according to the authenticated account role', () => {
+  it('keeps student PJ history isolated and redirects legacy organization history/item routes cleanly', () => {
     const studentRender = renderApp('/pj/riwayat-peminjaman', 'student');
 
     expect(
       screen.getAllByRole('heading', { name: 'Riwayat Peminjaman' }),
     ).toHaveLength(2);
     expect(
-      screen.getByRole('heading', { name: 'Riwayat Peminjaman Barang' }),
+      screen.queryByRole('heading', { name: 'Riwayat Peminjaman Barang' }),
+    ).toBeNull();
+    expect(
+      screen.getByRole('heading', { name: 'Riwayat Peminjaman Ruangan' }),
     ).toBeTruthy();
     studentRender.unmount();
 
     renderApp('/organisasi/riwayat-peminjaman', 'organization');
 
     expect(
-      screen.getByRole('heading', { name: 'Riwayat Peminjaman Barang' }),
-    ).toBeTruthy();
-    expect(screen.getAllByText('Organisasi · HIMARPL')).toHaveLength(2);
-  });
-
-  it('routes role-prefixed item-loan URLs to the PJ basket and organization catalog', () => {
-    const pjRender = renderApp('/pj/peminjaman-barang', 'student');
-
-    expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).toBeNull();
-    expect(
       screen.getByRole('heading', {
-        name: 'Peminjaman Barang Kuliah',
+        level: 1,
+        name: /Status Pengajuan, Dokumen Final & Arsip/i,
       }),
     ).toBeTruthy();
+  });
+
+  it('restricts item-loan routes for student PJ and redirects organization item routes to unified flow', () => {
+    const pjDashboardRender = renderApp('/pj', 'student');
     expect(
-      screen.getByRole('link', { name: 'Area Admin Jadwal' }),
-    ).toBeTruthy();
-    expect(screen.getByText('Test User')).toBeTruthy();
-    expect(screen.getByText('Mahasiswa')).toBeTruthy();
+      screen.queryByRole('link', { name: 'Peminjaman Barang' }),
+    ).toBeNull();
+    expect(screen.queryByText('Pinjam Barang & Alat')).toBeNull();
     expect(
-      screen.getByRole('heading', { name: 'Katalog Inventaris' }),
-    ).toBeTruthy();
+      screen.queryByRole('link', { name: 'Area Admin Jadwal' }),
+    ).toBeNull();
     expect(
-      screen.getByRole('heading', { name: 'Proyektor Epson EB-X06' }),
-    ).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Kabel HDMI' })).toBeTruthy();
+      screen.queryByRole('link', { name: 'Portal Organisasi' }),
+    ).toBeNull();
+    pjDashboardRender.unmount();
+
+    const pjRouteRender = renderApp('/pj/peminjaman-barang', 'student');
     expect(
-      screen.getByRole('heading', { name: 'Terminal Listrik' }),
+      screen.getByRole('heading', { name: 'Page not found' }),
     ).toBeTruthy();
-    expect(screen.queryByRole('heading', { name: 'Speaker' })).toBeNull();
-    pjRender.unmount();
+    pjRouteRender.unmount();
+
+    const pjToOrgRouteRender = renderApp(
+      '/organisasi/peminjaman-barang',
+      'student',
+    );
+    expect(
+      screen.queryByRole('heading', { name: /Kalender Kegiatan Ormawa/i }),
+    ).toBeNull();
+    expect(
+      screen.getByRole('heading', { name: 'Akses tidak diizinkan' }),
+    ).toBeTruthy();
+    pjToOrgRouteRender.unmount();
+
+    const pjGenericRouteRender = renderApp('/peminjaman-barang', 'student');
+    expect(
+      screen.getByRole('heading', { name: 'Akses tidak diizinkan' }),
+    ).toBeTruthy();
+    pjGenericRouteRender.unmount();
 
     const organizationRender = renderApp(
       '/organisasi/peminjaman-barang',
       'organization',
     );
-
     expect(
-      screen.getByRole('heading', {
-        name: 'Peminjaman Barang Kegiatan',
-      }),
-    ).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Kabel HDMI' })).toBeTruthy();
-    expect(
-      screen.getByRole('heading', { name: 'Proyektor Epson EB-X06' }),
-    ).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Speaker' })).toBeTruthy();
+      screen.getByRole('radio', { name: /Barang Saja/i }).getAttribute(
+        'aria-checked',
+      ),
+    ).toBe('true');
     organizationRender.unmount();
 
-    renderApp('/pj/peminjaman-barang', 'organization');
-
+    renderApp('/peminjaman-barang', 'organization');
     expect(
-      screen.getByRole('heading', { name: 'Peminjaman Barang Kuliah' }),
-    ).toBeTruthy();
+      screen.getByRole('radio', { name: /Barang Saja/i }).getAttribute(
+        'aria-checked',
+      ),
+    ).toBe('true');
   });
 
-  it('allows super_admin and sarpras to switch between admin portal and Portal Mahasiswa', () => {
+  it('allows super_admin and sarpras to switch between role-specific admin dashboard and Portal Mahasiswa', () => {
     const superAdminRender = renderApp('/admin/dashboard', 'super_admin');
     expect(screen.getByText('Dashboard Admin Akademik')).toBeTruthy();
     expect(
@@ -301,7 +365,7 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
     superAdminRender.unmount();
 
     renderApp('/admin/dashboard', 'sarpras');
-    expect(screen.getByText('Dashboard Admin Akademik')).toBeTruthy();
+    expect(screen.getByText('Dashboard Petugas Sarpras')).toBeTruthy();
 
     fireEvent.click(
       screen.getByRole('link', { name: /Lihat Portal Mahasiswa/i }),
@@ -313,6 +377,27 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
     expect(screen.getByText('Petugas Sarpras')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('link', { name: 'Area Admin Jadwal' }));
-    expect(screen.getByText('Dashboard Admin Akademik')).toBeTruthy();
+    expect(screen.getByText('Dashboard Petugas Sarpras')).toBeTruthy();
+  });
+
+  it('renders /register with standalone AuthLayout without global Navbar', () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={['/register']}>
+          <App />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(
+      screen.getByRole('heading', { name: 'Buat akun mahasiswa' }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole('link', { name: 'Area Admin Jadwal' }),
+    ).toBeNull();
   });
 });

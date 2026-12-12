@@ -47,6 +47,7 @@ interface AdminSidebarMenuItem {
   forceActive?: boolean;
   badge?: string;
   superAdminOnly?: boolean;
+  arsipVisible?: boolean;
 }
 
 const WIZARD_SCHEDULING_PATHS = [
@@ -60,7 +61,8 @@ const WIZARD_SCHEDULING_PATHS = [
 export interface AdminLayoutProps {
   displayName?: string;
   roleLabel?: string;
-  userRole?: 'super_admin' | 'sarpras';
+  userRole?: 'super_admin' | 'sarpras' | 'arsip';
+  avatarUrl?: string | null;
   onLogout?: () => void;
 }
 
@@ -68,6 +70,7 @@ export function AdminLayout({
   displayName = 'Administrator',
   roleLabel = 'Admin Utama',
   userRole = 'super_admin',
+  avatarUrl,
   onLogout,
 }: AdminLayoutProps) {
   const location = useLocation();
@@ -146,12 +149,20 @@ export function AdminLayout({
   const isSettingsRoute = location.pathname.startsWith('/admin/pengaturan/');
 
   // Dedicated Admin Sidebar menus with Kelola Dosen and Daftar Mata Kuliah separated as standalone menus
+  const dashboardLabel =
+    userRole === 'arsip'
+      ? 'Dashboard Arsip'
+      : userRole === 'sarpras'
+        ? 'Dashboard Sarpras'
+        : 'Dashboard Admin';
+
   const allAdminSidebarMenus: AdminSidebarMenuItem[] = [
     {
       to: '/admin/dashboard',
-      label: 'Dashboard Admin',
+      label: dashboardLabel,
       Icon: LayoutGrid,
       end: true,
+      arsipVisible: true,
     },
     {
       to: '/admin/integrator',
@@ -187,13 +198,15 @@ export function AdminLayout({
       to: '/admin/peminjaman-barang',
       label: 'Kelola Peminjaman Barang',
       Icon: Package,
-      badge: '1',
     },
     {
       to: '/admin/peminjaman-ruangan',
-      label: 'Kelola Peminjaman Ruangan',
+      label:
+        userRole === 'arsip'
+          ? 'Verifikasi & Arsip Ormawa'
+          : 'Kelola Peminjaman Ruangan & Arsip',
       Icon: Building2,
-      badge: '1',
+      arsipVisible: true,
     },
     {
       to: '/admin/riwayat-layanan',
@@ -204,7 +217,7 @@ export function AdminLayout({
       to: '/admin/notifikasi',
       label: 'Notifikasi/Log Aktivitas',
       Icon: Bell,
-      badge: '2',
+      arsipVisible: true,
     },
     {
       to: '/admin/users',
@@ -216,26 +229,47 @@ export function AdminLayout({
       to: '/admin/pengaturan-akun',
       label: 'Pengaturan akun',
       Icon: Settings,
+      arsipVisible: true,
     },
     {
       to: '/admin/ubah-kata-sandi',
       label: 'Ubah Kata Sandi',
       Icon: KeyRound,
+      arsipVisible: true,
     },
   ];
 
   const adminSidebarMenus =
-    userRole === 'sarpras'
-      ? allAdminSidebarMenus.filter((item) => !item.superAdminOnly)
-      : allAdminSidebarMenus;
+    userRole === 'arsip'
+      ? allAdminSidebarMenus.filter((item) => item.arsipVisible)
+      : userRole === 'sarpras'
+        ? allAdminSidebarMenus.filter((item) => !item.superAdminOnly)
+        : allAdminSidebarMenus;
+
+  const dashboardPageTitle =
+    userRole === 'arsip'
+      ? 'Dashboard Bagian Arsip'
+      : userRole === 'sarpras'
+        ? 'Dashboard Petugas Sarpras'
+        : 'Dashboard Admin Akademik';
+
+  const sidebarSubtitle =
+    userRole === 'arsip'
+      ? 'Bagian Arsip Digital'
+      : userRole === 'sarpras'
+        ? 'Sarana & Prasarana'
+        : 'Admin Akademik RPL';
 
   const adminPageTitles: Record<string, string> = {
-    '/admin/dashboard': 'Dashboard Admin Akademik',
+    '/admin/dashboard': dashboardPageTitle,
     '/admin/dosen': 'Master Data & Kelola Dosen',
     '/admin/daftar-mata-kuliah': 'Rekap Daftar Mata Kuliah',
     '/admin/persetujuan-jadwal': 'Persetujuan Perubahan Jadwal & Gabung Kelas',
     '/admin/peminjaman-barang': 'Kelola Peminjaman Barang',
-    '/admin/peminjaman-ruangan': 'Kelola Peminjaman Ruangan',
+    '/admin/peminjaman-ruangan':
+      userRole === 'arsip'
+        ? 'Verifikasi Dokumen Final & Arsip Ormawa'
+        : 'Kelola Peminjaman Ruangan & Arsip',
     '/admin/riwayat-layanan': 'Riwayat & Laporan Layanan',
     '/admin/notifikasi': 'Notifikasi & Log Aktivitas',
     '/admin/users': 'Manajemen Akun & Domain Universitas',
@@ -276,7 +310,7 @@ export function AdminLayout({
                 <div className="mhs-sidebar__brand-text">
                   <h1 className="mhs-sidebar__brand-title">FRIDAY</h1>
                   <p className="mhs-sidebar__brand-subtitle">
-                    Admin Akademik RPL
+                    {sidebarSubtitle}
                   </p>
                 </div>
               )}
@@ -347,15 +381,17 @@ export function AdminLayout({
                 className="mhs-help-card__btn"
                 onClick={() =>
                   navigate(
-                    userRole === 'sarpras'
+                    userRole === 'sarpras' || userRole === 'arsip'
                       ? '/admin/peminjaman-ruangan'
                       : '/admin/pengaturan/ruangan',
                   )
                 }
               >
-                {userRole === 'sarpras'
-                  ? 'Kelola Peminjaman Ruangan'
-                  : 'Referensi 37 Ruangan'}
+                {userRole === 'arsip'
+                  ? 'Verifikasi & Arsip Ormawa'
+                  : userRole === 'sarpras'
+                    ? 'Kelola Peminjaman Ruangan'
+                    : 'Referensi 37 Ruangan'}
               </button>
             </div>
 
@@ -384,12 +420,14 @@ export function AdminLayout({
           </div>
 
           <div className="mhs-header__right">
-            <Link to="/pj" className="mhs-header__admin-link">
-              <span className="mhs-header__admin-badge">
-                <GraduationCap size={15} strokeWidth={2} aria-hidden="true" />{' '}
-                Lihat Portal Mahasiswa
-              </span>
-            </Link>
+            {userRole !== 'arsip' ? (
+              <Link to="/pj" className="mhs-header__admin-link">
+                <span className="mhs-header__admin-badge">
+                  <GraduationCap size={15} strokeWidth={2} aria-hidden="true" />{' '}
+                  Lihat Portal Mahasiswa
+                </span>
+              </Link>
+            ) : null}
 
             <button
               type="button"
@@ -403,7 +441,17 @@ export function AdminLayout({
 
             <div className="mhs-header__profile">
               <div className="mhs-header__avatar" aria-hidden="true">
-                {displayName.slice(0, 2).toUpperCase()}
+                {avatarUrl ? (
+                  <img
+                    src={avatarUrl}
+                    alt={displayName}
+                    width={36}
+                    height={36}
+                    className="mhs-header__avatar-img"
+                  />
+                ) : (
+                  displayName.slice(0, 2).toUpperCase()
+                )}
               </div>
               <div className="mhs-header__user-info">
                 <span className="mhs-header__user-name">{displayName}</span>
@@ -501,7 +549,7 @@ export function AdminLayout({
                     gap: '0.5rem',
                     marginTop: '0.75rem',
                     paddingTop: '0.75rem',
-                    borderTop: '1px solid #e2e8f0',
+                    borderTop: '1px solid var(--color-border)',
                   }}
                 >
                   <Link to="/admin/pengaturan/waktu">

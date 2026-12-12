@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ArrowUp, Bell, LogOut } from 'lucide-react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 import { toast } from 'sonner';
+import { shouldUseBackendApi } from '../../../shared/api/client';
 import { MahasiswaSidebar } from '../../../shared/ui';
 import {
   AUTH_ME_QUERY_KEY,
@@ -10,6 +11,7 @@ import {
   type AuthUser,
 } from '../../auth';
 import { DEMO_PJ_USER } from '../api/pjApi';
+import { PjClaimForm } from './PjClaimForm';
 import '../styles/pjPortal.css';
 
 const PAGE_TITLES: Record<string, string> = {
@@ -33,6 +35,10 @@ function LivePjLayout({ user }: { user: AuthUser }) {
 
   const currentTitle =
     PAGE_TITLES[location.pathname] ?? 'Portal PJ Mata Kuliah';
+  const needsToken =
+    shouldUseBackendApi() &&
+    (user.role === 'student' || user.role === 'pj_mata_kuliah') &&
+    !user.active_pj_assignment;
 
   return (
     <div className="mhs-container">
@@ -74,12 +80,24 @@ function LivePjLayout({ user }: { user: AuthUser }) {
 
             <div className="mhs-header__profile">
               <div className="mhs-header__avatar" aria-hidden="true">
-                {getInitials(user.name)}
+                {user.avatar_url ? (
+                  <img
+                    src={user.avatar_url}
+                    alt={user.name}
+                    width={36}
+                    height={36}
+                    className="mhs-header__avatar-img"
+                  />
+                ) : (
+                  getInitials(user.name)
+                )}
               </div>
               <div className="mhs-header__user-info">
                 <span className="mhs-header__user-name">{user.name}</span>
                 <span className="mhs-header__user-meta">
-                  PJ {user.study_program?.code ?? 'MK'} • {user.nim_nip ?? '-'}
+                  {user.active_pj_assignment
+                    ? `PJ ${user.active_pj_assignment.class_name ?? user.study_program?.code ?? 'MK'} • ${user.nim_nip ?? '-'}`
+                    : `Mahasiswa • ${user.nim_nip ?? '-'}`}
                 </span>
               </div>
             </div>
@@ -87,7 +105,7 @@ function LivePjLayout({ user }: { user: AuthUser }) {
         </header>
 
         <main className="mhs-content">
-          <Outlet />
+          {needsToken ? <PjClaimForm /> : <Outlet />}
         </main>
 
         <button

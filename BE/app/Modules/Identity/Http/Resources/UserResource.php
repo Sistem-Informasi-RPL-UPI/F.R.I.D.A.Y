@@ -3,6 +3,7 @@
 namespace App\Modules\Identity\Http\Resources;
 
 use App\Models\User;
+use App\Modules\Identity\Services\ProfileMediaService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -27,17 +28,23 @@ class UserResource extends JsonResource
             $assignment = $this->activePjAssignment;
             $requirement = $assignment->relationLoaded('scheduleRequirement') ? $assignment->scheduleRequirement : null;
             $course = $requirement && $requirement->relationLoaded('course') ? $requirement->course : null;
+            $courseStudyProgram = $course && $course->relationLoaded('studyProgram') ? $course->studyProgram : null;
             $studentClass = $requirement && $requirement->relationLoaded('studentClass') ? $requirement->studentClass : null;
             $lecturer = $requirement && $requirement->relationLoaded('lecturer') ? $requirement->lecturer : null;
+            $claimedCourse = $assignment->relationLoaded('mataKuliah') ? $assignment->mataKuliah : null;
 
             $activePjAssignment = [
                 'id' => $assignment->id,
                 'schedule_requirement_id' => $assignment->schedule_requirement_id,
+                'mata_kuliah_id' => $claimedCourse?->id,
                 'status' => $assignment->status,
                 'rejection_reason' => $assignment->rejection_reason,
-                'course_code' => $course?->code,
-                'course_name' => $course?->name,
-                'class_name' => $studentClass?->name,
+                'course_code' => $claimedCourse?->kode ?? $course?->code,
+                'course_name' => $claimedCourse?->nama ?? $course?->name,
+                'class_name' => $claimedCourse?->kelas ?? $studentClass?->name,
+                'prodi' => $claimedCourse?->prodi ?? $courseStudyProgram?->code,
+                'sks' => $claimedCourse?->sks !== null ? (int) $claimedCourse->sks : ($course?->sks !== null ? (int) $course->sks : null),
+                'semester' => $claimedCourse?->semester,
                 'lecturer_name' => $lecturer?->name,
                 'lecturer_nip' => $lecturer?->nip,
             ];
@@ -52,15 +59,22 @@ class UserResource extends JsonResource
             'study_program_id' => $this->study_program_id,
             'study_program' => $studyProgram,
             'phone' => $this->phone,
+            'avatar_url' => ProfileMediaService::publicUrl('avatars', $this->avatar_path),
+            'gender' => $this->gender,
+            'birth_date' => $this->birth_date?->format('Y-m-d'),
+            'address' => $this->address,
             'is_active' => $this->is_active,
             'email_verified_at' => $this->email_verified_at?->toISOString(),
             'activated_at' => $this->activated_at?->toISOString(),
+            'profile_completed_at' => $this->profile_completed_at?->toISOString(),
             'organization' => $this->relationLoaded('organization') && $this->organization ? [
                 'id' => $this->organization->id,
                 'code' => $this->organization->code,
                 'name' => $this->organization->name,
                 'faculty' => $this->organization->faculty,
-                'logo_url' => $this->organization->logo_url,
+                'logo_url' => $this->organization->logo_path
+                    ? ProfileMediaService::publicUrl('organization-logos', $this->organization->logo_path)
+                    : $this->organization->logo_url,
                 'contact_email' => $this->organization->contact_email,
                 'contact_phone' => $this->organization->contact_phone,
             ] : null,

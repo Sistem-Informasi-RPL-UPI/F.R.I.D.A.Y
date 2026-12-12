@@ -1,0 +1,209 @@
+.pengaturan-akun-page {
+  max-width: 56rem;
+  padding: var(--space-3) 0 var(--space-8);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.pengaturan-akun-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.pengaturan-akun-eyebrow {
+  color: var(--color-primary);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.pengaturan-akun-header h1 {
+  margin: 0;
+  color: var(--color-ink-primary);
+  font-family: var(--font-heading);
+  font-size: var(--text-h5-size);
+  line-height: var(--text-h5-lh);
+}
+
+.pengaturan-akun-header p {
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: var(--text-body-sm-size);
+  line-height: var(--text-body-sm-lh);
+}
+
+.pengaturan-akun-card {
+  padding: var(--space-6);
+  border-radius: var(--radius-lg);
+}
+
+.pengaturan-akun-card__header {
+  margin-bottom: var(--space-6);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.pengaturan-akun-card__header h2 {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  color: var(--color-ink-primary);
+}
+
+.pengaturan-akun-card__header p {
+  margin: 0;
+  font-size: var(--text-body-sm-size);
+  color: var(--color-ink-muted);
+}
+
+.pengaturan-akun-form .form-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: var(--space-4);
+  column-gap: var(--space-6);
+}
+
+@media (min-width: 768px) {
+  .pengaturan-akun-form .form-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.pengaturan-akun-form .full-width {
+  grid-column: 1 / -1;
+}
+
+.pengaturan-akun-section-divider {
+  grid-column: 1 / -1;
+  margin-top: var(--space-2);
+  padding-top: var(--space-6);
+  border-top: 1px solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.pengaturan-akun-section-divider h3 {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--color-ink-primary);
+}
+
+.pengaturan-akun-section-divider p {
+  margin: 0;
+  font-size: var(--text-body-sm-size);
+  color: var(--color-ink-muted);
+}
+
+.pengaturan-akun-form .form-actions {
+  margin-top: var(--space-6);
+  padding-top: var(--space-6);
+  border-top: 1px solid var(--color-border);
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+
+.pengaturan-akun-security-card {
+  padding: var(--space-6);
+  border-radius: var(--radius-lg);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.pengaturan-akun-security-info {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.pengaturan-akun-security-info h2 {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--color-ink-primary);
+}
+
+.pengaturan-akun-security-info p {
+  margin: 0;
+  font-size: var(--text-body-sm-size);
+  color: var(--color-ink-muted);
+}
+
+.pengaturan-akun-password-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border-strong);
+  background: var(--color-surface);
+  color: var(--color-ink-primary);
+  font-size: var(--text-body-sm-size);
+  font-weight: 600;
+  text-decoration: none;
+  transition:
+    border-color var(--transition-fast),
+    background-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.pengaturan-akun-password-btn:hover {
+  border-color: var(--color-primary);
+  background: var(--color-primary-tint);
+  color: var(--color-primary);
+}
+
+.pengaturan-akun-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  padding: var(--space-12) 0;
+  color: var(--color-ink-muted);
+}
+
+.pengaturan-akun-spinner {
+  animation: pengaturan-akun-spin 0.9s linear infinite;
+}
+
+@keyframes pengaturan-akun-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 639px) {
+  .pengaturan-akun-card,
+  .pengaturan-akun-security-card {
+    padding: var(--space-4);
+  }
+
+  .pengaturan-akun-form .form-actions {
+    justify-content: stretch;
+  }
+
+  .pengaturan-akun-form .form-actions > * {
+    width: 100%;
+  }
+
+  .pengaturan-akun-password-btn {
+    width: 100%;
+    justify-content: center;
+  }
+}

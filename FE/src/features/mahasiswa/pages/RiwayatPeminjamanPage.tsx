@@ -49,6 +49,7 @@ function getItemStatus(status: ItemLoanRecord['status']) {
 export function RiwayatPeminjamanPage() {
   const location = useLocation();
   const activeRole = HISTORY_ROLE_BY_PATH[location.pathname] ?? 'pj_mahasiswa';
+  const isOrganisasi = activeRole === 'organisasi_mahasiswa';
   const [itemRecords] = useState(() => loadLoanState().records);
   const [roomRecords, setRoomRecords] = useState<RoomBookingRecord[]>([]);
   const [roomHistoryError, setRoomHistoryError] = useState(false);
@@ -133,84 +134,86 @@ export function RiwayatPeminjamanPage() {
       <header className="loan-history-header">
         <span className="loan-history-eyebrow">AKTIVITAS PEMINJAMAN</span>
         <h1>Riwayat Peminjaman</h1>
-        <p>Riwayat pengajuan barang dan ruangan berdasarkan profil peminjam.</p>
+        <p>
+          {isOrganisasi
+            ? 'Riwayat pengajuan barang dan ruangan berdasarkan profil peminjam.'
+            : 'Riwayat pengajuan peminjaman ruangan berdasarkan profil peminjam.'}
+        </p>
       </header>
 
       <div className="loan-history-grid">
-        <section aria-labelledby="item-history-title">
-          <Card className="loan-history-card">
-            <div className="loan-history-card__header">
-              <div className="loan-history-card__icon loan-history-card__icon--item">
-                <Package size={20} aria-hidden="true" />
-              </div>
-              <div>
-                <h2 id="item-history-title">Riwayat Peminjaman Barang</h2>
-                <p>
-                  <Users size={14} aria-hidden="true" />
-                  {activeRole === 'pj_mahasiswa'
-                    ? `PJ Mahasiswa · ${activeUser.prodi}`
-                    : `Organisasi · ${organizationName}`}
-                </p>
-              </div>
-              <Badge tone="primary">{filteredItems.length} pengajuan</Badge>
-            </div>
-
-            {filteredItems.length === 0 ? (
-              <HistoryEmpty
-                message={`Belum ada riwayat peminjaman barang untuk ${activeUser.name}.`}
-              />
-            ) : (
-              <div className="loan-history-list">
-                <div className="loan-history-table-wrap">
-                  <table className="loan-history-table">
-                    <thead>
-                      <tr>
-                        <th>No. Referensi</th>
-                        <th>Barang</th>
-                        <th>Jumlah</th>
-                        <th>Tanggal &amp; Jam</th>
-                        <th>Keperluan</th>
-                        <th>Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {visibleItems.map((record) => {
-                        const status = getItemStatus(record.status);
-                        return (
-                          <tr key={record.id}>
-                            <td>{record.referenceNo}</td>
-                            <td>
-                              <strong>{record.itemName}</strong>
-                            </td>
-                            <td>{record.quantity} unit</td>
-                            <td>
-                              {formatDate(record.tanggalPinjam)}
-                              <br />
-                              {record.jamMulai}–{record.jamSelesai}
-                            </td>
-                            <td>
-                              {activeRole === 'organisasi_mahasiswa'
-                                ? `${record.namaOrganisasi ?? organizationName ?? 'Organisasi'}${record.namaKegiatan ? ` · ${record.namaKegiatan}` : ''}`
-                                : `${record.prodi ?? 'PJ Mahasiswa'}${record.kelas ? ` · Kelas ${record.kelas}` : ''}${record.ruangan ? ` · ${record.ruangan}` : ''}`}
-                            </td>
-                            <td>
-                              <Badge tone={status.tone}>{status.label}</Badge>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
+        {isOrganisasi ? (
+          <section aria-labelledby="item-history-title">
+            <Card className="loan-history-card">
+              <div className="loan-history-card__header">
+                <div className="loan-history-card__icon loan-history-card__icon--item">
+                  <Package size={20} aria-hidden="true" />
                 </div>
-                <HistoryPagination
-                  currentPage={itemPage}
-                  pageCount={itemPageCount}
-                  onPageChange={setItemPage}
-                />
+                <div>
+                  <h2 id="item-history-title">Riwayat Peminjaman Barang</h2>
+                  <p>
+                    <Users size={14} aria-hidden="true" />
+                    {`Organisasi · ${organizationName}`}
+                  </p>
+                </div>
+                <Badge tone="primary">{filteredItems.length} pengajuan</Badge>
               </div>
-            )}
-          </Card>
-        </section>
+
+              {filteredItems.length === 0 ? (
+                <HistoryEmpty
+                  message={`Belum ada riwayat peminjaman barang untuk ${activeUser.name}.`}
+                />
+              ) : (
+                <div className="loan-history-list">
+                  <div className="loan-history-table-wrap">
+                    <table className="loan-history-table">
+                      <thead>
+                        <tr>
+                          <th>No. Referensi</th>
+                          <th>Barang</th>
+                          <th>Jumlah</th>
+                          <th>Tanggal &amp; Jam</th>
+                          <th>Keperluan</th>
+                          <th>Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {visibleItems.map((record) => {
+                          const status = getItemStatus(record.status);
+                          return (
+                            <tr key={record.id}>
+                              <td>{record.referenceNo}</td>
+                              <td>
+                                <strong>{record.itemName}</strong>
+                              </td>
+                              <td>{record.quantity} unit</td>
+                              <td>
+                                {formatDate(record.tanggalPinjam)}
+                                <br />
+                                {record.jamMulai}–{record.jamSelesai}
+                              </td>
+                              <td>
+                                {`${record.namaOrganisasi ?? organizationName ?? 'Organisasi'}${record.namaKegiatan ? ` · ${record.namaKegiatan}` : ''}`}
+                              </td>
+                              <td>
+                                <Badge tone={status.tone}>{status.label}</Badge>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  <HistoryPagination
+                    currentPage={itemPage}
+                    pageCount={itemPageCount}
+                    onPageChange={setItemPage}
+                  />
+                </div>
+              )}
+            </Card>
+          </section>
+        ) : null}
 
         <section aria-labelledby="room-history-title">
           <Card className="loan-history-card">

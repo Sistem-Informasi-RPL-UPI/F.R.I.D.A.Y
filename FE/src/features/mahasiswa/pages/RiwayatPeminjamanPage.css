@@ -35,12 +35,14 @@
 
 .loan-history-card {
   min-width: 0;
-  padding: var(--space-5);
+  padding: var(--space-6);
+  overflow: hidden;
 }
 
 .loan-history-card__header {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--space-3);
   padding-bottom: var(--space-4);
   border-bottom: 1px solid var(--color-border);
@@ -83,8 +85,8 @@
 }
 
 .loan-history-card__icon--room {
-  color: #087f8c;
-  background: #e6f7f7;
+  color: var(--color-online-teal);
+  background: var(--color-online-teal-soft);
 }
 
 .loan-history-list {
@@ -114,7 +116,7 @@
 }
 
 .loan-history-table th {
-  background: var(--color-surface-soft, #f7f9fc);
+  background: var(--color-surface-muted);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -264,7 +266,7 @@
   align-content: center;
   justify-items: center;
   gap: var(--space-2);
-  padding: var(--space-5);
+  padding: var(--space-6);
   color: var(--color-ink-muted);
   text-align: center;
 }
@@ -286,11 +288,7 @@
 
 @media (max-width: 520px) {
   .loan-history-card {
-    padding: var(--space-3);
-  }
-
-  .loan-history-card__header {
-    flex-wrap: wrap;
+    padding: var(--space-4);
   }
 
   .loan-history-card__header .ds-badge {

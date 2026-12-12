@@ -371,7 +371,8 @@ class TimeSlotCalculator
         MataKuliah $mk,
         Collection $lecturers,
         Collection $rooms,
-        PengaturanWaktu $settings
+        PengaturanWaktu $settings,
+        bool $includePjmkToken = false,
     ): array {
         $segs = $mk->segments->sortBy('segmen_ke')->values();
         $isSplit = $segs->count() > 1;
@@ -439,6 +440,11 @@ class TimeSlotCalculator
             $timeDisplay = 'Daring / Online';
         }
 
+        if ($includePjmkToken && (! is_string($mk->pjmk_token) || trim($mk->pjmk_token) === '')) {
+            $mk->pjmk_token = MataKuliah::generateUniquePjmkToken();
+            $mk->save();
+        }
+
         return [
             'id' => $mk->id,
             'prodi' => $mk->prodi,
@@ -476,6 +482,7 @@ class TimeSlotCalculator
             'ruangDisplay' => $ruangDisplay,
             'parkedReason' => $mk->parked_reason,
             'sourceFile' => $mk->source_file,
+            ...($includePjmkToken ? ['pjmkToken' => $mk->pjmk_token] : []),
         ];
     }
 }

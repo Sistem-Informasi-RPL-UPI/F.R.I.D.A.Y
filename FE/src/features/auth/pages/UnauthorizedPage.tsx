@@ -1,17 +1,13 @@
 import { Link } from 'react-router';
 import { Alert } from '../../../shared/ui';
+import { getDefaultHomeRoute } from '../api/authApi';
 import { useAuth } from '../hooks/useAuth';
 import { AuthLayout } from '../components/AuthLayout';
 
 export function UnauthorizedPage() {
   const auth = useAuth();
   const role = auth.data?.role;
-  const homePath =
-    role === 'super_admin' || role === 'sarpras'
-      ? '/admin/dashboard'
-      : role === 'student' || role === 'organization'
-        ? '/pj'
-        : '/login';
+  const homePath = role ? getDefaultHomeRoute(role) : '/login';
   const homeLabel =
     homePath === '/login' ? 'Ke halaman masuk' : 'Kembali ke beranda';
 

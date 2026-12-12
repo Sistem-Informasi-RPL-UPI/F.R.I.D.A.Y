@@ -8,55 +8,30 @@ use App\Modules\Facilities\Models\Room;
 use App\Modules\Loans\Enums\RoomLoanDocumentType;
 use App\Modules\Loans\Enums\RoomLoanStatus;
 use App\Modules\Loans\Exceptions\RoomLoanDomainException;
+use App\Modules\Loans\Models\ItemLoan;
 use App\Modules\Loans\Models\RoomLoan;
 use App\Modules\Loans\Notifications\RoomLoanStatusNotification;
-use App\Modules\ScheduleChanges\Models\SystemSetting;
-use App\Modules\ScheduleChanges\Services\BusinessDayCalculator;
 use App\Modules\ScheduleChanges\Services\RoomAvailabilityService;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 class OrganizationRoomLoanService
 {
     public function __construct(
         private readonly RoomAvailabilityService $availabilityService,
-        private readonly BusinessDayCalculator $businessDayCalculator,
+        private readonly ItemAvailabilityService $itemAvailabilityService,
         private readonly RoomLoanDocumentService $documentService,
     ) {}
 
     /**
      * @param  array<string, mixed>  $payload
      */
-    public function submit(User $organization, array $payload, UploadedFile $spmFile): RoomLoan
+    public function submit(User $organization, array $payload): RoomLoan
     {
-        return $this->submitBatch($organization, [
-            ...$payload,
-            'room_ids' => [(int) $payload['room_id']],
-        ], $spmFile)->firstOrFail();
-    }
-
-    /**
-     * @param  array<string, mixed>  $payload
-     * @return Collection<int, RoomLoan>
-     */
-    public function submitBatch(User $organization, array $payload, UploadedFile $spmFile): Collection
-    {
-        $rawRoomIds = $payload['room_ids'] ?? (isset($payload['room_id']) ? [$payload['room_id']] : []);
-        $roomIds = array_values(array_unique(array_map('intval', is_array($rawRoomIds) ? $rawRoomIds : [])));
-
-        if ($roomIds === []) {
-            throw new RoomLoanDomainException(
-                'Pilih minimal satu ruangan untuk peminjaman.',
-                'room_required',
-                422,
-            );
-        }
-
-        $loans = DB::transaction(function () use ($organization, $payload, $spmFile, $roomIds): Collection {
+        $loan = DB::transaction(function () use ($organization, $payload): RoomLoan {
             $bookingDate = Carbon::parse((string) $payload['booking_date'])->startOfDay();
             $bookingDateString = $bookingDate->toDateString();
 
@@ -75,18 +50,134 @@ class OrganizationRoomLoanService
 
             $startAt = Carbon::parse($bookingDateString.' '.$startTime);
             $endAt = Carbon::parse($bookingDateString.' '.$endTime);
-            $attendeeCount = (int) $payload['attendee_count'];
 
-            $deadlineDays = SystemSetting::getOrgAdminReviewDeadlineBusinessDays();
-            $expiresAt = $this->capDeadlineToEventStart(
-                $this->businessDayCalculator->addBusinessDays(now(), $deadlineDays),
-                $startAt,
+            $rawRoomId = $payload['room_id'] ?? null;
+            $roomId = $rawRoomId !== null && $rawRoomId !== '' ? (int) $rawRoomId : null;
+            $requestedItems = $this->normalizeRequestedItems($payload);
+
+            if ($roomId === null && $requestedItems === []) {
+                throw new RoomLoanDomainException(
+                    'Pilih minimal satu ruangan atau satu barang untuk diajukan.',
+                    'room_or_items_required',
+                    422,
+                );
+            }
+
+            $attendeeCount = null;
+            if ($roomId !== null) {
+                $room = Room::query()
+                    ->whereKey($roomId)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                $attendeeCount = (int) ($payload['attendee_count'] ?? 0);
+                $this->assertRoomBookableForLoan(
+                    room: $room,
+                    bookingDate: $bookingDate,
+                    startTime: $startTime,
+                    endTime: $endTime,
+                    attendeeCount: $attendeeCount,
+                );
+            }
+
+            if ($requestedItems !== []) {
+                $this->itemAvailabilityService->assertItemsAvailableForRange(
+                    requestedItems: $requestedItems,
+                    startAt: $startAt,
+                    endAt: $endAt,
+                );
+            }
+
+            [$organizationName, $picName, $picPhone] = $this->resolveOrganizationIdentity($organization, $payload);
+            $eventName = trim((string) $payload['event_name']);
+
+            $loan = RoomLoan::query()->create([
+                'approval_code' => null,
+                'user_id' => $organization->id,
+                'room_id' => $roomId,
+                'event_name' => $eventName,
+                'organization_name' => $organizationName,
+                'pic_name' => $picName,
+                'pic_phone' => $picPhone,
+                'purpose' => $eventName,
+                'event_description' => $payload['event_description'] ?? null,
+                'booking_date' => $bookingDateString,
+                'start_time' => $startTime,
+                'end_time' => $endTime,
+                'time_input_mode' => $timeInputMode,
+                'start_at' => $startAt,
+                'end_at' => $endAt,
+                'attendee_count' => $attendeeCount,
+                'status' => RoomLoanStatus::AwaitingFinalDocument->value,
+                'expires_at' => $startAt,
+                'notes' => $payload['notes'] ?? null,
+            ]);
+
+            foreach ($requestedItems as $entry) {
+                ItemLoan::query()->create([
+                    'user_id' => $organization->id,
+                    'room_loan_id' => $loan->id,
+                    'item_id' => $entry['item_id'],
+                    'quantity' => $entry['quantity'],
+                    'purpose' => $eventName,
+                    'borrowed_at' => $startAt,
+                    'due_at' => $endAt,
+                    'is_returned_checked' => false,
+                    'status' => 'reserved',
+                ]);
+            }
+
+            return $loan->load($this->defaultRelations());
+        });
+
+        $targetLabel = $this->formatTargetLabel($loan);
+        $eventName = $loan->event_name ?? $loan->purpose;
+        $this->sendStatusNotification(
+            $loan,
+            "Pengajuan peminjaman {$targetLabel} untuk kegiatan \"{$eventName}\" berhasil disimpan. Silakan urus dokumen manual dan unggah dokumen final sebelum kegiatan dimulai.",
+        );
+
+        return $loan;
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return Collection<int, RoomLoan>
+     */
+    public function submitBatch(User $organization, array $payload): Collection
+    {
+        $rawRoomIds = $payload['room_ids'] ?? (isset($payload['room_id']) ? [$payload['room_id']] : []);
+        $roomIds = array_values(array_unique(array_map('intval', is_array($rawRoomIds) ? $rawRoomIds : [])));
+
+        if ($roomIds === []) {
+            throw new RoomLoanDomainException(
+                'Pilih minimal satu ruangan untuk peminjaman.',
+                'room_required',
+                422,
+            );
+        }
+
+        $loans = DB::transaction(function () use ($organization, $payload, $roomIds): Collection {
+            $bookingDate = Carbon::parse((string) $payload['booking_date'])->startOfDay();
+            $bookingDateString = $bookingDate->toDateString();
+
+            if ($bookingDateString < now()->toDateString()) {
+                throw new RoomLoanDomainException(
+                    'Tanggal peminjaman tidak boleh di masa lalu.',
+                    'booking_date_in_past',
+                    422,
+                );
+            }
+
+            [$startTime, $endTime, $timeInputMode] = $this->resolveBookingTimes(
+                payload: $payload,
+                targetDayOfWeek: $bookingDate->dayOfWeekIso,
             );
 
-            $eventName = trim((string) $payload['event_name']);
-            $organizationName = ! empty($payload['organization_name'])
-                ? trim((string) $payload['organization_name'])
-                : $organization->name;
+            $startAt = Carbon::parse($bookingDateString.' '.$startTime);
+            $endAt = Carbon::parse($bookingDateString.' '.$endTime);
+            $attendeeCount = (int) ($payload['attendee_count'] ?? 0);
+            $requestedItems = $this->normalizeRequestedItems($payload);
 
             $sortedRoomIds = $roomIds;
             sort($sortedRoomIds);
@@ -96,8 +187,6 @@ class OrganizationRoomLoanService
                 ->lockForUpdate()
                 ->get()
                 ->keyBy('id');
-
-            $createdLoans = collect();
 
             foreach ($roomIds as $roomId) {
                 $room = $roomsById->get($roomId);
@@ -109,39 +198,31 @@ class OrganizationRoomLoanService
                     );
                 }
 
-                $roomLabel = $room->short_code ?? $room->code;
-
-                if (! $room->is_active || ! $room->is_bookable) {
-                    throw new RoomLoanDomainException(
-                        "Ruangan {$roomLabel} sedang tidak tersedia untuk peminjaman.",
-                        'room_unavailable',
-                        422,
-                    );
-                }
-
-                if ($attendeeCount > $room->capacity) {
-                    throw new RoomLoanDomainException(
-                        "Jumlah peserta ({$attendeeCount}) melebihi kapasitas maksimal ruangan {$roomLabel} ({$room->capacity} orang).",
-                        'room_capacity_exceeded',
-                        422,
-                    );
-                }
-
-                $conflictResult = $this->availabilityService->checkRoomLoanConflicts(
+                $this->assertRoomBookableForLoan(
                     room: $room,
                     bookingDate: $bookingDate,
                     startTime: $startTime,
                     endTime: $endTime,
+                    attendeeCount: $attendeeCount,
+                    includeRoomLabel: true,
                 );
+            }
 
-                if ($conflictResult['has_conflict']) {
-                    throw new RoomLoanDomainException(
-                        "Slot ruangan {$roomLabel} sudah terpakai atau bertabrakan dengan jadwal lain.",
-                        'slot_already_taken',
-                        409,
-                        ['conflicts' => $conflictResult['conflicts']],
-                    );
-                }
+            if ($requestedItems !== []) {
+                $this->itemAvailabilityService->assertItemsAvailableForRange(
+                    requestedItems: $requestedItems,
+                    startAt: $startAt,
+                    endAt: $endAt,
+                );
+            }
+
+            [$organizationName, $picName, $picPhone] = $this->resolveOrganizationIdentity($organization, $payload);
+            $eventName = trim((string) $payload['event_name']);
+            $createdLoans = collect();
+
+            foreach ($roomIds as $index => $roomId) {
+                /** @var Room $room */
+                $room = $roomsById->get($roomId);
 
                 $loan = RoomLoan::query()->create([
                     'approval_code' => null,
@@ -149,8 +230,8 @@ class OrganizationRoomLoanService
                     'room_id' => $room->id,
                     'event_name' => $eventName,
                     'organization_name' => $organizationName,
-                    'pic_name' => trim((string) $payload['pic_name']),
-                    'pic_phone' => trim((string) $payload['pic_phone']),
+                    'pic_name' => $picName,
+                    'pic_phone' => $picPhone,
                     'purpose' => $eventName,
                     'event_description' => $payload['event_description'] ?? null,
                     'booking_date' => $bookingDateString,
@@ -160,17 +241,26 @@ class OrganizationRoomLoanService
                     'start_at' => $startAt,
                     'end_at' => $endAt,
                     'attendee_count' => $attendeeCount,
-                    'status' => RoomLoanStatus::PendingVerification->value,
-                    'expires_at' => $expiresAt,
+                    'status' => RoomLoanStatus::AwaitingFinalDocument->value,
+                    'expires_at' => $startAt,
                     'notes' => $payload['notes'] ?? null,
                 ]);
 
-                $this->documentService->storeDocument(
-                    loan: $loan,
-                    file: $spmFile,
-                    type: RoomLoanDocumentType::Spm,
-                    uploader: $organization,
-                );
+                if ($index === 0) {
+                    foreach ($requestedItems as $entry) {
+                        ItemLoan::query()->create([
+                            'user_id' => $organization->id,
+                            'room_loan_id' => $loan->id,
+                            'item_id' => $entry['item_id'],
+                            'quantity' => $entry['quantity'],
+                            'purpose' => $eventName,
+                            'borrowed_at' => $startAt,
+                            'due_at' => $endAt,
+                            'is_returned_checked' => false,
+                            'status' => 'reserved',
+                        ]);
+                    }
+                }
 
                 $createdLoans->push($loan->load($this->defaultRelations()));
             }
@@ -179,403 +269,39 @@ class OrganizationRoomLoanService
         });
 
         foreach ($loans as $loan) {
-            $roomCode = $loan->room?->short_code ?? $loan->room?->code ?? 'Ruangan';
+            $targetLabel = $this->formatTargetLabel($loan);
             $eventName = $loan->event_name ?? $loan->purpose;
             $this->sendStatusNotification(
                 $loan,
-                "Pengajuan peminjaman {$roomCode} untuk kegiatan \"{$eventName}\" berhasil dikirim dan menunggu verifikasi admin.",
+                "Pengajuan peminjaman {$targetLabel} untuk kegiatan \"{$eventName}\" berhasil disimpan. Silakan urus dokumen manual dan unggah dokumen final sebelum kegiatan dimulai.",
             );
         }
 
         return $loans;
     }
 
-    public function verifyInitial(
-        User $admin,
-        RoomLoan $loan,
-        string $decision,
-        ?UploadedFile $suratPengantarFile = null,
-        ?string $revisionNote = null,
-        ?string $rejectionReason = null,
-    ): RoomLoan {
-        $updated = DB::transaction(function () use (
-            $admin,
-            $loan,
-            $decision,
-            $suratPengantarFile,
-            $revisionNote,
-            $rejectionReason,
-        ): RoomLoan {
-            $locked = RoomLoan::query()
-                ->whereKey($loan->id)
-                ->lockForUpdate()
-                ->firstOrFail();
-
-            if ($locked->status !== RoomLoanStatus::PendingVerification->value) {
-                throw new RoomLoanDomainException(
-                    'Hanya pengajuan berstatus Menunggu Verifikasi yang dapat diproses pada tahap verifikasi awal.',
-                    'invalid_loan_state',
-                    422,
-                );
-            }
-
-            if ($decision === 'approve') {
-                if ($suratPengantarFile === null) {
-                    throw new RoomLoanDomainException(
-                        'Surat pengantar wajib diunggah saat menyetujui verifikasi awal.',
-                        'surat_pengantar_required',
-                        422,
-                    );
-                }
-
-                $this->documentService->storeDocument(
-                    loan: $locked,
-                    file: $suratPengantarFile,
-                    type: RoomLoanDocumentType::SuratPengantar,
-                    uploader: $admin,
-                );
-
-                $sikDeadline = $this->capDeadlineToEventStart(
-                    $this->businessDayCalculator->addBusinessDays(now(), SystemSetting::getOrgSikDeadlineBusinessDays()),
-                    $locked->start_at,
-                );
-
-                $locked->update([
-                    'status' => RoomLoanStatus::AwaitingSik->value,
-                    'verified_by' => $admin->id,
-                    'verified_at' => now(),
-                    'reviewed_by' => $admin->id,
-                    'reviewed_at' => now(),
-                    'revision_stage' => null,
-                    'revision_note' => null,
-                    'rejection_reason' => null,
-                    'sik_deadline_at' => $sikDeadline,
-                    'expires_at' => $sikDeadline,
-                    'midpoint_reminded_at' => null,
-                ]);
-            } elseif ($decision === 'needs_revision') {
-                $this->applyRevisionRequest($locked, $admin, RoomLoan::REVISION_STAGE_INITIAL, $revisionNote);
-            } else {
-                $this->applyRejection($locked, $admin, $rejectionReason);
-            }
-
-            return $locked->fresh($this->defaultRelations()) ?? $locked;
-        });
-
-        $roomCode = $updated->room?->short_code ?? $updated->room?->code ?? 'Ruangan';
-        $eventName = $updated->event_name ?? $updated->purpose;
-        $title = match ($updated->status) {
-            RoomLoanStatus::AwaitingSik->value => "Verifikasi awal \"{$eventName}\" ({$roomCode}) disetujui. Surat pengantar siap diunduh; silakan unggah scan SIK sebelum tenggat.",
-            RoomLoanStatus::NeedsRevision->value => "Pengajuan \"{$eventName}\" ({$roomCode}) memerlukan revisi berkas awal. Catatan: {$updated->revision_note}",
-            default => "Pengajuan \"{$eventName}\" ({$roomCode}) ditolak admin. Alasan: {$updated->rejection_reason}",
-        };
-        $this->sendStatusNotification($updated, $title);
-
-        return $updated;
-    }
-
-    /**
-     * @param  array<string, mixed>  $payload
-     * @param  array<int, UploadedFile>  $supportingFiles
-     */
-    public function revise(
-        User $organization,
-        RoomLoan $loan,
-        array $payload,
-        ?UploadedFile $spmFile = null,
-        ?UploadedFile $sikFile = null,
-        array $supportingFiles = [],
-    ): RoomLoan {
-        $updated = DB::transaction(function () use (
-            $organization,
-            $loan,
-            $payload,
-            $spmFile,
-            $sikFile,
-            $supportingFiles,
-        ): RoomLoan {
-            $locked = RoomLoan::query()
-                ->with('room')
-                ->whereKey($loan->id)
-                ->lockForUpdate()
-                ->firstOrFail();
-
-            if ($locked->user_id !== $organization->id) {
-                throw new RoomLoanDomainException(
-                    'Anda tidak memiliki izin merevisi pengajuan ini.',
-                    'forbidden',
-                    403,
-                );
-            }
-
-            if ($locked->status !== RoomLoanStatus::NeedsRevision->value) {
-                throw new RoomLoanDomainException(
-                    'Hanya pengajuan berstatus Perlu Revisi yang dapat diperbaiki.',
-                    'invalid_loan_state',
-                    422,
-                );
-            }
-
-            $adminDeadline = $this->capDeadlineToEventStart(
-                $this->businessDayCalculator->addBusinessDays(now(), SystemSetting::getOrgAdminReviewDeadlineBusinessDays()),
-                $locked->start_at,
-            );
-
-            if ($locked->revision_stage === RoomLoan::REVISION_STAGE_SIK) {
-                if ($sikFile === null) {
-                    throw new RoomLoanDomainException(
-                        'File scan SIK yang telah diperbaiki wajib diunggah.',
-                        'sik_file_required',
-                        422,
-                    );
-                }
-
-                $this->documentService->storeDocument(
-                    loan: $locked,
-                    file: $sikFile,
-                    type: RoomLoanDocumentType::Sik,
-                    uploader: $organization,
-                );
-
-                if ($supportingFiles !== []) {
-                    $this->documentService->storeSupportingDocuments($locked, $supportingFiles, $organization);
-                }
-
-                $locked->update([
-                    'status' => RoomLoanStatus::VerifyingSik->value,
-                    'sik_submitted_at' => now(),
-                    'revision_stage' => null,
-                    'revision_note' => null,
-                    'expires_at' => $adminDeadline,
-                    'midpoint_reminded_at' => null,
-                ]);
-            } else {
-                if ($spmFile === null) {
-                    throw new RoomLoanDomainException(
-                        'File SPM yang telah diperbaiki wajib diunggah.',
-                        'spm_file_required',
-                        422,
-                    );
-                }
-
-                $updates = [
-                    'status' => RoomLoanStatus::PendingVerification->value,
-                    'revision_stage' => null,
-                    'revision_note' => null,
-                    'expires_at' => $adminDeadline,
-                    'midpoint_reminded_at' => null,
-                ];
-
-                if (array_key_exists('attendee_count', $payload) && $payload['attendee_count'] !== null) {
-                    $attendeeCount = (int) $payload['attendee_count'];
-                    $capacity = (int) ($locked->room?->capacity ?? 0);
-                    if ($attendeeCount > $capacity) {
-                        throw new RoomLoanDomainException(
-                            "Jumlah peserta ({$attendeeCount}) melebihi kapasitas maksimal ruangan ({$capacity} orang).",
-                            'room_capacity_exceeded',
-                            422,
-                        );
-                    }
-                    $updates['attendee_count'] = $attendeeCount;
-                }
-
-                if (! empty($payload['event_name'])) {
-                    $eventName = trim((string) $payload['event_name']);
-                    $updates['event_name'] = $eventName;
-                    $updates['purpose'] = $eventName;
-                }
-                if (! empty($payload['pic_name'])) {
-                    $updates['pic_name'] = trim((string) $payload['pic_name']);
-                }
-                if (! empty($payload['pic_phone'])) {
-                    $updates['pic_phone'] = trim((string) $payload['pic_phone']);
-                }
-                if (array_key_exists('event_description', $payload)) {
-                    $updates['event_description'] = $payload['event_description'];
-                }
-                if (array_key_exists('notes', $payload)) {
-                    $updates['notes'] = $payload['notes'];
-                }
-
-                $this->documentService->storeDocument(
-                    loan: $locked,
-                    file: $spmFile,
-                    type: RoomLoanDocumentType::Spm,
-                    uploader: $organization,
-                );
-
-                $locked->update($updates);
-            }
-
-            return $locked->fresh($this->defaultRelations()) ?? $locked;
-        });
-
-        $roomCode = $updated->room?->short_code ?? $updated->room?->code ?? 'Ruangan';
-        $eventName = $updated->event_name ?? $updated->purpose;
-        $title = $updated->status === RoomLoanStatus::VerifyingSik->value
-            ? "Perbaikan scan SIK untuk \"{$eventName}\" ({$roomCode}) berhasil dikirim ulang dan menunggu verifikasi admin."
-            : "Perbaikan berkas SPM untuk \"{$eventName}\" ({$roomCode}) berhasil dikirim ulang dan menunggu verifikasi admin.";
-        $this->sendStatusNotification($updated, $title);
-
-        return $updated;
-    }
-
-    /**
-     * @param  array<int, UploadedFile>  $supportingFiles
-     */
-    public function submitSik(
-        User $organization,
-        RoomLoan $loan,
-        UploadedFile $sikFile,
-        array $supportingFiles = [],
-    ): RoomLoan {
-        $updated = DB::transaction(function () use ($organization, $loan, $sikFile, $supportingFiles): RoomLoan {
-            $locked = RoomLoan::query()
-                ->whereKey($loan->id)
-                ->lockForUpdate()
-                ->firstOrFail();
-
-            if ($locked->user_id !== $organization->id) {
-                throw new RoomLoanDomainException(
-                    'Anda tidak memiliki izin mengunggah SIK untuk pengajuan ini.',
-                    'forbidden',
-                    403,
-                );
-            }
-
-            if ($locked->status !== RoomLoanStatus::AwaitingSik->value) {
-                throw new RoomLoanDomainException(
-                    'Upload SIK hanya tersedia untuk pengajuan berstatus Menunggu SIK.',
-                    'invalid_loan_state',
-                    422,
-                );
-            }
-
-            $this->documentService->storeDocument(
-                loan: $locked,
-                file: $sikFile,
-                type: RoomLoanDocumentType::Sik,
-                uploader: $organization,
-            );
-
-            if ($supportingFiles !== []) {
-                $this->documentService->storeSupportingDocuments($locked, $supportingFiles, $organization);
-            }
-
-            $adminDeadline = $this->capDeadlineToEventStart(
-                $this->businessDayCalculator->addBusinessDays(now(), SystemSetting::getOrgAdminReviewDeadlineBusinessDays()),
-                $locked->start_at,
-            );
-
-            $locked->update([
-                'status' => RoomLoanStatus::VerifyingSik->value,
-                'sik_submitted_at' => now(),
-                'expires_at' => $adminDeadline,
-                'midpoint_reminded_at' => null,
-            ]);
-
-            return $locked->fresh($this->defaultRelations()) ?? $locked;
-        });
-
-        $roomCode = $updated->room?->short_code ?? $updated->room?->code ?? 'Ruangan';
-        $eventName = $updated->event_name ?? $updated->purpose;
-        $this->sendStatusNotification(
-            $updated,
-            "Scan SIK untuk \"{$eventName}\" ({$roomCode}) berhasil diunggah dan menunggu verifikasi akhir admin.",
-        );
-
-        return $updated;
-    }
-
-    public function verifySik(
-        User $admin,
-        RoomLoan $loan,
-        string $decision,
-        ?UploadedFile $finalFile = null,
-        ?string $revisionNote = null,
-        ?string $rejectionReason = null,
-    ): RoomLoan {
-        $updated = DB::transaction(function () use (
-            $admin,
-            $loan,
-            $decision,
-            $finalFile,
-            $revisionNote,
-            $rejectionReason,
-        ): RoomLoan {
-            $locked = RoomLoan::query()
-                ->whereKey($loan->id)
-                ->lockForUpdate()
-                ->firstOrFail();
-
-            if ($locked->status !== RoomLoanStatus::VerifyingSik->value) {
-                throw new RoomLoanDomainException(
-                    'Hanya pengajuan berstatus Verifikasi SIK yang dapat diproses pada tahap ini.',
-                    'invalid_loan_state',
-                    422,
-                );
-            }
-
-            if ($decision === 'approve') {
-                $approvalCode = $locked->approval_code ?: $this->generateUniqueApprovalCode($locked);
-
-                if ($finalFile !== null) {
-                    $this->documentService->storeDocument(
-                        loan: $locked,
-                        file: $finalFile,
-                        type: RoomLoanDocumentType::FinalArchive,
-                        uploader: $admin,
-                    );
-                }
-
-                $locked->update([
-                    'approval_code' => $approvalCode,
-                    'status' => RoomLoanStatus::Approved->value,
-                    'sik_verified_by' => $admin->id,
-                    'sik_verified_at' => now(),
-                    'reviewed_by' => $admin->id,
-                    'reviewed_at' => now(),
-                    'revision_stage' => null,
-                    'revision_note' => null,
-                    'rejection_reason' => null,
-                    'expires_at' => null,
-                    'midpoint_reminded_at' => null,
-                ]);
-            } elseif ($decision === 'needs_revision') {
-                $this->applyRevisionRequest($locked, $admin, RoomLoan::REVISION_STAGE_SIK, $revisionNote);
-            } else {
-                $this->applyRejection($locked, $admin, $rejectionReason);
-            }
-
-            return $locked->fresh($this->defaultRelations()) ?? $locked;
-        });
-
-        $roomCode = $updated->room?->short_code ?? $updated->room?->code ?? 'Ruangan';
-        $eventName = $updated->event_name ?? $updated->purpose;
-        $title = match ($updated->status) {
-            RoomLoanStatus::Approved->value => "Peminjaman {$roomCode} untuk \"{$eventName}\" DISETUJUI (Kode Bukti: {$updated->approval_code}).",
-            RoomLoanStatus::NeedsRevision->value => "Scan SIK \"{$eventName}\" ({$roomCode}) memerlukan revisi. Catatan: {$updated->revision_note}",
-            default => "Pengajuan \"{$eventName}\" ({$roomCode}) ditolak pada tahap verifikasi SIK. Alasan: {$updated->rejection_reason}",
-        };
-        $this->sendStatusNotification($updated, $title);
-
-        return $updated;
-    }
-
-    public function uploadFinalDocument(User $admin, RoomLoan $loan, UploadedFile $finalFile): RoomLoan
+    public function uploadFinalDocument(User $organization, RoomLoan $loan, UploadedFile $finalFile): RoomLoan
     {
-        return DB::transaction(function () use ($admin, $loan, $finalFile): RoomLoan {
+        $updated = DB::transaction(function () use ($organization, $loan, $finalFile): RoomLoan {
             $locked = RoomLoan::query()
                 ->whereKey($loan->id)
                 ->lockForUpdate()
                 ->firstOrFail();
+
+            if ($locked->user_id !== $organization->id) {
+                throw new RoomLoanDomainException(
+                    'Anda tidak memiliki izin mengunggah dokumen final untuk pengajuan ini.',
+                    'forbidden',
+                    403,
+                );
+            }
 
             if (! in_array($locked->status, [
-                RoomLoanStatus::Approved->value,
-                RoomLoanStatus::Completed->value,
+                RoomLoanStatus::AwaitingFinalDocument->value,
+                RoomLoanStatus::NeedsRevision->value,
             ], true)) {
                 throw new RoomLoanDomainException(
-                    'Dokumen final hanya dapat diunggah setelah pengajuan berstatus Disetujui atau Selesai.',
+                    'Dokumen final hanya dapat diunggah saat pengajuan berstatus Menunggu Dokumen Final atau Perlu Revisi.',
                     'invalid_loan_state',
                     422,
                 );
@@ -585,17 +311,225 @@ class OrganizationRoomLoanService
                 loan: $locked,
                 file: $finalFile,
                 type: RoomLoanDocumentType::FinalArchive,
-                uploader: $admin,
+                uploader: $organization,
             );
+
+            $locked->update([
+                'status' => RoomLoanStatus::PendingArchiveVerification->value,
+                'final_document_submitted_at' => now(),
+                'revision_stage' => null,
+                'revision_note' => null,
+                'expires_at' => null,
+                'midpoint_reminded_at' => null,
+            ]);
 
             return $locked->fresh($this->defaultRelations()) ?? $locked;
         });
+
+        $targetLabel = $this->formatTargetLabel($updated);
+        $eventName = $updated->event_name ?? $updated->purpose;
+        $this->sendStatusNotification(
+            $updated,
+            "Dokumen final untuk \"{$eventName}\" ({$targetLabel}) berhasil diunggah dan menunggu verifikasi Bagian Arsip.",
+        );
+
+        return $updated;
+    }
+
+    public function verifyArchive(
+        User $verifier,
+        RoomLoan $loan,
+        string $decision,
+        ?string $revisionNote = null,
+    ): RoomLoan {
+        if (! $verifier->canVerifyArchive()) {
+            throw new RoomLoanDomainException(
+                'Hanya Bagian Arsip atau Admin Utama yang dapat memverifikasi dokumen final.',
+                'forbidden',
+                403,
+            );
+        }
+
+        $updated = DB::transaction(function () use ($verifier, $loan, $decision, $revisionNote): RoomLoan {
+            $locked = RoomLoan::query()
+                ->with('itemLoans')
+                ->whereKey($loan->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($locked->status !== RoomLoanStatus::PendingArchiveVerification->value) {
+                throw new RoomLoanDomainException(
+                    'Hanya pengajuan berstatus Menunggu Verifikasi Arsip yang dapat diproses.',
+                    'invalid_loan_state',
+                    422,
+                );
+            }
+
+            if ($decision === 'approve') {
+                $hasItems = $locked->itemLoans->isNotEmpty();
+                $hasUnreturnedItems = $locked->itemLoans->contains(
+                    fn (ItemLoan $itemLoan): bool => ! $itemLoan->is_returned_checked,
+                );
+
+                $nextStatus = $hasUnreturnedItems
+                    ? RoomLoanStatus::AwaitingItemReturn->value
+                    : RoomLoanStatus::Completed->value;
+
+                $now = now();
+                $locked->update([
+                    'status' => $nextStatus,
+                    'archived_by' => $verifier->id,
+                    'archived_at' => $now,
+                    'reviewed_by' => $verifier->id,
+                    'reviewed_at' => $now,
+                    'items_returned_at' => ($hasItems && ! $hasUnreturnedItems) ? $now : $locked->items_returned_at,
+                    'revision_stage' => null,
+                    'revision_note' => null,
+                    'rejection_reason' => null,
+                    'expires_at' => null,
+                    'midpoint_reminded_at' => null,
+                ]);
+            } elseif ($decision === 'needs_revision') {
+                $trimmed = trim((string) $revisionNote);
+                if ($trimmed === '') {
+                    throw new RoomLoanDomainException(
+                        'Catatan revisi wajib diisi saat mengembalikan dokumen ke Ormawa.',
+                        'revision_note_required',
+                        422,
+                    );
+                }
+
+                $locked->update([
+                    'status' => RoomLoanStatus::NeedsRevision->value,
+                    'revision_stage' => 'final',
+                    'revision_note' => $trimmed,
+                    'reviewed_by' => $verifier->id,
+                    'reviewed_at' => now(),
+                    'expires_at' => $locked->start_at,
+                    'midpoint_reminded_at' => null,
+                ]);
+            } else {
+                throw new RoomLoanDomainException(
+                    'Keputusan verifikasi arsip tidak valid.',
+                    'invalid_decision',
+                    422,
+                );
+            }
+
+            return $locked->fresh($this->defaultRelations()) ?? $locked;
+        });
+
+        $targetLabel = $this->formatTargetLabel($updated);
+        $eventName = $updated->event_name ?? $updated->purpose;
+        $title = match ($updated->status) {
+            RoomLoanStatus::Completed->value => "Dokumen final \"{$eventName}\" ({$targetLabel}) telah diverifikasi Arsip. Pengajuan selesai dan masuk arsip digital.",
+            RoomLoanStatus::AwaitingItemReturn->value => "Dokumen final \"{$eventName}\" ({$targetLabel}) valid. Silakan ceklis pengembalian barang setelah kegiatan selesai.",
+            default => "Dokumen final \"{$eventName}\" ({$targetLabel}) memerlukan revisi. Catatan Arsip: {$updated->revision_note}",
+        };
+        $this->sendStatusNotification($updated, $title);
+
+        return $updated;
+    }
+
+    /**
+     * @param  list<array{item_loan_id: int, is_returned_checked: bool, return_condition_note?: string|null}>  $returnedItems
+     */
+    public function confirmItemsReturn(User $organization, RoomLoan $loan, array $returnedItems): RoomLoan
+    {
+        $wasCompleted = false;
+
+        $updated = DB::transaction(function () use ($organization, $loan, $returnedItems, &$wasCompleted): RoomLoan {
+            $locked = RoomLoan::query()
+                ->with('itemLoans')
+                ->whereKey($loan->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($locked->user_id !== $organization->id) {
+                throw new RoomLoanDomainException(
+                    'Anda tidak memiliki izin memperbarui daftar pengembalian barang pengajuan ini.',
+                    'forbidden',
+                    403,
+                );
+            }
+
+            if ($locked->itemLoans->isEmpty()) {
+                throw new RoomLoanDomainException(
+                    'Pengajuan ini tidak memiliki barang yang dipinjam.',
+                    'no_items_on_loan',
+                    422,
+                );
+            }
+
+            if ($locked->status !== RoomLoanStatus::AwaitingItemReturn->value) {
+                throw new RoomLoanDomainException(
+                    'Ceklis pengembalian barang hanya tersedia saat pengajuan berstatus Menunggu Pengembalian Barang.',
+                    'invalid_loan_state',
+                    422,
+                );
+            }
+
+            $itemLoansById = $locked->itemLoans->keyBy('id');
+            $now = now();
+
+            foreach ($returnedItems as $entry) {
+                $itemLoanId = (int) $entry['item_loan_id'];
+                /** @var ItemLoan|null $itemLoan */
+                $itemLoan = $itemLoansById->get($itemLoanId);
+
+                if ($itemLoan === null) {
+                    throw new RoomLoanDomainException(
+                        'Barang yang dipilih tidak termasuk dalam pengajuan ini.',
+                        'invalid_item_loan',
+                        422,
+                    );
+                }
+
+                $checked = (bool) $entry['is_returned_checked'];
+                $note = isset($entry['return_condition_note']) ? trim((string) $entry['return_condition_note']) : null;
+                $note = $note !== '' ? $note : null;
+
+                $itemLoan->update([
+                    'is_returned_checked' => $checked,
+                    'returned_checked_at' => $checked ? ($itemLoan->returned_checked_at ?? $now) : null,
+                    'returned_checked_by' => $checked ? $organization->id : null,
+                    'return_condition_note' => $note,
+                    'status' => $checked ? 'returned' : 'reserved',
+                    'returned_at' => $checked ? ($itemLoan->returned_at ?? $now) : null,
+                ]);
+            }
+
+            $refreshedItems = $locked->itemLoans()->get();
+            $allReturned = $refreshedItems->every(fn (ItemLoan $item): bool => $item->is_returned_checked);
+
+            if ($allReturned) {
+                $locked->update([
+                    'status' => RoomLoanStatus::Completed->value,
+                    'items_returned_at' => $now,
+                ]);
+                $wasCompleted = true;
+            }
+
+            return $locked->fresh($this->defaultRelations()) ?? $locked;
+        });
+
+        if ($wasCompleted) {
+            $targetLabel = $this->formatTargetLabel($updated);
+            $eventName = $updated->event_name ?? $updated->purpose;
+            $this->sendStatusNotification(
+                $updated,
+                "Seluruh barang pada \"{$eventName}\" ({$targetLabel}) telah diceklis dikembalikan. Pengajuan selesai dan masuk arsip digital.",
+            );
+        }
+
+        return $updated;
     }
 
     public function cancel(User $actor, RoomLoan $loan): RoomLoan
     {
         $cancelled = DB::transaction(function () use ($actor, $loan): RoomLoan {
             $locked = RoomLoan::query()
+                ->with('itemLoans')
                 ->whereKey($loan->id)
                 ->lockForUpdate()
                 ->firstOrFail();
@@ -610,7 +544,7 @@ class OrganizationRoomLoanService
 
             if (! in_array($locked->status, RoomLoanStatus::cancellableValues(), true)) {
                 throw new RoomLoanDomainException(
-                    'Hanya pengajuan aktif yang dapat dibatalkan.',
+                    'Hanya pengajuan aktif sebelum pengarsipan yang dapat dibatalkan.',
                     'invalid_loan_state',
                     422,
                 );
@@ -622,17 +556,38 @@ class OrganizationRoomLoanService
                 'midpoint_reminded_at' => null,
             ]);
 
+            $locked->itemLoans()->update(['status' => 'cancelled']);
+
             return $locked->fresh($this->defaultRelations()) ?? $locked;
         });
 
-        $roomCode = $cancelled->room?->short_code ?? $cancelled->room?->code ?? 'Ruangan';
+        $targetLabel = $this->formatTargetLabel($cancelled);
         $eventName = $cancelled->event_name ?? $cancelled->purpose;
         $this->sendStatusNotification(
             $cancelled,
-            "Pengajuan peminjaman {$roomCode} untuk \"{$eventName}\" telah dibatalkan dan slot ruangan dilepaskan.",
+            "Pengajuan peminjaman {$targetLabel} untuk \"{$eventName}\" telah dibatalkan dan slot/stok telah dilepaskan.",
         );
 
         return $cancelled;
+    }
+
+    /**
+     * @return Collection<int, RoomLoan>
+     */
+    public function getCalendarEvents(CarbonInterface $startDate, CarbonInterface $endDate): Collection
+    {
+        return RoomLoan::query()
+            ->with([
+                'room.building',
+                'user:id,name,email,nim_nip',
+                'itemLoans.item',
+            ])
+            ->whereIn('status', RoomLoanStatus::blockingValues())
+            ->whereDate('booking_date', '>=', $startDate->toDateString())
+            ->whereDate('booking_date', '<=', $endDate->toDateString())
+            ->orderBy('booking_date')
+            ->orderBy('start_time')
+            ->get();
     }
 
     public function sendStatusNotification(RoomLoan $loan, string $title): void
@@ -644,7 +599,7 @@ class OrganizationRoomLoanService
         }
 
         $statusEnum = $loan->statusEnum();
-        $roomCode = $loan->room?->short_code ?? $loan->room?->code ?? '-';
+        $roomCode = $loan->room?->short_code ?? $loan->room?->code ?? 'Barang';
         $rawStart = $loan->start_time ?? $loan->start_at?->format('H:i:s');
         $rawEnd = $loan->end_time ?? $loan->end_at?->format('H:i:s');
 
@@ -657,11 +612,11 @@ class OrganizationRoomLoanService
             bookingDate: $loan->booking_date?->toDateString() ?? $loan->start_at?->toDateString(),
             startTime: $rawStart !== null ? $this->availabilityService->formatShortTime((string) $rawStart) : null,
             endTime: $rawEnd !== null ? $this->availabilityService->formatShortTime((string) $rawEnd) : null,
-            approvalCode: $loan->status === RoomLoanStatus::Approved->value ? $loan->approval_code : null,
+            approvalCode: null,
             revisionStage: $loan->revision_stage,
             revisionNote: $loan->revision_note,
             rejectionReason: $loan->rejection_reason,
-            sikDeadlineAt: $loan->sik_deadline_at?->toIso8601String(),
+            sikDeadlineAt: null,
             expiresAt: $loan->expires_at?->toIso8601String(),
             title: $title,
         ));
@@ -676,86 +631,27 @@ class OrganizationRoomLoanService
             'room.building',
             'user:id,name,email,nim_nip',
             'reviewer:id,name',
-            'verifier:id,name',
-            'sikVerifier:id,name',
+            'archivedBy:id,name',
+            'itemLoans.item',
+            'itemLoans.returnedChecker:id,name',
             'currentDocuments.uploader:id,name',
         ];
     }
 
-    private function applyRevisionRequest(RoomLoan $locked, User $admin, string $stage, ?string $revisionNote): void
+    private function formatTargetLabel(RoomLoan $loan): string
     {
-        $trimmed = trim((string) $revisionNote);
-        if ($trimmed === '') {
-            throw new RoomLoanDomainException(
-                'Catatan revisi wajib diisi saat meminta perbaikan.',
-                'revision_note_required',
-                422,
-            );
+        $loan->loadMissing(['room', 'itemLoans']);
+        $roomCode = $loan->room?->short_code ?? $loan->room?->code;
+        $hasItems = $loan->itemLoans->isNotEmpty();
+
+        if ($roomCode !== null && $hasItems) {
+            return "{$roomCode} & Barang";
+        }
+        if ($roomCode !== null) {
+            return $roomCode;
         }
 
-        $revisionDeadline = $this->capDeadlineToEventStart(
-            $this->businessDayCalculator->addBusinessDays(now(), SystemSetting::getOrgRevisionDeadlineBusinessDays()),
-            $locked->start_at,
-        );
-
-        $locked->update([
-            'status' => RoomLoanStatus::NeedsRevision->value,
-            'revision_stage' => $stage,
-            'revision_note' => $trimmed,
-            'reviewed_by' => $admin->id,
-            'reviewed_at' => now(),
-            'expires_at' => $revisionDeadline,
-            'midpoint_reminded_at' => null,
-        ]);
-    }
-
-    private function applyRejection(RoomLoan $locked, User $admin, ?string $rejectionReason): void
-    {
-        $trimmed = trim((string) $rejectionReason);
-        if ($trimmed === '') {
-            throw new RoomLoanDomainException(
-                'Alasan penolakan wajib diisi saat menolak pengajuan.',
-                'rejection_reason_required',
-                422,
-            );
-        }
-
-        $locked->update([
-            'status' => RoomLoanStatus::Rejected->value,
-            'rejection_reason' => $trimmed,
-            'reviewed_by' => $admin->id,
-            'reviewed_at' => now(),
-            'expires_at' => null,
-            'midpoint_reminded_at' => null,
-        ]);
-    }
-
-    private function capDeadlineToEventStart(Carbon $deadline, ?CarbonInterface $eventStartAt): Carbon
-    {
-        if ($eventStartAt !== null && $deadline->gt($eventStartAt)) {
-            return Carbon::instance($eventStartAt);
-        }
-
-        return $deadline;
-    }
-
-    private function generateUniqueApprovalCode(RoomLoan $loan): string
-    {
-        $year = now()->format('Y');
-
-        for ($attempt = 0; $attempt < 10; $attempt++) {
-            $candidate = sprintf('ORG/RNG/%s/%05d-%s', $year, $loan->id, strtoupper(Str::random(4)));
-
-            if (! RoomLoan::query()->where('approval_code', $candidate)->exists()) {
-                return $candidate;
-            }
-        }
-
-        throw new RoomLoanDomainException(
-            'Gagal menerbitkan nomor persetujuan unik.',
-            'approval_code_generation_failed',
-            500,
-        );
+        return 'Barang';
     }
 
     /**
@@ -826,5 +722,108 @@ class OrganizationRoomLoanService
         }
 
         return [$startTime, $endTime, $mode];
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return list<array{item_id: int, quantity: int}>
+     */
+    private function normalizeRequestedItems(array $payload): array
+    {
+        $rawItems = is_array($payload['items'] ?? null) ? $payload['items'] : [];
+
+        return array_values(array_map(
+            fn (array $entry): array => [
+                'item_id' => (int) $entry['item_id'],
+                'quantity' => (int) $entry['quantity'],
+            ],
+            $rawItems,
+        ));
+    }
+
+    private function assertRoomBookableForLoan(
+        Room $room,
+        CarbonInterface $bookingDate,
+        string $startTime,
+        string $endTime,
+        int $attendeeCount,
+        bool $includeRoomLabel = false,
+    ): void {
+        $roomLabel = $room->short_code ?? $room->code;
+
+        if (! $room->is_active || ! $room->is_bookable) {
+            $msg = $includeRoomLabel
+                ? "Ruangan {$roomLabel} sedang tidak tersedia untuk peminjaman."
+                : 'Ruangan sedang tidak tersedia untuk peminjaman.';
+
+            throw new RoomLoanDomainException($msg, 'room_unavailable', 422);
+        }
+
+        if ($attendeeCount < 1) {
+            throw new RoomLoanDomainException(
+                'Jumlah peserta wajib diisi saat meminjam ruangan.',
+                'attendee_count_required',
+                422,
+            );
+        }
+
+        if ($attendeeCount > $room->capacity) {
+            $msg = $includeRoomLabel
+                ? "Jumlah peserta ({$attendeeCount}) melebihi kapasitas maksimal ruangan {$roomLabel} ({$room->capacity} orang)."
+                : "Jumlah peserta ({$attendeeCount}) melebihi kapasitas maksimal ruangan ({$room->capacity} orang).";
+
+            throw new RoomLoanDomainException($msg, 'room_capacity_exceeded', 422);
+        }
+
+        $conflictResult = $this->availabilityService->checkRoomLoanConflicts(
+            room: $room,
+            bookingDate: $bookingDate,
+            startTime: $startTime,
+            endTime: $endTime,
+        );
+
+        if ($conflictResult['has_conflict']) {
+            $msg = $includeRoomLabel
+                ? "Slot ruangan {$roomLabel} sudah terpakai atau bertabrakan dengan jadwal lain."
+                : 'Slot ruangan sudah terpakai atau bertabrakan dengan jadwal lain.';
+
+            throw new RoomLoanDomainException(
+                $msg,
+                'slot_already_taken',
+                409,
+                ['conflicts' => $conflictResult['conflicts']],
+            );
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return array{0: string, 1: string, 2: string}
+     */
+    private function resolveOrganizationIdentity(User $organization, array $payload): array
+    {
+        $organization->loadMissing('organization');
+        $profileOrgName = trim((string) ($organization->organization?->name ?? ''));
+        $payloadOrgName = trim((string) ($payload['organization_name'] ?? ''));
+        $organizationName = $profileOrgName !== ''
+            ? $profileOrgName
+            : ($payloadOrgName !== '' ? $payloadOrgName : trim((string) $organization->name));
+
+        $payloadPicName = trim((string) ($payload['pic_name'] ?? ''));
+        $picName = $payloadPicName !== '' ? $payloadPicName : trim((string) $organization->name);
+
+        $payloadPicPhone = trim((string) ($payload['pic_phone'] ?? ''));
+        $profilePhone = trim((string) ($organization->phone ?? $organization->organization?->contact_phone ?? ''));
+        $picPhone = $payloadPicPhone !== '' ? $payloadPicPhone : $profilePhone;
+
+        if ($picName === '' || $picPhone === '') {
+            throw new RoomLoanDomainException(
+                'Lengkapi nama penanggung jawab dan nomor telepon/WhatsApp pada Pengaturan Profil sebelum mengajukan peminjaman.',
+                'profile_incomplete',
+                422,
+            );
+        }
+
+        return [$organizationName, $picName, $picPhone];
     }
 }

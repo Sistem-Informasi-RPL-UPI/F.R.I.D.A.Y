@@ -33,6 +33,7 @@ class UserFactory extends Factory
             'role' => null,
             'is_active' => true,
             'activated_at' => now(),
+            'profile_completed_at' => now(),
             'remember_token' => Str::random(10),
         ];
     }
@@ -55,6 +56,20 @@ class UserFactory extends Factory
     {
         return $this->state(fn (array $attributes) => [
             'role' => UserRole::Organisasi->value,
+        ]);
+    }
+
+    public function arsip(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => UserRole::Arsip->value,
+        ]);
+    }
+
+    public function sarpras(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => 'sarpras',
         ]);
     }
 

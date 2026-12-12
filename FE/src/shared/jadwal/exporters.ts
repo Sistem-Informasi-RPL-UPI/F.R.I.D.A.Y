@@ -8,6 +8,7 @@ import {
   getTotalPosForDay,
   isKbkRoom,
   normalizeProdi,
+  timeToMinutes,
   type DayName,
   type Dosen,
   type MataKuliah,
@@ -140,52 +141,95 @@ export function buildFullMatrixCsv(
   return '\uFEFF' + lines.join('\r\n');
 }
 
-/**
- * FR-L4: Filtered course list CSV export for Daftar Mata Kuliah page.
- */
-export function buildFilteredCoursesCsv(
-  courses: readonly MataKuliah[],
-): string {
-  const lines: string[] = [
-    [
-      'Kode',
-      'Nama Mata Kuliah',
-      'Prodi',
-      'Semester',
-      'Kelas',
-      'SKS',
-      'Dosen 1',
-      'Dosen 2',
-      'Hari',
-      'Jam',
-      'Ruang',
-      'Status',
-    ].join(';'),
-  ];
+export const FILTERED_COURSES_EXPORT_HEADERS = [
+  'Hari',
+  'Jam',
+  'Ruang',
+  'Kode MK',
+  'Nama Mata Kuliah',
+  'SKS',
+  'Semester',
+  'Kelas',
+  'Dosen 1',
+  'Dosen 2',
+  'Token',
+] as const;
 
-  for (const mk of courses) {
+const DAY_SORT_ORDER = new Map<DayName, number>(
+  ALL_DAYS.map((day, idx) => [day, idx]),
+);
+
+function getCourseSortMetrics(mk: MataKuliah): {
+  dayRank: number;
+  startMinutes: number;
+} {
+  if (mk.segments.length === 0) {
+    return { dayRank: 99, startMinutes: Number.MAX_SAFE_INTEGER };
+  }
+  const primary = [...mk.segments].sort((a, b) => {
+    const dayDiff =
+      (DAY_SORT_ORDER.get(a.day) ?? 99) - (DAY_SORT_ORDER.get(b.day) ?? 99);
+    if (dayDiff !== 0) return dayDiff;
+    return timeToMinutes(a.startTime) - timeToMinutes(b.startTime);
+  })[0]!;
+  return {
+    dayRank: DAY_SORT_ORDER.get(primary.day) ?? 99,
+    startMinutes: timeToMinutes(primary.startTime),
+  };
+}
+
+function sortCoursesForExport(courses: readonly MataKuliah[]): MataKuliah[] {
+  return [...courses].sort((a, b) => {
+    const ma = getCourseSortMetrics(a);
+    const mb = getCourseSortMetrics(b);
+    if (ma.dayRank !== mb.dayRank) return ma.dayRank - mb.dayRank;
+    if (ma.startMinutes !== mb.startMinutes) {
+      return ma.startMinutes - mb.startMinutes;
+    }
+    const roomDiff = a.ruangDisplay.localeCompare(b.ruangDisplay);
+    if (roomDiff !== 0) return roomDiff;
+    const kodeDiff = a.kode.localeCompare(b.kode);
+    if (kodeDiff !== 0) return kodeDiff;
+    return a.kelas.localeCompare(b.kelas);
+  });
+}
+
+function getFilteredCourseExportRows(
+  courses: readonly MataKuliah[],
+): string[][] {
+  return sortCoursesForExport(courses).map((mk) => {
     const d1 = mk.dosen1
       ? `${mk.dosen1.kode} ${mk.dosen1.nama}`
       : (mk.kodeDosen1 ?? '-');
     const d2 = mk.dosen2
       ? `${mk.dosen2.kode} ${mk.dosen2.nama}`
       : (mk.kodeDosen2 ?? '-');
-    lines.push(
-      [
-        csvEscape(mk.kode),
-        csvEscape(mk.nama),
-        csvEscape(mk.prodi),
-        csvEscape(mk.semester),
-        csvEscape(mk.kelas),
-        csvEscape(mk.sksDisplay),
-        csvEscape(d1),
-        csvEscape(d2),
-        csvEscape(mk.hariDisplay),
-        csvEscape(mk.timeDisplay),
-        csvEscape(mk.ruangDisplay),
-        csvEscape(mk.status),
-      ].join(';'),
-    );
+    return [
+      mk.hariDisplay,
+      mk.timeDisplay,
+      mk.ruangDisplay,
+      mk.kode,
+      mk.nama,
+      mk.sksDisplay,
+      mk.semester,
+      mk.kelas,
+      d1,
+      d2,
+      mk.pjmkToken,
+    ];
+  });
+}
+
+/**
+ * FR-L4: Filtered course list CSV export for Daftar Mata Kuliah page.
+ */
+export function buildFilteredCoursesCsv(
+  courses: readonly MataKuliah[],
+): string {
+  const lines: string[] = [FILTERED_COURSES_EXPORT_HEADERS.join(';')];
+
+  for (const row of getFilteredCourseExportRows(courses)) {
+    lines.push(row.map((cell) => csvEscape(cell)).join(';'));
   }
 
   return '\uFEFF' + lines.join('\r\n');
@@ -1106,96 +1150,11 @@ function buildMatrixWorksheetXml(options: {
 </worksheet>`;
 }
 
-function buildCourseDetailsWorksheetXml(
-  courses: readonly MataKuliah[],
-): string {
-  const headers = [
-    'Hari',
-    'Jam',
-    'Ruang',
-    'Kode MK',
-    'Nama Mata Kuliah',
-    'Prodi',
-    'Semester',
-    'Kelas',
-    'SKS',
-    'Dosen 1',
-    'Dosen 2',
-    'Status',
-    'Keterangan Parkir',
-  ];
-
-  const rowsXml: string[] = [];
-  const headerCells = headers.map((h, idx) =>
-    inlineStrCell(`${colIndexToLetter(idx + 1)}1`, 1, h),
-  );
-  rowsXml.push(
-    `<row r="1" ht="24" customHeight="1">${headerCells.join('')}</row>`,
-  );
-
-  let rowNum = 2;
-  for (const mk of courses) {
-    if (mk.statusAntrean !== 'ready') continue;
-    const d1 = mk.dosen1
-      ? `${mk.dosen1.kode} ${mk.dosen1.nama}`
-      : (mk.kodeDosen1 ?? '-');
-    const d2 = mk.dosen2
-      ? `${mk.dosen2.kode} ${mk.dosen2.nama}`
-      : (mk.kodeDosen2 ?? '-');
-    const values = [
-      mk.hariDisplay,
-      mk.timeDisplay,
-      mk.ruangDisplay,
-      mk.kode,
-      mk.nama,
-      mk.prodi,
-      mk.semester,
-      mk.kelas,
-      mk.sksDisplay,
-      d1,
-      d2,
-      mk.status,
-      mk.parkedReason ?? '',
-    ];
-    const cells = values.map((val, idx) =>
-      inlineStrCell(`${colIndexToLetter(idx + 1)}${rowNum}`, 14, String(val)),
-    );
-    rowsXml.push(`<row r="${rowNum}">${cells.join('')}</row>`);
-    rowNum += 1;
-  }
-
-  const lastRow = Math.max(1, rowNum - 1);
-  const lastColLetter = colIndexToLetter(headers.length);
-
-  const colWidths = [12, 18, 16, 12, 34, 16, 10, 10, 8, 28, 28, 14, 30];
-  const colsXml = colWidths
-    .map(
-      (w, idx) =>
-        `<col min="${idx + 1}" max="${idx + 1}" width="${w}" customWidth="1"/>`,
-    )
-    .join('');
-
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-  <sheetViews>
-    <sheetView workbookViewId="0">
-      <pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>
-      <selection pane="bottomLeft" activeCell="A2" sqref="A2"/>
-    </sheetView>
-  </sheetViews>
-  <sheetFormatPr defaultRowHeight="20"/>
-  <cols>${colsXml}</cols>
-  <sheetData>${rowsXml.join('')}</sheetData>
-  <autoFilter ref="A1:${lastColLetter}${lastRow}"/>
-</worksheet>`;
-}
-
 /**
- * Ekspor Excel (.xlsx) 3 sheet dengan Freeze Panes:
+ * Ekspor Excel (.xlsx) 2 sheet dengan Freeze Panes:
  * - Sheet 1 (Matriks Jadwal): Kolom HARI, JAM, Pos (A–C) dan 3 baris header ruangan (1–3) di-freeze (D4),
  *   sehingga hanya area sel mata kuliah yang ikut ter-scroll.
  * - Sheet 2 (KBK Malam Online): Kolom HARI, JAM MALAM, Pos (A–C) dan 3 baris header ruang online (1–3) di-freeze (D4).
- * - Sheet 3 (Rincian MK): Baris header (1) di-freeze (A2).
  */
 export function buildFullMatrixXlsx(
   rooms: readonly Ruangan[],
@@ -1218,7 +1177,6 @@ export function buildFullMatrixXlsx(
     tabSelected: false,
   });
 
-  const sheet3Xml = buildCourseDetailsWorksheetXml(courses);
   const stylesXml = buildXlsxStylesXml();
 
   const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -1229,7 +1187,6 @@ export function buildFullMatrixXlsx(
   <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
   <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
   <Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
-  <Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
 </Types>`;
 
   const rootRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -1242,7 +1199,6 @@ export function buildFullMatrixXlsx(
   <sheets>
     <sheet name="Matriks Jadwal" sheetId="1" r:id="rId1"/>
     <sheet name="KBK Malam Online" sheetId="2" r:id="rId2"/>
-    <sheet name="Rincian MK" sheetId="3" r:id="rId3"/>
   </sheets>
 </workbook>`;
 
@@ -1250,8 +1206,7 @@ export function buildFullMatrixXlsx(
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
   <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>
-  <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet3.xml"/>
-  <Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+  <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
 </Relationships>`;
 
   return buildZipArchive([
@@ -1262,6 +1217,109 @@ export function buildFullMatrixXlsx(
     { path: 'xl/styles.xml', content: stylesXml },
     { path: 'xl/worksheets/sheet1.xml', content: sheet1Xml },
     { path: 'xl/worksheets/sheet2.xml', content: sheet2Xml },
-    { path: 'xl/worksheets/sheet3.xml', content: sheet3Xml },
+  ]);
+}
+
+function sanitizeSheetTitle(raw: string): string {
+  const cleaned = raw.replace(/[\\/?*[\]:]/g, ' ').trim();
+  return (cleaned || 'Daftar Mata Kuliah').slice(0, 31);
+}
+
+/**
+ * Ekspor Excel (.xlsx) untuk halaman Daftar Mata Kuliah (per filter Prodi/Semester/Ruangan)
+ * dengan 11 kolom: Hari, Jam, Ruang, Kode MK, Nama Mata Kuliah, SKS, Semester, Kelas, Dosen 1, Dosen 2, Token.
+ * Header baris 1 di-freeze (A2) dan mendukung AutoFilter di Excel & Google Sheets.
+ */
+export function buildFilteredCoursesXlsx(
+  courses: readonly MataKuliah[],
+  sheetTitle = 'Daftar Mata Kuliah',
+): Uint8Array {
+  const safeTitle = sanitizeSheetTitle(sheetTitle);
+  const exportRows = getFilteredCourseExportRows(courses);
+  const rowsXml: string[] = [];
+
+  const headerCells = FILTERED_COURSES_EXPORT_HEADERS.map((h, idx) =>
+    inlineStrCell(`${colIndexToLetter(idx + 1)}1`, 1, h),
+  );
+  rowsXml.push(
+    `<row r="1" ht="24" customHeight="1">${headerCells.join('')}</row>`,
+  );
+
+  let rowNum = 2;
+  const tokenColIdx = FILTERED_COURSES_EXPORT_HEADERS.length - 1;
+  for (const row of exportRows) {
+    const cells = row.map((val, idx) =>
+      inlineStrCell(
+        `${colIndexToLetter(idx + 1)}${rowNum}`,
+        idx === tokenColIdx ? 6 : 14,
+        val,
+      ),
+    );
+    rowsXml.push(`<row r="${rowNum}">${cells.join('')}</row>`);
+    rowNum += 1;
+  }
+
+  const lastRow = Math.max(1, rowNum - 1);
+  const lastColLetter = colIndexToLetter(
+    FILTERED_COURSES_EXPORT_HEADERS.length,
+  );
+  const colWidths = [12, 18, 16, 12, 34, 9, 10, 10, 28, 28, 14];
+  const colsXml = colWidths
+    .map(
+      (w, idx) =>
+        `<col min="${idx + 1}" max="${idx + 1}" width="${w}" customWidth="1"/>`,
+    )
+    .join('');
+
+  const sheet1Xml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <sheetViews>
+    <sheetView tabSelected="1" workbookViewId="0">
+      <pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>
+      <selection pane="bottomLeft" activeCell="A2" sqref="A2"/>
+    </sheetView>
+  </sheetViews>
+  <sheetFormatPr defaultRowHeight="20"/>
+  <cols>${colsXml}</cols>
+  <sheetData>${rowsXml.join('')}</sheetData>
+  <autoFilter ref="A1:${lastColLetter}${lastRow}"/>
+</worksheet>`;
+
+  const stylesXml = buildXlsxStylesXml();
+
+  const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+  <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
+  <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+</Types>`;
+
+  const rootRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+</Relationships>`;
+
+  const workbookXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <sheets>
+    <sheet name="${escapeXmlForXlsx(safeTitle)}" sheetId="1" r:id="rId1"/>
+  </sheets>
+</workbook>`;
+
+  const workbookRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+</Relationships>`;
+
+  return buildZipArchive([
+    { path: '[Content_Types].xml', content: contentTypesXml },
+    { path: '_rels/.rels', content: rootRelsXml },
+    { path: 'xl/workbook.xml', content: workbookXml },
+    { path: 'xl/_rels/workbook.xml.rels', content: workbookRelsXml },
+    { path: 'xl/styles.xml', content: stylesXml },
+    { path: 'xl/worksheets/sheet1.xml', content: sheet1Xml },
   ]);
 }

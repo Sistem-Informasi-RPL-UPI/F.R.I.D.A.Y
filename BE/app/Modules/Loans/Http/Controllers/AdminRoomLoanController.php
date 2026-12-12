@@ -4,9 +4,7 @@ namespace App\Modules\Loans\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Loans\Enums\RoomLoanStatus;
-use App\Modules\Loans\Http\Requests\UploadFinalRoomLoanDocumentRequest;
-use App\Modules\Loans\Http\Requests\VerifyInitialRoomLoanRequest;
-use App\Modules\Loans\Http\Requests\VerifySikRoomLoanRequest;
+use App\Modules\Loans\Http\Requests\VerifyArchiveRoomLoanRequest;
 use App\Modules\Loans\Http\Resources\RoomLoanResource;
 use App\Modules\Loans\Models\RoomLoan;
 use App\Modules\Loans\Services\OrganizationRoomLoanService;
@@ -24,6 +22,7 @@ class AdminRoomLoanController extends Controller
     {
         $validated = $request->validate([
             'status' => ['nullable', 'string', Rule::in(RoomLoanStatus::values())],
+            'archived_only' => ['nullable', 'boolean'],
             'room_id' => ['nullable', 'integer', 'exists:rooms,id'],
             'search' => ['nullable', 'string', 'max:120'],
         ]);
@@ -31,9 +30,12 @@ class AdminRoomLoanController extends Controller
         $query = RoomLoan::query()
             ->with($this->service->defaultRelations());
 
-        if (! empty($validated['status'])) {
+        if ($request->boolean('archived_only')) {
+            $query->where('status', RoomLoanStatus::Completed->value);
+        } elseif (! empty($validated['status'])) {
             $query->where('status', $validated['status']);
         }
+
         if (! empty($validated['room_id'])) {
             $query->where('room_id', (int) $validated['room_id']);
         }
@@ -43,14 +45,13 @@ class AdminRoomLoanController extends Controller
                 $subQuery->where('event_name', 'like', $term)
                     ->orWhere('organization_name', 'like', $term)
                     ->orWhere('pic_name', 'like', $term)
-                    ->orWhere('approval_code', 'like', $term);
+                    ->orWhere('purpose', 'like', $term);
             });
         }
 
         $loans = $query
-            ->orderByRaw("CASE WHEN status IN ('pending_verification', 'verifying_sik') THEN 0 WHEN status = 'awaiting_sik' THEN 1 WHEN status = 'needs_revision' THEN 2 ELSE 3 END")
-            ->orderByRaw('CASE WHEN expires_at IS NULL THEN 1 ELSE 0 END')
-            ->orderBy('expires_at')
+            ->orderByRaw("CASE WHEN status = 'pending_archive_verification' THEN 0 WHEN status = 'needs_revision' THEN 1 WHEN status = 'awaiting_final_document' THEN 2 WHEN status = 'awaiting_item_return' THEN 3 ELSE 4 END")
+            ->orderBy('booking_date')
             ->latest('id')
             ->get();
 
@@ -67,44 +68,15 @@ class AdminRoomLoanController extends Controller
         );
     }
 
-    public function verifyInitial(VerifyInitialRoomLoanRequest $request, RoomLoan $roomLoan): RoomLoanResource
+    public function verifyArchive(VerifyArchiveRoomLoanRequest $request, RoomLoan $roomLoan): RoomLoanResource
     {
         $validated = $request->validated();
 
-        $updated = $this->service->verifyInitial(
-            admin: $request->user(),
+        $updated = $this->service->verifyArchive(
+            verifier: $request->user(),
             loan: $roomLoan,
             decision: (string) $validated['decision'],
-            suratPengantarFile: $request->file('surat_pengantar_file'),
             revisionNote: $validated['revision_note'] ?? null,
-            rejectionReason: $validated['rejection_reason'] ?? null,
-        );
-
-        return new RoomLoanResource($updated);
-    }
-
-    public function verifySik(VerifySikRoomLoanRequest $request, RoomLoan $roomLoan): RoomLoanResource
-    {
-        $validated = $request->validated();
-
-        $updated = $this->service->verifySik(
-            admin: $request->user(),
-            loan: $roomLoan,
-            decision: (string) $validated['decision'],
-            finalFile: $request->file('final_file'),
-            revisionNote: $validated['revision_note'] ?? null,
-            rejectionReason: $validated['rejection_reason'] ?? null,
-        );
-
-        return new RoomLoanResource($updated);
-    }
-
-    public function uploadFinalDocument(UploadFinalRoomLoanDocumentRequest $request, RoomLoan $roomLoan): RoomLoanResource
-    {
-        $updated = $this->service->uploadFinalDocument(
-            admin: $request->user(),
-            loan: $roomLoan,
-            finalFile: $request->file('final_file'),
         );
 
         return new RoomLoanResource($updated);

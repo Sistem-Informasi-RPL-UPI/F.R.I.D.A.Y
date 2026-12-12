@@ -19,9 +19,8 @@ class ResetPassword implements ResetsUserPasswords
             $user->forceFill([
                 'password' => Hash::make($input['password']),
                 'remember_token' => null,
-                'activated_at' => $user->role === 'student' && ! $user->hasVerifiedEmail()
-                    ? $user->activated_at
-                    : now(),
+                'email_verified_at' => $user->email_verified_at ?? now(),
+                'activated_at' => now(),
             ])->save();
             DB::table('sessions')->where('user_id', $user->id)->delete();
         });
