@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
 import {
+  Building2,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
@@ -9,9 +10,19 @@ import {
   MapPin,
   Package,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { formatIsoDateId, getTodayIsoDate } from '../../../shared/campus-map';
-import { Badge, Button, Card } from '../../../shared/ui';
+import {
+  Badge,
+  Button,
+  Card,
+  Popover,
+  PopoverClose,
+  PopoverContent,
+  PopoverDescription,
+  PopoverTitle,
+  PopoverTrigger,
+} from '../../../shared/ui';
 import {
   ORGANISASI_QUERY_KEYS,
   fetchOrgCalendar,
@@ -22,6 +33,8 @@ import { getRoomLoanStatusMeta } from '../utils/roomLoanHelpers';
 export interface OrgActivityCalendarProps {
   selectedDate: string;
   onSelectDate: (date: string) => void;
+  facilityField: ReactNode;
+  continueAction: ReactNode;
 }
 
 const WEEKDAY_LABELS = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
@@ -47,37 +60,48 @@ function formatMonthLabel(monthKey: string): string {
   }).format(d);
 }
 
-function buildCalendarCells(monthKey: string): Array<string | null> {
-  const [y, m] = monthKey.split('-').map(Number);
-  const firstDay = new Date(y, (m || 1) - 1, 1);
-  const daysInMonth = new Date(y, m || 1, 0).getDate();
-  const jsDay = firstDay.getDay(); // 0=Sun..6=Sat
-  const leadingBlanks = jsDay === 0 ? 6 : jsDay - 1; // Monday-first
+function buildCalendarCells(monthKey: string): string[] {
+  const [year, month] = monthKey.split('-').map(Number);
+  const firstDay = new Date(year, month - 1, 1);
+  const daysInMonth = new Date(year, month, 0).getDate();
+  const leadingDays = (firstDay.getDay() + 6) % 7;
+  const totalDays = Math.ceil((leadingDays + daysInMonth) / 7) * 7;
 
-  const cells: Array<string | null> = [];
-  for (let i = 0; i < leadingBlanks; i++) {
-    cells.push(null);
-  }
-  for (let day = 1; day <= daysInMonth; day++) {
-    cells.push(`${monthKey}-${String(day).padStart(2, '0')}`);
-  }
-  return cells;
+  return Array.from({ length: totalDays }, (_, index) => {
+    const date = new Date(year, month - 1, index - leadingDays + 1);
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  });
 }
 
 export function OrgActivityCalendar({
   selectedDate,
   onSelectDate,
+  facilityField,
+  continueAction,
 }: OrgActivityCalendarProps) {
   const todayIso = getTodayIsoDate();
-  const [monthOffsetKey, setMonthOffsetKey] = useState<string>(() =>
-    getMonthKey(selectedDate),
-  );
-  const [expanded, setExpanded] = useState(true);
+  const selectedMonth = getMonthKey(selectedDate);
+  const [monthOffsetKey, setMonthOffsetKey] = useState(selectedMonth);
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
+  const [pickerMonth, setPickerMonth] = useState(selectedMonth);
+  const [previousSelectedMonth, setPreviousSelectedMonth] =
+    useState(selectedMonth);
+  if (selectedMonth !== previousSelectedMonth) {
+    setPreviousSelectedMonth(selectedMonth);
+    setMonthOffsetKey(selectedMonth);
+  }
 
   const calendarQuery = useQuery({
     queryKey: ORGANISASI_QUERY_KEYS.calendar(monthOffsetKey),
     queryFn: () => fetchOrgCalendar(monthOffsetKey),
   });
+  const selectedMonthQuery = useQuery({
+    queryKey: ORGANISASI_QUERY_KEYS.calendar(selectedMonth),
+    queryFn: () => fetchOrgCalendar(selectedMonth),
+    enabled: selectedMonth !== monthOffsetKey,
+  });
+  const agendaQuery =
+    selectedMonth === monthOffsetKey ? calendarQuery : selectedMonthQuery;
 
   const eventsByDate = useMemo(() => {
     const map = new Map<string, RoomLoanItem[]>();
@@ -89,152 +113,280 @@ export function OrgActivityCalendar({
     return map;
   }, [calendarQuery.data]);
 
-  const cells = useMemo(
-    () => buildCalendarCells(monthOffsetKey),
-    [monthOffsetKey],
-  );
-  const selectedDayEvents = eventsByDate.get(selectedDate) ?? [];
+  const selectedDayEvents =
+    agendaQuery.data?.filter((event) => event.booking_date === selectedDate) ??
+    [];
 
-  return (
-    <Card className="org-calendar-card">
-      <div className="org-calendar-header">
-        <div className="org-calendar-header__title-wrap">
-          <span className="org-calendar-header__icon" aria-hidden="true">
-            <CalendarDays size={18} />
-          </span>
-          <div>
-            <h3 className="org-calendar-header__title">
-              Kalender Kegiatan Ormawa
-            </h3>
-            <p className="org-calendar-header__sub">
-              Cek jadwal kegiatan terdaftar sebelum memilih tanggal, ruangan,
-              atau barang.
-            </p>
-          </div>
-        </div>
-
-        <div className="org-calendar-header__actions">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              setMonthOffsetKey(getMonthKey(todayIso));
-              onSelectDate(todayIso);
-            }}
-          >
-            Hari Ini
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            aria-label="Bulan sebelumnya"
-            onClick={() => setMonthOffsetKey((prev) => shiftMonth(prev, -1))}
-          >
-            <ChevronLeft size={14} aria-hidden="true" />
-          </Button>
-          <span className="org-calendar-month-label">
-            {formatMonthLabel(monthOffsetKey)}
-          </span>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            aria-label="Bulan berikutnya"
-            onClick={() => setMonthOffsetKey((prev) => shiftMonth(prev, 1))}
-          >
-            <ChevronRight size={14} aria-hidden="true" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => setExpanded((prev) => !prev)}
-          >
-            {expanded ? 'Sembunyikan Kalender' : 'Tampilkan Kalender'}
-          </Button>
-        </div>
-      </div>
-
-      {expanded && (
-        <div className="org-calendar-body">
-          <div className="org-calendar-grid-wrap">
-            <div className="org-calendar-weekdays" aria-hidden="true">
-              {WEEKDAY_LABELS.map((day) => (
-                <div key={day} className="org-calendar-weekday">
-                  {day}
-                </div>
-              ))}
+  function renderCalendarGrid(
+    monthKey: string,
+    onPick: (date: string) => void,
+    eventCounts?: Map<string, RoomLoanItem[]>,
+  ) {
+    return (
+      <div className="org-calendar-grid-wrap">
+        <div className="org-calendar-weekdays" aria-hidden="true">
+          {WEEKDAY_LABELS.map((day) => (
+            <div key={day} className="org-calendar-weekday">
+              {day}
             </div>
+          ))}
+        </div>
 
-            <div className="org-calendar-grid" role="grid">
-              {cells.map((isoDate, index) => {
-                if (!isoDate) {
-                  return (
-                    <div
-                      key={`blank-${index}`}
-                      className="org-calendar-cell org-calendar-cell--blank"
+        <div className="org-calendar-grid" role="grid">
+          {buildCalendarCells(monthKey).map((isoDate) => {
+            const dayNum = Number(isoDate.slice(-2));
+            if (!isoDate.startsWith(monthKey)) {
+              return (
+                <span
+                  key={isoDate}
+                  className="org-calendar-cell org-calendar-cell--blank"
+                  aria-hidden="true"
+                >
+                  {dayNum}
+                </span>
+              );
+            }
+            const eventCount = eventCounts?.get(isoDate)?.length ?? 0;
+            const isSelected = isoDate === selectedDate;
+            const isToday = isoDate === todayIso;
+            const isPast = isoDate < todayIso;
+
+            return (
+              <button
+                key={isoDate}
+                type="button"
+                disabled={isPast}
+                className={clsx(
+                  'org-calendar-cell',
+                  isSelected && 'org-calendar-cell--selected',
+                  isToday && 'org-calendar-cell--today',
+                  isPast && 'org-calendar-cell--past',
+                  eventCount > 0 && 'org-calendar-cell--has-events',
+                )}
+                onClick={() => onPick(isoDate)}
+                aria-label={`${formatIsoDateId(isoDate)}${isToday ? ', Hari ini' : ''}${eventCount > 0 ? `, ${eventCount} kegiatan` : ''}`}
+                aria-pressed={isSelected}
+              >
+                <span className="org-calendar-cell__day-row">
+                  <span className="org-calendar-cell__day">{dayNum}</span>
+                  {isToday && !isSelected && (
+                    <span
+                      className="org-calendar-cell__today-dot"
                       aria-hidden="true"
                     />
-                  );
-                }
-
-                const dayNum = Number(isoDate.slice(-2));
-                const events = eventsByDate.get(isoDate) ?? [];
-                const isSelected = isoDate === selectedDate;
-                const isToday = isoDate === todayIso;
-                const isPast = isoDate < todayIso;
-
-                return (
-                  <button
-                    key={isoDate}
-                    type="button"
-                    disabled={isPast}
-                    className={clsx(
-                      'org-calendar-cell',
-                      isSelected && 'org-calendar-cell--selected',
-                      isToday && 'org-calendar-cell--today',
-                      isPast && 'org-calendar-cell--past',
-                      events.length > 0 && 'org-calendar-cell--has-events',
-                    )}
-                    onClick={() => onSelectDate(isoDate)}
-                    aria-label={`${formatIsoDateId(isoDate)}${isToday ? ', Hari ini' : ''}${events.length > 0 ? `, ${events.length} kegiatan` : ''}`}
-                    aria-pressed={isSelected}
-                  >
-                    <span className="org-calendar-cell__day-row">
-                      <span className="org-calendar-cell__day">{dayNum}</span>
-                      {isToday && !isSelected && (
-                        <span
-                          className="org-calendar-cell__today-dot"
-                          aria-hidden="true"
-                        />
-                      )}
+                  )}
+                </span>
+                {eventCount > 0 && (
+                  <span className="org-calendar-cell__count">
+                    {eventCount}
+                    <span className="org-calendar-cell__count-label">
+                      {' '}
+                      keg.
                     </span>
-                    {events.length > 0 && (
-                      <span className="org-calendar-cell__count">
-                        {events.length} keg.
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="org-calendar-layout">
+      <Card
+        className="org-calendar-section"
+        role="region"
+        aria-labelledby="org-booking-calendar-title"
+      >
+        <div className="org-calendar-header">
+          <div className="org-calendar-header__title-wrap">
+            <Popover
+              open={datePickerOpen}
+              onOpenChange={(open) => {
+                if (open) setPickerMonth(selectedMonth);
+                setDatePickerOpen(open);
+              }}
+            >
+              <PopoverTrigger
+                aria-label="Pilih tanggal kegiatan"
+                render={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="org-calendar-header__icon"
+                  />
+                }
+              >
+                <CalendarDays size={18} aria-hidden="true" />
+              </PopoverTrigger>
+              <PopoverContent
+                align="start"
+                className="org-date-picker w-[min(23rem,calc(100vw-2rem))] rounded-[var(--radius-lg)]"
+              >
+                <div className="org-date-picker__header">
+                  <PopoverTitle>Pilih tanggal kegiatan</PopoverTitle>
+                  <PopoverClose
+                    render={<Button type="button" variant="ghost" size="sm" />}
+                  >
+                    Tutup
+                  </PopoverClose>
+                </div>
+                <div className="org-date-picker__month">
+                  <span aria-live="polite">
+                    {formatMonthLabel(pickerMonth)}
+                  </span>
+                  <div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      aria-label="Bulan sebelumnya di pemilih tanggal"
+                      disabled={pickerMonth <= getMonthKey(todayIso)}
+                      onClick={() =>
+                        setPickerMonth(shiftMonth(pickerMonth, -1))
+                      }
+                    >
+                      <ChevronLeft size={14} aria-hidden="true" />
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      aria-label="Bulan berikutnya di pemilih tanggal"
+                      onClick={() => setPickerMonth(shiftMonth(pickerMonth, 1))}
+                    >
+                      <ChevronRight size={14} aria-hidden="true" />
+                    </Button>
+                  </div>
+                </div>
+                {renderCalendarGrid(pickerMonth, (date) => {
+                  onSelectDate(date);
+                  setMonthOffsetKey(getMonthKey(date));
+                  setDatePickerOpen(false);
+                })}
+                <PopoverDescription className="org-date-picker__hint">
+                  Tanggal sebelum {formatIsoDateId(todayIso)} tidak dapat
+                  dipilih.
+                </PopoverDescription>
+              </PopoverContent>
+            </Popover>
+            <div>
+              <h3
+                id="org-booking-calendar-title"
+                className="org-calendar-header__title"
+                aria-live="polite"
+              >
+                <span className="sr-only">Kalender Kegiatan Ormawa — </span>
+                {formatMonthLabel(monthOffsetKey)}
+              </h3>
+              <p className="org-calendar-header__sub">
+                {calendarQuery.isPending
+                  ? 'Memuat kegiatan…'
+                  : calendarQuery.isError
+                    ? 'Kalender gagal dimuat.'
+                    : `${calendarQuery.data?.length ?? 0} kegiatan terjadwal`}
+              </p>
             </div>
           </div>
 
-          <div className="org-calendar-agenda">
-            <div className="org-calendar-agenda__head">
-              <strong>Agenda {formatIsoDateId(selectedDate)}</strong>
-              {calendarQuery.isLoading && (
-                <Loader2 size={14} className="pj-spin" aria-hidden="true" />
-              )}
-            </div>
+          <div className="org-calendar-header__actions">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              aria-label="Bulan sebelumnya"
+              onClick={() => setMonthOffsetKey((prev) => shiftMonth(prev, -1))}
+            >
+              <ChevronLeft size={14} aria-hidden="true" />
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setMonthOffsetKey(getMonthKey(todayIso));
+                onSelectDate(todayIso);
+              }}
+            >
+              Hari Ini
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              aria-label="Bulan berikutnya"
+              onClick={() => setMonthOffsetKey((prev) => shiftMonth(prev, 1))}
+            >
+              <ChevronRight size={14} aria-hidden="true" />
+            </Button>
+          </div>
+        </div>
 
-            {selectedDayEvents.length === 0 ? (
+        <div className="org-calendar-controls">
+          <ul className="org-calendar-legend" aria-label="Legenda kalender">
+            <li>Tanggal dipilih</li>
+            <li>Ada kegiatan</li>
+          </ul>
+        </div>
+
+        {renderCalendarGrid(monthOffsetKey, onSelectDate, eventsByDate)}
+      </Card>
+
+      <div className="org-calendar-sidebar">
+        <Card className="org-calendar-facility">
+          <div className="org-calendar-header__title-wrap">
+            <span className="org-calendar-header__icon" aria-hidden="true">
+              <Building2 size={18} />
+            </span>
+            <h3 className="org-calendar-header__title">Kebutuhan fasilitas</h3>
+          </div>
+          {facilityField}
+        </Card>
+
+        <Card
+          className="org-calendar-agenda"
+          role="region"
+          aria-label="Agenda kegiatan"
+        >
+          <div className="org-calendar-agenda__head">
+            <div>
+              <p className="org-calendar-agenda__caption">
+                Agenda tanggal terpilih
+              </p>
+              <h3 className="org-calendar-header__title">
+                {selectedDate ? formatIsoDateId(selectedDate) : 'Pilih tanggal'}
+              </h3>
+            </div>
+            {selectedDayEvents.length > 0 && (
+              <Badge tone="primary">{selectedDayEvents.length} kegiatan</Badge>
+            )}
+            {agendaQuery.isLoading && (
+              <Loader2 size={14} className="pj-spin" aria-hidden="true" />
+            )}
+          </div>
+
+          <div
+            className="org-calendar-agenda__entries"
+            role="region"
+            aria-label="Daftar kegiatan pada tanggal terpilih"
+            tabIndex={0}
+          >
+            {!selectedDate ||
+            agendaQuery.isLoading ||
+            agendaQuery.isError ||
+            selectedDayEvents.length === 0 ? (
               <div className="org-calendar-agenda__empty">
-                <CalendarDays size={20} aria-hidden="true" />
                 <p className="org-muted-text">
-                  Tanggal ini tersedia — belum ada kegiatan Ormawa terjadwal.
+                  {!selectedDate
+                    ? 'Pilih tanggal untuk melihat agenda.'
+                    : agendaQuery.isLoading
+                      ? 'Memuat agenda…'
+                      : agendaQuery.isError
+                        ? 'Agenda gagal dimuat.'
+                        : 'Belum ada kegiatan Ormawa terjadwal pada tanggal ini.'}
                 </p>
               </div>
             ) : (
@@ -245,10 +397,11 @@ export function OrgActivityCalendar({
                     <li key={ev.id} className="org-calendar-agenda__item">
                       <div className="org-calendar-agenda__top">
                         <strong>{ev.event_name}</strong>
-                        <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
+                        <span className="org-muted-text">
+                          {ev.organization_name}
+                        </span>
                       </div>
                       <div className="org-calendar-agenda__meta">
-                        <span>{ev.organization_name}</span>
                         <span>
                           <Clock size={12} aria-hidden="true" />
                           {ev.start_time ?? '-'}–{ev.end_time ?? '-'}
@@ -266,14 +419,18 @@ export function OrgActivityCalendar({
                           </span>
                         )}
                       </div>
+                      <div>
+                        <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
+                      </div>
                     </li>
                   );
                 })}
               </ul>
             )}
           </div>
-        </div>
-      )}
-    </Card>
+          <div className="org-step1-footer">{continueAction}</div>
+        </Card>
+      </div>
+    </div>
   );
 }
