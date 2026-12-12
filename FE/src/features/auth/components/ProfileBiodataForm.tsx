@@ -6,16 +6,29 @@ import { Controller, useForm } from 'react-hook-form';
 import { z } from 'zod';
 import {
   Alert,
+  Avatar,
+  AvatarFallback,
+  AvatarImage,
   Badge,
   Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  DatePicker,
   FormField,
   Input,
+  Label,
+  RadioGroup,
+  RadioGroupItem,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
   Separator,
+  Text,
   Textarea,
 } from '@/shared/ui';
 import { ApiError } from '../../../shared/api/client';
@@ -172,7 +185,7 @@ function buildFormDefaults(
     nim_nip: user.nim_nip ?? '',
     study_program_id:
       studyProgramId !== null ? String(studyProgramId) : NONE_SELECT_VALUE,
-    gender: user.gender ?? NONE_SELECT_VALUE,
+    gender: user.gender ?? '',
     birth_date: user.birth_date ?? '',
     phone: user.phone ?? '',
     address: user.address ?? '',
@@ -345,37 +358,65 @@ export function ProfileBiodataForm({
   return (
     <div className="flex flex-col gap-4">
       {mode === 'complete' ? (
-        <div className="flex flex-col gap-2 rounded-[var(--radius-sm)] border border-border bg-primary-tint px-3.5 py-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="min-w-0">
-              <div className="text-[length:var(--text-caption-size)] font-semibold text-ink-muted">
-                Email Akun
+        <Card className="border-primary/15 bg-primary-tint/70 p-3.5 shadow-none">
+          <div className="flex flex-col gap-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <Avatar size="sm">
+                  {user.avatar_url ? (
+                    <AvatarImage
+                      src={user.avatar_url}
+                      alt={user.name || user.email}
+                      width={32}
+                      height={32}
+                    />
+                  ) : null}
+                  <AvatarFallback>
+                    {(user.name || user.email).slice(0, 2).toUpperCase()}
+                  </AvatarFallback>
+                </Avatar>
+                <div className="min-w-0">
+                  <Text
+                    size="sm"
+                    tone="muted"
+                    className="text-[length:var(--text-caption-size)] font-semibold"
+                  >
+                    Email Akun
+                  </Text>
+                  <div className="truncate font-mono text-[length:var(--text-body-sm-size)] font-semibold text-ink-primary">
+                    {user.email}
+                  </div>
+                </div>
               </div>
-              <div className="truncate font-mono text-[length:var(--text-body-sm-size)] font-semibold text-ink-primary">
-                {user.email}
-              </div>
+              <Badge tone={roleMeta.badgeTone}>{roleMeta.label}</Badge>
             </div>
-            <Badge tone={roleMeta.badgeTone}>{roleMeta.label}</Badge>
+
+            {user.active_pj_assignment ? (
+              <>
+                <Separator />
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0 text-[length:var(--text-body-sm-size)] font-semibold text-ink-primary">
+                    {user.active_pj_assignment.course_code ? (
+                      <span className="font-mono">
+                        {user.active_pj_assignment.course_code} ·{' '}
+                      </span>
+                    ) : null}
+                    <span>
+                      {user.active_pj_assignment.course_name ?? 'Mata Kuliah'}
+                    </span>
+                    {user.active_pj_assignment.class_name ? (
+                      <span>
+                        {' '}
+                        · Kelas {user.active_pj_assignment.class_name}
+                      </span>
+                    ) : null}
+                  </div>
+                  <Badge tone="success">PJ Aktif</Badge>
+                </div>
+              </>
+            ) : null}
           </div>
-          {user.active_pj_assignment ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2">
-              <div className="min-w-0 text-[length:var(--text-body-sm-size)] font-semibold text-ink-primary">
-                {user.active_pj_assignment.course_code ? (
-                  <span className="font-mono">
-                    {user.active_pj_assignment.course_code} ·{' '}
-                  </span>
-                ) : null}
-                <span>
-                  {user.active_pj_assignment.course_name ?? 'Mata Kuliah'}
-                </span>
-                {user.active_pj_assignment.class_name ? (
-                  <span> · Kelas {user.active_pj_assignment.class_name}</span>
-                ) : null}
-              </div>
-              <Badge tone="success">PJ Aktif</Badge>
-            </div>
-          ) : null}
-        </div>
+        </Card>
       ) : null}
 
       {submitError ? (
@@ -539,33 +580,35 @@ export function ProfileBiodataForm({
               control={form.control}
               name="gender"
               render={({ field }) => (
-                <Select
+                <RadioGroup
+                  id={`${idPrefix}-gender`}
+                  aria-label="Jenis Kelamin"
                   value={field.value}
                   onValueChange={(value) => {
-                    field.onChange(value ?? NONE_SELECT_VALUE);
+                    field.onChange(typeof value === 'string' ? value : '');
                   }}
                   disabled={isSubmitting}
+                  className="grid-cols-2 gap-2.5"
                 >
-                  <SelectTrigger
-                    id={`${idPrefix}-gender`}
-                    aria-label="Jenis Kelamin"
-                  >
-                    <SelectValue placeholder="Pilih jenis kelamin">
-                      {(value: string | null) => {
-                        if (value === 'L') return 'Laki-laki';
-                        if (value === 'P') return 'Perempuan';
-                        return 'Belum dipilih';
-                      }}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={NONE_SELECT_VALUE}>
-                      Belum dipilih
-                    </SelectItem>
-                    <SelectItem value="L">Laki-laki</SelectItem>
-                    <SelectItem value="P">Perempuan</SelectItem>
-                  </SelectContent>
-                </Select>
+                  {[
+                    { value: 'L', label: 'Laki-laki' },
+                    { value: 'P', label: 'Perempuan' },
+                  ].map((option) => {
+                    const optionId = `${idPrefix}-gender-${option.value.toLowerCase()}`;
+                    return (
+                      <Label
+                        key={option.value}
+                        htmlFor={optionId}
+                        className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-[var(--radius-sm)] border border-input bg-surface px-3.5 py-2 font-normal text-ink-primary transition-colors hover:bg-primary-tint/40 has-[[data-checked]]:border-primary has-[[data-checked]]:bg-primary-tint/60 has-[[data-disabled]]:cursor-not-allowed has-[[data-disabled]]:opacity-70"
+                      >
+                        <RadioGroupItem id={optionId} value={option.value} />
+                        <span className="text-[length:var(--text-body-sm-size)] font-medium">
+                          {option.label}
+                        </span>
+                      </Label>
+                    );
+                  })}
+                </RadioGroup>
               )}
             />
           </FormField>
@@ -575,13 +618,24 @@ export function ProfileBiodataForm({
             label="Tanggal Lahir"
             error={form.formState.errors.birth_date?.message}
           >
-            <Input
-              id={`${idPrefix}-birth-date`}
-              type="date"
-              max={todayIso}
-              hasError={Boolean(form.formState.errors.birth_date)}
-              disabled={isSubmitting}
-              {...form.register('birth_date')}
+            <Controller
+              control={form.control}
+              name="birth_date"
+              render={({ field }) => (
+                <DatePicker
+                  id={`${idPrefix}-birth-date`}
+                  value={field.value}
+                  onChange={field.onChange}
+                  maxDate={todayIso}
+                  captionLayout="dropdown"
+                  fromYear={1950}
+                  toYear={Number(todayIso.slice(0, 4))}
+                  clearable
+                  placeholder="Pilih tanggal lahir"
+                  hasError={Boolean(form.formState.errors.birth_date)}
+                  disabled={isSubmitting}
+                />
+              )}
             />
           </FormField>
 
@@ -623,112 +677,119 @@ export function ProfileBiodataForm({
         </div>
 
         {normalizedRole === 'organization' ? (
-          <fieldset className="m-0 flex flex-col gap-4 rounded-[var(--radius-md)] border border-border bg-surface-muted p-4">
-            <legend className="px-2 font-heading text-[length:var(--text-body-sm-size)] font-bold text-ink-primary">
-              Profil Organisasi
-            </legend>
+          <Card className="bg-surface-muted/60 p-4 shadow-none">
+            <CardHeader className="px-0 pt-0 pb-3">
+              <CardTitle className="text-[length:var(--text-body-md-size)]">
+                Profil Organisasi
+              </CardTitle>
+              <CardDescription>
+                Detail identitas, kontak, dan logo resmi organisasi mahasiswa.
+              </CardDescription>
+            </CardHeader>
 
-            <ProfilePhotoUpload
-              id={`${idPrefix}-org-logo`}
-              label="Logo Organisasi"
-              currentUrl={user.organization?.logo_url}
-              selectedFile={orgLogoFile}
-              removed={removeOrgLogo}
-              fallbackText={
-                user.organization?.code || user.organization?.name || 'OR'
-              }
-              shape="rounded"
-              disabled={isSubmitting}
-              error={orgLogoError ?? undefined}
-              onFileChange={(file) => {
-                setOrgLogoError(null);
-                setOrgLogoFile(file);
-                setRemoveOrgLogo(false);
-              }}
-              onRemove={() => {
-                setOrgLogoError(null);
-                setOrgLogoFile(null);
-                setRemoveOrgLogo(true);
-              }}
-            />
+            <CardContent className="flex flex-col gap-4 p-0">
+              <ProfilePhotoUpload
+                id={`${idPrefix}-org-logo`}
+                label="Logo Organisasi"
+                currentUrl={user.organization?.logo_url}
+                selectedFile={orgLogoFile}
+                removed={removeOrgLogo}
+                fallbackText={
+                  user.organization?.code || user.organization?.name || 'OR'
+                }
+                shape="rounded"
+                disabled={isSubmitting}
+                error={orgLogoError ?? undefined}
+                onFileChange={(file) => {
+                  setOrgLogoError(null);
+                  setOrgLogoFile(file);
+                  setRemoveOrgLogo(false);
+                }}
+                onRemove={() => {
+                  setOrgLogoError(null);
+                  setOrgLogoFile(null);
+                  setRemoveOrgLogo(true);
+                }}
+              />
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <FormField
-                id={`${idPrefix}-org-code`}
-                label="Kode Organisasi *"
-                error={form.formState.errors.organization_code?.message}
-              >
-                <Input
-                  id={`${idPrefix}-org-code`}
-                  className="font-mono"
-                  placeholder="Contoh: HIMARPL"
-                  hasError={Boolean(form.formState.errors.organization_code)}
-                  disabled={isSubmitting}
-                  {...form.register('organization_code')}
-                />
-              </FormField>
-
-              <FormField
-                id={`${idPrefix}-org-name`}
-                label="Nama Organisasi *"
-                error={form.formState.errors.organization_name?.message}
-              >
-                <Input
-                  id={`${idPrefix}-org-name`}
-                  placeholder="Contoh: Himpunan Mahasiswa RPL"
-                  hasError={Boolean(form.formState.errors.organization_name)}
-                  disabled={isSubmitting}
-                  {...form.register('organization_name')}
-                />
-              </FormField>
-
-              <FormField
-                id={`${idPrefix}-org-faculty`}
-                label="Fakultas / Kampus Daerah"
-                error={form.formState.errors.faculty?.message}
-              >
-                <Input
-                  id={`${idPrefix}-org-faculty`}
-                  placeholder="Contoh: Kampus Cibiru"
-                  hasError={Boolean(form.formState.errors.faculty)}
-                  disabled={isSubmitting}
-                  {...form.register('faculty')}
-                />
-              </FormField>
-
-              <FormField
-                id={`${idPrefix}-org-contact-email`}
-                label="Email Kontak Organisasi"
-                error={form.formState.errors.contact_email?.message}
-              >
-                <Input
-                  id={`${idPrefix}-org-contact-email`}
-                  type="email"
-                  placeholder="sekretariat@upi.edu"
-                  hasError={Boolean(form.formState.errors.contact_email)}
-                  disabled={isSubmitting}
-                  {...form.register('contact_email')}
-                />
-              </FormField>
-
-              <div className="sm:col-span-2">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <FormField
-                  id={`${idPrefix}-org-contact-phone`}
-                  label="Telepon Kontak Organisasi"
-                  error={form.formState.errors.contact_phone?.message}
+                  id={`${idPrefix}-org-code`}
+                  label="Kode Organisasi *"
+                  error={form.formState.errors.organization_code?.message}
                 >
                   <Input
-                    id={`${idPrefix}-org-contact-phone`}
-                    type="tel"
-                    placeholder="081234567890"
-                    hasError={Boolean(form.formState.errors.contact_phone)}
+                    id={`${idPrefix}-org-code`}
+                    className="font-mono"
+                    placeholder="Contoh: HIMARPL"
+                    hasError={Boolean(form.formState.errors.organization_code)}
                     disabled={isSubmitting}
-                    {...form.register('contact_phone')}
+                    {...form.register('organization_code')}
                   />
                 </FormField>
+
+                <FormField
+                  id={`${idPrefix}-org-name`}
+                  label="Nama Organisasi *"
+                  error={form.formState.errors.organization_name?.message}
+                >
+                  <Input
+                    id={`${idPrefix}-org-name`}
+                    placeholder="Contoh: Himpunan Mahasiswa RPL"
+                    hasError={Boolean(form.formState.errors.organization_name)}
+                    disabled={isSubmitting}
+                    {...form.register('organization_name')}
+                  />
+                </FormField>
+
+                <FormField
+                  id={`${idPrefix}-org-faculty`}
+                  label="Fakultas / Kampus Daerah"
+                  error={form.formState.errors.faculty?.message}
+                >
+                  <Input
+                    id={`${idPrefix}-org-faculty`}
+                    placeholder="Contoh: Kampus Cibiru"
+                    hasError={Boolean(form.formState.errors.faculty)}
+                    disabled={isSubmitting}
+                    {...form.register('faculty')}
+                  />
+                </FormField>
+
+                <FormField
+                  id={`${idPrefix}-org-contact-email`}
+                  label="Email Kontak Organisasi"
+                  error={form.formState.errors.contact_email?.message}
+                >
+                  <Input
+                    id={`${idPrefix}-org-contact-email`}
+                    type="email"
+                    placeholder="sekretariat@upi.edu"
+                    hasError={Boolean(form.formState.errors.contact_email)}
+                    disabled={isSubmitting}
+                    {...form.register('contact_email')}
+                  />
+                </FormField>
+
+                <div className="sm:col-span-2">
+                  <FormField
+                    id={`${idPrefix}-org-contact-phone`}
+                    label="Telepon Kontak Organisasi"
+                    error={form.formState.errors.contact_phone?.message}
+                  >
+                    <Input
+                      id={`${idPrefix}-org-contact-phone`}
+                      type="tel"
+                      placeholder="081234567890"
+                      hasError={Boolean(form.formState.errors.contact_phone)}
+                      disabled={isSubmitting}
+                      {...form.register('contact_phone')}
+                    />
+                  </FormField>
+                </div>
               </div>
-            </div>
-          </fieldset>
+            </CardContent>
+          </Card>
         ) : null}
 
         {mode === 'complete' ? (

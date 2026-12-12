@@ -54,7 +54,7 @@ export function SelectContent({
 }: SelectContentProps) {
   return (
     <BaseSelect.Portal>
-      <BaseSelect.Positioner sideOffset={sideOffset} className="z-[60]">
+      <BaseSelect.Positioner sideOffset={sideOffset} className="z-[70]">
         <BaseSelect.Popup
           data-slot="select-content"
           className={cn(

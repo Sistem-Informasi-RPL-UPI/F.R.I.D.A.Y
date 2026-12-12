@@ -1,11 +1,24 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { KeyRound, Loader2 } from 'lucide-react';
+import { KeyRound } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import { toast } from 'sonner';
 
 import { shouldUseBackendApi } from '../../../shared/api/client';
-import { Alert, Card } from '../../../shared/ui';
+import {
+  Alert,
+  Badge,
+  buttonVariants,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  Heading,
+  Separator,
+  Skeleton,
+  Text,
+} from '../../../shared/ui';
 import {
   authQueryKey,
   fetchMe,
@@ -16,8 +29,6 @@ import {
 } from '../../auth';
 import { DEMO_ORGANISASI_USER } from '../../organisasi/api/organisasiApi';
 import { DEMO_PJ_USER } from '../../pj/api/pjApi';
-
-import './PengaturanAkunPage.css';
 
 export function PengaturanAkunPage() {
   const location = useLocation();
@@ -106,16 +117,30 @@ export function PengaturanAkunPage() {
 
   if (isLoading) {
     return (
-      <div className="pengaturan-akun-loading">
-        <Loader2 className="pengaturan-akun-spinner" size={24} />
-        <p>Memuat data...</p>
+      <div className="flex max-w-4xl flex-col gap-6 py-3 pb-8">
+        <div className="flex flex-col gap-2">
+          <Skeleton className="h-5 w-28" />
+          <Skeleton className="h-8 w-56" />
+          <Skeleton className="h-4 w-72" />
+        </div>
+        <Card>
+          <CardContent className="flex flex-col gap-4">
+            <Skeleton className="h-24 w-full" />
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Skeleton className="h-11 w-full" />
+              <Skeleton className="h-11 w-full" />
+              <Skeleton className="h-11 w-full" />
+              <Skeleton className="h-11 w-full" />
+            </div>
+          </CardContent>
+        </Card>
       </div>
     );
   }
 
   if (error) {
     return (
-      <Alert variant="destructive">
+      <Alert tone="danger" role="alert">
         Gagal memuat data profil. Silakan coba lagi.
       </Alert>
     );
@@ -126,50 +151,60 @@ export function PengaturanAkunPage() {
   }
 
   return (
-    <div className="pengaturan-akun-page">
-      <header className="pengaturan-akun-header">
-        <span className="pengaturan-akun-eyebrow">AKUN &amp; PROFIL</span>
-        <h1>Pengaturan Akun</h1>
-        <p>Kelola biodata profil dan keamanan akun Anda.</p>
+    <div className="flex max-w-4xl flex-col gap-6 py-3 pb-8">
+      <header className="flex flex-col gap-1.5">
+        <div>
+          <Badge tone="primary">Akun &amp; Profil</Badge>
+        </div>
+        <Heading as="h1" size="h5">
+          Pengaturan Akun
+        </Heading>
+        <Text size="sm" tone="muted">
+          Kelola biodata profil, foto akun, dan keamanan kata sandi Anda.
+        </Text>
       </header>
 
-      <Card className="pengaturan-akun-card">
-        <div className="pengaturan-akun-card__header">
-          <h2>
+      <Card>
+        <CardHeader className="block pb-4">
+          <CardTitle>
             {isOrganisasi
               ? 'Biodata Penanggung Jawab & Organisasi'
               : 'Biodata Profil Mahasiswa'}
-          </h2>
-          <p>Perbarui foto profil, informasi kontak, dan biodata diri Anda.</p>
-        </div>
-
-        <ProfileBiodataForm
-          user={currentUser}
-          mode="edit"
-          isLive={isLive}
-          studyPrograms={studyPrograms}
-          onSaved={(updatedUser) => {
-            queryClient.setQueryData(authQueryKey, updatedUser);
-            toast.success('Biodata profil berhasil diperbarui.');
-          }}
-          onDemoSubmit={handleDemoSubmit}
-        />
+          </CardTitle>
+          <CardDescription className="mt-1">
+            Perbarui foto profil, informasi kontak, dan biodata diri Anda.
+          </CardDescription>
+        </CardHeader>
+        <Separator className="mb-6" />
+        <CardContent>
+          <ProfileBiodataForm
+            user={currentUser}
+            mode="edit"
+            isLive={isLive}
+            studyPrograms={studyPrograms}
+            onSaved={(updatedUser) => {
+              queryClient.setQueryData(authQueryKey, updatedUser);
+              toast.success('Biodata profil berhasil diperbarui.');
+            }}
+            onDemoSubmit={handleDemoSubmit}
+          />
+        </CardContent>
       </Card>
 
-      <Card className="pengaturan-akun-security-card">
-        <div className="pengaturan-akun-security-info">
-          <h2>Keamanan Akun</h2>
-          <p>
+      <Card className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex min-w-0 flex-col gap-1">
+          <CardTitle>Keamanan Akun</CardTitle>
+          <CardDescription>
             Perbarui kata sandi secara berkala untuk menjaga keamanan akun Anda.
-          </p>
+          </CardDescription>
         </div>
         <Link
           to={
             isOrganisasi ? '/organisasi/ubah-kata-sandi' : '/pj/ubah-kata-sandi'
           }
-          className="pengaturan-akun-password-btn"
+          className={buttonVariants({ variant: 'outline', size: 'sm' })}
         >
-          <KeyRound size={16} aria-hidden="true" />
+          <KeyRound className="size-4" aria-hidden="true" />
           <span>Ubah Kata Sandi</span>
         </Link>
       </Card>

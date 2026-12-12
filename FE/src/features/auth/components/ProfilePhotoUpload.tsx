@@ -1,6 +1,14 @@
 import { ImageUp, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
-import { Button, Label } from '@/shared/ui';
+import { cn } from '@/shared/lib/utils';
+import {
+  Avatar,
+  AvatarFallback,
+  AvatarImage,
+  Button,
+  Label,
+  Text,
+} from '@/shared/ui';
 
 const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
@@ -88,31 +96,31 @@ export function ProfilePhotoUpload({
   }
 
   const displayError = error ?? localError;
-  const shapeClass =
-    shape === 'circle' ? 'rounded-full' : 'rounded-[var(--radius-md)]';
+  const isRounded = shape === 'rounded';
 
   return (
     <div className="flex flex-col gap-2">
       <Label htmlFor={id}>{label}</Label>
 
       <div className="flex flex-wrap items-center gap-4 rounded-[var(--radius-md)] border border-border bg-surface-muted/60 p-3.5">
-        <div
-          className={`flex size-20 shrink-0 items-center justify-center overflow-hidden border border-border bg-primary-soft font-heading text-[length:var(--text-h6-size)] font-bold text-primary ${shapeClass}`}
+        <Avatar
+          className={cn(
+            'size-20 border border-border bg-primary-soft',
+            isRounded ? 'rounded-[var(--radius-md)]' : 'rounded-full',
+          )}
         >
           {previewUrl ? (
-            <img
-              src={previewUrl}
-              alt={label}
-              width={80}
-              height={80}
-              className="size-full object-cover"
-            />
-          ) : (
-            <span aria-hidden="true">
-              {fallbackText.slice(0, 2).toUpperCase()}
-            </span>
-          )}
-        </div>
+            <AvatarImage src={previewUrl} alt={label} width={80} height={80} />
+          ) : null}
+          <AvatarFallback
+            className={cn(
+              'text-[length:var(--text-h6-size)]',
+              isRounded && 'rounded-[var(--radius-md)]',
+            )}
+          >
+            {fallbackText.slice(0, 2).toUpperCase()}
+          </AvatarFallback>
+        </Avatar>
 
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <input
@@ -151,9 +159,13 @@ export function ProfilePhotoUpload({
             ) : null}
           </div>
 
-          <p className="m-0 text-[length:var(--text-caption-size)] text-ink-muted">
+          <Text
+            size="sm"
+            tone="muted"
+            className="truncate text-[length:var(--text-caption-size)]"
+          >
             {selectedFile ? selectedFile.name : hint}
-          </p>
+          </Text>
         </div>
       </div>
 

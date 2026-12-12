@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
 import {
   Accordion,
@@ -16,6 +17,7 @@ import {
   AlertDialogTrigger,
   Button,
   Checkbox,
+  DatePicker,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -173,5 +175,71 @@ describe('FRIDAY UI Primitives (Base UI + Tailwind)', () => {
     expect(
       screen.queryByRole('heading', { name: 'Konfirmasi Hapus' }),
     ).toBeNull();
+  });
+
+  it('supports shadcn DatePicker dropdown caption, maxDate bounds, selection, and clearing', async () => {
+    function ControlledDatePicker() {
+      const [date, setDate] = useState('');
+      return (
+        <div>
+          <Label htmlFor="birth-date-test">Tanggal Lahir</Label>
+          <DatePicker
+            id="birth-date-test"
+            value={date}
+            onChange={setDate}
+            captionLayout="dropdown"
+            fromYear={2000}
+            toYear={2026}
+            maxDate="2026-05-15"
+            clearable
+          />
+          <span data-testid="selected-iso">{date}</span>
+        </div>
+      );
+    }
+
+    render(<ControlledDatePicker />);
+
+    const trigger = screen.getByLabelText('Tanggal Lahir');
+    fireEvent.click(trigger);
+
+    const calendar = await screen.findByRole('dialog', {
+      name: 'Pilih tanggal',
+    });
+
+    fireEvent.click(
+      within(calendar).getByRole('combobox', { name: 'Pilih tahun' }),
+    );
+    const yearOption = await screen.findByRole('option', { name: '2026' });
+    fireEvent.pointerDown(yearOption);
+    fireEvent.click(yearOption);
+
+    fireEvent.click(
+      within(calendar).getByRole('combobox', { name: 'Pilih bulan' }),
+    );
+    const monthOption = await screen.findByRole('option', { name: 'Mei' });
+    fireEvent.pointerDown(monthOption);
+    fireEvent.click(monthOption);
+
+    const disabledFutureDay = within(calendar).getByRole('button', {
+      name: '16 Mei 2026',
+    }) as HTMLButtonElement;
+    expect(disabledFutureDay.disabled).toBe(true);
+
+    fireEvent.click(
+      within(calendar).getByRole('button', { name: '10 Mei 2026' }),
+    );
+    expect(screen.getByTestId('selected-iso').textContent).toBe('2026-05-10');
+    expect(screen.queryByRole('dialog', { name: 'Pilih tanggal' })).toBeNull();
+
+    fireEvent.click(trigger);
+    const reopened = await screen.findByRole('dialog', {
+      name: 'Pilih tanggal',
+    });
+    fireEvent.click(
+      within(reopened).getByRole('button', { name: 'Hapus tanggal' }),
+    );
+    expect(screen.getByTestId('selected-iso').textContent).toBe('');
+    expect(screen.queryByRole('dialog', { name: 'Pilih tanggal' })).toBeNull();
   });
 });

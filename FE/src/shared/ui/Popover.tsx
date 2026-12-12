@@ -26,7 +26,7 @@ export function PopoverContent({
         side={side}
         align={align}
         sideOffset={sideOffset}
-        className="z-50"
+        className="z-[60]"
       >
         <BasePopover.Popup
           data-slot="popover-content"

@@ -650,12 +650,29 @@ describe('Identity authentication, route guards, and auth pages', () => {
       ).toBeTruthy();
     });
 
+    const today = new Date();
+    const firstOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+    const expectedBirthDate = `${firstOfMonth.getFullYear()}-${String(firstOfMonth.getMonth() + 1).padStart(2, '0')}-01`;
+    const firstOfMonthLabel = new Intl.DateTimeFormat('id-ID', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    }).format(firstOfMonth);
+
     fireEvent.change(within(dialog).getByLabelText(/NIM/i), {
       target: { value: '2301099' },
     });
-    fireEvent.change(within(dialog).getByLabelText(/Tanggal Lahir/i), {
-      target: { value: '2004-08-17' },
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Perempuan' }));
+    fireEvent.click(within(dialog).getByLabelText(/Tanggal Lahir/i));
+
+    const calendarDialog = await screen.findByRole('dialog', {
+      name: 'Pilih tanggal',
     });
+    fireEvent.click(
+      within(calendarDialog).getByRole('button', { name: firstOfMonthLabel }),
+    );
+    expect(screen.queryByRole('dialog', { name: 'Pilih tanggal' })).toBeNull();
+
     fireEvent.change(within(dialog).getByLabelText(/Nomor Telepon/i), {
       target: { value: '081234567890' },
     });
@@ -676,7 +693,8 @@ describe('Identity authentication, route guards, and auth pages', () => {
           data: expect.objectContaining({
             name: 'Alya Mahasiswa',
             nim_nip: '2301099',
-            birth_date: '2004-08-17',
+            gender: 'P',
+            birth_date: expectedBirthDate,
             phone: '081234567890',
             address: 'Jl. Cibiru No. 10',
           }),
