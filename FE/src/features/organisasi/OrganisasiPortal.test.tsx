@@ -142,12 +142,10 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
         screen.getByRole('heading', { name: /Kalender Kegiatan Ormawa/i }),
       ).toBeTruthy();
 
-      // Step 1: Select Ruangan & Barang -> Lanjut Pilih Fasilitas
-      fireEvent.change(screen.getByLabelText('Jenis peminjaman fasilitas'), {
-        target: {
-          value: mode === 'Ruangan Saja' ? 'room_only' : 'room_and_items',
-        },
-      });
+      fireEvent.click(
+        screen.getByRole('combobox', { name: 'Jenis peminjaman fasilitas' }),
+      );
+      fireEvent.click(await screen.findByRole('option', { name: mode }));
       fireEvent.click(
         screen.getByRole('button', { name: /Lanjut Pilih Fasilitas/i }),
       );
@@ -304,15 +302,20 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
       '/organisasi?jenis=barang',
     );
 
-    const dropdown = screen.getByLabelText(
-      'Jenis peminjaman fasilitas',
-    ) as HTMLSelectElement;
-    expect(dropdown.value).toBe('items_only');
-    expect(Array.from(dropdown.options, (option) => option.text)).toEqual([
-      'Ruangan & Barang',
-      'Ruangan Saja',
-      'Barang Saja',
-    ]);
+    const dropdown = screen.getByRole('combobox', {
+      name: 'Jenis peminjaman fasilitas',
+    });
+    expect(dropdown.textContent).toBe('Barang Saja');
+    fireEvent.click(dropdown);
+    const listbox = await screen.findByRole('listbox');
+    expect(
+      within(listbox)
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual(['Ruangan & Barang', 'Ruangan Saja', 'Barang Saja']);
+    fireEvent.click(
+      within(listbox).getByRole('option', { name: 'Barang Saja' }),
+    );
 
     const todayBtn = screen.getByRole('button', { name: /^Hari Ini$/i });
     expect(todayBtn).toBeTruthy();

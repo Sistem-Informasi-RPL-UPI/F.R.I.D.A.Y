@@ -58,6 +58,11 @@ import {
   Card,
   FormField,
   Input,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
 } from '../../../shared/ui';
 import { AUTH_ME_QUERY_KEY, useCurrentUser, type AuthUser } from '../../auth';
 import {
@@ -816,24 +821,26 @@ export function OrganisasiRoomSelectionPage() {
                   id="org-facility-mode"
                   label="Jenis peminjaman fasilitas"
                 >
-                  <select
-                    id="org-facility-mode"
-                    className="org-select-input"
+                  <Select<FacilityMode>
+                    items={FACILITY_MODE_OPTIONS}
                     value={facilityMode}
-                    onChange={(event) =>
-                      handleSelectFacilityMode(
-                        event.target.value as FacilityMode,
-                      )
-                    }
+                    onValueChange={(mode) => {
+                      if (mode) handleSelectFacilityMode(mode);
+                    }}
                   >
-                    {Object.entries(FACILITY_MODE_OPTIONS).map(
-                      ([mode, title]) => (
-                        <option key={mode} value={mode}>
-                          {title}
-                        </option>
-                      ),
-                    )}
-                  </select>
+                    <SelectTrigger id="org-facility-mode">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {Object.entries(FACILITY_MODE_OPTIONS).map(
+                        ([mode, title]) => (
+                          <SelectItem key={mode} value={mode}>
+                            {title}
+                          </SelectItem>
+                        ),
+                      )}
+                    </SelectContent>
+                  </Select>
                 </FormField>
               }
               continueAction={

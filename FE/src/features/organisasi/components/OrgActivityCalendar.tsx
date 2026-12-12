@@ -181,7 +181,7 @@ export function OrgActivityCalendar({
                     {eventCount}
                     <span className="org-calendar-cell__count-label">
                       {' '}
-                      keg.
+                      kegiatan
                     </span>
                   </span>
                 )}

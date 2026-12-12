@@ -328,16 +328,16 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
       'organization',
     );
     expect(
-      (screen.getByLabelText('Jenis peminjaman fasilitas') as HTMLSelectElement)
-        .value,
-    ).toBe('items_only');
+      screen.getByRole('combobox', { name: 'Jenis peminjaman fasilitas' })
+        .textContent,
+    ).toBe('Barang Saja');
     organizationRender.unmount();
 
     renderApp('/peminjaman-barang', 'organization');
     expect(
-      (screen.getByLabelText('Jenis peminjaman fasilitas') as HTMLSelectElement)
-        .value,
-    ).toBe('items_only');
+      screen.getByRole('combobox', { name: 'Jenis peminjaman fasilitas' })
+        .textContent,
+    ).toBe('Barang Saja');
   });
 
   it('allows super_admin and sarpras to switch between role-specific admin dashboard and Portal Mahasiswa', () => {

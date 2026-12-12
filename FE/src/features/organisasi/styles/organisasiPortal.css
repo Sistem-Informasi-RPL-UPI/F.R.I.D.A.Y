@@ -934,6 +934,12 @@
   }
 }
 
+@container (min-width: 900px) {
+  .org-calendar-layout {
+    grid-template-columns: min(70%, 56rem) minmax(0, 1fr);
+  }
+}
+
 .org-calendar-grid-wrap {
   display: flex;
   flex-direction: column;
@@ -948,7 +954,7 @@
 }
 
 .org-calendar-grid {
-  grid-auto-rows: clamp(40px, 8cqi, 54px);
+  grid-auto-rows: clamp(44px, 8cqi, 60px);
 }
 
 .org-calendar-weekday {
@@ -1016,12 +1022,18 @@
   font-family: var(--font-heading);
   font-size: 0.78rem;
   font-weight: 700;
+  line-height: 1.25;
 }
 
 .org-calendar-cell__count {
+  align-self: center;
+  min-inline-size: min(100%, 3.75rem);
   font-size: 0.68rem;
   font-weight: 600;
-  padding: 1px 5px;
+  line-height: 1.25;
+  padding: 1px 6px;
+  text-align: center;
+  white-space: nowrap;
   border-radius: var(--radius-pill);
   background: var(--color-warning-soft);
   color: var(--color-warning);
@@ -1054,11 +1066,6 @@
   .org-calendar-agenda__entries {
     max-height: 20rem;
   }
-}
-
-.org-calendar-facility .org-select-input {
-  width: 100%;
-  min-width: 0;
 }
 
 .org-calendar-controls {
@@ -1644,6 +1651,13 @@
 @container (max-width: 400px) {
   .org-calendar-cell {
     border-radius: var(--radius-sm);
+    padding-inline: var(--space-1);
+  }
+}
+
+@container (max-width: 600px) {
+  .org-calendar-cell__count {
+    min-inline-size: min(100%, 2rem);
     padding-inline: var(--space-1);
   }
 
