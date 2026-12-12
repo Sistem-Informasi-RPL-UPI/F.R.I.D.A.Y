@@ -18,6 +18,8 @@ class StoreOrganizationRoomLoanRequest extends FormRequest
     {
         return [
             'room_id' => ['nullable', 'integer', 'exists:rooms,id'],
+            'room_ids' => ['nullable', 'array', 'min:1', 'max:20'],
+            'room_ids.*' => ['integer', 'distinct', 'exists:rooms,id'],
             'event_name' => ['required', 'string', 'max:180'],
             'organization_name' => ['nullable', 'string', 'max:150'],
             'pic_name' => ['nullable', 'string', 'max:120'],
@@ -31,7 +33,7 @@ class StoreOrganizationRoomLoanRequest extends FormRequest
             'time_slot_ids.*' => ['integer', 'exists:time_slots,id'],
             'start_time' => ['required_without:time_slot_ids', 'nullable', 'date_format:H:i'],
             'end_time' => ['required_without:time_slot_ids', 'nullable', 'date_format:H:i', 'after:start_time'],
-            'attendee_count' => ['required_with:room_id', 'nullable', 'integer', 'min:1', 'max:2000'],
+            'attendee_count' => ['required_with:room_id,room_ids', 'nullable', 'integer', 'min:1', 'max:2000'],
             'notes' => ['nullable', 'string', 'max:1000'],
             'items' => ['nullable', 'array'],
             'items.*.item_id' => ['required_with:items', 'integer', 'exists:items,id'],

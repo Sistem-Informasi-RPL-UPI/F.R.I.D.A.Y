@@ -14,11 +14,17 @@ export interface ScheduleChangeDeadlineSetting {
   } | null;
 }
 
+export type AdminScheduleSortOrder = 'newest' | 'oldest';
+
 export const ADMIN_SCHEDULE_QUERY_KEYS = {
   pjAssignments: (status: string) =>
     ['admin', 'pj-assignments', status] as const,
-  scheduleChanges: (isMerge: boolean, status: string, changeType: string) =>
-    ['admin', 'schedule-changes', isMerge, status, changeType] as const,
+  scheduleChanges: (
+    isMerge: boolean,
+    status: string,
+    changeType: string,
+    sort: AdminScheduleSortOrder = 'newest',
+  ) => ['admin', 'schedule-changes', isMerge, status, changeType, sort] as const,
   settings: ['admin', 'settings', 'schedule-changes'] as const,
   allPrefix: ['admin'] as const,
 };
@@ -401,9 +407,12 @@ export async function fetchAdminScheduleChanges(filters?: {
   status?: string;
   change_type?: string;
   is_merge_request?: boolean;
+  sort?: AdminScheduleSortOrder;
 }): Promise<ScheduleChangeItem[]> {
+  const sort: AdminScheduleSortOrder = filters?.sort ?? 'newest';
+
   if (!shouldUseBackendApi()) {
-    return demoChangesState.filter((item) => {
+    const filtered = demoChangesState.filter((item) => {
       if (filters?.status && item.status !== filters.status) return false;
       if (filters?.change_type && item.change_type !== filters.change_type) {
         return false;
@@ -416,6 +425,26 @@ export async function fetchAdminScheduleChanges(filters?: {
       }
       return true;
     });
+
+    return [...filtered].sort((a, b) => {
+      const timeA = a.created_at ? Date.parse(a.created_at) : 0;
+      const timeB = b.created_at ? Date.parse(b.created_at) : 0;
+      if (sort === 'oldest') {
+        return timeA !== timeB ? timeA - timeB : a.id - b.id;
+      }
+
+      const pendingA = a.status === 'pending' ? 0 : 1;
+      const pendingB = b.status === 'pending' ? 0 : 1;
+      if (pendingA !== pendingB) {
+        return pendingA - pendingB;
+      }
+      if (pendingA === 0) {
+        const expA = a.expires_at ? Date.parse(a.expires_at) : Number.MAX_SAFE_INTEGER;
+        const expB = b.expires_at ? Date.parse(b.expires_at) : Number.MAX_SAFE_INTEGER;
+        if (expA !== expB) return expA - expB;
+      }
+      return timeA !== timeB ? timeB - timeA : b.id - a.id;
+    });
   }
 
   const search = new URLSearchParams();
@@ -424,6 +453,7 @@ export async function fetchAdminScheduleChanges(filters?: {
   if (filters?.is_merge_request !== undefined) {
     search.set('is_merge_request', filters.is_merge_request ? '1' : '0');
   }
+  if (filters?.sort) search.set('sort', filters.sort);
   const qs = search.toString();
 
   const res = await apiRequest<{ data: ScheduleChangeItem[] }>(

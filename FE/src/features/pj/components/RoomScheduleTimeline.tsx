@@ -28,6 +28,7 @@ export function RoomScheduleTimeline({
     <SharedRoomScheduleTimeline
       availability={availability}
       onSelectEmptySlot={onSelectEmptySlot}
+      allowBreakSelection={true}
       emptySlotHint="Klik untuk pilih blok waktu ini"
       legendTypes={[
         'permanent',

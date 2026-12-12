@@ -213,6 +213,7 @@ export interface JadwalStoreContextValue {
     ok: boolean;
     error?: string;
   };
+  refreshFromBackend: () => Promise<void>;
 }
 
 const STORAGE_KEY = 'friday_jadwal_v1_3_state';
@@ -1012,6 +1013,80 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
     },
     [],
   );
+
+  const refreshFromBackend = useCallback(async () => {
+    if (!shouldSyncWithBackend()) return;
+    try {
+      const res = await apiRequest<{
+        data?: {
+          courses?: Array<Partial<MataKuliah> & { pjmkToken?: string }>;
+          pengaturanWaktu?: PengaturanWaktu;
+        };
+      }>('/api/v1/jadwal');
+
+      const remoteCourses = res.data?.courses;
+      if (Array.isArray(remoteCourses) && remoteCourses.length > 0) {
+        const existingTokensById = new Map(
+          rawCoursesRef.current.map((c) => [c.id, c.pjmkToken]),
+        );
+        const usedTokens = new Set<string>();
+        const mapped: RawCourseRecord[] = remoteCourses.map((c, idx) => {
+          const id = typeof c.id === 'number' ? c.id : idx + 1;
+          const candidateToken = c.pjmkToken ?? existingTokensById.get(id);
+          let pjmkToken = '';
+          if (isValidPjmkToken(candidateToken) && !usedTokens.has(candidateToken!)) {
+            pjmkToken = candidateToken!;
+          } else {
+            pjmkToken = generatePjmkToken(usedTokens);
+          }
+          usedTokens.add(pjmkToken);
+
+          return {
+            id,
+            prodi: c.prodi ?? 'RPL',
+            kode: c.kode ?? '',
+            nama: c.nama ?? '',
+            sks: typeof c.sks === 'number' ? c.sks : 0,
+            semester: c.semester ?? '1',
+            kelas: c.kelas ?? 'A',
+            kodeDosen1: c.kodeDosen1 ?? null,
+            kodeDosen2: c.kodeDosen2 ?? null,
+            activeDosenMode: c.activeDosenMode,
+            rawDosen1: c.rawDosen1 ?? null,
+            rawDosen2: c.rawDosen2 ?? null,
+            kebutuhanRuang: c.kebutuhanRuang ?? 'Ruang Kelas Biasa',
+            statusAntrean: c.statusAntrean ?? 'ready',
+            segments: Array.isArray(c.segments)
+              ? c.segments.map((s) => ({
+                  day: s.day,
+                  room: s.room,
+                  pos: s.pos,
+                  len: s.len,
+                  includeBreak: Boolean(s.includeBreak),
+                }))
+              : [],
+            parkedReason: c.parkedReason ?? null,
+            sourceFile: c.sourceFile ?? null,
+            pjmkToken,
+          };
+        });
+        updateRawCourses(mapped);
+      }
+
+      if (res.data?.pengaturanWaktu) {
+        updatePengaturanWaktuState({
+          ...DEFAULT_SETTINGS,
+          ...res.data.pengaturanWaktu,
+        });
+      }
+    } catch {
+      // Ignore network/auth errors when backend jadwal state is unavailable
+    }
+  }, [updatePengaturanWaktuState, updateRawCourses]);
+
+  useEffect(() => {
+    void refreshFromBackend();
+  }, [refreshFromBackend]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -3162,6 +3237,7 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
     swapCourses,
     undoLastScheduleAction,
     updatePengaturanWaktu,
+    refreshFromBackend,
   };
 
   return (
@@ -3177,6 +3253,10 @@ function compareTuple(a: readonly number[], b: readonly number[]): number {
     if (a[i] !== b[i]) return (a[i] ?? 0) - (b[i] ?? 0);
   }
   return 0;
+}
+
+export function useOptionalJadwalStore(): JadwalStoreContextValue | null {
+  return useContext(JadwalStoreContext);
 }
 
 export function useJadwalStore(): JadwalStoreContextValue {

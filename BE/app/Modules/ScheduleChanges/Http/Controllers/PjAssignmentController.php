@@ -6,11 +6,13 @@ use App\Http\Controllers\Controller;
 use App\Modules\Penjadwalan\Models\PengaturanWaktu;
 use App\Modules\Penjadwalan\Services\TimeSlotCalculator;
 use App\Modules\Ruangan\Models\Ruangan;
+use App\Modules\ScheduleChanges\Exceptions\ScheduleChangeDomainException;
 use App\Modules\ScheduleChanges\Http\Requests\ReviewPjAssignmentRequest;
 use App\Modules\ScheduleChanges\Http\Requests\StorePjAssignmentRequest;
 use App\Modules\ScheduleChanges\Http\Resources\PjAssignmentResource;
 use App\Modules\ScheduleChanges\Models\PjAssignment;
 use App\Modules\ScheduleChanges\Services\PjAssignmentService;
+use App\Modules\ScheduleChanges\Services\RoomAvailabilityService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -19,6 +21,7 @@ class PjAssignmentController extends Controller
 {
     public function __construct(
         private readonly PjAssignmentService $service,
+        private readonly RoomAvailabilityService $availabilityService,
     ) {}
 
     public function requirements(): JsonResponse
@@ -43,6 +46,57 @@ class PjAssignmentController extends Controller
 
     public function claimedCourseSchedule(Request $request): JsonResponse
     {
+        Ruangan::ensureSeeded();
+
+        try {
+            $effectiveSchedules = $this->availabilityService->getMyEffectiveSchedules($request->user());
+        } catch (ScheduleChangeDomainException) {
+            $effectiveSchedules = [];
+        }
+
+        if ($effectiveSchedules !== []) {
+            $total = count($effectiveSchedules);
+            $segments = array_values(array_map(function (array $item, int $idx) use ($total): array {
+                $slot = is_array($item['effective_slot'] ?? null) ? $item['effective_slot'] : [];
+                $room = is_array($slot['room'] ?? null) ? $slot['room'] : null;
+                $startTime = (string) ($slot['start_time'] ?? '07:00');
+                $endTime = (string) ($slot['end_time'] ?? '08:40');
+                $roomKode = is_array($room)
+                    ? (string) ($room['short_code'] ?? $room['code'] ?? '-')
+                    : '-';
+                $roomLabel = is_array($room)
+                    ? (string) ($room['name'] ?? 'Ruang Kelas')
+                    : 'Ruang Kelas';
+                $gedung = is_array($room)
+                    ? (string) (
+                        $room['building_name']
+                        ?? (is_array($room['building'] ?? null) ? ($room['building']['name'] ?? $room['building']['code'] ?? null) : null)
+                        ?? $room['building_code']
+                        ?? ''
+                    )
+                    : '';
+
+                return [
+                    'id' => (int) ($item['schedule_entry_id'] ?? ($idx + 1)),
+                    'segmenKe' => $idx + 1,
+                    'badgeLabel' => $total > 1 ? sprintf('(%d/%d)', $idx + 1, $total) : null,
+                    'day' => mb_strtoupper((string) ($slot['day_name'] ?? 'SENIN')),
+                    'room' => is_array($room) ? (int) ($room['id'] ?? 0) : 0,
+                    'roomKode' => $roomKode,
+                    'roomLabel' => $roomLabel,
+                    'gedung' => $gedung,
+                    'pos' => 1,
+                    'len' => (int) ($slot['duration_slots'] ?? 1),
+                    'includeBreak' => false,
+                    'startTime' => $startTime,
+                    'endTime' => $endTime,
+                    'timeDisplay' => "{$startTime} - {$endTime}",
+                ];
+            }, $effectiveSchedules, array_keys($effectiveSchedules)));
+
+            return response()->json(['data' => $segments]);
+        }
+
         $course = $request->user()->approvedPjAssignment()
             ->with('mataKuliah.segments')->first()?->mataKuliah;
         if ($course === null || $course->segments->isEmpty()) {

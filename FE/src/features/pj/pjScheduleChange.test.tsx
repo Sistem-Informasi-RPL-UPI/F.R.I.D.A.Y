@@ -102,9 +102,20 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
     const gapResult = deriveTimeRangeFromSlots([1, 3], TEST_SLOTS);
     expect(gapResult.valid).toBe(false);
 
-    // Break block (id 7) -> error
+    // Break block (id 7) -> error unless allowBreak is enabled
     const breakResult = deriveTimeRangeFromSlots([7], TEST_SLOTS);
     expect(breakResult.valid).toBe(false);
+    expect(
+      deriveTimeRangeFromSlots([7], TEST_SLOTS, { allowBreak: true }),
+    ).toEqual({
+      valid: true,
+      startTime: '12:00',
+      endTime: '13:00',
+    });
+    expect(TEST_SLOTS[TEST_SLOTS.length - 1]).toMatchObject({
+      start_time: '17:10',
+      end_time: '18:00',
+    });
 
     // Overlap vs adjacent
     expect(timesOverlap('08:30', '10:00', '07:00', '08:40')).toBe(true);
@@ -711,5 +722,112 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
     );
 
     expect(screen.getByText('Konten PJ')).toBeTruthy();
+  });
+
+  it('validates PJ 07:00-18:00 limits and confirms before submitting break time', async () => {
+    vi.spyOn(pjApi, 'fetchMySchedules').mockResolvedValueOnce([
+      TEST_SCHEDULE_ITEM,
+    ]);
+    vi.spyOn(pjApi, 'fetchRoomAvailability').mockResolvedValue({
+      room: {
+        id: 22,
+        code: 'E.01.000',
+        short_code: 'E1.000',
+        name: 'Aula Pertemuan',
+        floor: 1,
+        capacity: 80,
+      },
+      mode: 'date',
+      date: '2026-12-08',
+      day_of_week: 2,
+      day_name: 'Selasa',
+      academic_period: null,
+      schedule_run_id: 1,
+      time_slots: TEST_SLOTS,
+      blocks: [],
+    });
+    const submitChangeSpy = vi
+      .spyOn(pjApi, 'submitScheduleChange')
+      .mockResolvedValueOnce({} as never);
+
+    const routeState: PjScheduleChangeFormRouteState = {
+      scheduleEntryId: 101,
+      buildingId: 'E',
+      floor: 1,
+      room: TEST_ROOM,
+      targetDate: '2026-12-08',
+      initialSlotId: 1,
+    };
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    render(
+      <QueryClientProvider client={client}>
+        <JadwalProvider>
+          <MemoryRouter
+            initialEntries={[
+              { pathname: '/pj/ruangan/ajukan', state: routeState },
+            ]}
+          >
+            <Routes>
+              <Route
+                path="/pj/ruangan/ajukan"
+                element={<PjScheduleChangeFormPage />}
+              />
+              <Route path="/pj/riwayat" element={<div>Halaman Riwayat</div>} />
+            </Routes>
+          </MemoryRouter>
+        </JadwalProvider>
+      </QueryClientProvider>,
+    );
+
+    await screen.findByRole('button', { name: /17:10–18:00/i });
+
+    fireEvent.click(screen.getByRole('button', { name: /Isi Jam Manual/i }));
+    fireEvent.change(await screen.findByLabelText(/Jam Mulai/i), {
+      target: { value: '06:30' },
+    });
+    fireEvent.change(screen.getByLabelText(/Jam Selesai/i), {
+      target: { value: '19:00' },
+    });
+    fireEvent.change(screen.getByLabelText('Alasan Pengajuan Perubahan'), {
+      target: { value: 'Uji batas jam PJ' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Kirim Pengajuan/i }));
+
+    expect(
+      await screen.findByText(/Jam mulai perubahan jadwal PJ minimal pukul 07:00/i),
+    ).toBeTruthy();
+    expect(
+      await screen.findByText(
+        /Jam selesai perubahan jadwal PJ maksimal pukul 18:00/i,
+      ),
+    ).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText(/Jam Mulai/i), {
+      target: { value: '11:30' },
+    });
+    fireEvent.change(screen.getByLabelText(/Jam Selesai/i), {
+      target: { value: '13:30' },
+    });
+    expect(await screen.findByText(/melewati jam istirahat/i)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Kirim Pengajuan/i }));
+    expect(
+      await screen.findByText(/Konfirmasi Penggunaan Jam Istirahat/i),
+    ).toBeTruthy();
+    expect(submitChangeSpy).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: /Ya, Tetap Ajukan/i }));
+    await waitFor(() => {
+      expect(submitChangeSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          target_start_time: '11:30',
+          target_end_time: '13:30',
+        }),
+      );
+    });
   });
 });

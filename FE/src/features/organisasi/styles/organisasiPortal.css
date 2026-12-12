@@ -25,6 +25,80 @@
   color: var(--color-ink-secondary);
 }
 
+/* Pill Breadcrumb matching Portal PJ & Peminjaman Barang */
+.org-crumb {
+  align-self: flex-start;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 38px;
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-6);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-sm);
+}
+
+.org-crumb__item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-family: var(--font-body);
+  font-size: var(--text-body-sm-size);
+  line-height: 1.2;
+  font-weight: 500;
+  color: var(--color-ink-muted);
+}
+
+.org-crumb__item--active {
+  font-weight: 700;
+  color: var(--color-primary);
+}
+
+.org-crumb__btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-ink-secondary);
+  cursor: pointer;
+  transition: color var(--transition-fast);
+}
+
+.org-crumb__btn:hover {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+
+.org-crumb__btn:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+.org-crumb__sep {
+  font-size: 0.7rem;
+  color: var(--color-border-strong);
+}
+
+@keyframes org-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.org-spin {
+  animation: org-spin 0.9s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .org-spin {
+    animation: none;
+  }
+}
+
 /* Page Header */
 .org-page-header {
   display: flex;
@@ -826,6 +900,150 @@
   gap: var(--space-2);
   margin-bottom: var(--space-3);
   color: var(--color-danger);
+}
+
+/* Inline Booking Panel beside Timeline Jam Nyata */
+.org-booking-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.org-booking-panel__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.org-booking-panel__title {
+  margin: 0 0 var(--space-1);
+  font-family: var(--font-heading);
+  font-size: var(--text-h6-size);
+  line-height: var(--text-h6-lh);
+  color: var(--color-ink-primary);
+}
+
+.org-booking-panel__desc {
+  margin: 0;
+  font-size: var(--text-body-sm-size);
+  color: var(--color-ink-secondary);
+}
+
+.org-multiroom-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface-muted);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.org-multiroom-box__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.org-multiroom-box__label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-body-sm-size);
+  font-weight: 700;
+  color: var(--color-ink-primary);
+}
+
+.org-multiroom-box__cap {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-ink-muted);
+}
+
+.org-multiroom-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.org-multiroom-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--color-primary-tint);
+  border: 1px solid var(--color-primary-soft);
+  font-size: var(--text-body-sm-size);
+  color: var(--color-ink-primary);
+}
+
+.org-multiroom-chip__remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-pill);
+  border: 0;
+  background: var(--color-surface);
+  color: var(--color-ink-secondary);
+  cursor: pointer;
+  transition:
+    background-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.org-multiroom-chip__remove:hover {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+.org-multiroom-add {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.org-multiroom-add__label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-ink-secondary);
+}
+
+.org-timeline-room-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.org-timeline-room-tab {
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-muted);
+  color: var(--color-ink-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color var(--transition-fast),
+    color var(--transition-fast),
+    border-color var(--transition-fast);
+}
+
+.org-timeline-room-tab--active {
+  background: var(--color-primary-soft);
+  border-color: var(--color-primary);
+  color: var(--color-primary);
 }
 
 @media (max-width: 640px) {

@@ -250,7 +250,21 @@ export const STANDARD_DEMO_TIME_SLOTS: AvailabilityTimeSlot[] = [
     label: '16:20 - 17:10',
     is_break: false,
   },
+  {
+    id: 13,
+    day_of_week: 1,
+    slot_order: 13,
+    start_time: '17:10',
+    end_time: '18:00',
+    label: '17:10 - 18:00',
+    is_break: false,
+  },
 ];
+
+export const DEFAULT_BREAK_WINDOW = {
+  start: '12:00',
+  end: '13:00',
+} as const;
 
 export function getSlotVisualMeta(slotType: SlotVisualType): SlotVisualMeta {
   switch (slotType) {
@@ -348,6 +362,7 @@ export type DeriveSlotsResult =
 export function deriveTimeRangeFromSlots(
   selectedSlotIds: readonly number[],
   allSlots: readonly AvailabilityTimeSlot[],
+  options?: { allowBreak?: boolean },
 ): DeriveSlotsResult {
   if (selectedSlotIds.length === 0) {
     return { valid: false, error: 'Pilih minimal 1 blok waktu.' };
@@ -364,7 +379,7 @@ export function deriveTimeRangeFromSlots(
     if (!found) {
       return { valid: false, error: 'Blok waktu tidak ditemukan.' };
     }
-    if (found.is_break) {
+    if (found.is_break && !options?.allowBreak) {
       return { valid: false, error: 'Blok jam istirahat tidak dapat dipilih.' };
     }
     chosen.push(found);
@@ -386,6 +401,39 @@ export function deriveTimeRangeFromSlots(
     startTime: chosen[0].start_time.slice(0, 5),
     endTime: chosen[chosen.length - 1].end_time.slice(0, 5),
   };
+}
+
+export function getBreakTimeOverlap(
+  startTime: string,
+  endTime: string,
+  timeSlots: readonly AvailabilityTimeSlot[],
+): { overlaps: boolean; breakLabel: string } {
+  if (
+    !startTime ||
+    !endTime ||
+    !/^\d{2}:\d{2}/.test(startTime) ||
+    !/^\d{2}:\d{2}/.test(endTime) ||
+    timeToMinutes(endTime) <= timeToMinutes(startTime)
+  ) {
+    return { overlaps: false, breakLabel: '' };
+  }
+
+  const breakSlots = timeSlots.filter((s) => s.is_break);
+  const windows =
+    breakSlots.length > 0
+      ? breakSlots.map((s) => ({
+          start: s.start_time.slice(0, 5),
+          end: s.end_time.slice(0, 5),
+        }))
+      : [DEFAULT_BREAK_WINDOW];
+
+  for (const w of windows) {
+    if (timesOverlap(startTime, endTime, w.start, w.end)) {
+      return { overlaps: true, breakLabel: `${w.start}–${w.end}` };
+    }
+  }
+
+  return { overlaps: false, breakLabel: '' };
 }
 
 export function findBlockConflicts(

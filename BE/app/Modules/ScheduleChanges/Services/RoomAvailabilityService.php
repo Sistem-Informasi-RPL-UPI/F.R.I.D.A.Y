@@ -513,6 +513,7 @@ class RoomAvailabilityService
     {
         $assignment = $user->approvedPjAssignment()
             ->with([
+                'mataKuliah.segments',
                 'scheduleRequirement.academicPeriod',
                 'scheduleRequirement.course.studyProgram',
                 'scheduleRequirement.lecturer',
@@ -530,6 +531,10 @@ class RoomAvailabilityService
 
         $requirement = $assignment->scheduleRequirement;
         if ($requirement === null) {
+            if ($assignment->mataKuliah !== null) {
+                return $this->buildEffectiveSchedulesFromMataKuliah($assignment->mataKuliah);
+            }
+
             return [];
         }
 
@@ -880,22 +885,104 @@ class RoomAvailabilityService
     }
 
     /**
-     * @param  Collection<int, Collection<int, TimeSlot>>  $timeSlotsByDay
+     * Resolve the effective origin slot for a `ScheduleChange`, preferring any prior approved permanent move.
+     *
+     * @param  Collection<int, Collection<int, TimeSlot>>|null  $timeSlotsByDay
+     * @return array<string, mixed>|null
      */
-    private function buildOriginLabel(ScheduleChange $change, Collection $timeSlotsByDay): ?string
+    public function resolveOriginSlotForChange(ScheduleChange $change, ?Collection $timeSlotsByDay = null): ?array
     {
-        $entry = $change->scheduleEntry;
+        $entry = $change->relationLoaded('scheduleEntry')
+            ? $change->scheduleEntry
+            : $change->scheduleEntry()->with(['room.building', 'timeSlot'])->first();
+
+        $priorPermanent = ScheduleChange::query()
+            ->with('targetRoom.building')
+            ->where('schedule_entry_id', $change->schedule_entry_id)
+            ->where('id', '<', $change->id)
+            ->where('change_type', ScheduleChange::TYPE_PERMANENT)
+            ->where('status', ScheduleChange::STATUS_APPROVED)
+            ->when(
+                $change->target_date !== null,
+                function ($query) use ($change): void {
+                    $dateStr = $change->target_date->toDateString();
+                    $query->where(function ($q) use ($dateStr): void {
+                        $q->whereNull('effective_from')->orWhereDate('effective_from', '<=', $dateStr);
+                    })->where(function ($q) use ($dateStr): void {
+                        $q->whereNull('effective_until')->orWhereDate('effective_until', '>=', $dateStr);
+                    });
+                },
+            )
+            ->orderByDesc('effective_from')
+            ->orderByDesc('id')
+            ->first();
+
+        if ($priorPermanent !== null) {
+            $room = $priorPermanent->targetRoom;
+            $building = $room?->building;
+
+            return [
+                'room' => $room ? [
+                    'id' => $room->id,
+                    'code' => $room->code,
+                    'short_code' => $room->short_code,
+                    'name' => $room->name,
+                    'floor' => $room->floor,
+                    'building_code' => $building?->code,
+                    'building_name' => $building?->name,
+                ] : null,
+                'day_of_week' => $priorPermanent->target_day_of_week,
+                'day_name' => self::DAY_NAMES[$priorPermanent->target_day_of_week] ?? (string) $priorPermanent->target_day_of_week,
+                'start_time' => $this->formatShortTime((string) $priorPermanent->target_start_time),
+                'end_time' => $this->formatShortTime((string) $priorPermanent->target_end_time),
+                'duration_slots' => $entry?->duration_slots ?? 1,
+            ];
+        }
+
         if ($entry === null) {
             return null;
         }
 
-        $origRange = $this->resolveEntryTimeRange($entry, $timeSlotsByDay);
-        $origDayName = self::DAY_NAMES[$entry->day_of_week] ?? (string) $entry->day_of_week;
-        $origStartShort = $this->formatShortTime($origRange['start_time']);
-        $origEndShort = $this->formatShortTime($origRange['end_time']);
-        $origRoomCode = $entry->room?->short_code ?? $entry->room?->code ?? '-';
+        $entry->loadMissing(['room.building', 'timeSlot']);
+        if ($entry->timeSlot === null) {
+            return null;
+        }
 
-        return "Pindahan dari {$origDayName} {$origStartShort}–{$origEndShort} ({$origRoomCode})";
+        $origRoom = $entry->room;
+        $origBuilding = $origRoom?->building;
+        $origRange = $this->resolveEntryTimeRange($entry, $timeSlotsByDay);
+
+        return [
+            'room' => $origRoom ? [
+                'id' => $origRoom->id,
+                'code' => $origRoom->code,
+                'short_code' => $origRoom->short_code,
+                'name' => $origRoom->name,
+                'floor' => $origRoom->floor,
+                'building_code' => $origBuilding?->code,
+                'building_name' => $origBuilding?->name,
+            ] : null,
+            'day_of_week' => $entry->day_of_week,
+            'day_name' => self::DAY_NAMES[$entry->day_of_week] ?? (string) $entry->day_of_week,
+            'start_time' => $this->formatShortTime($origRange['start_time']),
+            'end_time' => $this->formatShortTime($origRange['end_time']),
+            'duration_slots' => $entry->duration_slots,
+        ];
+    }
+
+    /**
+     * @param  Collection<int, Collection<int, TimeSlot>>  $timeSlotsByDay
+     */
+    private function buildOriginLabel(ScheduleChange $change, Collection $timeSlotsByDay): ?string
+    {
+        $origin = $this->resolveOriginSlotForChange($change, $timeSlotsByDay);
+        if ($origin === null) {
+            return null;
+        }
+
+        $origRoomCode = $origin['room']['short_code'] ?? $origin['room']['code'] ?? '-';
+
+        return "Pindahan dari {$origin['day_name']} {$origin['start_time']}–{$origin['end_time']} ({$origRoomCode})";
     }
 
     /**
@@ -1186,15 +1273,111 @@ class RoomAvailabilityService
     }
 
     /**
-     * Match a facilities `Room` to one or more `ruangan` IDs from the Penjadwalan module.
+     * Build effective schedule items for a PJ assigned to a Penjadwalan `MataKuliah`.
      *
-     * @return list<int>
+     * @return list<array<string, mixed>>
      */
-    private function resolveMatchingRuanganIds(Room $room): array
+    private function buildEffectiveSchedulesFromMataKuliah(MataKuliah $mk): array
+    {
+        $segments = $mk->segments
+            ->sortBy(fn (JadwalSegmen $seg): array => [$seg->segmen_ke, $seg->id])
+            ->values();
+
+        if ($segments->isEmpty()) {
+            return [];
+        }
+
+        $settings = $this->resolveReadOnlyPengaturanWaktu();
+
+        $dosenCodes = array_values(array_filter(
+            [$mk->kode_dosen_1, $mk->kode_dosen_2],
+            fn (?string $c): bool => $c !== null && $c !== '',
+        ));
+        $lecturersByCode = $dosenCodes !== []
+            ? Dosen::query()->whereIn('kode', $dosenCodes)->get()->keyBy('kode')
+            : collect();
+
+        $studyProgramsByCode = StudyProgram::query()
+            ->get()
+            ->keyBy(fn (StudyProgram $p): string => mb_strtoupper(trim((string) $p->code)));
+
+        $meta = $this->resolvePenjadwalanCourseMeta($mk, $lecturersByCode, $studyProgramsByCode);
+
+        $ruanganIds = $segments->pluck('ruangan_id')->unique()->values()->all();
+        $ruangansById = $ruanganIds !== []
+            ? Ruangan::query()->whereKey($ruanganIds)->get()->keyBy('id')
+            : collect();
+
+        $rooms = Room::query()->with('building')->get();
+        $dayNumbers = array_flip(array_map('mb_strtoupper', self::DAY_NAMES));
+
+        return $segments->map(function (JadwalSegmen $seg) use ($mk, $meta, $settings, $ruangansById, $rooms, $dayNumbers): array {
+            $dayUpper = mb_strtoupper(trim((string) $seg->hari));
+            $dayOfWeek = $dayNumbers[$dayUpper] ?? 1;
+            $range = TimeSlotCalculator::getSegmentTimeRange(
+                $seg->hari,
+                $seg->pos_awal,
+                $seg->panjang,
+                $settings,
+                (bool) $seg->include_break,
+            );
+
+            /** @var Ruangan|null $ruangan */
+            $ruangan = $ruangansById->get($seg->ruangan_id);
+            $matchedRoom = $ruangan ? $this->resolveRoomForRuangan($ruangan, $rooms) : null;
+
+            $roomSummary = $matchedRoom
+                ? $this->formatRoomSummary($matchedRoom)
+                : [
+                    'id' => $ruangan?->id ?? $seg->ruangan_id,
+                    'code' => $ruangan?->kode ?? "R-{$seg->ruangan_id}",
+                    'short_code' => $ruangan?->kode ?? "R-{$seg->ruangan_id}",
+                    'name' => $ruangan?->label ?? "Ruangan {$seg->ruangan_id}",
+                    'floor' => 1,
+                    'capacity' => 0,
+                    'building' => $ruangan ? [
+                        'id' => 0,
+                        'code' => $ruangan->gedung,
+                        'name' => $ruangan->gedung,
+                    ] : null,
+                ];
+
+            $slot = [
+                'room' => $roomSummary,
+                'day_of_week' => $dayOfWeek,
+                'day_name' => self::DAY_NAMES[$dayOfWeek] ?? $seg->hari,
+                'start_time' => $this->formatShortTime($this->normalizeTime($range['startTime'])),
+                'end_time' => $this->formatShortTime($this->normalizeTime($range['endTime'])),
+                'duration_slots' => $seg->panjang,
+            ];
+
+            return [
+                'schedule_entry_id' => $seg->id,
+                'schedule_requirement_id' => $mk->id,
+                'jadwal_segmen_id' => $seg->id,
+                'mata_kuliah_id' => $mk->id,
+                'academic_period' => null,
+                'course' => $meta['course'],
+                'lecturer' => $meta['lecturer'],
+                'student_class' => $meta['student_class'],
+                'original_slot' => $slot,
+                'effective_slot' => $slot,
+                'has_active_permanent_move' => false,
+                'active_changes' => [],
+            ];
+        })->values()->all();
+    }
+
+    /**
+     * Expand room code variants (e.g. `B.02.002` / `20.4E.02.005` <-> `B2.002` / `E2.005`).
+     *
+     * @return list<string>
+     */
+    private function normalizeRoomCodeCandidates(?string ...$rawCodes): array
     {
         $candidates = [];
 
-        foreach ([$room->short_code, $room->code] as $raw) {
+        foreach ($rawCodes as $raw) {
             if (! is_string($raw)) {
                 continue;
             }
@@ -1211,7 +1394,17 @@ class RoomAvailabilityService
             }
         }
 
-        $candidates = array_values(array_unique($candidates));
+        return array_values(array_unique($candidates));
+    }
+
+    /**
+     * Match a facilities `Room` to one or more `ruangan` IDs from the Penjadwalan module.
+     *
+     * @return list<int>
+     */
+    private function resolveMatchingRuanganIds(Room $room): array
+    {
+        $candidates = $this->normalizeRoomCodeCandidates($room->short_code, $room->code);
         if ($candidates === []) {
             return [];
         }
@@ -1223,6 +1416,25 @@ class RoomAvailabilityService
             ->map(fn (mixed $id): int => (int) $id)
             ->values()
             ->all();
+    }
+
+    /**
+     * Find the facilities `Room` corresponding to a Penjadwalan `Ruangan` record.
+     *
+     * @param  Collection<int, Room>  $rooms
+     */
+    private function resolveRoomForRuangan(Ruangan $ruangan, Collection $rooms): ?Room
+    {
+        $target = mb_strtoupper(trim((string) $ruangan->kode));
+        if ($target === '') {
+            return null;
+        }
+
+        return $rooms->first(function (Room $room) use ($target): bool {
+            $candidates = $this->normalizeRoomCodeCandidates($room->short_code, $room->code);
+
+            return in_array($target, $candidates, true);
+        });
     }
 
     /**
@@ -1300,68 +1512,14 @@ class RoomAvailabilityService
             $startFull = $this->normalizeTime($range['startTime']);
             $endFull = $this->normalizeTime($range['endTime']);
 
-            $effectiveCodes = $mk->getEffectiveDosenCodes();
-            $primaryCode = $effectiveCodes[0] ?? null;
-            /** @var Dosen|null $primaryDosen */
-            $primaryDosen = $primaryCode !== null ? $lecturersByCode->get($primaryCode) : null;
-
-            $lecturerNames = collect($effectiveCodes)
-                ->map(fn (string $code): string => $lecturersByCode->get($code)?->nama ?? $code)
-                ->filter(fn (string $name): bool => trim($name) !== '')
-                ->values()
-                ->all();
-
-            $resolvedLecturerName = $lecturerNames !== []
-                ? implode(' / ', $lecturerNames)
-                : (trim((string) ($mk->raw_dosen_1 ?? '')) ?: '-');
-
-            $semesterText = trim((string) $mk->semester);
-            $kelasText = trim((string) $mk->kelas);
-            if ($semesterText !== '' && $kelasText !== '' && ! str_starts_with(mb_strtoupper($kelasText), mb_strtoupper($semesterText))) {
-                $className = "{$semesterText}{$kelasText}";
-            } else {
-                $className = $kelasText !== '' ? $kelasText : ($semesterText !== '' ? $semesterText : '-');
-            }
-
-            /** @var StudyProgram|null $prodi */
-            $prodi = $studyProgramsByCode->get(mb_strtoupper(trim((string) $mk->prodi)));
-
-            $courseSummary = [
-                'id' => $mk->id,
-                'code' => $mk->kode,
-                'name' => $mk->nama,
-                'sks' => (int) $mk->sks,
-                'study_program' => $prodi ? [
-                    'id' => $prodi->id,
-                    'code' => $prodi->code,
-                    'name' => $prodi->name,
-                    'color_hex' => $prodi->color_hex,
-                ] : [
-                    'id' => 0,
-                    'code' => $mk->prodi,
-                    'name' => $mk->prodi,
-                    'color_hex' => '#0101B7',
-                ],
-            ];
-
-            $lecturerSummary = [
-                'id' => $primaryDosen?->id ?? 0,
-                'nip' => $primaryCode ?? '-',
-                'name' => $resolvedLecturerName,
-            ];
-
-            $studentClassSummary = [
-                'id' => $mk->id,
-                'name' => $className,
-                'student_count' => 0,
-            ];
+            $meta = $this->resolvePenjadwalanCourseMeta($mk, $lecturersByCode, $studyProgramsByCode);
 
             $classSummary = [
                 'schedule_entry_id' => null,
                 'schedule_change_id' => null,
-                'course' => $courseSummary,
-                'lecturer' => $lecturerSummary,
-                'student_class' => $studentClassSummary,
+                'course' => $meta['course'],
+                'lecturer' => $meta['lecturer'],
+                'student_class' => $meta['student_class'],
             ];
 
             $blocks[] = [
@@ -1379,14 +1537,83 @@ class RoomAvailabilityService
                 'target_date' => null,
                 'origin_label' => null,
                 'is_merge' => false,
-                'course' => $courseSummary,
-                'lecturer' => $lecturerSummary,
-                'student_class' => $studentClassSummary,
+                'course' => $meta['course'],
+                'lecturer' => $meta['lecturer'],
+                'student_class' => $meta['student_class'],
                 'merged_classes' => [$classSummary],
                 'total_student_count' => 0,
             ];
         }
 
         return $blocks;
+    }
+
+    /**
+     * Build normalized course, lecturer, and student-class summaries for a Penjadwalan `MataKuliah`.
+     *
+     * @param  Collection<string, Dosen>  $lecturersByCode
+     * @param  Collection<string, StudyProgram>  $studyProgramsByCode
+     * @return array{course: array<string, mixed>, lecturer: array<string, mixed>, student_class: array<string, mixed>}
+     */
+    private function resolvePenjadwalanCourseMeta(
+        MataKuliah $mk,
+        Collection $lecturersByCode,
+        Collection $studyProgramsByCode,
+    ): array {
+        $effectiveCodes = $mk->getEffectiveDosenCodes();
+        $primaryCode = $effectiveCodes[0] ?? null;
+        /** @var Dosen|null $primaryDosen */
+        $primaryDosen = $primaryCode !== null ? $lecturersByCode->get($primaryCode) : null;
+
+        $lecturerNames = collect($effectiveCodes)
+            ->map(fn (string $code): string => $lecturersByCode->get($code)?->nama ?? $code)
+            ->filter(fn (string $name): bool => trim($name) !== '')
+            ->values()
+            ->all();
+
+        $resolvedLecturerName = $lecturerNames !== []
+            ? implode(' / ', $lecturerNames)
+            : (trim((string) ($mk->raw_dosen_1 ?? '')) ?: '-');
+
+        $semesterText = trim((string) $mk->semester);
+        $kelasText = trim((string) $mk->kelas);
+        if ($semesterText !== '' && $kelasText !== '' && ! str_starts_with(mb_strtoupper($kelasText), mb_strtoupper($semesterText))) {
+            $className = "{$semesterText}{$kelasText}";
+        } else {
+            $className = $kelasText !== '' ? $kelasText : ($semesterText !== '' ? $semesterText : '-');
+        }
+
+        /** @var StudyProgram|null $prodi */
+        $prodi = $studyProgramsByCode->get(mb_strtoupper(trim((string) $mk->prodi)));
+
+        return [
+            'course' => [
+                'id' => $mk->id,
+                'code' => $mk->kode,
+                'name' => $mk->nama,
+                'sks' => (int) $mk->sks,
+                'study_program' => $prodi ? [
+                    'id' => $prodi->id,
+                    'code' => $prodi->code,
+                    'name' => $prodi->name,
+                    'color_hex' => $prodi->color_hex,
+                ] : [
+                    'id' => 0,
+                    'code' => $mk->prodi,
+                    'name' => $mk->prodi,
+                    'color_hex' => '#0101B7',
+                ],
+            ],
+            'lecturer' => [
+                'id' => $primaryDosen?->id ?? 0,
+                'nip' => $primaryCode ?? '-',
+                'name' => $resolvedLecturerName,
+            ],
+            'student_class' => [
+                'id' => $mk->id,
+                'name' => $className,
+                'student_count' => 0,
+            ],
+        ];
     }
 }

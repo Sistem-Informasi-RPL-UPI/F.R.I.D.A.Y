@@ -630,3 +630,84 @@ it('sends midpoint admin reminders idempotently and expires overdue requests to 
         Carbon::setTestNow();
     }
 });
+
+it('orders admin schedule changes with pending first and newest history first by default, and supports sort=oldest', function (): void {
+    $fixture = createWorkflowFixture();
+
+    try {
+        // 1. Oldest approved request
+        Carbon::setTestNow('2026-11-30 09:00:00');
+        $oldApprovedId = (int) $this->actingAs($fixture['pjA'])
+            ->postJson('/api/v1/pj/schedule-changes', [
+                'schedule_entry_id' => $fixture['entryA']->id,
+                'change_type' => 'temporary',
+                'target_room_id' => $fixture['room2']->id,
+                'target_date' => '2026-12-08',
+                'target_start_time' => '07:00',
+                'target_end_time' => '08:40',
+                'reason' => 'Pengajuan pertama (lama)',
+            ])
+            ->assertCreated()
+            ->json('data.id');
+
+        $this->actingAs($fixture['admin'])
+            ->postJson("/api/v1/admin/schedule-changes/{$oldApprovedId}/review", ['decision' => 'approved'])
+            ->assertOk();
+
+        // 2. Newer approved request
+        Carbon::setTestNow('2026-11-30 10:00:00');
+        $newApprovedId = (int) $this->actingAs($fixture['pjA'])
+            ->postJson('/api/v1/pj/schedule-changes', [
+                'schedule_entry_id' => $fixture['entryA']->id,
+                'change_type' => 'temporary',
+                'target_room_id' => $fixture['room2']->id,
+                'target_date' => '2026-12-09',
+                'target_start_time' => '07:00',
+                'target_end_time' => '08:40',
+                'reason' => 'Pengajuan kedua (lebih baru)',
+            ])
+            ->assertCreated()
+            ->json('data.id');
+
+        $this->actingAs($fixture['admin'])
+            ->postJson("/api/v1/admin/schedule-changes/{$newApprovedId}/review", ['decision' => 'approved'])
+            ->assertOk();
+
+        // 3. Pending request (submitted later, must still appear before history in default 'newest' sort)
+        Carbon::setTestNow('2026-11-30 11:00:00');
+        $pendingId = (int) $this->actingAs($fixture['pjB'])
+            ->postJson('/api/v1/pj/schedule-changes', [
+                'schedule_entry_id' => $fixture['entryB']->id,
+                'change_type' => 'temporary',
+                'target_room_id' => $fixture['room2']->id,
+                'target_date' => '2026-12-10',
+                'target_start_time' => '07:00',
+                'target_end_time' => '08:40',
+                'reason' => 'Pengajuan menunggu ACC',
+            ])
+            ->assertCreated()
+            ->json('data.id');
+
+        // Default / sort=newest: pending first, then newest history first
+        $defaultIds = collect(
+            $this->actingAs($fixture['admin'])
+                ->getJson('/api/v1/admin/schedule-changes?is_merge_request=0')
+                ->assertOk()
+                ->json('data'),
+        )->pluck('id')->all();
+
+        expect($defaultIds)->toBe([$pendingId, $newApprovedId, $oldApprovedId]);
+
+        // sort=oldest: chronological oldest first
+        $oldestIds = collect(
+            $this->actingAs($fixture['admin'])
+                ->getJson('/api/v1/admin/schedule-changes?is_merge_request=0&sort=oldest')
+                ->assertOk()
+                ->json('data'),
+        )->pluck('id')->all();
+
+        expect($oldestIds)->toBe([$oldApprovedId, $newApprovedId, $pendingId]);
+    } finally {
+        Carbon::setTestNow();
+    }
+});

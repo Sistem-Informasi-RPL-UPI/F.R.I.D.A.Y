@@ -432,6 +432,22 @@ export const DEMO_STANDARD_TIME_SLOTS: Omit<
     label: '15:30 - 16:20',
     is_break: false,
   },
+  {
+    id: 12,
+    slot_order: 12,
+    start_time: '16:20',
+    end_time: '17:10',
+    label: '16:20 - 17:10',
+    is_break: false,
+  },
+  {
+    id: 13,
+    slot_order: 13,
+    start_time: '17:10',
+    end_time: '18:00',
+    label: '17:10 - 18:00',
+    is_break: false,
+  },
 ];
 
 const DEMO_DAY_NAMES: Record<number, string> = {

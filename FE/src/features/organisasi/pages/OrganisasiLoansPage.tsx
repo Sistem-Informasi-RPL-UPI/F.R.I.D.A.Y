@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import clsx from 'clsx';
 import {
   AlertTriangle,
   Archive,
@@ -340,10 +341,10 @@ export function OrganisasiLoansPage() {
   const [searchParams] = useSearchParams();
   const tabParam = searchParams.get('tab') as FilterTab | null;
   const highlightLoanId = Number(searchParams.get('highlight') || '0') || null;
+  const [prevTabParam, setPrevTabParam] = useState<FilterTab | null>(tabParam);
   const [activeTab, setActiveTab] = useState<FilterTab>(
     tabParam && FILTER_TABS.some((t) => t.key === tabParam) ? tabParam : 'all',
   );
-  const [prevTabParam, setPrevTabParam] = useState(tabParam);
 
   if (tabParam !== prevTabParam) {
     setPrevTabParam(tabParam);
@@ -505,7 +506,7 @@ export function OrganisasiLoansPage() {
               type="button"
               role="tab"
               aria-selected={isActive}
-              className={`org-tab-btn ${isActive ? 'org-tab-btn--active' : ''}`}
+              className={clsx('org-tab-btn', isActive && 'org-tab-btn--active')}
               onClick={() => setActiveTab(tab.key)}
             >
               <span>{tab.label}</span>
@@ -519,7 +520,7 @@ export function OrganisasiLoansPage() {
       {loansQuery.isLoading ? (
         <Card>
           <div className="org-loading-box">
-            <Loader2 size={18} className="pj-spin" aria-hidden="true" />
+            <Loader2 size={18} className="org-spin" aria-hidden="true" />
             <span>Memuat daftar pengajuan organisasi...</span>
           </div>
         </Card>

@@ -4,6 +4,12 @@ use App\Models\User;
 use App\Modules\Dosen\Models\Dosen;
 use App\Modules\Facilities\Models\Building;
 use App\Modules\Facilities\Models\Room;
+use App\Modules\MataKuliah\Models\JadwalSegmen;
+use App\Modules\MataKuliah\Models\MataKuliah;
+use App\Modules\ScheduleChanges\Models\PjAssignment;
+use App\Modules\ScheduleChanges\Models\ScheduleChange;
+use App\Modules\Scheduling\Models\ScheduleEntry;
+use App\Modules\Scheduling\Models\ScheduleRequirement;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 
 uses(DatabaseTransactions::class);
@@ -474,4 +480,522 @@ it('atomically syncs multi-prodi schedule snapshot via /api/v1/jadwal/sync and r
         ->assertJsonCount(1, 'data.blocks')
         ->assertJsonPath('data.blocks.0.course.name', 'Bermain dan Permainan Anak')
         ->assertJsonPath('data.blocks.0.course.study_program.code', 'PGPAUD');
+});
+
+it('preserves existing pjmk_token and pj_assignments when /api/v1/jadwal/sync is called again', function (): void {
+    $admin = User::factory()->admin()->create();
+    $student = User::factory()->create([
+        'role' => 'student',
+        'is_active' => true,
+        'email_verified_at' => now(),
+        'profile_completed_at' => now(),
+    ]);
+
+    $firstPayload = [
+        'courses' => [
+            [
+                'prodi' => 'RPL',
+                'kode' => 'RL301',
+                'nama' => 'Kualitas, Verifikasi, dan Validasi Perangkat Lunak',
+                'sks' => 3,
+                'semester' => '5',
+                'kelas' => '5A',
+                'kebutuhanRuang' => 'Ruang Kelas Biasa',
+                'statusAntrean' => 'ready',
+                'pjmkToken' => 'RPL3A7K2',
+                'segments' => [
+                    ['day' => 'SENIN', 'room' => 1, 'pos' => 1, 'len' => 3],
+                ],
+            ],
+        ],
+    ];
+
+    $this->actingAs($admin)
+        ->postJson('/api/v1/jadwal/sync', $firstPayload)
+        ->assertOk();
+
+    $mk = MataKuliah::query()
+        ->where('kode', 'RL301')
+        ->where('kelas', '5A')
+        ->firstOrFail();
+
+    expect($mk->pjmk_token)->toBe('RPL3A7K2');
+
+    $this->actingAs($student)
+        ->postJson('/api/v1/pj/claim-token', ['token' => $mk->pjmk_token])
+        ->assertCreated();
+
+    expect(PjAssignment::query()->where('user_id', $student->id)->where('mata_kuliah_id', $mk->id)->exists())->toBeTrue();
+
+    // Admin triggers sync again (e.g. moving the segment to SELASA)
+    $secondPayload = [
+        'courses' => [
+            [
+                'prodi' => 'RPL',
+                'kode' => 'RL301',
+                'nama' => 'Kualitas, Verifikasi, dan Validasi Perangkat Lunak',
+                'sks' => 3,
+                'semester' => '5',
+                'kelas' => '5A',
+                'kebutuhanRuang' => 'Ruang Kelas Biasa',
+                'statusAntrean' => 'ready',
+                'pjmkToken' => 'ZZZZ9999', // Even if client sends a different token, DB token must be preserved
+                'segments' => [
+                    ['day' => 'SELASA', 'room' => 1, 'pos' => 2, 'len' => 3],
+                ],
+            ],
+        ],
+    ];
+
+    $this->actingAs($admin)
+        ->postJson('/api/v1/jadwal/sync', $secondPayload)
+        ->assertOk();
+
+    $mkAfter = MataKuliah::query()->find($mk->id);
+    expect($mkAfter)->not->toBeNull();
+    expect($mkAfter->pjmk_token)->toBe('RPL3A7K2');
+    expect(PjAssignment::query()->where('user_id', $student->id)->where('mata_kuliah_id', $mk->id)->exists())->toBeTrue();
+
+    $this->actingAs($student)
+        ->getJson('/api/v1/auth/me')
+        ->assertOk()
+        ->assertJsonPath('data.active_pj_assignment.mata_kuliah_id', $mk->id);
+
+    $this->actingAs($student)
+        ->getJson('/api/v1/pj/my-schedules')
+        ->assertOk()
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.course.code', 'RL301')
+        ->assertJsonPath('data.0.student_class.name', '5A')
+        ->assertJsonPath('data.0.effective_slot.day_name', 'Selasa')
+        ->assertJsonPath('data.0.effective_slot.day_of_week', 2);
+});
+
+it('integrates Mind Mapping schedules end-to-end with PJ claim, temporary room change, admin approval, and re-sync preservation', function (): void {
+    $admin = User::factory()->admin()->create();
+    $student = User::factory()->create([
+        'role' => 'student',
+        'is_active' => true,
+        'email_verified_at' => now(),
+        'profile_completed_at' => now(),
+    ]);
+
+    $building = Building::query()->create(['code' => 'GD-B-E2E', 'name' => 'Gedung B E2E']);
+    $originRoom = Room::query()->create([
+        'building_id' => $building->id,
+        'code' => 'B.02.002-E2E',
+        'short_code' => 'B2.002',
+        'name' => 'Ruang Perkuliahan B2.002',
+        'floor' => 2,
+        'capacity' => 40,
+        'room_type' => 'kelas',
+        'is_schedulable' => true,
+    ]);
+    $targetRoom = Room::query()->create([
+        'building_id' => $building->id,
+        'code' => 'B.02.003-E2E',
+        'short_code' => 'B2.003',
+        'name' => 'Ruang Perkuliahan B2.003',
+        'floor' => 2,
+        'capacity' => 40,
+        'room_type' => 'kelas',
+        'is_schedulable' => true,
+    ]);
+
+    $syncPayload = [
+        'courses' => [
+            [
+                'prodi' => 'RPL',
+                'kode' => 'RL301',
+                'nama' => 'Kualitas, Verifikasi, dan Validasi Perangkat Lunak',
+                'sks' => 3,
+                'semester' => '5',
+                'kelas' => '5A',
+                'kebutuhanRuang' => 'Ruang Kelas Biasa',
+                'statusAntrean' => 'ready',
+                'pjmkToken' => 'RPL3A7K2',
+                'segments' => [
+                    ['day' => 'SENIN', 'room' => 1, 'pos' => 1, 'len' => 3],
+                ],
+            ],
+        ],
+    ];
+
+    $this->actingAs($admin)
+        ->postJson('/api/v1/jadwal/sync', $syncPayload)
+        ->assertOk();
+
+    $mk = MataKuliah::query()
+        ->where('kode', 'RL301')
+        ->where('kelas', '5A')
+        ->firstOrFail();
+
+    $this->actingAs($student)
+        ->postJson('/api/v1/pj/claim-token', ['token' => 'RPL3A7K2'])
+        ->assertCreated();
+
+    $schedulesRes = $this->actingAs($student)
+        ->getJson('/api/v1/pj/my-schedules')
+        ->assertOk()
+        ->assertJsonCount(1, 'data');
+
+    $entryId = (int) $schedulesRes->json('data.0.schedule_entry_id');
+    $requirementId = (int) $schedulesRes->json('data.0.schedule_requirement_id');
+
+    expect(ScheduleEntry::query()->whereKey($entryId)->exists())->toBeTrue();
+    expect(ScheduleRequirement::query()->whereKey($requirementId)->exists())->toBeTrue();
+
+    $targetDate = now()->next('Monday')->toDateString();
+
+    $changeRes = $this->actingAs($student)
+        ->postJson('/api/v1/pj/schedule-changes', [
+            'schedule_entry_id' => $entryId,
+            'change_type' => 'temporary',
+            'target_room_id' => $targetRoom->id,
+            'target_date' => $targetDate,
+            'time_input_mode' => 'manual',
+            'target_start_time' => '13:00',
+            'target_end_time' => '15:30',
+            'reason' => 'Testing PJ pindah sementara',
+        ])
+        ->assertCreated();
+
+    $changeId = (int) $changeRes->json('data.id');
+
+    $this->actingAs($admin)
+        ->postJson("/api/v1/admin/schedule-changes/{$changeId}/review", [
+            'decision' => 'approved',
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.status', 'approved');
+
+    $this->actingAs($student)
+        ->getJson("/api/v1/rooms/{$targetRoom->id}/availability?date={$targetDate}")
+        ->assertOk()
+        ->assertJsonPath('data.blocks.0.course.code', 'RL301')
+        ->assertJsonPath('data.blocks.0.start_time', '13:00')
+        ->assertJsonPath('data.blocks.0.end_time', '15:30');
+
+    $this->actingAs($admin)
+        ->postJson('/api/v1/jadwal/sync', $syncPayload)
+        ->assertOk();
+
+    expect(MataKuliah::query()->find($mk->id)?->pjmk_token)->toBe('RPL3A7K2');
+    expect(PjAssignment::query()->where('user_id', $student->id)->where('mata_kuliah_id', $mk->id)->where('schedule_requirement_id', $requirementId)->exists())->toBeTrue();
+    expect(ScheduleEntry::query()->whereKey($entryId)->exists())->toBeTrue();
+    expect(ScheduleChange::query()->whereKey($changeId)->where('status', 'approved')->exists())->toBeTrue();
+    expect($originRoom->id)->not->toBe($targetRoom->id);
+});
+
+it('syncs approved permanent schedule change back to jadwal_segmen and frees original slot for other PJs', function (): void {
+    $admin = User::factory()->admin()->create();
+    $pjA = User::factory()->create([
+        'role' => 'student',
+        'is_active' => true,
+        'email_verified_at' => now(),
+        'profile_completed_at' => now(),
+    ]);
+    $pjB = User::factory()->create([
+        'role' => 'student',
+        'is_active' => true,
+        'email_verified_at' => now(),
+        'profile_completed_at' => now(),
+    ]);
+
+    $building = Building::query()->create(['code' => 'GD-B-PERM', 'name' => 'Gedung B Perm']);
+    $roomB2002 = Room::query()->create([
+        'building_id' => $building->id,
+        'code' => 'B.02.002-PERM',
+        'short_code' => 'B2.002',
+        'name' => 'Ruang Perkuliahan B2.002',
+        'floor' => 2,
+        'capacity' => 40,
+        'room_type' => 'kelas',
+        'is_bookable' => true,
+        'is_schedulable' => true,
+    ]);
+    $roomB2006 = Room::query()->create([
+        'building_id' => $building->id,
+        'code' => 'B.02.006-PERM',
+        'short_code' => 'B2.006',
+        'name' => 'Ruang Perkuliahan B2.006',
+        'floor' => 2,
+        'capacity' => 40,
+        'room_type' => 'kelas',
+        'is_bookable' => true,
+        'is_schedulable' => true,
+    ]);
+    Room::query()->create([
+        'building_id' => $building->id,
+        'code' => 'B.02.007-PERM',
+        'short_code' => 'B2.007',
+        'name' => 'Ruang Perkuliahan B2.007',
+        'floor' => 2,
+        'capacity' => 40,
+        'room_type' => 'kelas',
+        'is_bookable' => true,
+        'is_schedulable' => true,
+    ]);
+
+    $syncPayload = [
+        'courses' => [
+            [
+                'prodi' => 'RPL',
+                'kode' => 'RL301',
+                'nama' => 'Kualitas Perangkat Lunak',
+                'sks' => 3,
+                'semester' => '5',
+                'kelas' => '5A',
+                'kebutuhanRuang' => 'Ruang Kelas Biasa',
+                'statusAntrean' => 'ready',
+                'pjmkToken' => 'RPL3A7K2',
+                'segments' => [
+                    ['day' => 'SELASA', 'room' => 1, 'pos' => 1, 'len' => 3],
+                ],
+            ],
+            [
+                'prodi' => 'RPL',
+                'kode' => 'RL302',
+                'nama' => 'Arsitektur Perangkat Lunak',
+                'sks' => 3,
+                'semester' => '5',
+                'kelas' => '5B',
+                'kebutuhanRuang' => 'Ruang Kelas Biasa',
+                'statusAntrean' => 'ready',
+                'pjmkToken' => 'RPL3B8M4',
+                'segments' => [
+                    ['day' => 'KAMIS', 'room' => 3, 'pos' => 1, 'len' => 3],
+                ],
+            ],
+        ],
+    ];
+
+    $this->actingAs($admin)
+        ->postJson('/api/v1/jadwal/sync', $syncPayload)
+        ->assertOk();
+
+    $mkA = MataKuliah::query()->where('kode', 'RL301')->where('kelas', '5A')->firstOrFail();
+
+    $this->actingAs($pjA)->postJson('/api/v1/pj/claim-token', ['token' => 'RPL3A7K2'])->assertCreated();
+    $this->actingAs($pjB)->postJson('/api/v1/pj/claim-token', ['token' => 'RPL3B8M4'])->assertCreated();
+
+    $schedulesA = $this->actingAs($pjA)->getJson('/api/v1/pj/my-schedules')->assertOk();
+    $entryIdA = (int) $schedulesA->json('data.0.schedule_entry_id');
+
+    $schedulesB = $this->actingAs($pjB)->getJson('/api/v1/pj/my-schedules')->assertOk();
+    $entryIdB = (int) $schedulesB->json('data.0.schedule_entry_id');
+
+    // PJ A requests permanent move from Selasa (B2.002) to Rabu (B2.006 09:30-12:00)
+    $changeRes = $this->actingAs($pjA)
+        ->postJson('/api/v1/pj/schedule-changes', [
+            'schedule_entry_id' => $entryIdA,
+            'change_type' => 'permanent',
+            'target_room_id' => $roomB2006->id,
+            'target_day_of_week' => 3,
+            'time_input_mode' => 'manual',
+            'target_start_time' => '09:30',
+            'target_end_time' => '12:00',
+            'reason' => 'Pindah permanen ke hari Rabu',
+        ])
+        ->assertCreated();
+
+    $changeIdA = (int) $changeRes->json('data.id');
+
+    // Admin approves PJ A's permanent move
+    $this->actingAs($admin)
+        ->postJson("/api/v1/admin/schedule-changes/{$changeIdA}/review", [
+            'decision' => 'approved',
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.status', 'approved');
+
+    // 1. jadwal_segmen for PJ A's course must reflect Rabu, B2.006 (id 2), pos_awal 4, panjang 3
+    $segA = JadwalSegmen::query()->where('mata_kuliah_id', $mkA->id)->firstOrFail();
+    expect($segA->hari)->toBe('RABU');
+    expect($segA->ruangan_id)->toBe(2);
+    expect($segA->pos_awal)->toBe(4);
+    expect($segA->panjang)->toBe(3);
+
+    // 2. /api/v1/jadwal reflects PJ A's course moved to RABU in B2.006
+    $jadwalRes = $this->actingAs($pjB)->getJson('/api/v1/jadwal')->assertOk();
+    $courseAFromApi = collect($jadwalRes->json('data.scheduled_courses'))
+        ->firstWhere('kode', 'RL301');
+    expect($courseAFromApi)->not->toBeNull();
+    expect($courseAFromApi['segments'][0]['day'])->toBe('RABU');
+    expect($courseAFromApi['segments'][0]['roomKode'])->toBe('B2.006');
+    expect($courseAFromApi['segments'][0]['startTime'])->toBe('09:30');
+    expect($courseAFromApi['segments'][0]['endTime'])->toBe('12:00');
+
+    // 2b. /api/v1/pj/claimed-course-schedule for PJ A immediately reflects RABU in B2.006
+    $this->actingAs($pjA)
+        ->getJson('/api/v1/pj/claimed-course-schedule')
+        ->assertOk()
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.day', 'RABU')
+        ->assertJsonPath('data.0.roomKode', 'B2.006')
+        ->assertJsonPath('data.0.startTime', '09:30')
+        ->assertJsonPath('data.0.endTime', '12:00');
+
+    // 3. Original Tuesday slot in B2.002 is now free
+    $nextTuesday = now()->next('Tuesday')->toDateString();
+    $this->actingAs($pjB)
+        ->getJson("/api/v1/rooms/{$roomB2002->id}/availability?date={$nextTuesday}")
+        ->assertOk()
+        ->assertJsonCount(0, 'data.blocks');
+
+    // 4. New Wednesday slot in B2.006 shows PJ A's course
+    $nextWednesday = now()->next('Wednesday')->toDateString();
+    $this->actingAs($pjB)
+        ->getJson("/api/v1/rooms/{$roomB2006->id}/availability?date={$nextWednesday}")
+        ->assertOk()
+        ->assertJsonCount(1, 'data.blocks')
+        ->assertJsonPath('data.blocks.0.course.code', 'RL301')
+        ->assertJsonPath('data.blocks.0.start_time', '09:30')
+        ->assertJsonPath('data.blocks.0.end_time', '12:00');
+
+    // 5. PJ B can successfully submit a move into PJ A's old Selasa B2.002 07:00-09:30 slot
+    $this->actingAs($pjB)
+        ->postJson('/api/v1/pj/schedule-changes', [
+            'schedule_entry_id' => $entryIdB,
+            'change_type' => 'permanent',
+            'target_room_id' => $roomB2002->id,
+            'target_day_of_week' => 2,
+            'time_input_mode' => 'manual',
+            'target_start_time' => '07:00',
+            'target_end_time' => '09:30',
+            'reason' => 'Menggunakan ruangan bekas PJ A di hari Selasa',
+        ])
+        ->assertCreated()
+        ->assertJsonPath('data.status', 'pending');
+});
+
+it('reflects approved permanent move to non-penjadwalan room in /api/v1/pj/claimed-course-schedule', function (): void {
+    $admin = User::factory()->admin()->create();
+    $pj = User::factory()->create([
+        'role' => 'student',
+        'is_active' => true,
+        'email_verified_at' => now(),
+        'profile_completed_at' => now(),
+    ]);
+
+    $building = Building::query()->create(['code' => 'GD-B-NON', 'name' => 'Gedung B Non']);
+    Room::query()->create([
+        'building_id' => $building->id,
+        'code' => 'B.02.002-NON',
+        'short_code' => 'B2.002',
+        'name' => 'Ruang Perkuliahan B2.002',
+        'floor' => 2,
+        'capacity' => 40,
+        'room_type' => 'kelas',
+        'is_bookable' => true,
+        'is_schedulable' => true,
+    ]);
+    $roomB04000 = Room::query()->create([
+        'building_id' => $building->id,
+        'code' => 'B.04.000',
+        'short_code' => null,
+        'name' => 'Ruang Perkuliahan',
+        'floor' => 4,
+        'capacity' => 40,
+        'room_type' => 'kelas',
+        'is_bookable' => true,
+        'is_schedulable' => true,
+    ]);
+
+    $this->actingAs($admin)
+        ->postJson('/api/v1/jadwal/sync', [
+            'courses' => [
+                [
+                    'prodi' => 'RPL',
+                    'kode' => 'RL301',
+                    'nama' => 'Kualitas, Verifikasi, dan Validasi Perangkat Lunak',
+                    'sks' => 3,
+                    'semester' => '5',
+                    'kelas' => '5A',
+                    'kebutuhanRuang' => 'Ruang Kelas Biasa',
+                    'statusAntrean' => 'ready',
+                    'pjmkToken' => 'RPL3C9N5',
+                    'segments' => [
+                        ['day' => 'SENIN', 'room' => 1, 'pos' => 1, 'len' => 3],
+                    ],
+                ],
+            ],
+        ])
+        ->assertOk();
+
+    $this->actingAs($pj)->postJson('/api/v1/pj/claim-token', ['token' => 'RPL3C9N5'])->assertCreated();
+
+    $entryId = (int) $this->actingAs($pj)
+        ->getJson('/api/v1/pj/my-schedules')
+        ->assertOk()
+        ->json('data.0.schedule_entry_id');
+
+    $changeId = (int) $this->actingAs($pj)
+        ->postJson('/api/v1/pj/schedule-changes', [
+            'schedule_entry_id' => $entryId,
+            'change_type' => 'permanent',
+            'target_room_id' => $roomB04000->id,
+            'target_day_of_week' => 5,
+            'time_input_mode' => 'manual',
+            'target_start_time' => '07:00',
+            'target_end_time' => '09:30',
+            'reason' => 'Pindah ke B.04.000 hari Jumat',
+        ])
+        ->assertCreated()
+        ->json('data.id');
+
+    $this->actingAs($admin)
+        ->postJson("/api/v1/admin/schedule-changes/{$changeId}/review", ['decision' => 'approved'])
+        ->assertOk();
+
+    $this->actingAs($pj)
+        ->getJson('/api/v1/pj/claimed-course-schedule')
+        ->assertOk()
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.day', 'JUMAT')
+        ->assertJsonPath('data.0.roomKode', 'B.04.000')
+        ->assertJsonPath('data.0.timeDisplay', '07:00 - 09:30');
+
+    // Now PJ submits a temporary move from the new permanent Friday slot (B.04.000 07:00-09:30) to 15:30-18:00
+    $nextFriday = now()->next('Friday')->toDateString();
+    $tempRes = $this->actingAs($pj)
+        ->postJson('/api/v1/pj/schedule-changes', [
+            'schedule_entry_id' => $entryId,
+            'change_type' => 'temporary',
+            'target_room_id' => $roomB04000->id,
+            'target_date' => $nextFriday,
+            'time_input_mode' => 'manual',
+            'target_start_time' => '15:30',
+            'target_end_time' => '18:00',
+            'reason' => 'Pindah sementara dari jadwal permanen Jumat',
+        ])
+        ->assertCreated();
+
+    $tempId = (int) $tempRes->json('data.id');
+
+    $historyRes = $this->actingAs($pj)
+        ->getJson('/api/v1/pj/schedule-changes')
+        ->assertOk();
+
+    $tempItem = collect($historyRes->json('data'))->firstWhere('id', $tempId);
+    $permItem = collect($historyRes->json('data'))->firstWhere('id', $changeId);
+
+    expect($tempItem['original_slot']['day_name'])->toBe('Jumat');
+    expect($tempItem['original_slot']['start_time'])->toBe('07:00');
+    expect($tempItem['original_slot']['end_time'])->toBe('09:30');
+    expect($tempItem['original_slot']['room']['code'])->toBe('B.04.000');
+
+    // Prior permanent move still keeps its own original slot (Senin B2.002)
+    expect($permItem['original_slot']['day_name'])->toBe('Senin');
+    expect($permItem['original_slot']['room']['short_code'])->toBe('B2.002');
+
+    // Room availability timeline reflects the prior permanent slot in origin_label
+    $availRes = $this->actingAs($pj)
+        ->getJson("/api/v1/rooms/{$roomB04000->id}/availability?date={$nextFriday}")
+        ->assertOk();
+
+    $pendingBlock = collect($availRes->json('data.blocks'))
+        ->firstWhere('schedule_change_id', $tempId);
+    expect($pendingBlock)->not->toBeNull();
+    expect($pendingBlock['origin_label'])->toBe('Pindahan dari Jumat 07:00–09:30 (B.04.000)');
 });

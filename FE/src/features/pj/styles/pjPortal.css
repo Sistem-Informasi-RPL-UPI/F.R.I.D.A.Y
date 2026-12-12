@@ -350,6 +350,10 @@
   color: var(--color-ink-inverse);
 }
 
+.pj-type-toggle__btn--active:not(:has(.pj-type-toggle__pill)) {
+  background: var(--color-primary);
+}
+
 .pj-type-toggle__pill {
   position: absolute;
   inset: 0;
@@ -528,6 +532,14 @@
   border-radius: var(--radius-lg);
 }
 
+.pj-timeline-scroll {
+  max-height: 540px;
+  overflow-y: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+}
+
 .pj-timeline-track {
   position: relative;
   height: 440px;
@@ -535,6 +547,12 @@
   border-radius: var(--radius-md);
   background: var(--color-surface-muted);
   overflow: hidden;
+}
+
+.pj-timeline-track--24h {
+  height: 768px;
+  border: 0;
+  border-radius: 0;
 }
 
 .pj-timeline-hour {

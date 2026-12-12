@@ -65,6 +65,22 @@ export const scheduleChangeFormSchema = z
       });
     }
 
+    if (data.target_start_time < '07:00') {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Jam mulai perubahan jadwal PJ minimal pukul 07:00.',
+        path: ['target_start_time'],
+      });
+    }
+
+    if (data.target_end_time > '18:00') {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Jam selesai perubahan jadwal PJ maksimal pukul 18:00.',
+        path: ['target_end_time'],
+      });
+    }
+
     if (data.target_end_time <= data.target_start_time) {
       ctx.addIssue({
         code: 'custom',

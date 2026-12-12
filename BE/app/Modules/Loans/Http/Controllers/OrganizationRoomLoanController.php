@@ -85,9 +85,28 @@ class OrganizationRoomLoanController extends Controller
 
     public function store(StoreOrganizationRoomLoanRequest $request): JsonResponse
     {
+        $validated = $request->validated();
+        $roomIds = $validated['room_ids'] ?? null;
+
+        if (is_array($roomIds) && count($roomIds) > 1) {
+            $loans = $this->service->submitBatch(
+                organization: $request->user(),
+                payload: $validated,
+            );
+
+            return response()->json([
+                'data' => RoomLoanResource::collection($loans)->resolve(),
+                'meta' => ['count' => $loans->count()],
+            ], 201);
+        }
+
+        if (is_array($roomIds) && count($roomIds) === 1 && empty($validated['room_id'])) {
+            $validated['room_id'] = $roomIds[0];
+        }
+
         $loan = $this->service->submit(
             organization: $request->user(),
-            payload: $request->validated(),
+            payload: $validated,
         );
 
         return (new RoomLoanResource($loan))

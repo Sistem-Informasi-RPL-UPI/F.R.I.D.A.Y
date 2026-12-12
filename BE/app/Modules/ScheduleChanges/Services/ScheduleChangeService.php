@@ -5,6 +5,7 @@ namespace App\Modules\ScheduleChanges\Services;
 use App\Models\User;
 use App\Modules\Academic\Models\TimeSlot;
 use App\Modules\Facilities\Models\Room;
+use App\Modules\Penjadwalan\Services\PenjadwalanSchedulingBridge;
 use App\Modules\ScheduleChanges\Exceptions\ScheduleChangeDomainException;
 use App\Modules\ScheduleChanges\Models\PjAssignment;
 use App\Modules\ScheduleChanges\Models\ScheduleChange;
@@ -20,6 +21,7 @@ class ScheduleChangeService
     public function __construct(
         private readonly RoomAvailabilityService $availabilityService,
         private readonly BusinessDayCalculator $businessDayCalculator,
+        private readonly PenjadwalanSchedulingBridge $penjadwalanBridge,
     ) {}
 
     /**
@@ -557,6 +559,10 @@ class ScheduleChangeService
                 }
 
                 $lockedChange->update($updateData);
+
+                if ($lockedChange->change_type === ScheduleChange::TYPE_PERMANENT) {
+                    $this->penjadwalanBridge->applyApprovedPermanentChange($lockedChange);
+                }
             } else {
                 $lockedChange->update([
                     'status' => ScheduleChange::STATUS_REJECTED,
@@ -722,9 +728,9 @@ class ScheduleChangeService
             }
 
             foreach ($slots as $index => $slot) {
-                if (! $slot->is_active || $slot->is_break || $slot->day_of_week !== $targetDayOfWeek) {
+                if (! $slot->is_active || $slot->day_of_week !== $targetDayOfWeek) {
                     throw new ScheduleChangeDomainException(
-                        'Blok waktu harus aktif, bukan jam istirahat, dan sesuai hari tujuan.',
+                        'Blok waktu harus aktif dan sesuai hari tujuan.',
                         'invalid_time_slots',
                         422,
                     );
@@ -742,6 +748,14 @@ class ScheduleChangeService
             $startTime = $this->availabilityService->normalizeTime((string) $slots->first()->start_time);
             $endTime = $this->availabilityService->normalizeTime((string) $slots->last()->end_time);
 
+            if ($startTime < '07:00:00' || $endTime > '18:00:00') {
+                throw new ScheduleChangeDomainException(
+                    'Rentang jam perubahan jadwal PJ harus antara 07:00 hingga 18:00.',
+                    'invalid_time_range',
+                    422,
+                );
+            }
+
             return [$startTime, $endTime, ScheduleChange::MODE_SLOT];
         }
 
@@ -752,6 +766,14 @@ class ScheduleChangeService
         if ($startTime >= $endTime) {
             throw new ScheduleChangeDomainException(
                 'Jam selesai harus lebih besar dari jam mulai.',
+                'invalid_time_range',
+                422,
+            );
+        }
+
+        if ($startTime < '07:00:00' || $endTime > '18:00:00') {
+            throw new ScheduleChangeDomainException(
+                'Rentang jam perubahan jadwal PJ harus antara 07:00 hingga 18:00.',
                 'invalid_time_range',
                 422,
             );
