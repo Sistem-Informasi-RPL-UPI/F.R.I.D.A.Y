@@ -7,6 +7,7 @@ export interface MahasiswaLayoutProps {
   avatarUrl?: string | null;
   onLogout?: () => void;
   rolePrefix?: 'pj' | 'organisasi';
+  showAdminSwitch?: boolean;
 }
 
 export function MahasiswaLayout({
@@ -15,6 +16,7 @@ export function MahasiswaLayout({
   avatarUrl,
   onLogout,
   rolePrefix = 'pj',
+  showAdminSwitch = false,
 }: MahasiswaLayoutProps) {
   const location = useLocation();
 
@@ -64,12 +66,13 @@ export function MahasiswaLayout({
           </div>
 
           <div className="mhs-header__right">
-            <Link to="/organisasi/ruangan" className="mhs-header__admin-link">
-              <span className="mhs-header__admin-badge">Portal Organisasi</span>
-            </Link>
-            <Link to="/admin/dashboard" className="mhs-header__admin-link">
-              <span className="mhs-header__admin-badge">Area Admin Jadwal</span>
-            </Link>
+            {showAdminSwitch ? (
+              <Link to="/admin/dashboard" className="mhs-header__admin-link">
+                <span className="mhs-header__admin-badge">
+                  Area Admin Jadwal
+                </span>
+              </Link>
+            ) : null}
 
             {/* User Profile Pill */}
             <div className="mhs-header__profile">

@@ -149,10 +149,17 @@ export function AdminLayout({
   const isSettingsRoute = location.pathname.startsWith('/admin/pengaturan/');
 
   // Dedicated Admin Sidebar menus with Kelola Dosen and Daftar Mata Kuliah separated as standalone menus
+  const dashboardLabel =
+    userRole === 'arsip'
+      ? 'Dashboard Arsip'
+      : userRole === 'sarpras'
+        ? 'Dashboard Sarpras'
+        : 'Dashboard Admin';
+
   const allAdminSidebarMenus: AdminSidebarMenuItem[] = [
     {
       to: '/admin/dashboard',
-      label: 'Dashboard Admin',
+      label: dashboardLabel,
       Icon: LayoutGrid,
       end: true,
       arsipVisible: true,
@@ -191,7 +198,6 @@ export function AdminLayout({
       to: '/admin/peminjaman-barang',
       label: 'Kelola Peminjaman Barang',
       Icon: Package,
-      badge: '1',
     },
     {
       to: '/admin/peminjaman-ruangan',
@@ -211,7 +217,6 @@ export function AdminLayout({
       to: '/admin/notifikasi',
       label: 'Notifikasi/Log Aktivitas',
       Icon: Bell,
-      badge: '2',
       arsipVisible: true,
     },
     {
@@ -241,8 +246,22 @@ export function AdminLayout({
         ? allAdminSidebarMenus.filter((item) => !item.superAdminOnly)
         : allAdminSidebarMenus;
 
+  const dashboardPageTitle =
+    userRole === 'arsip'
+      ? 'Dashboard Bagian Arsip'
+      : userRole === 'sarpras'
+        ? 'Dashboard Petugas Sarpras'
+        : 'Dashboard Admin Akademik';
+
+  const sidebarSubtitle =
+    userRole === 'arsip'
+      ? 'Bagian Arsip Digital'
+      : userRole === 'sarpras'
+        ? 'Sarana & Prasarana'
+        : 'Admin Akademik RPL';
+
   const adminPageTitles: Record<string, string> = {
-    '/admin/dashboard': 'Dashboard Admin Akademik',
+    '/admin/dashboard': dashboardPageTitle,
     '/admin/dosen': 'Master Data & Kelola Dosen',
     '/admin/daftar-mata-kuliah': 'Rekap Daftar Mata Kuliah',
     '/admin/persetujuan-jadwal': 'Persetujuan Perubahan Jadwal & Gabung Kelas',
@@ -291,7 +310,7 @@ export function AdminLayout({
                 <div className="mhs-sidebar__brand-text">
                   <h1 className="mhs-sidebar__brand-title">FRIDAY</h1>
                   <p className="mhs-sidebar__brand-subtitle">
-                    Admin Akademik RPL
+                    {sidebarSubtitle}
                   </p>
                 </div>
               )}
@@ -401,12 +420,14 @@ export function AdminLayout({
           </div>
 
           <div className="mhs-header__right">
-            <Link to="/pj" className="mhs-header__admin-link">
-              <span className="mhs-header__admin-badge">
-                <GraduationCap size={15} strokeWidth={2} aria-hidden="true" />{' '}
-                Lihat Portal Mahasiswa
-              </span>
-            </Link>
+            {userRole !== 'arsip' ? (
+              <Link to="/pj" className="mhs-header__admin-link">
+                <span className="mhs-header__admin-badge">
+                  <GraduationCap size={15} strokeWidth={2} aria-hidden="true" />{' '}
+                  Lihat Portal Mahasiswa
+                </span>
+              </Link>
+            ) : null}
 
             <button
               type="button"
