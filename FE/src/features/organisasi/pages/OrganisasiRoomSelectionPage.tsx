@@ -420,10 +420,8 @@ export function OrganisasiRoomSelectionPage() {
   }, [itemAvailabilityQuery.data]);
 
   const filteredItemOptions = useMemo(() => {
-    const chosenIds = new Set(selectedItems.map((i) => i.item_id));
     const keyword = itemSearch.trim().toLowerCase();
     return (itemAvailabilityQuery.data ?? []).filter((entry) => {
-      if (chosenIds.has(entry.id)) return false;
       if (!keyword) return true;
       return (
         entry.name.toLowerCase().includes(keyword) ||
@@ -431,7 +429,7 @@ export function OrganisasiRoomSelectionPage() {
         entry.category.toLowerCase().includes(keyword)
       );
     });
-  }, [itemAvailabilityQuery.data, selectedItems, itemSearch]);
+  }, [itemAvailabilityQuery.data, itemSearch]);
 
   const roomCapacityForForm =
     needsRoom && selectedRoom ? selectedRoom.capacity : null;
@@ -2205,16 +2203,18 @@ function ItemSelectionSection({
               onChange={(e) => onPickerItemChange(e.target.value)}
             >
               <option value="">-- Pilih barang tersedia --</option>
-              {filteredOptions.map((entry) => (
-                <option
-                  key={entry.id}
-                  value={entry.id}
-                  disabled={entry.available_quantity < 1}
-                >
-                  {entry.name} ({entry.code}) • Tersedia:{' '}
-                  {entry.available_quantity}/{entry.total_stock}
-                </option>
-              ))}
+              {filteredOptions
+                .filter((entry) => !selectedQtyMap.has(entry.id))
+                .map((entry) => (
+                  <option
+                    key={entry.id}
+                    value={entry.id}
+                    disabled={entry.available_quantity < 1}
+                  >
+                    {entry.name} ({entry.code}) • Tersedia:{' '}
+                    {entry.available_quantity}/{entry.total_stock}
+                  </option>
+                ))}
             </select>
 
             <Input
