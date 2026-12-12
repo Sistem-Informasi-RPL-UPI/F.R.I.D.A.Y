@@ -1,13 +1,14 @@
 import {
   Cable,
   Camera,
+  Package,
   PlugZap,
   Projector,
   Speaker,
   Video,
   type LucideIcon,
 } from 'lucide-react';
-import type { LoanItemId } from '../data/peminjamanBarang';
+import type { LoanItemId } from '@/shared/item-loans/demoData';
 
 const ITEM_ICON_MAP: Record<LoanItemId, LucideIcon> = {
   hdmi: Cable,
@@ -19,11 +20,11 @@ const ITEM_ICON_MAP: Record<LoanItemId, LucideIcon> = {
 };
 
 export interface LoanItemIconProps {
-  itemId: LoanItemId;
+  itemId?: LoanItemId;
   size?: number;
 }
 
 export function LoanItemIcon({ itemId, size = 22 }: LoanItemIconProps) {
-  const Icon = ITEM_ICON_MAP[itemId];
+  const Icon = itemId ? ITEM_ICON_MAP[itemId] : Package;
   return <Icon size={size} strokeWidth={1.9} aria-hidden="true" />;
 }

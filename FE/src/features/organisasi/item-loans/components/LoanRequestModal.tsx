@@ -1,6 +1,6 @@
 import type { FormEvent } from 'react';
 import { X } from 'lucide-react';
-import { Alert, Badge, FormField, Input, PillButton } from '../../../shared/ui';
+import { Alert, Badge, FormField, Input, PillButton } from '@/shared/ui';
 import {
   getBorrowerLabel,
   getPurposeCategory,
@@ -9,7 +9,7 @@ import {
   type LoanFormValues,
   type LoanItem,
   type LoanItemId,
-} from '../data/peminjamanBarang';
+} from '@/shared/item-loans/demoData';
 import { LoanFormFieldsKegiatan } from './LoanFormFieldsKegiatan';
 import { LoanFormFieldsKuliah } from './LoanFormFieldsKuliah';
 import { LoanItemIcon } from './LoanItemIcon';

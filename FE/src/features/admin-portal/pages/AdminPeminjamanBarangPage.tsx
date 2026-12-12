@@ -11,7 +11,7 @@ import {
   type ItemLoanRecord,
   type ItemLoanStatus,
   type LoanItem,
-} from '../../mahasiswa/data/peminjamanBarang';
+} from '@/shared/item-loans/demoData';
 
 function WritingHandIcon() {
   return (

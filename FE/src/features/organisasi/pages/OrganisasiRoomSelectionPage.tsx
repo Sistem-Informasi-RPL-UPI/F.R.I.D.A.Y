@@ -15,11 +15,8 @@ import {
   Layers,
   Loader2,
   MapPin,
-  Minus,
   Package,
-  Plus,
   Search,
-  Trash2,
   UserCheck,
   Users,
   X,
@@ -80,6 +77,10 @@ import {
 } from '../api/organisasiApi';
 import { OrgActivityCalendar } from '../components/OrgActivityCalendar';
 import {
+  ItemSelectionSection,
+  type SelectedLoanItemState,
+} from '../item-loans/components/ItemSelectionSection';
+import {
   createOrganizationBookingSchema,
   type OrganizationBookingFormValues,
 } from '../schemas/organisasiRoomLoanSchema';
@@ -89,11 +90,7 @@ type WizardStep = 1 | 2 | 3;
 type FacilityMode = 'room_and_items' | 'room_only' | 'items_only';
 type RoomSubStep = 'building' | 'room' | 'schedule';
 
-interface SelectedLoanItemState {
-  item_id: number;
-  quantity: number;
-}
-
+const DEFAULT_BOOKING_TIME = { start: '09:00', end: '11:00', error: null };
 const EMPTY_ROOMS: BookableRoom[] = [];
 const EMPTY_OCCUPIED_ROOMS = new Set<number>();
 
@@ -174,15 +171,15 @@ export function OrganisasiRoomSelectionPage() {
   // Waktu kegiatan & barang
   const [timeInputMode, setTimeInputMode] = useState<'slot' | 'manual'>('slot');
   const [selectedSlotIds, setSelectedSlotIds] = useState<number[]>([]);
-  const [manualStartTime, setManualStartTime] = useState<string>('09:00');
-  const [manualEndTime, setManualEndTime] = useState<string>('11:00');
+  const [manualStartTime, setManualStartTime] = useState(
+    DEFAULT_BOOKING_TIME.start,
+  );
+  const [manualEndTime, setManualEndTime] = useState(DEFAULT_BOOKING_TIME.end);
 
   const [selectedItems, setSelectedItems] = useState<SelectedLoanItemState[]>(
     [],
   );
   const [itemSearch, setItemSearch] = useState<string>('');
-  const [pickerItemId, setPickerItemId] = useState<string>('');
-  const [pickerQty, setPickerQty] = useState<number>(1);
   const [selectionError, setSelectionError] = useState<string | null>(null);
   const [submitServerError, setSubmitServerError] = useState<string | null>(
     null,
@@ -336,6 +333,8 @@ export function OrganisasiRoomSelectionPage() {
     : 'manual';
 
   const effectiveTimeRange = useMemo(() => {
+    if (!needsRoom) return DEFAULT_BOOKING_TIME;
+
     if (effectiveTimeInputMode === 'slot') {
       const derived = deriveTimeRangeFromSlots(selectedSlotIds, timeSlots);
       return derived.valid
@@ -351,6 +350,7 @@ export function OrganisasiRoomSelectionPage() {
           : null,
     };
   }, [
+    needsRoom,
     effectiveTimeInputMode,
     selectedSlotIds,
     timeSlots,
@@ -471,9 +471,6 @@ export function OrganisasiRoomSelectionPage() {
     if (nextMode === 'room_only') {
       setSelectedItems([]);
     }
-    if (nextMode === 'items_only') {
-      setTimeInputMode('manual');
-    }
   }
 
   function handleSelectBuilding(buildingId: BookableBuildingId) {
@@ -532,27 +529,14 @@ export function OrganisasiRoomSelectionPage() {
     setSelectionError(null);
   }
 
-  function handleAddItem(itemIdToAdd?: number, qtyToAdd?: number) {
-    const id = itemIdToAdd ?? Number(pickerItemId);
-    if (!id) return;
-    const entry = itemAvailabilityMap.get(id);
-    const maxAvail = entry ? entry.available_quantity : 99;
-    if (maxAvail < 1) {
-      setSelectionError(
-        `Stok "${entry?.name ?? 'Barang'}" pada rentang waktu ini sedang kosong.`,
-      );
-      return;
-    }
-    const clampedQty = Math.max(
-      1,
-      Math.min(qtyToAdd ?? (pickerQty || 1), maxAvail),
-    );
+  function handleAddItem(itemId: number) {
+    const entry = itemAvailabilityMap.get(itemId);
+    if (!entry || entry.available_quantity < 1) return;
+
     setSelectedItems((prev) => {
-      if (prev.some((p) => p.item_id === id)) return prev;
-      return [...prev, { item_id: id, quantity: clampedQty }];
+      if (prev.some((item) => item.item_id === itemId)) return prev;
+      return [...prev, { item_id: itemId, quantity: 1 }];
     });
-    setPickerItemId('');
-    setPickerQty(1);
     setSelectionError(null);
   }
 
@@ -732,10 +716,10 @@ export function OrganisasiRoomSelectionPage() {
           : null;
   const facilitySteps = needsRoom
     ? ['Gedung', 'Ruangan', needsItems ? 'Jam & perlengkapan' : 'Jam ruangan']
-    : ['Jam pemakaian', 'Barang'];
+    : ['Barang'];
   const activeFacilityStep = needsRoom
     ? (['building', 'room', 'schedule'] as const).indexOf(roomSubStep)
-    : Number(hasValidRange);
+    : 0;
 
   return (
     <div className="org-page org-booking">
@@ -1553,17 +1537,12 @@ export function OrganisasiRoomSelectionPage() {
                     <ItemSelectionSection
                       hasValidRange={hasValidRange}
                       isLoading={itemAvailabilityQuery.isLoading}
+                      isError={itemAvailabilityQuery.isError}
+                      onRetry={() => void itemAvailabilityQuery.refetch()}
                       itemSearch={itemSearch}
                       onItemSearchChange={setItemSearch}
                       filteredOptions={filteredItemOptions}
                       itemAvailabilityMap={itemAvailabilityMap}
-                      pickerItemId={pickerItemId}
-                      onPickerItemChange={(val) => {
-                        setPickerItemId(val);
-                        setPickerQty(1);
-                      }}
-                      pickerQty={pickerQty}
-                      onPickerQtyChange={setPickerQty}
                       selectedItems={selectedItems}
                       onAddItem={handleAddItem}
                       onUpdateQty={handleUpdateItemQty}
@@ -1609,137 +1588,44 @@ export function OrganisasiRoomSelectionPage() {
 
         {/* STEP 2 (MODE BARANG SAJA) */}
         {wizardStep === 2 && !needsRoom && (
-          <Card>
-            <div className="org-step2-time-and-items">
-              <div className="rmb-results-context">
-                <div className="rmb-results-context__info">
-                  <Badge tone="primary">Peminjaman Barang Saja</Badge>
-                  <h4 className="rmb-results-context__title">
-                    Cek Ketersediaan Barang &amp; Tentukan Waktu
-                  </h4>
-                  <p className="rmb-results-context__desc">
-                    Tentukan tanggal dan jam pemakaian untuk mengecek sisa stok
-                    inventaris secara real-time.
-                  </p>
-                </div>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setWizardStep(1)}
-                >
-                  <ArrowLeft size={14} aria-hidden="true" />
-                  <span>Ganti Jenis Peminjaman</span>
-                </Button>
-              </div>
-
-              <div className="org-time-head">
-                <span className="org-section-title">
-                  Jadwal Pemakaian Barang
-                </span>
-                <span
-                  className={clsx(
-                    'org-time-summary-pill',
-                    hasValidRange && 'org-time-summary-pill--ready',
-                  )}
-                >
-                  <Clock size={14} aria-hidden="true" />
-                  <span>
-                    {hasValidRange
-                      ? `${effectiveTimeRange.start} – ${effectiveTimeRange.end}`
-                      : 'Jam belum dipilih'}
-                  </span>
-                </span>
-              </div>
-
-              <div className="org-form-grid org-form-grid--3">
-                <FormField id="org-items-date" label="Tanggal Peminjaman">
-                  <Input
-                    id="org-items-date"
-                    type="date"
-                    min={getTodayIsoDate()}
-                    value={bookingDate}
-                    onChange={(e) => setBookingDate(e.target.value)}
-                  />
-                </FormField>
-
-                <FormField id="org-items-start" label="Jam Mulai (HH:MM)">
-                  <Input
-                    id="org-items-start"
-                    type="time"
-                    value={manualStartTime}
-                    onChange={(e) => {
-                      setManualStartTime(e.target.value);
-                      setSelectionError(null);
-                    }}
-                  />
-                </FormField>
-
-                <FormField id="org-items-end" label="Jam Selesai (HH:MM)">
-                  <Input
-                    id="org-items-end"
-                    type="time"
-                    value={manualEndTime}
-                    onChange={(e) => {
-                      setManualEndTime(e.target.value);
-                      setSelectionError(null);
-                    }}
-                  />
-                </FormField>
-              </div>
-
-              {effectiveTimeRange.error && (
-                <Alert tone="warning">{effectiveTimeRange.error}</Alert>
-              )}
-
-              <ItemSelectionSection
-                hasValidRange={hasValidRange}
-                isLoading={itemAvailabilityQuery.isLoading}
-                itemSearch={itemSearch}
-                onItemSearchChange={setItemSearch}
-                filteredOptions={filteredItemOptions}
-                itemAvailabilityMap={itemAvailabilityMap}
-                pickerItemId={pickerItemId}
-                onPickerItemChange={(val) => {
-                  setPickerItemId(val);
-                  setPickerQty(1);
-                }}
-                pickerQty={pickerQty}
-                onPickerQtyChange={setPickerQty}
-                selectedItems={selectedItems}
-                onAddItem={handleAddItem}
-                onUpdateQty={handleUpdateItemQty}
-                onRemoveItem={handleRemoveItem}
-                required
-              />
-
-              {selectionError && <Alert tone="danger">{selectionError}</Alert>}
-
-              <div className="org-action-box__footer org-action-box__footer--split">
+          <ItemSelectionSection
+            hasValidRange={hasValidRange}
+            isLoading={itemAvailabilityQuery.isLoading}
+            isError={itemAvailabilityQuery.isError}
+            onRetry={() => void itemAvailabilityQuery.refetch()}
+            itemSearch={itemSearch}
+            onItemSearchChange={setItemSearch}
+            filteredOptions={filteredItemOptions}
+            itemAvailabilityMap={itemAvailabilityMap}
+            selectedItems={selectedItems}
+            onAddItem={handleAddItem}
+            onUpdateQty={handleUpdateItemQty}
+            onRemoveItem={handleRemoveItem}
+            required
+            basketAction={
+              <>
                 <Button
                   type="button"
-                  variant="outline"
-                  onClick={() => setWizardStep(1)}
+                  variant="primary"
+                  disabled={
+                    !canEnterStep3 ||
+                    itemAvailabilityQuery.isLoading ||
+                    itemAvailabilityQuery.isError
+                  }
+                  onClick={handleProceedToConfirmation}
                 >
-                  <ArrowLeft size={14} aria-hidden="true" />
-                  <span>Kembali ke Kalender</span>
+                  Lanjut ke konfirmasi
+                  <ArrowRight size={15} aria-hidden="true" />
                 </Button>
-                <div className="org-action-box__footer-right">
-                  {!canEnterStep3 && step3BlockerHint && (
-                    <span className="org-footer-hint">{step3BlockerHint}</span>
-                  )}
-                  <Button
-                    type="button"
-                    variant="primary"
-                    disabled={!canEnterStep3}
-                    onClick={handleProceedToConfirmation}
-                  >
-                    <span>Lanjut Konfirmasi Pengajuan</span>
-                    <ArrowRight size={15} aria-hidden="true" />
-                  </Button>
-                </div>
-              </div>
-            </div>
-          </Card>
+                {!canEnterStep3 && step3BlockerHint && (
+                  <span className="org-footer-hint">{step3BlockerHint}</span>
+                )}
+                {selectionError && (
+                  <Alert tone="danger">{selectionError}</Alert>
+                )}
+              </>
+            }
+          />
         )}
 
         {/* STEP 3: DETAIL KEGIATAN, DATA OTOMATIS PROFIL & SIMPAN */}
@@ -2031,316 +1917,5 @@ export function OrganisasiRoomSelectionPage() {
         )}
       </motion.div>
     </div>
-  );
-}
-
-interface ItemSelectionSectionProps {
-  hasValidRange: boolean;
-  isLoading: boolean;
-  itemSearch: string;
-  onItemSearchChange: (val: string) => void;
-  filteredOptions: ItemAvailabilityEntry[];
-  itemAvailabilityMap: Map<number, ItemAvailabilityEntry>;
-  pickerItemId: string;
-  onPickerItemChange: (val: string) => void;
-  pickerQty: number;
-  onPickerQtyChange: (qty: number) => void;
-  selectedItems: SelectedLoanItemState[];
-  onAddItem: (itemId?: number, qty?: number) => void;
-  onUpdateQty: (itemId: number, qty: number) => void;
-  onRemoveItem: (itemId: number) => void;
-  required: boolean;
-}
-
-function ItemSelectionSection({
-  hasValidRange,
-  isLoading,
-  itemSearch,
-  onItemSearchChange,
-  filteredOptions,
-  itemAvailabilityMap,
-  pickerItemId,
-  onPickerItemChange,
-  pickerQty,
-  onPickerQtyChange,
-  selectedItems,
-  onAddItem,
-  onUpdateQty,
-  onRemoveItem,
-  required,
-}: ItemSelectionSectionProps) {
-  const selectedQtyMap = new Map(
-    selectedItems.map((item) => [item.item_id, item.quantity]),
-  );
-  const totalUnits = selectedItems.reduce(
-    (sum, item) => sum + item.quantity,
-    0,
-  );
-
-  return (
-    <section
-      className="org-item-picker-box"
-      aria-label="Pemilihan Barang dan Cek Ketersediaan"
-    >
-      <div className="org-item-picker-box__head">
-        <span className="org-item-picker-box__title">
-          <Package size={16} aria-hidden="true" />
-          <span>
-            Barang yang Dipinjam {required ? '(Wajib min. 1)' : '(Opsional)'}
-          </span>
-        </span>
-        {hasValidRange && isLoading && (
-          <span className="org-muted-text">Mengecek stok waktu ini...</span>
-        )}
-      </div>
-
-      {!hasValidRange ? (
-        <p className="org-muted-text">
-          Pilih tanggal dan rentang jam yang valid terlebih dahulu untuk melihat
-          ketersediaan stok barang.
-        </p>
-      ) : (
-        <>
-          <div className="org-item-picker-controls">
-            <div
-              className="rmb-search-wrap"
-              style={{ minWidth: '200px', flex: '1 1 220px' }}
-            >
-              <Search
-                size={15}
-                className="rmb-search-wrap__icon"
-                aria-hidden="true"
-              />
-              <Input
-                aria-label="Cari barang tersedia"
-                placeholder="Cari nama atau kode barang..."
-                value={itemSearch}
-                onChange={(e) => onItemSearchChange(e.target.value)}
-                className="rmb-search-input"
-              />
-            </div>
-
-            <select
-              aria-label="Pilih barang"
-              className="org-select-input"
-              value={pickerItemId}
-              onChange={(e) => onPickerItemChange(e.target.value)}
-            >
-              <option value="">-- Pilih barang tersedia --</option>
-              {filteredOptions
-                .filter((entry) => !selectedQtyMap.has(entry.id))
-                .map((entry) => (
-                  <option
-                    key={entry.id}
-                    value={entry.id}
-                    disabled={entry.available_quantity < 1}
-                  >
-                    {entry.name} ({entry.code}) • Tersedia:{' '}
-                    {entry.available_quantity}/{entry.total_stock}
-                  </option>
-                ))}
-            </select>
-
-            <Input
-              type="number"
-              aria-label="Jumlah barang"
-              min={1}
-              max={
-                pickerItemId
-                  ? Math.max(
-                      1,
-                      itemAvailabilityMap.get(Number(pickerItemId))
-                        ?.available_quantity ?? 1,
-                    )
-                  : 100
-              }
-              value={pickerQty}
-              onChange={(e) => onPickerQtyChange(Number(e.target.value))}
-              style={{ width: '92px' }}
-            />
-
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={!pickerItemId}
-              onClick={() => onAddItem()}
-            >
-              <Plus size={14} aria-hidden="true" />
-              <span>Tambah</span>
-            </Button>
-          </div>
-
-          {!isLoading &&
-            itemAvailabilityMap.size > 0 &&
-            filteredOptions.length === 0 && (
-              <p className="org-muted-text" role="status">
-                Tidak ada barang yang cocok. Coba nama atau kode lain.
-              </p>
-            )}
-
-          {filteredOptions.length > 0 && (
-            <div className="org-item-catalog-grid">
-              {filteredOptions.map((entry) => {
-                const selectedQty = selectedQtyMap.get(entry.id) ?? 0;
-                const isSelected = selectedQty > 0;
-                return (
-                  <div
-                    key={entry.id}
-                    className={clsx(
-                      'org-item-catalog-card',
-                      isSelected && 'org-item-catalog-card--selected',
-                    )}
-                  >
-                    <div className="org-item-catalog-card__info">
-                      <strong>{entry.name}</strong>
-                      <span className="org-muted-text">
-                        <span className="org-mono">{entry.code}</span> •{' '}
-                        {entry.category}
-                      </span>
-                    </div>
-                    <div className="org-item-catalog-card__actions">
-                      <Badge
-                        tone={
-                          entry.available_quantity > 0 ? 'success' : 'secondary'
-                        }
-                      >
-                        Sisa {entry.available_quantity}/{entry.total_stock}
-                      </Badge>
-                      {isSelected ? (
-                        <div
-                          className="org-inline-qty"
-                          role="group"
-                          aria-label={`Atur jumlah ${entry.name}`}
-                        >
-                          <button
-                            type="button"
-                            className="org-inline-qty__btn"
-                            aria-label={`Kurangi ${entry.name}`}
-                            onClick={() =>
-                              selectedQty <= 1
-                                ? onRemoveItem(entry.id)
-                                : onUpdateQty(entry.id, selectedQty - 1)
-                            }
-                          >
-                            <Minus size={13} aria-hidden="true" />
-                          </button>
-                          <span className="org-inline-qty__val">
-                            {selectedQty}
-                          </span>
-                          <button
-                            type="button"
-                            className="org-inline-qty__btn"
-                            aria-label={`Tambah ${entry.name}`}
-                            disabled={selectedQty >= entry.available_quantity}
-                            onClick={() =>
-                              onUpdateQty(entry.id, selectedQty + 1)
-                            }
-                          >
-                            <Plus size={13} aria-hidden="true" />
-                          </button>
-                        </div>
-                      ) : (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          disabled={entry.available_quantity < 1}
-                          onClick={() => onAddItem(entry.id, 1)}
-                        >
-                          <Plus size={13} aria-hidden="true" />
-                          <span>Pilih</span>
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-          {selectedItems.length > 0 && (
-            <div className="org-selected-items-box">
-              <div className="org-selected-items-box__head">
-                <strong>Barang Dipilih</strong>
-                <Badge tone="primary">
-                  {selectedItems.length} jenis · {totalUnits} unit
-                </Badge>
-              </div>
-              <div className="org-selected-items-list">
-                {selectedItems.map((sel) => {
-                  const meta = itemAvailabilityMap.get(sel.item_id);
-                  const availQty = meta?.available_quantity ?? sel.quantity;
-                  return (
-                    <div key={sel.item_id} className="org-selected-item-row">
-                      <div className="org-selected-item-row__info">
-                        <strong>
-                          {meta?.name ?? `Barang #${sel.item_id}`}
-                        </strong>
-                        <span className="org-muted-text">
-                          Stok waktu ini: {availQty} unit
-                        </span>
-                      </div>
-                      <div className="org-selected-item-row__actions">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          aria-label={`Kurangi jumlah ${meta?.name ?? 'barang'}`}
-                          onClick={() =>
-                            sel.quantity <= 1
-                              ? onRemoveItem(sel.item_id)
-                              : onUpdateQty(sel.item_id, sel.quantity - 1)
-                          }
-                        >
-                          <Minus size={13} aria-hidden="true" />
-                        </Button>
-                        <Input
-                          type="number"
-                          aria-label={`Jumlah ${meta?.name ?? 'barang'}`}
-                          min={1}
-                          max={Math.max(1, availQty)}
-                          value={sel.quantity}
-                          onChange={(e) =>
-                            onUpdateQty(sel.item_id, Number(e.target.value))
-                          }
-                          style={{ width: '76px' }}
-                        />
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          aria-label={`Tambah jumlah ${meta?.name ?? 'barang'}`}
-                          disabled={sel.quantity >= availQty}
-                          onClick={() =>
-                            onUpdateQty(sel.item_id, sel.quantity + 1)
-                          }
-                        >
-                          <Plus size={13} aria-hidden="true" />
-                        </Button>
-                        <Badge
-                          tone={sel.quantity <= availQty ? 'success' : 'danger'}
-                        >
-                          {sel.quantity} unit
-                        </Badge>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          aria-label={`Hapus ${meta?.name ?? 'barang'}`}
-                          onClick={() => onRemoveItem(sel.item_id)}
-                        >
-                          <Trash2 size={14} aria-hidden="true" />
-                        </Button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </>
-      )}
-    </section>
   );
 }

@@ -1,4 +1,4 @@
-import type { BadgeTone } from '../../../shared/ui';
+import type { BadgeTone } from '../ui';
 
 export type BorrowerType = 'pj_mahasiswa' | 'organisasi_mahasiswa';
 export type LoanPurposeCategory = 'kuliah' | 'kegiatan';

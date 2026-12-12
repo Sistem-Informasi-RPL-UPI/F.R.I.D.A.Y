@@ -16,7 +16,7 @@ import {
   type LoanFormValues,
   type LoanItem,
   type LoanItemId,
-} from '../data/peminjamanBarang';
+} from '@/shared/item-loans/demoData';
 
 export interface PageFeedback {
   tone: 'success' | 'info';

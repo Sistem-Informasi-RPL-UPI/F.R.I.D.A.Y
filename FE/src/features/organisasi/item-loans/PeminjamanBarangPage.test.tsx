@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { BorrowerType } from './data/peminjamanBarang';
+import type { BorrowerType } from '@/shared/item-loans/demoData';
 import { PeminjamanBarangPage } from './pages/PeminjamanBarangPage';
 
 function renderPage(verifiedRole?: BorrowerType) {

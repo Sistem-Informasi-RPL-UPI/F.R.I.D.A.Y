@@ -1,11 +1,11 @@
 import { ArrowRight } from 'lucide-react';
-import { Badge, Card, PillButton } from '../../../shared/ui';
+import { Badge, Card, PillButton } from '@/shared/ui';
 import {
   getBorrowerLabel,
   type BorrowerType,
   type LoanItem,
   type LoanItemId,
-} from '../data/peminjamanBarang';
+} from '@/shared/item-loans/demoData';
 import { LoanItemIcon } from './LoanItemIcon';
 
 export interface LoanItemCatalogProps {

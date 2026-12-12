@@ -1,4 +1,4 @@
-import { Badge, Card, PillButton } from '../../../shared/ui';
+import { Badge, Card, PillButton } from '@/shared/ui';
 import {
   getBorrowerLabel,
   getPurposeCategory,
@@ -6,7 +6,7 @@ import {
   getStatusMeta,
   type BorrowerType,
   type ItemLoanRecord,
-} from '../data/peminjamanBarang';
+} from '@/shared/item-loans/demoData';
 
 export interface LoanRecordsTableProps {
   records: readonly ItemLoanRecord[];

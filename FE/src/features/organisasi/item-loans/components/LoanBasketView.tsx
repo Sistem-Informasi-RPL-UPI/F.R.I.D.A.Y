@@ -6,8 +6,8 @@ import {
   ShoppingBasket,
   Trash2,
 } from 'lucide-react';
-import { Badge, Card, PillButton } from '../../../shared/ui';
-import type { BorrowerType } from '../data/peminjamanBarang';
+import { Badge, Card, PillButton } from '@/shared/ui';
+import type { BorrowerType } from '@/shared/item-loans/demoData';
 import { useLoanBasket } from '../hooks/useLoanBasket';
 import { LoanBasketDetailModal } from './LoanBasketDetailModal';
 import { LoanBasketSuccessModal } from './LoanBasketSuccessModal';

@@ -1,5 +1,5 @@
 import { Check } from 'lucide-react';
-import { Badge, PillButton } from '../../../shared/ui';
+import { Badge, PillButton } from '@/shared/ui';
 import type { BasketSubmissionSuccess } from '../hooks/useLoanBasket';
 
 export interface LoanBasketSuccessModalProps {

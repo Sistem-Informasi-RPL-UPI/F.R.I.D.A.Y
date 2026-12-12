@@ -214,7 +214,7 @@ export const DEMO_ITEMS_CATALOG: ReadonlyArray<{
     code: 'PRJ-01',
     name: 'Proyektor Epson LCD',
     category: 'Elektronik',
-    description: 'Proyektor portable HDMI/VGA lengkap dengan kabel.',
+    description: 'Proyektor portabel HDMI/VGA lengkap dengan kabel.',
     condition: 'baik',
     total_stock: 4,
   },
@@ -230,9 +230,9 @@ export const DEMO_ITEMS_CATALOG: ReadonlyArray<{
   {
     id: 103,
     code: 'SND-01',
-    name: 'Sound System Portable',
+    name: 'Speaker Portable',
     category: 'Audio',
-    description: 'Speaker aktif portable dengan tripod.',
+    description: 'Speaker aktif portabel dengan tripod.',
     condition: 'baik',
     total_stock: 3,
   },
@@ -253,6 +253,25 @@ export const DEMO_ITEMS_CATALOG: ReadonlyArray<{
     description: 'Tenda kerucut 3x3m untuk bazar/stand Ormawa.',
     condition: 'baik',
     total_stock: 4,
+  },
+  {
+    id: 106,
+    code: 'AV-TRM-012',
+    name: 'Terminal Listrik',
+    category: 'Kelistrikan',
+    description: 'Terminal listrik 4 lubang untuk perlengkapan kegiatan.',
+    condition: 'baik',
+    total_stock: 6,
+  },
+  {
+    id: 107,
+    code: 'INV-HDMI-01',
+    name: 'Kabel HDMI',
+    category: 'Aksesoris',
+    description:
+      'Kabel HDMI 5 meter untuk menghubungkan laptop ke proyektor atau layar.',
+    condition: 'baik',
+    total_stock: 8,
   },
 ];
 

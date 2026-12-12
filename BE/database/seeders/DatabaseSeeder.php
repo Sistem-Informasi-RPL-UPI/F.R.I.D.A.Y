@@ -25,6 +25,10 @@ class DatabaseSeeder extends Seeder
             UserSeeder::class,
         ]);
 
+        if (app()->isLocal()) {
+            $this->call(LoanInventorySeeder::class);
+        }
+
         $rpl = StudyProgram::query()->updateOrCreate(
             ['code' => 'RPL'],
             [

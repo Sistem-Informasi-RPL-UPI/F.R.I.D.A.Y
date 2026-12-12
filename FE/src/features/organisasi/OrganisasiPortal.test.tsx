@@ -17,7 +17,7 @@ import {
   it,
   vi,
 } from 'vitest';
-import { getTodayIsoDate } from '../../shared/campus-map';
+import { formatIsoDateId, getTodayIsoDate } from '../../shared/campus-map';
 import { JadwalProvider } from '../../shared/jadwal';
 import { MahasiswaSidebar } from '../../shared/ui';
 import {
@@ -200,17 +200,14 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
       fireEvent.click(emptySlotBtn);
 
       if (mode === 'Ruangan & Barang') {
-        const itemSelect = (await screen.findByLabelText(
-          /Pilih barang/i,
-        )) as HTMLSelectElement;
-        await waitFor(() => {
-          expect(itemSelect.options.length).toBeGreaterThan(1);
-        });
-        fireEvent.change(itemSelect, { target: { value: '101' } });
-        fireEvent.change(screen.getByLabelText(/^Jumlah barang$/i), {
+        fireEvent.click(
+          await screen.findByRole('button', {
+            name: 'Pilih Proyektor Epson LCD',
+          }),
+        );
+        fireEvent.change(screen.getByLabelText('Jumlah Proyektor Epson LCD'), {
           target: { value: '2' },
         });
-        fireEvent.click(screen.getByRole('button', { name: /Tambah/i }));
       }
 
       fireEvent.click(
@@ -273,28 +270,33 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
       '/organisasi?jenis=barang',
     );
 
-    // Pre-selected Barang Saja from ?jenis=barang -> proceed to Step 2
+    const [year, month] = getTodayIsoDate().split('-').map(Number);
+    const bookingDate = new Date(Date.UTC(year, month, 1))
+      .toISOString()
+      .slice(0, 10);
+    fireEvent.click(screen.getByRole('button', { name: 'Bulan berikutnya' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: formatIsoDateId(bookingDate) }),
+    );
     fireEvent.click(
       screen.getByRole('button', { name: /Lanjut Pilih Fasilitas/i }),
     );
 
     expect(
       await screen.findByRole('heading', {
-        name: /Cek Ketersediaan Barang & Tentukan Waktu/i,
+        name: 'Katalog Inventaris',
       }),
     ).toBeTruthy();
-
-    const itemSelect = (await screen.findByLabelText(
-      /Pilih barang/i,
-    )) as HTMLSelectElement;
-    await waitFor(() => {
-      expect(itemSelect.options.length).toBeGreaterThan(1);
-    });
-    fireEvent.change(itemSelect, { target: { value: '105' } });
-    fireEvent.click(screen.getByRole('button', { name: /Tambah/i }));
+    expect(screen.queryByLabelText('Tanggal Peminjaman')).toBeNull();
+    expect(screen.queryByLabelText('Jam Mulai (HH:MM)')).toBeNull();
+    expect(screen.queryByLabelText('Jam Selesai (HH:MM)')).toBeNull();
 
     fireEvent.click(
-      screen.getByRole('button', { name: /Lanjut Konfirmasi Pengajuan/i }),
+      await screen.findByRole('button', { name: 'Pilih Tenda Stand Kegiatan' }),
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /Lanjut ke konfirmasi/i }),
     );
 
     await screen.findByTestId('org-profile-identity-card');
@@ -313,6 +315,9 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
       expect(store).toHaveLength(1);
       expect(store[0].room_id).toBeNull();
       expect(store[0].room).toBeNull();
+      expect(store[0].booking_date).toBe(bookingDate);
+      expect(store[0].start_time).toBe('09:00');
+      expect(store[0].end_time).toBe('11:00');
       expect(store[0].has_items).toBe(true);
       expect(store[0].organization_name).toBe('Himpunan Mahasiswa RPL');
       expect(store[0].pic_name).toBe('Alya Rahmadani');
@@ -392,13 +397,17 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
     const progress = within(
       screen.getByRole('region', { name: 'Langkah pemilihan fasilitas' }),
     );
-    expect(progress.getAllByRole('listitem')).toHaveLength(2);
+    expect(progress.getAllByRole('listitem')).toHaveLength(1);
     expect(
       progress.getByRole('listitem', { current: 'step' }).textContent,
     ).toContain('Barang');
 
-    const proceedBtn = (await screen.findByRole('button', {
-      name: /Lanjut Konfirmasi Pengajuan/i,
+    const basket = within(
+      screen.getByRole('region', { name: 'Keranjang Peminjaman' }),
+    );
+    expect(basket.getByText('Belum ada barang')).toBeTruthy();
+    const proceedBtn = (await basket.findByRole('button', {
+      name: /Lanjut ke konfirmasi/i,
     })) as HTMLButtonElement;
     expect(proceedBtn.disabled).toBe(true);
     expect(
@@ -406,10 +415,9 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
     ).toBeTruthy();
 
     // Select an item directly from catalog card and verify inline -/+ stepper appears
-    const selectButtons = await screen.findAllByRole('button', {
-      name: /^Pilih$/i,
-    });
-    fireEvent.click(selectButtons[0]);
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Pilih Proyektor Epson LCD' }),
+    );
 
     expect(
       await screen.findByRole('button', { name: /^Kurangi Proyektor/i }),

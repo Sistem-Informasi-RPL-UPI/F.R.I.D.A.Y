@@ -4,7 +4,7 @@ import {
   INITIAL_LOAN_ITEMS,
   STORAGE_KEY,
   type ItemLoanRecord,
-} from '../mahasiswa/data/peminjamanBarang';
+} from '@/shared/item-loans/demoData';
 import { AdminPeminjamanBarangPage } from './pages/AdminPeminjamanBarangPage';
 
 describe('AdminPeminjamanBarangPage', () => {

@@ -9,11 +9,11 @@ import {
   Input,
   PillButton,
   TimePicker,
-} from '../../../shared/ui';
+} from '@/shared/ui';
 import type {
   BorrowerType,
   VerifiedBorrowerUser,
-} from '../data/peminjamanBarang';
+} from '@/shared/item-loans/demoData';
 import {
   MAX_BASKET_NOTES_LENGTH,
   type BasketDetailErrors,
