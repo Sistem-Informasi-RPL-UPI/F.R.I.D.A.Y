@@ -8,6 +8,7 @@ import {
   Building2,
   Calendar,
   Check,
+  ChevronRight,
   ClipboardList,
   Clock,
   Info,
@@ -54,6 +55,8 @@ import { useJadwalStore } from '../../../shared/jadwal';
 import {
   Alert,
   Badge,
+  BreadcrumbItem,
+  BreadcrumbList,
   Button,
   Card,
   FormField,
@@ -727,6 +730,13 @@ export function OrganisasiRoomSelectionPage() {
         : facilityMode === 'items_only' && selectedItems.length === 0
           ? 'Pilih minimal 1 barang untuk melanjutkan.'
           : null;
+  const facilitySteps = needsRoom
+    ? ['Gedung', 'Ruangan', needsItems ? 'Jam & perlengkapan' : 'Jam ruangan']
+    : ['Jam pemakaian', 'Barang'];
+  const activeFacilityStep = needsRoom
+    ? (['building', 'room', 'schedule'] as const).indexOf(roomSubStep)
+    : Number(hasValidRange);
+
   return (
     <div className="org-page org-booking">
       <header className="org-booking-heading">
@@ -771,9 +781,43 @@ export function OrganisasiRoomSelectionPage() {
           ] as const
         ).map(([label, description], index) => {
           const step = (index + 1) as WizardStep;
+          if (step === 2 && wizardStep === 2) {
+            return (
+              <div
+                key={label}
+                className="org-booking-steps__item"
+                aria-current="step"
+              >
+                <span className="org-booking-steps__number">{step}</span>
+                <div className="org-booking-steps__label">
+                  <span>{label}</span>
+                  <div role="region" aria-label="Langkah pemilihan fasilitas">
+                    <BreadcrumbList className="org-facility-progress">
+                      {facilitySteps.map((title, subStep) => (
+                        <BreadcrumbItem
+                          key={title}
+                          aria-current={
+                            subStep === activeFacilityStep ? 'step' : undefined
+                          }
+                        >
+                          {subStep > 0 && (
+                            <ChevronRight size={12} aria-hidden="true" />
+                          )}
+                          <span>{title}</span>
+                        </BreadcrumbItem>
+                      ))}
+                    </BreadcrumbList>
+                  </div>
+                </div>
+              </div>
+            );
+          }
+
           return (
             <button
               key={label}
+              className="org-booking-steps__item"
+              data-completed={wizardStep > step || undefined}
               type="button"
               aria-current={wizardStep === step ? 'step' : undefined}
               disabled={

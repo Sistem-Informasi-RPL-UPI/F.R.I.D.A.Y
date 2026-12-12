@@ -142,13 +142,31 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
         screen.getByRole('heading', { name: /Kalender Kegiatan Ormawa/i }),
       ).toBeTruthy();
 
-      fireEvent.click(
-        screen.getByRole('combobox', { name: 'Jenis peminjaman fasilitas' }),
-      );
-      fireEvent.click(await screen.findByRole('option', { name: mode }));
+      const facilitySelect = screen.getByRole('combobox', {
+        name: 'Jenis peminjaman fasilitas',
+      });
+      fireEvent.click(facilitySelect);
+      const modeOption = await screen.findByRole('option', { name: mode });
+      fireEvent.pointerDown(modeOption, { pointerType: 'mouse' });
+      fireEvent.click(modeOption);
+      expect(facilitySelect.textContent).toBe(mode);
       fireEvent.click(
         screen.getByRole('button', { name: /Lanjut Pilih Fasilitas/i }),
       );
+
+      const stages = within(
+        screen.getByRole('navigation', { name: 'Tahapan Pengajuan Ormawa' }),
+      );
+      const progress = within(
+        within(
+          stages
+            .getByText('Pilih fasilitas', { exact: true })
+            .closest('[aria-current=step]') as HTMLElement,
+        ).getByRole('region', { name: 'Langkah pemilihan fasilitas' }),
+      );
+      expect(
+        progress.getByRole('listitem', { current: 'step' }).textContent,
+      ).toContain('Gedung');
 
       // Step 2: Select Gedung E -> floor/room -> schedule timeline
       const gedungBtn = await screen.findByTestId('map-building-E');
@@ -158,11 +176,19 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
         name: /Lanjut Pilih Lantai & Denah/i,
       });
       fireEvent.click(nextFloorBtn);
+      expect(
+        progress.getByRole('listitem', { current: 'step' }).textContent,
+      ).toContain('Ruangan');
 
       const selectRoomBtns = await screen.findAllByRole('button', {
         name: /Lihat Jadwal & Pilih/i,
       });
       fireEvent.click(selectRoomBtns[0]);
+      expect(
+        progress.getByRole('listitem', { current: 'step' }).textContent,
+      ).toContain(
+        mode === 'Ruangan Saja' ? 'Jam ruangan' : 'Jam & perlengkapan',
+      );
 
       const legend = await screen.findByRole('list', {
         name: /Legenda penanda slot ruangan/i,
@@ -362,6 +388,14 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
     fireEvent.click(
       screen.getByRole('button', { name: /Lanjut Pilih Fasilitas/i }),
     );
+
+    const progress = within(
+      screen.getByRole('region', { name: 'Langkah pemilihan fasilitas' }),
+    );
+    expect(progress.getAllByRole('listitem')).toHaveLength(2);
+    expect(
+      progress.getByRole('listitem', { current: 'step' }).textContent,
+    ).toContain('Barang');
 
     const proceedBtn = (await screen.findByRole('button', {
       name: /Lanjut Konfirmasi Pengajuan/i,
