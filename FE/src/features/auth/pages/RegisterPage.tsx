@@ -182,7 +182,6 @@ export function RegisterPage() {
           <FormField
             id="register-token"
             label="Token mata kuliah"
-            hint="8 karakter huruf kapital atau angka dari pengelola kelas (tanpa I, O, 0, 1). Satu kelas hanya dapat diklaim satu PJ."
             error={form.formState.errors.token?.message}
           >
             <div className="login-input">
