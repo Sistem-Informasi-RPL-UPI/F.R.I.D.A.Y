@@ -340,43 +340,25 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
     ).toBe('Barang Saja');
   });
 
-  it('allows super_admin and sarpras to switch between role-specific admin dashboard and Portal Mahasiswa', () => {
-    const superAdminRender = renderApp('/admin/dashboard', 'super_admin');
-    expect(screen.getByText('Dashboard Admin Akademik')).toBeTruthy();
-    expect(
-      screen
-        .getByRole('link', { name: /Lihat Portal Mahasiswa/i })
-        .getAttribute('href'),
-    ).toBe('/pj');
+  it.each([
+    ['super_admin', 'Admin Utama', 'Dashboard Admin Akademik'],
+    ['sarpras', 'Petugas Sarpras', 'Dashboard Petugas Sarpras'],
+  ] as const)(
+    'shows the admin dashboard without a student portal link for %s',
+    (role, roleLabel, dashboardTitle) => {
+      renderApp('/pj', role);
+      expect(
+        screen.getByRole('heading', { name: 'Halo, Alya Rahmadani' }),
+      ).toBeTruthy();
+      expect(screen.getByText(roleLabel)).toBeTruthy();
 
-    fireEvent.click(
-      screen.getByRole('link', { name: /Lihat Portal Mahasiswa/i }),
-    );
-
-    expect(
-      screen.getByRole('heading', { name: 'Halo, Alya Rahmadani' }),
-    ).toBeTruthy();
-    expect(screen.getByText('Admin Utama')).toBeTruthy();
-
-    fireEvent.click(screen.getByRole('link', { name: 'Area Admin Jadwal' }));
-    expect(screen.getByText('Dashboard Admin Akademik')).toBeTruthy();
-    superAdminRender.unmount();
-
-    renderApp('/admin/dashboard', 'sarpras');
-    expect(screen.getByText('Dashboard Petugas Sarpras')).toBeTruthy();
-
-    fireEvent.click(
-      screen.getByRole('link', { name: /Lihat Portal Mahasiswa/i }),
-    );
-
-    expect(
-      screen.getByRole('heading', { name: 'Halo, Alya Rahmadani' }),
-    ).toBeTruthy();
-    expect(screen.getByText('Petugas Sarpras')).toBeTruthy();
-
-    fireEvent.click(screen.getByRole('link', { name: 'Area Admin Jadwal' }));
-    expect(screen.getByText('Dashboard Petugas Sarpras')).toBeTruthy();
-  });
+      fireEvent.click(screen.getByRole('link', { name: 'Area Admin Jadwal' }));
+      expect(screen.getByText(dashboardTitle)).toBeTruthy();
+      expect(
+        screen.queryByRole('link', { name: /Lihat Portal Mahasiswa/i }),
+      ).toBeNull();
+    },
+  );
 
   it('renders /register with standalone AuthLayout without global Navbar', () => {
     const queryClient = new QueryClient({
