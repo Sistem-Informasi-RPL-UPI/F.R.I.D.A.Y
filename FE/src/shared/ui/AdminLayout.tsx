@@ -13,7 +13,6 @@ import {
   Clock,
   Cpu,
   Grid3x3,
-  HelpCircle,
   History,
   IdCard,
   LayoutGrid,
@@ -359,33 +358,6 @@ export function AdminLayout({
 
         {!collapsed && (
           <div className="mhs-sidebar__bottom">
-            <div className="mhs-help-card">
-              <div className="mhs-help-card__icon" aria-hidden="true">
-                <HelpCircle size={16} strokeWidth={2} />
-              </div>
-              <div className="mhs-help-card__title">Butuh bantuan?</div>
-              <div className="mhs-help-card__desc">
-                Hubungi pusat layanan akademik RPL.
-              </div>
-              <button
-                type="button"
-                className="mhs-help-card__btn"
-                onClick={() =>
-                  navigate(
-                    userRole === 'sarpras' || userRole === 'arsip'
-                      ? '/admin/peminjaman-ruangan'
-                      : '/admin/pengaturan/ruangan',
-                  )
-                }
-              >
-                {userRole === 'arsip'
-                  ? 'Verifikasi & Arsip Ormawa'
-                  : userRole === 'sarpras'
-                    ? 'Kelola Peminjaman Ruangan'
-                    : 'Referensi 37 Ruangan'}
-              </button>
-            </div>
-
             <button
               type="button"
               className="mhs-sidebar__logout-btn"
