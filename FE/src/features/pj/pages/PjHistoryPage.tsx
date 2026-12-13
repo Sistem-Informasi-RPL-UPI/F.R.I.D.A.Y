@@ -3,10 +3,14 @@ import {
   Archive,
   ArrowRight,
   CalendarClock,
+  CheckCircle2,
   Clock,
+  FileText,
   GitMerge,
+  Inbox,
   Loader2,
   PlusCircle,
+  RotateCcw,
   ShieldAlert,
   UserCheck,
   XCircle,
@@ -25,6 +29,11 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
 } from '../../../shared/ui';
 import {
   cancelScheduleChange,
@@ -41,6 +50,31 @@ import {
 } from '../utils/scheduleSlotHelpers';
 
 const NOTIF_FILTER_TYPES = ['schedule_change', 'schedule_run'] as const;
+
+const ALL_FILTER_VALUE = '__all__';
+
+const STATUS_FILTER_OPTIONS = [
+  { value: ALL_FILTER_VALUE, label: 'Semua Status' },
+  { value: 'pending', label: 'Menunggu ACC' },
+  { value: 'approved', label: 'Disetujui' },
+  { value: 'rejected', label: 'Ditolak' },
+  { value: 'cancelled', label: 'Dibatalkan' },
+  { value: 'expired', label: 'Kedaluwarsa' },
+] as const;
+
+const STATUS_FILTER_LABELS: Record<string, string> = Object.fromEntries(
+  STATUS_FILTER_OPTIONS.map((opt) => [opt.value, opt.label]),
+);
+
+const TYPE_FILTER_OPTIONS = [
+  { value: ALL_FILTER_VALUE, label: 'Semua Tipe' },
+  { value: 'temporary', label: 'Pindah Sementara' },
+  { value: 'permanent', label: 'Pindah Permanen' },
+] as const;
+
+const TYPE_FILTER_LABELS: Record<string, string> = Object.fromEntries(
+  TYPE_FILTER_OPTIONS.map((opt) => [opt.value, opt.label]),
+);
 
 export function PjHistoryPage() {
   const queryClient = useQueryClient();
@@ -115,20 +149,40 @@ export function PjHistoryPage() {
 
       {/* KPI Ringkas */}
       <section className="pj-kpi-grid" aria-label="Ringkasan status pengajuan">
-        <div className="pj-kpi-card">
-          <span className="pj-kpi-card__label">Total Ditampilkan</span>
+        <div className="pj-kpi-card pj-kpi-card--primary">
+          <div className="pj-kpi-card__head">
+            <span className="pj-kpi-card__label">Total Ditampilkan</span>
+            <span className="pj-kpi-card__icon" aria-hidden="true">
+              <FileText size={16} />
+            </span>
+          </div>
           <span className="pj-kpi-card__value">{kpiCounts.total}</span>
         </div>
-        <div className="pj-kpi-card">
-          <span className="pj-kpi-card__label">Menunggu ACC</span>
+        <div className="pj-kpi-card pj-kpi-card--warning">
+          <div className="pj-kpi-card__head">
+            <span className="pj-kpi-card__label">Menunggu ACC</span>
+            <span className="pj-kpi-card__icon" aria-hidden="true">
+              <Clock size={16} />
+            </span>
+          </div>
           <span className="pj-kpi-card__value">{kpiCounts.pending}</span>
         </div>
-        <div className="pj-kpi-card">
-          <span className="pj-kpi-card__label">Disetujui</span>
+        <div className="pj-kpi-card pj-kpi-card--success">
+          <div className="pj-kpi-card__head">
+            <span className="pj-kpi-card__label">Disetujui</span>
+            <span className="pj-kpi-card__icon" aria-hidden="true">
+              <CheckCircle2 size={16} />
+            </span>
+          </div>
           <span className="pj-kpi-card__value">{kpiCounts.approved}</span>
         </div>
-        <div className="pj-kpi-card">
-          <span className="pj-kpi-card__label">Selesai / Lainnya</span>
+        <div className="pj-kpi-card pj-kpi-card--muted">
+          <div className="pj-kpi-card__head">
+            <span className="pj-kpi-card__label">Selesai / Lainnya</span>
+            <span className="pj-kpi-card__icon" aria-hidden="true">
+              <Archive size={16} />
+            </span>
+          </div>
           <span className="pj-kpi-card__value">{kpiCounts.ended}</span>
         </div>
       </section>
@@ -136,53 +190,70 @@ export function PjHistoryPage() {
       {/* Filter Bar */}
       <section className="pj-filter-bar" aria-label="Filter riwayat pengajuan">
         <div className="pj-filter-group">
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+          <div className="pj-filter-field">
             <label
               htmlFor="pj-history-status-filter"
-              style={{
-                fontSize: 'var(--text-body-sm-size)',
-                fontWeight: 600,
-                color: 'var(--color-ink-secondary)',
-              }}
+              className="pj-filter-field__label"
             >
               Filter Status
             </label>
-            <select
-              id="pj-history-status-filter"
-              className="pj-select"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
+            <Select
+              items={STATUS_FILTER_LABELS}
+              value={statusFilter || ALL_FILTER_VALUE}
+              onValueChange={(nextValue) =>
+                setStatusFilter(
+                  !nextValue || nextValue === ALL_FILTER_VALUE ? '' : nextValue,
+                )
+              }
             >
-              <option value="">Semua Status</option>
-              <option value="pending">Menunggu ACC</option>
-              <option value="approved">Disetujui</option>
-              <option value="rejected">Ditolak</option>
-              <option value="cancelled">Dibatalkan</option>
-              <option value="expired">Kedaluwarsa</option>
-            </select>
+              <SelectTrigger
+                id="pj-history-status-filter"
+                aria-label="Filter Status"
+                className="pj-select-trigger"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {STATUS_FILTER_OPTIONS.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+          <div className="pj-filter-field">
             <label
               htmlFor="pj-history-type-filter"
-              style={{
-                fontSize: 'var(--text-body-sm-size)',
-                fontWeight: 600,
-                color: 'var(--color-ink-secondary)',
-              }}
+              className="pj-filter-field__label"
             >
               Filter Tipe Pengajuan
             </label>
-            <select
-              id="pj-history-type-filter"
-              className="pj-select"
-              value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value)}
+            <Select
+              items={TYPE_FILTER_LABELS}
+              value={typeFilter || ALL_FILTER_VALUE}
+              onValueChange={(nextValue) =>
+                setTypeFilter(
+                  !nextValue || nextValue === ALL_FILTER_VALUE ? '' : nextValue,
+                )
+              }
             >
-              <option value="">Semua Tipe</option>
-              <option value="temporary">Pindah Sementara</option>
-              <option value="permanent">Pindah Permanen</option>
-            </select>
+              <SelectTrigger
+                id="pj-history-type-filter"
+                aria-label="Filter Tipe Pengajuan"
+                className="pj-select-trigger"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {TYPE_FILTER_OPTIONS.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
         </div>
 
@@ -195,7 +266,8 @@ export function PjHistoryPage() {
               setTypeFilter('');
             }}
           >
-            Reset Filter
+            <RotateCcw size={14} aria-hidden="true" />
+            <span>Reset Filter</span>
           </Button>
         )}
       </section>
@@ -203,13 +275,7 @@ export function PjHistoryPage() {
       {/* Daftar Riwayat */}
       {historyQuery.isLoading ? (
         <Card>
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 'var(--space-2)',
-            }}
-          >
+          <div className="pj-loading-inline">
             <Loader2 size={18} className="pj-spin" aria-hidden="true" />
             <span>Memuat riwayat pengajuan...</span>
           </div>
@@ -220,9 +286,14 @@ export function PjHistoryPage() {
         </Alert>
       ) : changes.length === 0 ? (
         <Card>
-          <p style={{ margin: 0, color: 'var(--color-ink-muted)' }}>
-            Belum ada pengajuan perubahan jadwal yang sesuai dengan filter.
-          </p>
+          <div className="pj-empty-state">
+            <span className="pj-empty-state__icon" aria-hidden="true">
+              <Inbox size={20} />
+            </span>
+            <p className="pj-empty-state__text">
+              Belum ada pengajuan perubahan jadwal yang sesuai dengan filter.
+            </p>
+          </div>
         </Card>
       ) : (
         <div className="pj-history-list">
@@ -289,7 +360,7 @@ export function PjHistoryPage() {
                       )}
                     </div>
 
-                    <h4 style={{ margin: 0 }}>
+                    <h4 className="pj-history-card__title">
                       <span className="pj-mono">
                         {item.course?.code ?? '-'}
                       </span>{' '}

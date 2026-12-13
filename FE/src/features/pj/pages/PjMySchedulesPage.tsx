@@ -324,13 +324,7 @@ export function PjMySchedulesPage() {
 
       {schedulesQuery.isLoading ? (
         <Card>
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 'var(--space-2)',
-            }}
-          >
+          <div className="pj-loading-inline">
             <Loader2 size={18} className="pj-spin" aria-hidden="true" />
             <span>Memuat jadwal kelas Anda...</span>
           </div>
@@ -405,12 +399,7 @@ export function PjMySchedulesPage() {
                   <h4 className="pj-schedule-card__course">
                     {item.course?.name ?? '-'}
                   </h4>
-                  <span
-                    style={{
-                      fontSize: '0.8125rem',
-                      color: 'var(--color-ink-muted)',
-                    }}
-                  >
+                  <span className="pj-schedule-card__sub-caption">
                     {item.academic_period?.name ?? 'Periode Aktif'} •{' '}
                     {item.course?.sks ?? 0} SKS •{' '}
                     {item.student_class?.student_count ?? 0} Mahasiswa

@@ -5,7 +5,9 @@ namespace App\Modules\ScheduleChanges\Services;
 use App\Models\User;
 use App\Modules\Academic\Models\TimeSlot;
 use App\Modules\Facilities\Models\Room;
+use App\Modules\Penjadwalan\Models\PengaturanWaktu;
 use App\Modules\Penjadwalan\Services\PenjadwalanSchedulingBridge;
+use App\Modules\Penjadwalan\Services\TimeSlotCalculator;
 use App\Modules\ScheduleChanges\Exceptions\ScheduleChangeDomainException;
 use App\Modules\ScheduleChanges\Models\PjAssignment;
 use App\Modules\ScheduleChanges\Models\ScheduleChange;
@@ -129,7 +131,7 @@ class ScheduleChangeService
                 }
             }
 
-            [$startTime, $endTime, $timeInputMode] = $this->resolveTargetTimes($payload, $targetDayOfWeek);
+            [$startTime, $endTime, $timeInputMode] = $this->resolveTargetTimes($payload, $targetDayOfWeek, $entry);
 
             $room = Room::query()
                 ->whereKey((int) $payload['target_room_id'])
@@ -317,7 +319,7 @@ class ScheduleChangeService
                 'target_start_time' => $startTime,
                 'target_end_time' => $endTime,
                 'time_input_mode' => $timeInputMode,
-                'reason' => (string) $payload['reason'],
+                'reason' => (string) ($payload['reason'] ?? ''),
                 'notes' => $payload['notes'] ?? null,
                 'status' => ScheduleChange::STATUS_PENDING,
                 'is_merge_request' => false,
@@ -700,8 +702,13 @@ class ScheduleChangeService
      * @param  array<string, mixed>  $payload
      * @return array{0: string, 1: string, 2: string}
      */
-    private function resolveTargetTimes(array $payload, int $targetDayOfWeek): array
+    private function resolveTargetTimes(array $payload, int $targetDayOfWeek, ScheduleEntry $entry): array
     {
+        $requiredSks = max(1, (int) ($entry->duration_slots ?: $entry->requirement?->course?->sks ?: 1));
+        $durasiSks = (int) (PengaturanWaktu::query()->value('durasi_sks') ?? 50);
+        $minutesPerSks = ($durasiSks >= 15 && $durasiSks <= 120) ? $durasiSks : 50;
+        $requiredMinutes = $requiredSks * $minutesPerSks;
+
         $rawSlotIds = $payload['time_slot_ids'] ?? null;
 
         if (is_array($rawSlotIds) && $rawSlotIds !== []) {
@@ -745,6 +752,15 @@ class ScheduleChangeService
                 }
             }
 
+            $nonBreakCount = $slots->filter(fn (TimeSlot $slot): bool => ! $slot->is_break)->count();
+            if ($nonBreakCount !== $requiredSks) {
+                throw new ScheduleChangeDomainException(
+                    "Durasi pindah jadwal harus tepat {$requiredSks} SKS ({$requiredMinutes} menit / {$requiredSks} blok waktu; 1 SKS = {$minutesPerSks} menit), bukan {$nonBreakCount} blok.",
+                    'invalid_sks_duration',
+                    422,
+                );
+            }
+
             $startTime = $this->availabilityService->normalizeTime((string) $slots->first()->start_time);
             $endTime = $this->availabilityService->normalizeTime((string) $slots->last()->end_time);
 
@@ -775,6 +791,17 @@ class ScheduleChangeService
             throw new ScheduleChangeDomainException(
                 'Rentang jam perubahan jadwal PJ harus antara 07:00 hingga 18:00.',
                 'invalid_time_range',
+                422,
+            );
+        }
+
+        $startMin = TimeSlotCalculator::timeToMinutes(substr($startTime, 0, 5));
+        $endMin = TimeSlotCalculator::timeToMinutes(substr($endTime, 0, 5));
+        $durationMinutes = $endMin - $startMin;
+        if ($durationMinutes !== $requiredMinutes) {
+            throw new ScheduleChangeDomainException(
+                "Durasi pindah jadwal harus tepat {$requiredSks} SKS ({$requiredMinutes} menit; 1 SKS = {$minutesPerSks} menit), bukan {$durationMinutes} menit.",
+                'invalid_sks_duration',
                 422,
             );
         }

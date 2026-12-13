@@ -80,15 +80,11 @@ export function PjNotificationPanel({
           marginBottom: 'var(--space-4)',
         }}
       >
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 'var(--space-2)',
-          }}
-        >
-          <Bell size={18} aria-hidden="true" />
-          <h4 style={{ margin: 0 }}>{title}</h4>
+        <div className="pj-timeline-head__title-group">
+          <span className="pj-timeline-head__icon" aria-hidden="true">
+            <Bell size={16} />
+          </span>
+          <h4 className="pj-section-title">{title}</h4>
           {unreadCount > 0 && (
             <Badge tone="accent">{unreadCount} Belum Dibaca</Badge>
           )}

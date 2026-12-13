@@ -1,7 +1,17 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { AlertTriangle, ArrowLeft, GitMerge, Loader2 } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  Clock,
+  GitMerge,
+  Loader2,
+  Lock,
+} from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useMemo, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
@@ -13,6 +23,7 @@ import {
   buildAcademicBlocksForRoom,
   getBreakTimeOverlap,
   getTodayIsoDate,
+  timeToMinutes,
   type BookableBuildingId,
   type BookableRoom,
 } from '../../../shared/campus-map';
@@ -22,12 +33,19 @@ import {
   Badge,
   Button,
   Card,
+  DatePicker,
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
   FormField,
   Input,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  TimePicker,
 } from '../../../shared/ui';
 import { useCurrentUser } from '../../auth';
 import {
@@ -38,6 +56,7 @@ import {
   PJ_QUERY_KEYS,
   submitMergeRequest,
   submitScheduleChange,
+  type AvailabilityTimeSlot,
   type MergeCandidate,
   type MyEffectiveScheduleItem,
   type RoomAvailabilityResponse,
@@ -46,7 +65,7 @@ import {
 } from '../api/pjApi';
 import { PjRoomBreadcrumb } from '../components/PjRoomBreadcrumb';
 import {
-  scheduleChangeFormSchema,
+  createScheduleChangeFormSchema,
   type ScheduleChangeFormValues,
 } from '../schemas/scheduleChangeSchema';
 import {
@@ -64,6 +83,69 @@ export interface PjScheduleChangeFormRouteState {
   targetDate: string;
   initialSlotId?: number | null;
   initialMergeBlock?: RoomScheduleBlock | null;
+}
+
+const MINUTES_PER_SKS = 50;
+
+const CHANGE_TYPE_LABELS: Record<string, string> = {
+  temporary: 'Pindah Sementara',
+  permanent: 'Pindah Permanen',
+};
+
+const DAY_LABEL_MAP: Record<string, string> = Object.fromEntries(
+  DAY_OPTIONS.map((day) => [String(day.value), day.label]),
+);
+
+function addMinutesToHhmm(hhmm: string, minsToAdd: number): string {
+  const total = Math.min(23 * 60 + 59, timeToMinutes(hhmm) + minsToAdd);
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+function pickConsecutiveFreeOrders(
+  slots: readonly AvailabilityTimeSlot[],
+  blocks: readonly RoomScheduleBlock[],
+  startOrder: number,
+  count: number,
+): number[] {
+  const startIdx = slots.findIndex((s) => s.slot_order === startOrder);
+  if (startIdx < 0) return [];
+  const collected: number[] = [];
+  for (let i = startIdx; i < slots.length && collected.length < count; i++) {
+    const slot = slots[i];
+    if (slot.is_break) break;
+    const occupied =
+      findBlockConflicts(slot.start_time, slot.end_time, blocks).length > 0;
+    if (occupied) break;
+    collected.push(slot.slot_order);
+  }
+  return collected;
+}
+
+function findFirstConsecutiveFreeWindow(
+  slots: readonly AvailabilityTimeSlot[],
+  blocks: readonly RoomScheduleBlock[],
+  count: number,
+): number[] {
+  for (const slot of slots) {
+    if (slot.is_break) continue;
+    const windowOrders = pickConsecutiveFreeOrders(
+      slots,
+      blocks,
+      slot.slot_order,
+      count,
+    );
+    if (windowOrders.length === count) {
+      return windowOrders;
+    }
+  }
+  const firstFree = slots.find(
+    (s) =>
+      !s.is_break &&
+      findBlockConflicts(s.start_time, s.end_time, blocks).length === 0,
+  );
+  return firstFree ? [firstFree.slot_order] : [];
 }
 
 function buildMergeCandidateFromBlock(
@@ -284,6 +366,19 @@ function PjScheduleChangeFormInner({
     [room.buildingId],
   );
 
+  const requiredSks = Math.max(
+    1,
+    scheduleItem.effective_slot.duration_slots ??
+      scheduleItem.original_slot.duration_slots ??
+      scheduleItem.course?.sks ??
+      1,
+  );
+  const requiredMinutes = requiredSks * MINUTES_PER_SKS;
+  const formSchema = useMemo(
+    () => createScheduleChangeFormSchema(requiredSks, MINUTES_PER_SKS),
+    [requiredSks],
+  );
+
   const [slotError, setSlotError] = useState<string | null>(null);
   const [serverError, setServerError] = useState<string | null>(null);
   const [mergeOffer, setMergeOffer] = useState<MergeCandidate | null>(() =>
@@ -306,7 +401,7 @@ function PjScheduleChangeFormInner({
     setValue,
     formState: { errors, isSubmitting },
   } = useForm<ScheduleChangeFormValues>({
-    resolver: zodResolver(scheduleChangeFormSchema),
+    resolver: zodResolver(formSchema),
     defaultValues: {
       change_type: 'temporary',
       target_date: initialDate,
@@ -314,7 +409,9 @@ function PjScheduleChangeFormInner({
       time_input_mode: 'slot',
       time_slot_ids: initialSlotId ? [initialSlotId] : [],
       target_start_time: initialMergeBlock?.start_time ?? '07:00',
-      target_end_time: initialMergeBlock?.end_time ?? '08:40',
+      target_end_time:
+        initialMergeBlock?.end_time ??
+        addMinutesToHhmm('07:00', requiredMinutes),
       reason: '',
       notes: '',
     },
@@ -385,13 +482,7 @@ function PjScheduleChangeFormInner({
 
   // Track selected slot_order values so switching dates/days seamlessly remaps to that day's slot IDs
   const [selectedSlotOrders, setSelectedSlotOrders] = useState<number[] | null>(
-    () => {
-      if (initialMergeBlock) return null;
-      if (initialSlotId) {
-        return [initialSlotId % 100 || initialSlotId];
-      }
-      return null;
-    },
+    null,
   );
 
   const selectedSlotIds = useMemo(() => {
@@ -415,19 +506,63 @@ function PjScheduleChangeFormInner({
         .map((slot) => slot.id);
     }
 
-    const firstEmpty = selectableSlots.find(
-      (slot) =>
-        !slot.is_break &&
-        findBlockConflicts(slot.start_time, slot.end_time, blocks).length === 0,
+    if (initialSlotId) {
+      const startOrder = initialSlotId % 100 || initialSlotId;
+      const snapped = pickConsecutiveFreeOrders(
+        selectableSlots,
+        blocks,
+        startOrder,
+        requiredSks,
+      );
+      if (snapped.length > 0) {
+        return selectableSlots
+          .filter((slot) => snapped.includes(slot.slot_order))
+          .map((slot) => slot.id);
+      }
+    }
+
+    const firstWindow = findFirstConsecutiveFreeWindow(
+      selectableSlots,
+      blocks,
+      requiredSks,
     );
-    return firstEmpty ? [firstEmpty.id] : [];
+    return selectableSlots
+      .filter((slot) => firstWindow.includes(slot.slot_order))
+      .map((slot) => slot.id);
   }, [
     selectableSlots,
     selectedSlotOrders,
     initialSlotId,
     initialMergeBlock,
     blocks,
+    requiredSks,
   ]);
+
+  const selectedNonBreakCount = useMemo(
+    () =>
+      selectableSlots.filter(
+        (slot) => selectedSlotIds.includes(slot.id) && !slot.is_break,
+      ).length,
+    [selectableSlots, selectedSlotIds],
+  );
+
+  const manualDurationMinutes = useMemo(() => {
+    if (
+      !/^\d{2}:\d{2}$/.test(startTimeValue) ||
+      !/^\d{2}:\d{2}$/.test(endTimeValue)
+    ) {
+      return 0;
+    }
+    return Math.max(
+      0,
+      timeToMinutes(endTimeValue) - timeToMinutes(startTimeValue),
+    );
+  }, [startTimeValue, endTimeValue]);
+
+  const isDurationMatched =
+    timeInputMode === 'slot'
+      ? selectedNonBreakCount === requiredSks
+      : manualDurationMinutes === requiredMinutes;
 
   useEffect(() => {
     if (selectableSlots.length === 0) return;
@@ -492,19 +627,44 @@ function PjScheduleChangeFormInner({
       selectableSlots
         .filter((s) => selectedSlotIds.includes(s.id))
         .map((s) => s.slot_order);
-    const nextOrders = baseOrders.includes(slotOrder)
-      ? baseOrders.filter((order) => order !== slotOrder)
-      : [...baseOrders, slotOrder];
+
+    let nextOrders: number[];
+    if (baseOrders.includes(slotOrder)) {
+      nextOrders = baseOrders.filter((order) => order !== slotOrder);
+    } else {
+      const currentNonBreakCount = selectableSlots.filter(
+        (s) => baseOrders.includes(s.slot_order) && !s.is_break,
+      ).length;
+      const isAdjacentToCurrent =
+        baseOrders.length > 0 &&
+        (slotOrder === Math.min(...baseOrders) - 1 ||
+          slotOrder === Math.max(...baseOrders) + 1);
+
+      if (currentNonBreakCount >= requiredSks || !isAdjacentToCurrent) {
+        const snapped = pickConsecutiveFreeOrders(
+          selectableSlots,
+          blocks,
+          slotOrder,
+          requiredSks,
+        );
+        nextOrders = snapped.length > 0 ? snapped : [slotOrder];
+      } else {
+        nextOrders = [...baseOrders, slotOrder];
+      }
+    }
 
     setSelectedSlotOrders(nextOrders);
-    const nextIds = selectableSlots
-      .filter((s) => nextOrders.includes(s.slot_order))
-      .map((s) => s.id);
+    const nextSlots = selectableSlots.filter((s) =>
+      nextOrders.includes(s.slot_order),
+    );
+    const nextIds = nextSlots.map((s) => s.id);
     setValue('time_slot_ids', nextIds, { shouldValidate: true });
     setServerError(null);
 
     if (nextIds.length === 0) {
-      setSlotError('Pilih minimal 1 blok waktu yang tersedia.');
+      setSlotError(
+        `Pilih tepat ${requiredSks} blok waktu (${requiredSks} SKS = ${requiredMinutes} menit).`,
+      );
       return;
     }
 
@@ -513,6 +673,18 @@ function PjScheduleChangeFormInner({
     });
     if (!derived.valid) {
       setSlotError(derived.error);
+      return;
+    }
+
+    const nonBreakCount = nextSlots.filter((s) => !s.is_break).length;
+    if (nonBreakCount !== requiredSks) {
+      setSlotError(
+        `Pilih tepat ${requiredSks} blok waktu (${requiredSks} SKS = ${requiredMinutes} menit). Saat ini terpilih ${nonBreakCount} blok (${nonBreakCount * MINUTES_PER_SKS} menit).`,
+      );
+      setValue('target_start_time', derived.startTime, {
+        shouldValidate: false,
+      });
+      setValue('target_end_time', derived.endTime, { shouldValidate: false });
       return;
     }
 
@@ -592,6 +764,12 @@ function PjScheduleChangeFormInner({
       );
       if (!derived.valid) {
         setSlotError(derived.error);
+        return;
+      }
+      if (selectedNonBreakCount !== requiredSks) {
+        setSlotError(
+          `Pilih tepat ${requiredSks} blok waktu (${requiredSks} SKS = ${requiredMinutes} menit). Saat ini terpilih ${selectedNonBreakCount} blok (${selectedNonBreakCount * MINUTES_PER_SKS} menit).`,
+        );
         return;
       }
     }
@@ -858,40 +1036,54 @@ function PjScheduleChangeFormInner({
               label="Jenis Pemindahan"
               error={errors.change_type?.message}
             >
-              <select
-                id="pj-change-type"
-                className="pj-select"
-                {...register('change_type', {
-                  onChange: () => {
-                    setServerError(null);
-                    setSlotError(null);
-                  },
-                })}
+              <Select
+                items={CHANGE_TYPE_LABELS}
+                value={changeType}
+                onValueChange={(nextVal) => {
+                  if (nextVal !== 'temporary' && nextVal !== 'permanent') return;
+                  setValue('change_type', nextVal, { shouldValidate: true });
+                  setServerError(null);
+                  setSlotError(null);
+                }}
               >
-                <option value="temporary">Pindah Sementara</option>
-                <option value="permanent">Pindah Permanen</option>
-              </select>
+                <SelectTrigger
+                  id="pj-change-type"
+                  aria-label="Jenis Pemindahan"
+                  className="pj-select-trigger"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="temporary">Pindah Sementara</SelectItem>
+                  <SelectItem value="permanent">Pindah Permanen</SelectItem>
+                </SelectContent>
+              </Select>
             </FormField>
 
-            <AnimatePresence mode="wait">
+            <AnimatePresence mode="wait" initial={false}>
               {changeType === 'temporary' ? (
                 <motion.div
                   key="field-target-date"
                   initial={{ opacity: 0, y: 4 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -4 }}
-                  transition={{ duration: 0.16 }}
+                  transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
                 >
                   <FormField
                     id="pj-form-target-date"
                     label="Tanggal Pindah"
                     error={errors.target_date?.message}
                   >
-                    <Input
+                    <DatePicker
                       id="pj-form-target-date"
-                      type="date"
+                      value={targetDate}
+                      minDate={getTodayIsoDate()}
                       hasError={Boolean(errors.target_date)}
-                      {...register('target_date')}
+                      onChange={(nextDate) =>
+                        setValue('target_date', nextDate, {
+                          shouldValidate: true,
+                        })
+                      }
                     />
                   </FormField>
                 </motion.div>
@@ -901,29 +1093,38 @@ function PjScheduleChangeFormInner({
                   initial={{ opacity: 0, y: 4 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -4 }}
-                  transition={{ duration: 0.16 }}
+                  transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
                 >
                   <FormField
                     id="pj-form-target-day"
                     label="Hari Tujuan"
                     error={errors.target_day_of_week?.message}
                   >
-                    <select
-                      id="pj-form-target-day"
-                      className="pj-select"
-                      value={targetDayOfWeek}
-                      onChange={(e) =>
-                        setValue('target_day_of_week', Number(e.target.value), {
+                    <Select
+                      items={DAY_LABEL_MAP}
+                      value={String(targetDayOfWeek)}
+                      onValueChange={(nextVal) => {
+                        if (!nextVal) return;
+                        setValue('target_day_of_week', Number(nextVal), {
                           shouldValidate: true,
-                        })
-                      }
+                        });
+                      }}
                     >
-                      {DAY_OPTIONS.map((d) => (
-                        <option key={d.value} value={d.value}>
-                          {d.label}
-                        </option>
-                      ))}
-                    </select>
+                      <SelectTrigger
+                        id="pj-form-target-day"
+                        aria-label="Hari Tujuan"
+                        className="pj-select-trigger"
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {DAY_OPTIONS.map((d) => (
+                          <SelectItem key={d.value} value={String(d.value)}>
+                            {d.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </FormField>
                 </motion.div>
               )}
@@ -931,16 +1132,7 @@ function PjScheduleChangeFormInner({
           </div>
 
           <div>
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                marginBottom: 'var(--space-2)',
-                flexWrap: 'wrap',
-                gap: 'var(--space-2)',
-              }}
-            >
+            <div className="pj-time-mode-header">
               <span className="ds-field__label">Mode Input Waktu</span>
               <div
                 className="pj-type-toggle"
@@ -961,8 +1153,8 @@ function PjScheduleChangeFormInner({
                       className="pj-type-toggle__pill"
                       transition={{
                         type: 'spring',
-                        stiffness: 420,
-                        damping: 32,
+                        stiffness: 380,
+                        damping: 30,
                       }}
                     />
                   )}
@@ -982,8 +1174,8 @@ function PjScheduleChangeFormInner({
                       className="pj-type-toggle__pill"
                       transition={{
                         type: 'spring',
-                        stiffness: 420,
-                        damping: 32,
+                        stiffness: 380,
+                        damping: 30,
                       }}
                     />
                   )}
@@ -992,111 +1184,199 @@ function PjScheduleChangeFormInner({
               </div>
             </div>
 
-            <AnimatePresence mode="wait">
-              {timeInputMode === 'slot' ? (
-                <motion.div
-                  key="mode-slot"
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -6 }}
-                  transition={{ duration: 0.18 }}
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 'var(--space-2)',
-                  }}
-                >
-                  <div className="pj-slot-picker-grid">
-                    {selectableSlots.map((slot) => {
-                      const isOccupied =
-                        !initialMergeBlock &&
-                        findBlockConflicts(
-                          slot.start_time,
-                          slot.end_time,
-                          blocks,
-                        ).length > 0;
-                      const isSelected = selectedSlotIds.includes(slot.id);
-                      return (
-                        <button
-                          key={slot.id}
-                          type="button"
-                          disabled={isOccupied}
-                          aria-pressed={isSelected}
-                          className={clsx(
-                            'pj-slot-chip',
-                            isSelected && 'pj-slot-chip--selected',
-                            isOccupied && 'pj-slot-chip--disabled',
-                          )}
-                          onClick={() => handleToggleSlot(slot.slot_order)}
-                        >
-                          {slot.start_time}–{slot.end_time}
-                          {slot.is_break ? ' (Istirahat)' : ''}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  {(slotError || errors.time_slot_ids?.message) && (
-                    <span className="ds-field__error" role="alert">
-                      {slotError ?? errors.time_slot_ids?.message}
-                    </span>
-                  )}
-                  <span
-                    style={{
-                      fontSize: '0.8125rem',
-                      color: 'var(--color-ink-secondary)',
-                    }}
-                  >
-                    Rentang jam terpilih:{' '}
-                    <strong className="pj-mono">
-                      {startTimeValue} – {endTimeValue}
-                    </strong>
+            <div className="pj-sks-banner">
+              <div className="pj-sks-banner__info">
+                <Clock size={15} aria-hidden="true" />
+                <span>
+                  Beban Mata Kuliah: <strong>{requiredSks} SKS</strong> (
+                  <span className="pj-mono">{requiredMinutes} menit</span> · 1
+                  SKS = {MINUTES_PER_SKS} menit)
+                </span>
+              </div>
+              <Badge tone={isDurationMatched ? 'success' : 'accent'}>
+                {isDurationMatched ? (
+                  <>
+                    <CheckCircle2 size={12} aria-hidden="true" />
+                    <span>Sesuai {requiredSks} SKS</span>
+                  </>
+                ) : timeInputMode === 'slot' ? (
+                  <span>
+                    {selectedNonBreakCount}/{requiredSks} blok terpilih
                   </span>
-                </motion.div>
-              ) : (
-                <motion.div
-                  key="mode-manual"
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -6 }}
-                  transition={{ duration: 0.18 }}
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-                    gap: 'var(--space-3)',
-                  }}
-                >
-                  <FormField
-                    id="pj-manual-start"
-                    label="Jam Mulai"
-                    error={errors.target_start_time?.message}
-                  >
-                    <Input
-                      id="pj-manual-start"
-                      type="time"
-                      min="07:00"
-                      max="18:00"
-                      hasError={Boolean(errors.target_start_time)}
-                      {...register('target_start_time')}
-                    />
-                  </FormField>
+                ) : (
+                  <span>
+                    {manualDurationMinutes}/{requiredMinutes} menit
+                  </span>
+                )}
+              </Badge>
+            </div>
 
-                  <FormField
-                    id="pj-manual-end"
-                    label="Jam Selesai"
-                    error={errors.target_end_time?.message}
+            <motion.div
+              layout
+              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+              className="pj-time-mode-stage"
+            >
+              <AnimatePresence mode="wait" initial={false}>
+                {timeInputMode === 'slot' ? (
+                  <motion.div
+                    key="mode-slot"
+                    initial={{ opacity: 0, y: 8, scale: 0.99 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -6, scale: 0.99 }}
+                    transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                    className="pj-time-mode-pane"
                   >
-                    <Input
-                      id="pj-manual-end"
-                      type="time"
-                      min="07:00"
-                      max="18:00"
-                      hasError={Boolean(errors.target_end_time)}
-                      {...register('target_end_time')}
-                    />
-                  </FormField>
-                </motion.div>
-              )}
-            </AnimatePresence>
+                    <div className="pj-slot-picker-grid">
+                      {selectableSlots.map((slot) => {
+                        const isOccupied =
+                          !initialMergeBlock &&
+                          findBlockConflicts(
+                            slot.start_time,
+                            slot.end_time,
+                            blocks,
+                          ).length > 0;
+                        const isSelected = selectedSlotIds.includes(slot.id);
+                        return (
+                          <button
+                            key={slot.id}
+                            type="button"
+                            disabled={isOccupied}
+                            aria-pressed={isSelected}
+                            className={clsx(
+                              'pj-slot-chip',
+                              slot.is_break && 'pj-slot-chip--break',
+                              isSelected && 'pj-slot-chip--selected',
+                              isOccupied && 'pj-slot-chip--disabled',
+                            )}
+                            onClick={() => handleToggleSlot(slot.slot_order)}
+                          >
+                            <span className="pj-slot-chip__top">
+                              <span className="pj-slot-chip__time">
+                                {slot.start_time}–{slot.end_time}
+                              </span>
+                              <span
+                                className="pj-slot-chip__indicator"
+                                aria-hidden="true"
+                              >
+                                {isOccupied ? (
+                                  <Lock size={12} />
+                                ) : isSelected ? (
+                                  <Check size={12} strokeWidth={2.5} />
+                                ) : (
+                                  <span className="pj-slot-chip__dot" />
+                                )}
+                              </span>
+                            </span>
+                            <span className="pj-slot-chip__meta">
+                              {slot.is_break
+                                ? 'Istirahat'
+                                : isOccupied
+                                  ? 'Terisi'
+                                  : `1 SKS · ${MINUTES_PER_SKS} mnt`}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {(slotError || errors.time_slot_ids?.message) && (
+                      <span className="ds-field__error" role="alert">
+                        {slotError ?? errors.time_slot_ids?.message}
+                      </span>
+                    )}
+                    <div className="pj-slot-summary-bar">
+                      <Clock size={14} aria-hidden="true" />
+                      <span>
+                        Rentang jam terpilih:{' '}
+                        <strong className="pj-mono">
+                          {startTimeValue} – {endTimeValue}
+                        </strong>{' '}
+                        ({selectedNonBreakCount} SKS /{' '}
+                        {selectedNonBreakCount * MINUTES_PER_SKS} menit)
+                      </span>
+                    </div>
+                  </motion.div>
+                ) : (
+                  <motion.div
+                    key="mode-manual"
+                    initial={{ opacity: 0, y: 8, scale: 0.99 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -6, scale: 0.99 }}
+                    transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                    className="pj-time-mode-pane"
+                  >
+                    <div className="pj-manual-time-panel">
+                      <div className="pj-manual-time-panel__grid">
+                        <FormField
+                          id="pj-manual-start"
+                          label="Jam Mulai"
+                          error={errors.target_start_time?.message}
+                        >
+                          <TimePicker
+                            id="pj-manual-start"
+                            ariaLabel="Jam Mulai"
+                            value={startTimeValue || '07:00'}
+                            hasError={Boolean(errors.target_start_time)}
+                            onChange={(nextStart) => {
+                              setValue('target_start_time', nextStart, {
+                                shouldValidate: true,
+                              });
+                              if (
+                                /^\d{2}:\d{2}$/.test(nextStart) &&
+                                nextStart >= '07:00' &&
+                                nextStart <= '18:00'
+                              ) {
+                                setValue(
+                                  'target_end_time',
+                                  addMinutesToHhmm(nextStart, requiredMinutes),
+                                  { shouldValidate: true },
+                                );
+                              }
+                            }}
+                          />
+                        </FormField>
+
+                        <div
+                          className="pj-manual-time-panel__arrow"
+                          aria-hidden="true"
+                        >
+                          <ArrowRight size={16} />
+                        </div>
+
+                        <FormField
+                          id="pj-manual-end"
+                          label="Jam Selesai"
+                          error={errors.target_end_time?.message}
+                        >
+                          <TimePicker
+                            id="pj-manual-end"
+                            ariaLabel="Jam Selesai"
+                            value={endTimeValue || '07:50'}
+                            hasError={Boolean(errors.target_end_time)}
+                            onChange={(nextEnd) => {
+                              setValue('target_end_time', nextEnd, {
+                                shouldValidate: true,
+                              });
+                            }}
+                          />
+                        </FormField>
+                      </div>
+
+                      <div className="pj-manual-time-panel__hint">
+                        <Clock size={14} aria-hidden="true" />
+                        <span>
+                          Jam selesai otomatis dihitung{' '}
+                          <strong className="pj-mono">
+                            +{requiredMinutes} menit
+                          </strong>{' '}
+                          ({requiredSks} SKS) saat memilih jam mulai antara{' '}
+                          <span className="pj-mono">07:00–18:00</span>.
+                        </span>
+                      </div>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </motion.div>
 
             {breakOverlap.overlaps && (
               <Alert tone="warning" style={{ marginTop: 'var(--space-3)' }}>

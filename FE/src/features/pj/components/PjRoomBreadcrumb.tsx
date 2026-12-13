@@ -1,4 +1,5 @@
-import { ChevronRight, Home } from 'lucide-react';
+import clsx from 'clsx';
+import { Check, ChevronRight, Home } from 'lucide-react';
 
 export type PjRoomBreadcrumbStep = 1 | 2 | 3 | 4;
 
@@ -22,9 +23,25 @@ export function PjRoomBreadcrumb({
     withHomeIcon = false,
   ) {
     const isActive = activeStep === stepNum;
-    const icon = withHomeIcon ? (
-      <Home size={14} strokeWidth={2} aria-hidden="true" />
-    ) : null;
+    const isCompleted = activeStep > stepNum;
+    const stepBadge = (
+      <span
+        className={clsx(
+          'pj-crumb__num',
+          isActive && 'pj-crumb__num--active',
+          isCompleted && 'pj-crumb__num--done',
+        )}
+        aria-hidden="true"
+      >
+        {isCompleted ? (
+          <Check size={11} strokeWidth={2.75} />
+        ) : withHomeIcon ? (
+          <Home size={11} strokeWidth={2.2} />
+        ) : (
+          stepNum
+        )}
+      </span>
+    );
 
     if (isActive) {
       return (
@@ -32,7 +49,7 @@ export function PjRoomBreadcrumb({
           className="pj-crumb__item pj-crumb__item--active"
           aria-current="step"
         >
-          {icon}
+          {stepBadge}
           <span>{label}</span>
         </span>
       );
@@ -45,15 +62,15 @@ export function PjRoomBreadcrumb({
           className="pj-crumb__item pj-crumb__btn"
           onClick={() => onNavigateStep(stepNum)}
         >
-          {icon}
+          {stepBadge}
           <span>{label}</span>
         </button>
       );
     }
 
     return (
-      <span className="pj-crumb__item">
-        {icon}
+      <span className="pj-crumb__item pj-crumb__item--upcoming">
+        {stepBadge}
         <span>{label}</span>
       </span>
     );

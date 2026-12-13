@@ -4,7 +4,9 @@ import {
   CheckCircle2,
   Clock,
   GitMerge,
+  Inbox,
   Loader2,
+  RotateCcw,
   ShieldAlert,
   UserCheck,
   Users,
@@ -24,6 +26,11 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
 } from '../../../shared/ui';
 import {
   fetchMergeRequests,
@@ -44,6 +51,19 @@ import {
 } from '../utils/scheduleSlotHelpers';
 
 const MERGE_NOTIF_TYPES = ['merge'] as const;
+
+const ALL_HOST_STATUS = '__all__';
+
+const HOST_STATUS_OPTIONS = [
+  { value: ALL_HOST_STATUS, label: 'Semua Status' },
+  { value: 'pending', label: 'Menunggu Respons PJ Penghuni' },
+  { value: 'approved', label: 'Sudah Disetujui' },
+  { value: 'rejected', label: 'Sudah Ditolak' },
+] as const;
+
+const HOST_STATUS_LABELS: Record<string, string> = Object.fromEntries(
+  HOST_STATUS_OPTIONS.map((opt) => [opt.value, opt.label]),
+);
 
 function RejectMergeDialogContent({
   target,
@@ -196,41 +216,57 @@ export function PjMergeInboxPage() {
 
       {/* Filter Bar */}
       <section className="pj-filter-bar" aria-label="Filter inbox gabung kelas">
-        <div className="pj-filter-group" style={{ alignItems: 'center' }}>
-          <label
-            htmlFor="pj-merge-status-filter"
-            style={{
-              fontSize: 'var(--text-body-sm-size)',
-              fontWeight: 600,
-              color: 'var(--color-ink-secondary)',
-            }}
-          >
-            Filter Status Respons Anda
-          </label>
-          <select
-            id="pj-merge-status-filter"
-            className="pj-select"
-            value={hostStatusFilter}
-            onChange={(e) => setHostStatusFilter(e.target.value)}
-          >
-            <option value="">Semua Status</option>
-            <option value="pending">Menunggu Respons PJ Penghuni</option>
-            <option value="approved">Sudah Disetujui</option>
-            <option value="rejected">Sudah Ditolak</option>
-          </select>
+        <div className="pj-filter-group">
+          <div className="pj-filter-field">
+            <label
+              htmlFor="pj-merge-status-filter"
+              className="pj-filter-field__label"
+            >
+              Filter Status Respons Anda
+            </label>
+            <Select
+              items={HOST_STATUS_LABELS}
+              value={hostStatusFilter || ALL_HOST_STATUS}
+              onValueChange={(nextValue) =>
+                setHostStatusFilter(
+                  !nextValue || nextValue === ALL_HOST_STATUS ? '' : nextValue,
+                )
+              }
+            >
+              <SelectTrigger
+                id="pj-merge-status-filter"
+                aria-label="Filter Status Respons Anda"
+                className="pj-select-trigger pj-select-trigger--wide"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {HOST_STATUS_OPTIONS.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         </div>
+
+        {hostStatusFilter && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setHostStatusFilter('')}
+          >
+            <RotateCcw size={14} aria-hidden="true" />
+            <span>Reset Filter</span>
+          </Button>
+        )}
       </section>
 
       {/* Daftar Permintaan */}
       {mergeQuery.isLoading ? (
         <Card>
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 'var(--space-2)',
-            }}
-          >
+          <div className="pj-loading-inline">
             <Loader2 size={18} className="pj-spin" aria-hidden="true" />
             <span>Memuat inbox permintaan gabung kelas...</span>
           </div>
@@ -241,9 +277,14 @@ export function PjMergeInboxPage() {
         </Alert>
       ) : requests.length === 0 ? (
         <Card>
-          <p style={{ margin: 0, color: 'var(--color-ink-muted)' }}>
-            Tidak ada permintaan gabung kelas yang menunggu pada filter ini.
-          </p>
+          <div className="pj-empty-state">
+            <span className="pj-empty-state__icon" aria-hidden="true">
+              <Inbox size={20} />
+            </span>
+            <p className="pj-empty-state__text">
+              Tidak ada permintaan gabung kelas yang menunggu pada filter ini.
+            </p>
+          </div>
         </Card>
       ) : (
         <div className="pj-history-list">
@@ -308,7 +349,7 @@ export function PjMergeInboxPage() {
                       </Badge>
                     </div>
 
-                    <h4 style={{ margin: 0 }}>
+                    <h4 className="pj-history-card__title">
                       <span className="pj-mono">
                         {item.course?.code ?? '-'}
                       </span>{' '}
@@ -432,6 +473,12 @@ export function PjMergeInboxPage() {
                       <strong>
                         {totalStudents} / {roomCapacity || '-'} kursi
                       </strong>
+                      {roomCapacity > 0 && (
+                        <span className="pj-capacity-meter__pct">
+                          {' '}
+                          ({capacityPct}%)
+                        </span>
+                      )}
                     </span>
                   </div>
                   {roomCapacity > 0 && (

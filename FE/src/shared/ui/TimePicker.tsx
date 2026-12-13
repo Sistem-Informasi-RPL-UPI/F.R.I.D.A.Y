@@ -21,6 +21,9 @@ export interface TimePickerProps {
   id: string;
   value: string;
   onChange: (value: string) => void;
+  ariaLabel?: string;
+  minHour?: number;
+  maxHour?: number;
   hasError?: boolean;
   disabled?: boolean;
   className?: string;
@@ -31,6 +34,9 @@ export function TimePicker({
   id,
   value,
   onChange,
+  ariaLabel,
+  minHour = 0,
+  maxHour = 23,
   hasError = false,
   disabled = false,
   className = '',
@@ -38,6 +44,10 @@ export function TimePicker({
   const [isOpen, setIsOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const { hour: selectedHour, minute: selectedMinute } = parseTimeParts(value);
+  const hourOptions = HOURS.filter((hour) => {
+    const num = Number(hour);
+    return num >= minHour && num <= maxHour;
+  });
 
   useEffect(() => {
     if (!isOpen) {
@@ -81,6 +91,7 @@ export function TimePicker({
         type="button"
         className={triggerClasses}
         disabled={disabled}
+        aria-label={ariaLabel}
         aria-haspopup="dialog"
         aria-expanded={isOpen}
         onClick={() => setIsOpen((previous) => !previous)}
@@ -117,7 +128,7 @@ export function TimePicker({
                 role="group"
                 aria-label="Pilih jam"
               >
-                {HOURS.map((hour) => {
+                {hourOptions.map((hour) => {
                   const isActive = hour === selectedHour;
                   return (
                     <button
