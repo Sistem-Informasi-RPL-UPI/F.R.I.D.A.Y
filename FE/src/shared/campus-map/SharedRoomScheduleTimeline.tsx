@@ -305,16 +305,40 @@ export function SharedRoomScheduleTimeline({
   return (
     <div className="pj-schedule-section">
       {/* Header Jadwal Ruangan & Legenda */}
-      {leftSlot ? (
+      <div className="pj-schedule-head">
+        <div className="pj-schedule-head__left">
+          <span className="pj-schedule-head__icon" aria-hidden="true">
+            <CalendarDays size={16} />
+          </span>
+          <div className="pj-schedule-head__text">
+            <h4 className="pj-schedule-head__title">Jadwal Ruangan</h4>
+            <span className="pj-schedule-head__meta">
+              {(availability.room?.short_code ?? availability.room?.code) && (
+                <>
+                  <span className="pj-mono">
+                    {availability.room?.short_code ?? availability.room?.code}
+                  </span>{' '}
+                  •{' '}
+                </>
+              )}
+              {availability.day_name}
+              {formattedDate ? `, ${formattedDate}` : ''}
+            </span>
+          </div>
+        </div>
         <div
-          className="pj-legend"
+          className="pj-legend pj-legend--inline"
           role="list"
           aria-label="Legenda penanda slot ruangan"
         >
           {legendTypes.map((type) => {
             const meta = getSlotVisualMeta(type);
             return (
-              <div key={type} className="pj-legend__item" role="listitem">
+              <div
+                key={type}
+                className="pj-legend__item pj-legend__item--chip"
+                role="listitem"
+              >
                 <span
                   className={clsx(
                     'pj-legend__swatch',
@@ -327,55 +351,7 @@ export function SharedRoomScheduleTimeline({
             );
           })}
         </div>
-      ) : (
-        <div className="pj-schedule-head">
-          <div className="pj-schedule-head__left">
-            <span className="pj-schedule-head__icon" aria-hidden="true">
-              <CalendarDays size={16} />
-            </span>
-            <div className="pj-schedule-head__text">
-              <h4 className="pj-schedule-head__title">Jadwal Ruangan</h4>
-              <span className="pj-schedule-head__meta">
-                {(availability.room?.short_code ?? availability.room?.code) && (
-                  <>
-                    <span className="pj-mono">
-                      {availability.room?.short_code ?? availability.room?.code}
-                    </span>{' '}
-                    •{' '}
-                  </>
-                )}
-                {availability.day_name}
-                {formattedDate ? `, ${formattedDate}` : ''}
-              </span>
-            </div>
-          </div>
-          <div
-            className="pj-legend pj-legend--inline"
-            role="list"
-            aria-label="Legenda penanda slot ruangan"
-          >
-            {legendTypes.map((type) => {
-              const meta = getSlotVisualMeta(type);
-              return (
-                <div
-                  key={type}
-                  className="pj-legend__item pj-legend__item--chip"
-                  role="listitem"
-                >
-                  <span
-                    className={clsx(
-                      'pj-legend__swatch',
-                      `pj-legend__swatch--${type}`,
-                    )}
-                    aria-hidden="true"
-                  />
-                  <span>{meta.label}</span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
+      </div>
 
       <div className="pj-schedule-split">
         {/* Panel Kiri: Slot Baku Terkelompok atau Form Organisasi */}
@@ -821,9 +797,7 @@ export function SharedRoomScheduleTimeline({
                       <span
                         className={clsx(
                           'pj-agenda-row__dot',
-                          block.slot_type === 'temporary'
-                            ? 'pj-agenda-row__dot--temporary'
-                            : 'pj-agenda-row__dot--permanent',
+                          `pj-agenda-row__dot--${block.slot_type}`,
                         )}
                       />
                       <span className="pj-agenda-row__line" />

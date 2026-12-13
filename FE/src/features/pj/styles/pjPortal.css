@@ -1458,6 +1458,22 @@
   background: var(--color-ink-muted);
 }
 
+.pj-agenda-row__dot--pending,
+.pj-agenda-row__dot--organization_pending {
+  background: var(--color-warning);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-warning) 35%, var(--color-border));
+}
+
+.pj-agenda-row__dot--merged {
+  background: var(--color-prodi-pmm);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-prodi-pmm) 35%, var(--color-border));
+}
+
+.pj-agenda-row__dot--organization {
+  background: var(--color-online-teal);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-online-teal) 35%, var(--color-border));
+}
+
 .pj-agenda-row__line {
   width: 1px;
   flex: 1;
@@ -1493,6 +1509,22 @@
 .pj-agenda-card.pj-slot--temporary {
   background: color-mix(in srgb, var(--color-warning-soft) 82%, var(--color-surface));
   border-color: color-mix(in srgb, var(--color-warning) 36%, var(--color-border));
+}
+
+.pj-agenda-card.pj-slot--pending,
+.pj-agenda-card.pj-slot--organization-pending {
+  background: color-mix(in srgb, var(--color-warning-soft) 70%, var(--color-surface));
+  border-color: color-mix(in srgb, var(--color-warning) 30%, var(--color-border));
+}
+
+.pj-agenda-card.pj-slot--merged {
+  background: color-mix(in srgb, var(--color-prodi-pmm-soft) 70%, var(--color-surface));
+  border-color: color-mix(in srgb, var(--color-prodi-pmm) 28%, var(--color-border));
+}
+
+.pj-agenda-card.pj-slot--organization {
+  background: color-mix(in srgb, var(--color-online-teal-soft) 70%, var(--color-surface));
+  border-color: color-mix(in srgb, var(--color-online-teal) 30%, var(--color-border));
 }
 
 .pj-agenda-card:hover {

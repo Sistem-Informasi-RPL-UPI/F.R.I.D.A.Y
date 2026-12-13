@@ -16,11 +16,13 @@ export function formatRoomLoanDates(
     .join(' · ');
 }
 
-const ALLOWED_EXTENSIONS = new Set(['pdf', 'jpg', 'jpeg', 'png']);
+const ALLOWED_EXTENSIONS = new Set(['pdf', 'jpg', 'jpeg', 'png', 'zip']);
 const ALLOWED_MIME_TYPES = new Set([
   'application/pdf',
   'image/jpeg',
   'image/png',
+  'application/zip',
+  'application/x-zip-compressed',
 ]);
 
 export function getRoomLoanStatusMeta(status: RoomLoanStatus): {

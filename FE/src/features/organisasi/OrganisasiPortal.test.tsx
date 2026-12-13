@@ -180,10 +180,10 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
         progress.getByRole('listitem', { current: 'step' }).textContent,
       ).toContain('Ruangan');
 
-      const selectRoomBtns = await screen.findAllByRole('button', {
-        name: /Lihat Jadwal & Pilih/i,
-      });
-      fireEvent.click(selectRoomBtns[0]);
+      expect(screen.getByLabelText(/Pilih lantai gedung/i)).toBeTruthy();
+      expect(screen.getByLabelText(/Cari ruangan organisasi/i)).toBeTruthy();
+      const roomBtn = await screen.findByTestId('floorplan-room-20.4E.01.000');
+      fireEvent.click(roomBtn);
       expect(
         progress.getByRole('listitem', { current: 'step' }).textContent,
       ).toContain(
@@ -196,8 +196,13 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
       expect(within(legend).getByText('Acara Ormawa')).toBeTruthy();
       expect(within(legend).getByText('Proses Ormawa')).toBeTruthy();
 
-      const emptySlotBtn = await screen.findByTestId('slot-empty-3');
-      fireEvent.click(emptySlotBtn);
+      expect(await screen.findByText('Timeline Jam Nyata')).toBeTruthy();
+      expect(screen.queryByTestId('slot-empty-3')).toBeNull();
+      expect(
+        screen.queryByRole('button', { name: /Pilih Blok Slot/i }),
+      ).toBeNull();
+      expect(screen.getByText(/Jam Mulai \(HH:MM\)/i)).toBeTruthy();
+      expect(screen.getByText(/Jam Selesai \(HH:MM\)/i)).toBeTruthy();
 
       if (mode === 'Ruangan & Barang') {
         fireEvent.click(
@@ -499,6 +504,18 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
         ],
       },
     });
+    // Adding a second file across a separate selection appends instead of replacing
+    fireEvent.change(fileInput901, {
+      target: {
+        files: [
+          new File(['pngdata'], 'lampiran-901.png', {
+            type: 'image/png',
+          }),
+        ],
+      },
+    });
+    expect(within(card901).getByText('final-901.pdf')).toBeTruthy();
+    expect(within(card901).getByText('lampiran-901.png')).toBeTruthy();
     fireEvent.click(
       within(card901).getByRole('button', { name: /Unggah Dokumen Final/i }),
     );

@@ -118,10 +118,12 @@ class OrganizationRoomLoanController extends Controller
         UploadFinalRoomLoanDocumentRequest $request,
         RoomLoan $roomLoan,
     ): RoomLoanResource {
+        $files = $request->file('final_files') ?? $request->file('final_file');
+
         $updated = $this->service->uploadFinalDocument(
             organization: $request->user(),
             loan: $roomLoan,
-            finalFile: $request->file('final_file'),
+            finalFile: $files,
         );
 
         return new RoomLoanResource($updated);
