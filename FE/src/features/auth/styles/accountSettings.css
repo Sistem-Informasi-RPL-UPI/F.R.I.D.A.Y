@@ -1,0 +1,113 @@
+.account-settings {
+  --color-surface-muted: oklch(97.3% 0.011 273);
+  --color-ink-primary: oklch(23.6% 0.045 269);
+  --color-ink-secondary: oklch(43.8% 0.047 265);
+  --color-ink-muted: var(--color-ink-secondary);
+  --color-border: oklch(91.3% 0.022 266);
+  --color-border-strong: oklch(87% 0.035 265);
+  --color-primary: oklch(45.9% 0.212 278);
+  --color-primary-hover: oklch(41% 0.205 278);
+  --color-primary-soft: oklch(94.3% 0.027 283);
+  --color-primary-tint: oklch(94.8% 0.018 273);
+  --primary: var(--color-primary);
+  --border: var(--color-border);
+  --input: var(--color-border-strong);
+  --ring: var(--color-primary);
+  max-width: 82rem;
+  margin-inline: auto;
+  container-type: inline-size;
+  color: var(--color-ink-primary);
+  font-size: var(--text-body-sm-size);
+  line-height: 1.5;
+}
+
+.account-settings :is(h1, h2, h3, p) {
+  margin-block-end: 0;
+}
+
+.account-settings__intro {
+  margin-bottom: clamp(1.5rem, 3vw, 2.5rem);
+}
+
+.account-settings__tabs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 1.5rem;
+}
+
+.account-settings__panel {
+  min-width: 0;
+  container-type: inline-size;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  padding: clamp(1rem, 2vw, 1.75rem);
+}
+
+.account-settings__panel-header {
+  margin-bottom: 1.25rem;
+  border-bottom: 1px solid var(--color-border);
+  padding-bottom: 1.25rem;
+}
+
+.account-settings__panel-header h2 {
+  font-family: var(--font-body);
+  font-size: clamp(1.2rem, 2vw, 1.375rem);
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: -0.025em;
+}
+
+.account-settings__panel-header p {
+  margin-top: 0.375rem;
+  color: var(--color-ink-secondary);
+}
+
+.account-settings__panel .ds-field {
+  gap: 0.375rem;
+  min-width: 0;
+}
+
+.account-settings__panel label,
+.account-settings__panel .ds-input {
+  font-size: var(--text-body-sm-size);
+}
+
+.account-settings__panel .ds-input {
+  min-height: 2.75rem;
+  padding-block: 0.625rem;
+  padding-inline-start: 0.75rem;
+}
+
+.account-settings__panel textarea.ds-input {
+  min-height: 4.75rem;
+  resize: vertical;
+}
+
+.account-settings__panel .ds-btn {
+  min-height: 2.75rem;
+  padding: 0.5rem 0.875rem;
+  border-radius: 10px;
+  font-size: var(--text-body-sm-size);
+}
+
+.account-settings__panel .ds-btn--outline {
+  border-color: var(--color-border-strong);
+  background: var(--color-surface);
+  color: var(--color-primary);
+}
+
+.account-settings__panel .ds-btn--outline:hover:enabled {
+  background: var(--color-primary-soft);
+}
+
+@container (min-width: 54rem) {
+  .account-settings__tabs {
+    grid-template-columns: clamp(12rem, 20.13%, 16.5rem) minmax(0, 1fr);
+  }
+
+  .account-settings__panel .ds-btn {
+    min-height: 2.5rem;
+  }
+}

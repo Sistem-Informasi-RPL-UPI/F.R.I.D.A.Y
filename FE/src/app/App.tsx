@@ -1,5 +1,5 @@
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router';
-import { useAuth } from '../features/auth';
+import { getDefaultHomeRoute, useAuth } from '../features/auth';
 import {
   AdminDashboardPage,
   AdminNotifikasiPage,
@@ -12,7 +12,6 @@ import {
 import {
   AdminWorkspaceLayout,
   AccountManagementPage,
-  ChangePasswordPage,
   CompleteProfilePage,
   ForgotPasswordPage,
   LoginPage,
@@ -80,6 +79,26 @@ function RoleSubRoute({ subpath }: { subpath: string }) {
   }
 
   return <Navigate to={`/pj/${subpath}`} replace />;
+}
+
+function AccountSettingsRedirect({ security = false }: { security?: boolean }) {
+  const auth = useAuth();
+  const role = auth.data?.role ?? null;
+  const homePath = getDefaultHomeRoute(role);
+  if (role === null) return <Navigate to={homePath} replace />;
+
+  const portal = isOrganizationAccount(role)
+    ? '/organisasi'
+    : homePath.startsWith('/admin/')
+      ? '/admin'
+      : '/pj';
+
+  return (
+    <Navigate
+      to={`${portal}/pengaturan-akun${security ? '?tab=keamanan' : ''}`}
+      replace
+    />
+  );
 }
 
 function PeminjamanBarangRoute() {
@@ -165,6 +184,14 @@ export function App() {
       <Routes>
         <Route element={<ProtectedRoute />}>
           <Route path="/complete-profile" element={<CompleteProfilePage />} />
+          <Route
+            path="/pengaturan-akun"
+            element={<AccountSettingsRedirect />}
+          />
+          <Route
+            path="/ubah-kata-sandi"
+            element={<AccountSettingsRedirect security />}
+          />
         </Route>
 
         <Route
@@ -201,14 +228,6 @@ export function App() {
             path="log-aktivitas"
             element={<RoleSubRoute subpath="log-aktivitas" />}
           />
-          <Route
-            path="pengaturan-akun"
-            element={<RoleSubRoute subpath="pengaturan-akun" />}
-          />
-          <Route
-            path="ubah-kata-sandi"
-            element={<RoleSubRoute subpath="ubah-kata-sandi" />}
-          />
         </Route>
 
         <Route
@@ -237,7 +256,12 @@ export function App() {
             />
             <Route path="pj/log-aktivitas" element={<ActivityLogPage />} />
             <Route path="pj/pengaturan-akun" element={<PengaturanAkunPage />} />
-            <Route path="pj/ubah-kata-sandi" element={<ChangePasswordPage />} />
+            <Route
+              path="pj/ubah-kata-sandi"
+              element={
+                <Navigate to="/pj/pengaturan-akun?tab=keamanan" replace />
+              }
+            />
           </Route>
         </Route>
 
@@ -291,7 +315,15 @@ export function App() {
               }
             />
             <Route path="pengaturan-akun" element={<PengaturanAkunPage />} />
-            <Route path="ubah-kata-sandi" element={<ChangePasswordPage />} />
+            <Route
+              path="ubah-kata-sandi"
+              element={
+                <Navigate
+                  to="/organisasi/pengaturan-akun?tab=keamanan"
+                  replace
+                />
+              }
+            />
             <Route path="log-aktivitas" element={<ActivityLogPage />} />
           </Route>
         </Route>
@@ -303,6 +335,12 @@ export function App() {
             />
           }
         >
+          <Route
+            path="/admin/ubah-kata-sandi"
+            element={
+              <Navigate to="/admin/pengaturan-akun?tab=keamanan" replace />
+            }
+          />
           <Route path="/admin" element={<AdminWorkspaceLayout />}>
             <Route index element={<Navigate to="/admin/dashboard" replace />} />
             <Route path="dashboard" element={<AdminDashboardPage />} />
@@ -324,8 +362,6 @@ export function App() {
               path="pengaturan-akun"
               element={<AdminPengaturanAkunPage />}
             />
-            <Route path="ubah-kata-sandi" element={<ChangePasswordPage />} />
-
             <Route
               element={
                 <ProtectedRoute allowedRoles={['super_admin', 'admin']} />

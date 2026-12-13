@@ -12,12 +12,9 @@ import {
   ChevronsRight,
   Clock,
   Cpu,
-  GraduationCap,
   Grid3x3,
-  HelpCircle,
   History,
   IdCard,
-  KeyRound,
   LayoutGrid,
   LogOut,
   Package,
@@ -231,12 +228,6 @@ export function AdminLayout({
       Icon: Settings,
       arsipVisible: true,
     },
-    {
-      to: '/admin/ubah-kata-sandi',
-      label: 'Ubah Kata Sandi',
-      Icon: KeyRound,
-      arsipVisible: true,
-    },
   ];
 
   const adminSidebarMenus =
@@ -274,7 +265,6 @@ export function AdminLayout({
     '/admin/notifikasi': 'Notifikasi & Log Aktivitas',
     '/admin/users': 'Manajemen Akun & Domain Universitas',
     '/admin/pengaturan-akun': 'Pengaturan Akun Admin',
-    '/admin/ubah-kata-sandi': 'Ubah Kata Sandi',
   };
 
   const headerTitle = isWizardSchedulingRoute
@@ -368,33 +358,6 @@ export function AdminLayout({
 
         {!collapsed && (
           <div className="mhs-sidebar__bottom">
-            <div className="mhs-help-card">
-              <div className="mhs-help-card__icon" aria-hidden="true">
-                <HelpCircle size={16} strokeWidth={2} />
-              </div>
-              <div className="mhs-help-card__title">Butuh bantuan?</div>
-              <div className="mhs-help-card__desc">
-                Hubungi pusat layanan akademik RPL.
-              </div>
-              <button
-                type="button"
-                className="mhs-help-card__btn"
-                onClick={() =>
-                  navigate(
-                    userRole === 'sarpras' || userRole === 'arsip'
-                      ? '/admin/peminjaman-ruangan'
-                      : '/admin/pengaturan/ruangan',
-                  )
-                }
-              >
-                {userRole === 'arsip'
-                  ? 'Verifikasi & Arsip Ormawa'
-                  : userRole === 'sarpras'
-                    ? 'Kelola Peminjaman Ruangan'
-                    : 'Referensi 37 Ruangan'}
-              </button>
-            </div>
-
             <button
               type="button"
               className="mhs-sidebar__logout-btn"
@@ -420,15 +383,6 @@ export function AdminLayout({
           </div>
 
           <div className="mhs-header__right">
-            {userRole !== 'arsip' ? (
-              <Link to="/pj" className="mhs-header__admin-link">
-                <span className="mhs-header__admin-badge">
-                  <GraduationCap size={15} strokeWidth={2} aria-hidden="true" />{' '}
-                  Lihat Portal Mahasiswa
-                </span>
-              </Link>
-            ) : null}
-
             <button
               type="button"
               className="mhs-header__icon-btn"

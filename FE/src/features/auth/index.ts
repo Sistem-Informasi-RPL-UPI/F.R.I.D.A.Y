@@ -21,6 +21,7 @@ export {
 export { RoleGuard, type RoleGuardProps } from './components/RoleGuard';
 export { ProtectedRoute } from './components/ProtectedRoute';
 export { ProfileBiodataForm } from './components/ProfileBiodataForm';
+export { AccountSettings } from './components/AccountSettings';
 export { ProfileCompletionModal } from './components/ProfileCompletionModal';
 export { StudentWorkspaceLayout } from './components/StudentWorkspaceLayout';
 export { AdminWorkspaceLayout } from './components/AdminWorkspaceLayout';
@@ -31,6 +32,5 @@ export { RegisterPage } from './pages/RegisterPage';
 export { CompleteProfilePage } from './pages/CompleteProfilePage';
 export { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 export { ResetPasswordPage } from './pages/ResetPasswordPage';
-export { ChangePasswordPage } from './pages/ChangePasswordPage';
 export { AccountManagementPage } from './pages/AccountManagementPage';
 export { UnauthorizedPage } from './pages/UnauthorizedPage';

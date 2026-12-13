@@ -3,8 +3,8 @@ export {
   AdminDashboardPage,
   AdminNotifikasiPage,
   AdminPeminjamanRuanganPage,
-  AdminPengaturanAkunPage,
   AdminRiwayatLayananPage,
 } from './pages/AdminPortalPages';
+export { AdminPengaturanAkunPage } from './pages/AdminPengaturanAkunPage';
 export { AdminRoomLoansPage } from './pages/AdminRoomLoansPage';
 export { AdminScheduleApprovalsPage } from './pages/AdminScheduleApprovalsPage';

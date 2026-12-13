@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import {
   Archive,
   ArrowRight,
@@ -10,7 +10,6 @@ import {
   FileCheck2,
   Grid3x3,
   IdCard,
-  KeyRound,
   Package,
   ShieldCheck,
   Users,
@@ -18,24 +17,10 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { toast } from 'sonner';
-import { authQueryKey, ProfileBiodataForm, useAuth } from '../../auth';
+import { useAuth } from '../../auth';
 import { formatIsoDateId } from '../../../shared/campus-map';
 import { useJadwalStore } from '../../../shared/jadwal';
-import {
-  Alert,
-  Badge,
-  Button,
-  buttonVariants,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-  Heading,
-  Separator,
-  Text,
-} from '../../../shared/ui';
+import { Alert, Badge, Button, Card } from '../../../shared/ui';
 import { getRoomLoanStatusMeta } from '../../organisasi';
 import {
   ADMIN_ROOM_LOANS_QUERY_KEYS,
@@ -147,7 +132,9 @@ function SuperAdminDashboard({ displayName }: { displayName: string }) {
     {
       id: 'perubahan-jadwal',
       title: 'Perubahan Jadwal Menunggu',
-      count: scheduleChangesQuery.isLoading ? '...' : String(pendingChangesCount),
+      count: scheduleChangesQuery.isLoading
+        ? '...'
+        : String(pendingChangesCount),
       subtext: `${changes.length} total pengajuan PJ`,
       Icon: ClipboardCheck,
       iconBg: '#F0F9FF',
@@ -175,9 +162,9 @@ function SuperAdminDashboard({ displayName }: { displayName: string }) {
           </div>
           <h2 className="mhs-hero__title">Halo, {displayName}</h2>
           <p className="mhs-hero__subtitle">
-            Kelola penjadwalan kuliah 37 ruangan bebas bentrok, tinjau
-            perubahan jadwal PJ, manajemen akun, dan verifikasi peminjaman
-            Ormawa dalam satu tempat.
+            Kelola penjadwalan kuliah 37 ruangan bebas bentrok, tinjau perubahan
+            jadwal PJ, manajemen akun, dan verifikasi peminjaman Ormawa dalam
+            satu tempat.
           </p>
         </div>
         <div className="mhs-hero__graphic" aria-hidden="true">
@@ -498,7 +485,9 @@ function SarprasDashboard({ displayName }: { displayName: string }) {
     {
       id: 'sarpras-schedule-changes',
       title: 'Perubahan Jadwal Menunggu',
-      count: scheduleChangesQuery.isLoading ? '...' : String(pendingChangesCount),
+      count: scheduleChangesQuery.isLoading
+        ? '...'
+        : String(pendingChangesCount),
       subtext: 'Permintaan pindah ruang/jam PJ',
       Icon: Clock,
       iconBg: '#F0F9FF',
@@ -1165,76 +1154,6 @@ export function AdminNotifikasiPage() {
             aktif pada rentang <strong>07:00 – 17:00 (Pos 1–11)</strong>.
           </div>
         </div>
-      </Card>
-    </div>
-  );
-}
-
-export function AdminPengaturanAkunPage() {
-  const auth = useAuth();
-  const queryClient = useQueryClient();
-
-  return (
-    <div className="flex max-w-4xl flex-col gap-6">
-      <header className="flex flex-col gap-1.5">
-        <div>
-          <Badge tone="primary">Profil Administrator</Badge>
-        </div>
-        <Heading as="h2" size="h5">
-          Pengaturan Akun &amp; Biodata Admin
-        </Heading>
-        <Text size="sm" tone="muted">
-          Kelola foto profil, biodata diri, dan keamanan akun pengelola layanan
-          FRIDAY.
-        </Text>
-      </header>
-
-      {auth.data ? (
-        <Card>
-          <CardHeader className="block pb-4">
-            <CardTitle>Biodata Profil Administrator</CardTitle>
-            <CardDescription className="mt-1">
-              Lengkapi atau perbarui informasi identitas dan foto profil Anda.
-            </CardDescription>
-          </CardHeader>
-          <Separator className="mb-6" />
-          <CardContent>
-            <ProfileBiodataForm
-              user={auth.data}
-              mode="edit"
-              onSaved={(updatedUser) => {
-                queryClient.setQueryData(authQueryKey, updatedUser);
-                toast.success('Biodata profil berhasil diperbarui.');
-              }}
-            />
-          </CardContent>
-        </Card>
-      ) : (
-        <Card>
-          <CardHeader className="block pb-2">
-            <CardTitle>Admin Akademik</CardTitle>
-            <CardDescription className="mt-1">
-              Unit Kerja: Program Studi Rekayasa Perangkat Lunak, UPI Kampus
-              Cibiru.
-            </CardDescription>
-          </CardHeader>
-        </Card>
-      )}
-
-      <Card className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex min-w-0 flex-col gap-1">
-          <CardTitle>Keamanan Kata Sandi</CardTitle>
-          <CardDescription>
-            Perbarui kata sandi akun Anda secara berkala.
-          </CardDescription>
-        </div>
-        <Link
-          to="/admin/ubah-kata-sandi"
-          className={buttonVariants({ variant: 'outline', size: 'sm' })}
-        >
-          <KeyRound className="size-4" aria-hidden="true" />
-          <span>Ubah Kata Sandi</span>
-        </Link>
       </Card>
     </div>
   );
