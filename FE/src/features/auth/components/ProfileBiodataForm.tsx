@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation } from '@tanstack/react-query';
-import { LogOut } from 'lucide-react';
+import { LockKeyhole, LogOut } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { z } from 'zod';
@@ -49,6 +49,7 @@ const NONE_SELECT_VALUE = '__none__';
 export interface ProfileBiodataFormProps {
   user: AuthUser;
   mode: 'complete' | 'edit';
+  variant?: 'default' | 'admin-settings';
   studyPrograms?: readonly AuthStudyProgram[];
   isLive?: boolean;
   onSaved: (updatedUser: AuthUser) => void;
@@ -200,6 +201,7 @@ function buildFormDefaults(
 export function ProfileBiodataForm({
   user,
   mode,
+  variant = 'default',
   studyPrograms = [],
   isLive = true,
   onSaved,
@@ -289,6 +291,7 @@ export function ProfileBiodataForm({
     avatarFile || removeAvatar || orgLogoFile || removeOrgLogo,
   );
   const idPrefix = `biodata-${mode}`;
+  const isAdminSettings = variant === 'admin-settings';
 
   function handleSubmit(values: ProfileBiodataValues): void {
     setSubmitError(null);
@@ -438,6 +441,7 @@ export function ProfileBiodataForm({
           removed={removeAvatar}
           fallbackText={user.name || user.email}
           shape="circle"
+          compact={isAdminSettings}
           disabled={isSubmitting}
           error={avatarError ?? undefined}
           onFileChange={(file) => {
@@ -483,7 +487,22 @@ export function ProfileBiodataForm({
 
           {mode === 'edit' ? (
             <FormField id={`${idPrefix}-email`} label="Email Akun">
-              <Input id={`${idPrefix}-email`} value={user.email} disabled />
+              {isAdminSettings ? (
+                <div className="relative">
+                  <Input
+                    id={`${idPrefix}-email`}
+                    value={user.email}
+                    readOnly
+                    className="pr-10"
+                  />
+                  <LockKeyhole
+                    className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-ink-muted"
+                    aria-hidden="true"
+                  />
+                </div>
+              ) : (
+                <Input id={`${idPrefix}-email`} value={user.email} disabled />
+              )}
             </FormField>
           ) : null}
 
@@ -510,7 +529,7 @@ export function ProfileBiodataForm({
             >
               <Input
                 id={`${idPrefix}-nim-nip`}
-                className="font-mono"
+                className={isAdminSettings ? undefined : 'font-mono'}
                 placeholder="Opsional, isi jika tersedia"
                 hasError={Boolean(form.formState.errors.nim_nip)}
                 disabled={isSubmitting}

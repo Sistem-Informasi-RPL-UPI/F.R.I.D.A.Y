@@ -21,6 +21,8 @@ export {
 export { RoleGuard, type RoleGuardProps } from './components/RoleGuard';
 export { ProtectedRoute } from './components/ProtectedRoute';
 export { ProfileBiodataForm } from './components/ProfileBiodataForm';
+export { ChangePasswordForm } from './components/ChangePasswordForm';
+export { getAccountRoleMeta } from './data/accountRoles';
 export { ProfileCompletionModal } from './components/ProfileCompletionModal';
 export { StudentWorkspaceLayout } from './components/StudentWorkspaceLayout';
 export { AdminWorkspaceLayout } from './components/AdminWorkspaceLayout';

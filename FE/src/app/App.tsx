@@ -305,6 +305,12 @@ export function App() {
             />
           }
         >
+          <Route
+            path="/admin/ubah-kata-sandi"
+            element={
+              <Navigate to="/admin/pengaturan-akun?tab=keamanan" replace />
+            }
+          />
           <Route path="/admin" element={<AdminWorkspaceLayout />}>
             <Route index element={<Navigate to="/admin/dashboard" replace />} />
             <Route path="dashboard" element={<AdminDashboardPage />} />
@@ -326,8 +332,6 @@ export function App() {
               path="pengaturan-akun"
               element={<AdminPengaturanAkunPage />}
             />
-            <Route path="ubah-kata-sandi" element={<ChangePasswordPage />} />
-
             <Route
               element={
                 <ProtectedRoute allowedRoles={['super_admin', 'admin']} />

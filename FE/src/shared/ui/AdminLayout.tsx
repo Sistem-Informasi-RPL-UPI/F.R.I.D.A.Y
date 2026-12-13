@@ -17,7 +17,6 @@ import {
   HelpCircle,
   History,
   IdCard,
-  KeyRound,
   LayoutGrid,
   LogOut,
   Package,
@@ -231,12 +230,6 @@ export function AdminLayout({
       Icon: Settings,
       arsipVisible: true,
     },
-    {
-      to: '/admin/ubah-kata-sandi',
-      label: 'Ubah Kata Sandi',
-      Icon: KeyRound,
-      arsipVisible: true,
-    },
   ];
 
   const adminSidebarMenus =
@@ -274,7 +267,6 @@ export function AdminLayout({
     '/admin/notifikasi': 'Notifikasi & Log Aktivitas',
     '/admin/users': 'Manajemen Akun & Domain Universitas',
     '/admin/pengaturan-akun': 'Pengaturan Akun Admin',
-    '/admin/ubah-kata-sandi': 'Ubah Kata Sandi',
   };
 
   const headerTitle = isWizardSchedulingRoute

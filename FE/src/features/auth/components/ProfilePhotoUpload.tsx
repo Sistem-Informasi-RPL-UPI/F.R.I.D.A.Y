@@ -1,4 +1,4 @@
-import { ImageUp, Trash2 } from 'lucide-react';
+import { ImageUp, Trash2, Upload } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { cn } from '@/shared/lib/utils';
 import {
@@ -22,6 +22,7 @@ export interface ProfilePhotoUploadProps {
   removed: boolean;
   fallbackText: string;
   shape?: 'circle' | 'rounded';
+  compact?: boolean;
   disabled?: boolean;
   error?: string;
   onFileChange: (file: File | null) => void;
@@ -37,6 +38,7 @@ export function ProfilePhotoUpload({
   removed,
   fallbackText,
   shape = 'circle',
+  compact = false,
   disabled = false,
   error,
   onFileChange,
@@ -97,6 +99,7 @@ export function ProfilePhotoUpload({
 
   const displayError = error ?? localError;
   const isRounded = shape === 'rounded';
+  const UploadIcon = compact ? Upload : ImageUp;
 
   return (
     <div className="flex flex-col gap-2">
@@ -105,7 +108,9 @@ export function ProfilePhotoUpload({
       <div className="flex flex-wrap items-center gap-4 rounded-[var(--radius-md)] border border-border bg-surface-muted/60 p-3.5">
         <Avatar
           className={cn(
-            'size-20 border border-border bg-primary-soft',
+            compact
+              ? 'size-[3.625rem] bg-primary-soft'
+              : 'size-20 border border-border bg-primary-soft',
             isRounded ? 'rounded-[var(--radius-md)]' : 'rounded-full',
           )}
         >
@@ -122,13 +127,19 @@ export function ProfilePhotoUpload({
           </AvatarFallback>
         </Avatar>
 
-        <div className="flex min-w-0 flex-1 flex-col gap-2">
+        <div
+          className={cn(
+            'flex min-w-0 flex-1 flex-col',
+            compact ? 'gap-1' : 'gap-2',
+          )}
+        >
           <input
             ref={inputRef}
             id={id}
             type="file"
             accept="image/jpeg,image/png,image/webp"
             className="sr-only"
+            tabIndex={compact ? -1 : undefined}
             disabled={disabled}
             onChange={handleInputChange}
           />
@@ -141,7 +152,7 @@ export function ProfilePhotoUpload({
               disabled={disabled}
               onClick={() => inputRef.current?.click()}
             >
-              <ImageUp className="size-4" aria-hidden="true" />
+              <UploadIcon className="size-4" aria-hidden="true" />
               <span>{uploadLabel}</span>
             </Button>
 
@@ -162,7 +173,10 @@ export function ProfilePhotoUpload({
           <Text
             size="sm"
             tone="muted"
-            className="truncate text-[length:var(--text-caption-size)]"
+            className={cn(
+              'text-[length:var(--text-caption-size)]',
+              compact ? 'wrap-anywhere' : 'truncate',
+            )}
           >
             {selectedFile ? selectedFile.name : hint}
           </Text>
