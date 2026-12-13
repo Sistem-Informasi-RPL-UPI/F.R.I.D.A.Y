@@ -211,7 +211,7 @@ export function DatePicker({
         sideOffset={6}
         role="dialog"
         aria-label="Pilih tanggal"
-        className="w-[19rem] p-3"
+        className="w-[19.5rem] rounded-[var(--radius-lg)] border-border p-3.5 shadow-[var(--shadow-lg)]"
       >
         <div className="mb-2.5 flex items-center justify-between gap-1.5">
           <Button
@@ -305,13 +305,16 @@ export function DatePicker({
         </div>
 
         <div
-          className="mb-1 grid grid-cols-7 gap-1 text-center"
+          className="mb-1.5 grid grid-cols-7 gap-1 border-b border-border/60 pb-1.5 text-center"
           aria-hidden="true"
         >
-          {WEEKDAYS.map((dayName) => (
+          {WEEKDAYS.map((dayName, idx) => (
             <span
               key={dayName}
-              className="py-1 text-[length:var(--text-caption-size)] font-semibold text-ink-muted"
+              className={cn(
+                'py-1 text-[length:var(--text-caption-size)] font-semibold',
+                idx === 0 || idx === 6 ? 'text-warning' : 'text-ink-muted',
+              )}
             >
               {dayName}
             </span>
@@ -324,7 +327,7 @@ export function DatePicker({
               return (
                 <span
                   key={`empty-${index}`}
-                  className="size-8"
+                  className="size-9"
                   aria-hidden="true"
                 />
               );
@@ -336,18 +339,22 @@ export function DatePicker({
               Boolean(maxDate && iso > maxDate);
             const isSelected = iso === value;
             const isToday = iso === todayIso;
+            const weekday = (firstWeekday + dayNumber - 1) % 7;
+            const isWeekend = weekday === 0 || weekday === 6;
 
             return (
               <button
                 key={iso}
                 type="button"
                 className={cn(
-                  'inline-flex size-8 items-center justify-center rounded-[var(--radius-sm)] text-[length:var(--text-body-sm-size)] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-1 disabled:cursor-not-allowed disabled:opacity-35',
+                  'inline-flex size-9 items-center justify-center rounded-[var(--radius-md)] text-[length:var(--text-body-sm-size)] transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-1 disabled:cursor-not-allowed disabled:opacity-35',
                   isSelected
-                    ? 'bg-primary font-semibold text-ink-inverse hover:bg-primary'
+                    ? 'bg-primary font-bold text-ink-inverse shadow-[var(--shadow-xs)] hover:bg-primary'
                     : isToday
-                      ? 'font-semibold text-primary ring-1 ring-primary/40 hover:bg-primary-tint'
-                      : 'text-ink-primary hover:bg-primary-tint hover:text-primary',
+                      ? 'bg-primary-tint font-bold text-primary ring-1 ring-primary/45 hover:bg-primary-soft'
+                      : isWeekend
+                        ? 'text-ink-secondary hover:bg-primary-tint hover:text-primary'
+                        : 'text-ink-primary hover:bg-primary-tint hover:text-primary',
                 )}
                 disabled={isDisabled}
                 aria-label={formatDisplayDate(iso)}
@@ -363,23 +370,53 @@ export function DatePicker({
           })}
         </div>
 
-        {clearable && value ? (
-          <>
-            <Separator className="my-2.5" />
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              fullWidth
-              onClick={() => {
-                onChange('');
-                setIsOpen(false);
-              }}
-            >
-              Hapus tanggal
-            </Button>
-          </>
-        ) : null}
+        {(() => {
+          const isTodayAllowed =
+            !(minDate && todayIso < minDate) &&
+            !(maxDate && todayIso > maxDate);
+          const showClear = clearable && Boolean(value);
+          if (!isTodayAllowed && !showClear) return null;
+
+          return (
+            <>
+              <Separator className="my-2.5" />
+              <div className="flex items-center justify-between gap-2">
+                {isTodayAllowed ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="flex-1 text-primary hover:bg-primary-tint"
+                    onClick={() => {
+                      onChange(todayIso);
+                      setViewMonth({
+                        year: today.getFullYear(),
+                        month: today.getMonth(),
+                      });
+                      setIsOpen(false);
+                    }}
+                  >
+                    Hari Ini
+                  </Button>
+                ) : null}
+                {showClear ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="flex-1"
+                    onClick={() => {
+                      onChange('');
+                      setIsOpen(false);
+                    }}
+                  >
+                    Hapus tanggal
+                  </Button>
+                ) : null}
+              </div>
+            </>
+          );
+        })()}
       </PopoverContent>
     </Popover>
   );

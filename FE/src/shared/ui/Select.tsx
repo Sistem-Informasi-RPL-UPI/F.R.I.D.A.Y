@@ -17,13 +17,13 @@ export function SelectTrigger({
     <BaseSelect.Trigger
       data-slot="select-trigger"
       className={cn(
-        'flex min-h-11 w-full items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-input bg-surface px-4 py-2.5 text-left font-sans text-[length:var(--text-body-md-size)] text-ink-primary transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:border-primary focus-visible:ring-3 focus-visible:ring-primary-soft data-[popup-open]:border-primary data-[popup-open]:ring-3 data-[popup-open]:ring-primary-soft disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-ink-muted disabled:opacity-70',
+        'group flex min-h-11 w-full items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-input bg-surface px-4 py-2.5 text-left font-sans text-[length:var(--text-body-md-size)] text-ink-primary transition-colors duration-150 cursor-pointer hover:border-primary hover:bg-primary-tint/40 focus-visible:outline-none focus-visible:border-primary focus-visible:ring-3 focus-visible:ring-primary-soft data-[popup-open]:border-primary data-[popup-open]:ring-3 data-[popup-open]:ring-primary-soft disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-ink-muted disabled:opacity-70',
         className,
       )}
       {...props}
     >
       {children}
-      <BaseSelect.Icon className="shrink-0 text-ink-muted">
+      <BaseSelect.Icon className="shrink-0 text-ink-muted transition-transform duration-150 group-hover:text-primary group-data-[popup-open]:rotate-180 group-data-[popup-open]:text-primary">
         <ChevronDown className="size-4" aria-hidden="true" />
       </BaseSelect.Icon>
     </BaseSelect.Trigger>

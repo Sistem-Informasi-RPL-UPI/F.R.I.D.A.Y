@@ -52,6 +52,7 @@ function LivePjLayout({ user }: { user: AuthUser }) {
         <header className="mhs-header">
           <div className="mhs-header__left">
             <span className="mhs-header__subtitle">
+              <span className="mhs-header__eyebrow-dot" aria-hidden="true" />
               Portal PJ • {user.study_program?.name ?? 'UPI Kampus Cibiru'}
             </span>
             <h2 className="mhs-header__title">{currentTitle}</h2>
@@ -73,10 +74,13 @@ function LivePjLayout({ user }: { user: AuthUser }) {
               type="button"
               className="mhs-header__icon-btn"
               aria-label="Inbox Gabung Kelas"
+              title="Inbox Gabung Kelas"
               onClick={() => navigate('/pj/gabung')}
             >
               <Bell size={18} strokeWidth={1.9} aria-hidden="true" />
             </button>
+
+            <span className="mhs-header__divider" aria-hidden="true" />
 
             <div className="mhs-header__profile">
               <div className="mhs-header__avatar" aria-hidden="true">

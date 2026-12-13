@@ -14,7 +14,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useMemo, useState } from 'react';
 import { shouldUseBackendApi } from '../api/client';
 import { useJadwalStore } from '../jadwal';
-import { Badge, Button, Card, Input } from '../ui';
+import { Badge, Button, Card, DatePicker, Input } from '../ui';
 import {
   BOOKABLE_BUILDINGS,
   buildBookableRooms,
@@ -271,12 +271,13 @@ export function RoomMappingBoard({
                 <Calendar size={14} aria-hidden="true" />
                 <span>Tanggal:</span>
               </label>
-              <Input
+              <DatePicker
                 id="mapping-board-date"
-                type="date"
                 value={selectedDate}
-                onChange={(e) => setSelectedDate(e.target.value)}
-                className="rmb-date-input"
+                onChange={(nextDate) => {
+                  if (nextDate) setSelectedDate(nextDate);
+                }}
+                className="rmb-date-picker"
               />
             </div>
 

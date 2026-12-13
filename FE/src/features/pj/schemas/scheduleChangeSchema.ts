@@ -1,5 +1,12 @@
 import { z } from 'zod';
 
+function parseHhmmToMinutes(hhmm: string): number {
+  const [hStr, mStr] = hhmm.split(':');
+  const h = Number(hStr);
+  const m = Number(mStr);
+  return (Number.isFinite(h) ? h : 0) * 60 + (Number.isFinite(m) ? m : 0);
+}
+
 export const scheduleChangeFormSchema = z
   .object({
     change_type: z.enum(['temporary', 'permanent']),
@@ -89,6 +96,37 @@ export const scheduleChangeFormSchema = z
       });
     }
   });
+
+export function createScheduleChangeFormSchema(
+  requiredSks: number,
+  minutesPerSks = 50,
+) {
+  const safeSks = Math.max(1, requiredSks);
+  const expectedMinutes = safeSks * minutesPerSks;
+
+  return scheduleChangeFormSchema.superRefine((data, ctx) => {
+    if (data.time_input_mode !== 'manual') return;
+    if (
+      data.target_start_time < '07:00' ||
+      data.target_end_time > '18:00' ||
+      data.target_end_time <= data.target_start_time
+    ) {
+      return;
+    }
+
+    const actualMinutes =
+      parseHhmmToMinutes(data.target_end_time) -
+      parseHhmmToMinutes(data.target_start_time);
+
+    if (actualMinutes !== expectedMinutes) {
+      ctx.addIssue({
+        code: 'custom',
+        message: `Durasi wajib tepat ${safeSks} SKS (${expectedMinutes} menit; 1 SKS = ${minutesPerSks} menit), saat ini ${actualMinutes} menit.`,
+        path: ['target_end_time'],
+      });
+    }
+  });
+}
 
 export type ScheduleChangeFormValues = z.infer<typeof scheduleChangeFormSchema>;
 

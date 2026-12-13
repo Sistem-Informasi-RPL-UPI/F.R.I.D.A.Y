@@ -23,6 +23,13 @@ function renderWithQuery(ui: React.ReactElement) {
   );
 }
 
+async function selectDropdownOption(label: RegExp | string, optionText: RegExp | string) {
+  fireEvent.click(screen.getByLabelText(label));
+  const option = await screen.findByRole('option', { name: optionText });
+  fireEvent.pointerDown(option, { pointerType: 'mouse' });
+  fireEvent.click(option);
+}
+
 describe('PJ History & Merge Inbox Pages', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
@@ -70,13 +77,9 @@ describe('PJ History & Merge Inbox Pages', () => {
       }),
     ).toBeNull();
 
-    // Trigger filter
-    fireEvent.change(screen.getByLabelText('Filter Status'), {
-      target: { value: 'pending' },
-    });
-    fireEvent.change(screen.getByLabelText('Filter Tipe Pengajuan'), {
-      target: { value: 'temporary' },
-    });
+    // Trigger filter via Design System Select
+    await selectDropdownOption('Filter Status', /Menunggu ACC/i);
+    await selectDropdownOption('Filter Tipe Pengajuan', /Pindah Sementara/i);
 
     await waitFor(() => {
       expect(fetchSpy).toHaveBeenCalledWith({

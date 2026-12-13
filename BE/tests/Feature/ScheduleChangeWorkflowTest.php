@@ -392,7 +392,7 @@ it('submits temporary moves in slot or manual mode, prevents race overlaps, and 
                 'target_date' => '2026-12-08',
                 'time_input_mode' => 'manual',
                 'target_start_time' => '08:00',
-                'target_end_time' => '09:30',
+                'target_end_time' => '09:40',
                 'reason' => 'Bentrok dengan pending PJ A',
             ])
             ->assertStatus(409)
@@ -707,6 +707,102 @@ it('orders admin schedule changes with pending first and newest history first by
         )->pluck('id')->all();
 
         expect($oldestIds)->toBe([$oldApprovedId, $newApprovedId, $pendingId]);
+    } finally {
+        Carbon::setTestNow();
+    }
+});
+
+it('enforces exact course SKS duration (1 SKS = 50 minutes) for temporary and permanent moves', function (): void {
+    $fixture = createWorkflowFixture();
+
+    try {
+        Carbon::setTestNow('2026-11-30 09:00:00');
+
+        // 1. Slot mode with only 1 block for a 2-SKS course -> 422 invalid_sks_duration
+        $this->actingAs($fixture['pjA'])
+            ->postJson('/api/v1/pj/schedule-changes', [
+                'schedule_entry_id' => $fixture['entryA']->id,
+                'change_type' => 'temporary',
+                'target_room_id' => $fixture['room2']->id,
+                'target_date' => '2026-12-08',
+                'time_input_mode' => 'slot',
+                'time_slot_ids' => [$fixture['tueSlot1']->id],
+                'reason' => 'Kurang dari 2 SKS',
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'invalid_sks_duration');
+
+        // 2. Manual mode < 2 SKS (50 minutes) -> 422 invalid_sks_duration
+        $this->actingAs($fixture['pjA'])
+            ->postJson('/api/v1/pj/schedule-changes', [
+                'schedule_entry_id' => $fixture['entryA']->id,
+                'change_type' => 'temporary',
+                'target_room_id' => $fixture['room2']->id,
+                'target_date' => '2026-12-08',
+                'time_input_mode' => 'manual',
+                'target_start_time' => '07:00',
+                'target_end_time' => '07:50',
+                'reason' => 'Manual kurang SKS',
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'invalid_sks_duration');
+
+        // 3. Manual mode > 2 SKS (300 minutes) -> 422 invalid_sks_duration
+        $this->actingAs($fixture['pjA'])
+            ->postJson('/api/v1/pj/schedule-changes', [
+                'schedule_entry_id' => $fixture['entryA']->id,
+                'change_type' => 'temporary',
+                'target_room_id' => $fixture['room2']->id,
+                'target_date' => '2026-12-08',
+                'time_input_mode' => 'manual',
+                'target_start_time' => '07:00',
+                'target_end_time' => '12:00',
+                'reason' => 'Manual melebihi SKS',
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'invalid_sks_duration');
+
+        // 4. Permanent move with wrong duration -> 422 invalid_sks_duration
+        $this->actingAs($fixture['pjA'])
+            ->postJson('/api/v1/pj/schedule-changes', [
+                'schedule_entry_id' => $fixture['entryA']->id,
+                'change_type' => 'permanent',
+                'target_room_id' => $fixture['room2']->id,
+                'target_day_of_week' => 4,
+                'time_input_mode' => 'manual',
+                'target_start_time' => '07:00',
+                'target_end_time' => '16:00',
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'invalid_sks_duration');
+
+        // 5. Exact 2 SKS via slot mode succeeds (201)
+        $this->actingAs($fixture['pjA'])
+            ->postJson('/api/v1/pj/schedule-changes', [
+                'schedule_entry_id' => $fixture['entryA']->id,
+                'change_type' => 'temporary',
+                'target_room_id' => $fixture['room2']->id,
+                'target_date' => '2026-12-08',
+                'time_input_mode' => 'slot',
+                'time_slot_ids' => [$fixture['tueSlot1']->id, $fixture['tueSlot2']->id],
+                'reason' => 'Durasi tepat 2 SKS',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.status', 'pending');
+
+        // 6. Exact 2 SKS (100 minutes) permanent move via manual mode succeeds (201)
+        $this->actingAs($fixture['pjA'])
+            ->postJson('/api/v1/pj/schedule-changes', [
+                'schedule_entry_id' => $fixture['entryA']->id,
+                'change_type' => 'permanent',
+                'target_room_id' => $fixture['room2']->id,
+                'target_day_of_week' => 4,
+                'time_input_mode' => 'manual',
+                'target_start_time' => '10:00',
+                'target_end_time' => '11:40',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.status', 'pending');
     } finally {
         Carbon::setTestNow();
     }

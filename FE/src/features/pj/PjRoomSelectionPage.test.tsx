@@ -20,6 +20,13 @@ function renderRoomSelectionPage() {
   );
 }
 
+async function selectFloorOption(optionName: RegExp) {
+  fireEvent.click(screen.getByLabelText(/Pilih lantai gedung/i));
+  const option = await screen.findByRole('option', { name: optionName });
+  fireEvent.pointerDown(option, { pointerType: 'mouse' });
+  fireEvent.click(option);
+}
+
 describe('PjRoomSelectionPage (CampusMapSelector -> FloorPlanViewer -> RoomScheduleTimeline)', () => {
   beforeAll(() => {
     if (typeof window.ResizeObserver === 'undefined') {
@@ -70,13 +77,11 @@ describe('PjRoomSelectionPage (CampusMapSelector -> FloorPlanViewer -> RoomSched
     ).toBeNull();
 
     // Search input and floor dropdown live inside the Denah card
-    const floorDropdown = screen.getByLabelText(
-      /Pilih lantai gedung/i,
-    ) as HTMLSelectElement;
+    expect(screen.getByLabelText(/Pilih lantai gedung/i)).toBeTruthy();
     expect(screen.getByLabelText(/Cari ruangan tujuan/i)).toBeTruthy();
 
-    // Switch floor via dropdown to Lantai 2 -> Akses corridor removed, Microteaching shows 3 sub-zones
-    fireEvent.change(floorDropdown, { target: { value: '2' } });
+    // Switch floor via Select dropdown to Lantai 2 -> Akses corridor removed, Microteaching shows 3 sub-zones
+    await selectFloorOption(/Lantai 2/i);
     expect(screen.getByText(/Denah Gedung B — Lantai 2/i)).toBeTruthy();
     expect(screen.queryByText('Akses')).toBeNull();
     const microLt2 = screen.getByTestId('floorplan-room-B.02.009');
@@ -85,12 +90,12 @@ describe('PjRoomSelectionPage (CampusMapSelector -> FloorPlanViewer -> RoomSched
     expect(within(microLt2).getByText('Observer')).toBeTruthy();
 
     // Switch floor to Lantai 4 -> B.04.005 is Ruang Perkuliahan (not Laboratorium Audio Visual)
-    fireEvent.change(floorDropdown, { target: { value: '4' } });
+    await selectFloorOption(/Lantai 4/i);
     expect(screen.getByText(/Denah Gedung B — Lantai 4/i)).toBeTruthy();
     expect(screen.queryByText(/Laboratorium Audio Visual/i)).toBeNull();
 
     // Switch floor to Lantai 3 -> Akses removed, B.03.009 shows 3 sub-zones, click B.03.001 directly to open Step 3
-    fireEvent.change(floorDropdown, { target: { value: '3' } });
+    await selectFloorOption(/Lantai 3/i);
     expect(screen.getByText(/Denah Gedung B — Lantai 3/i)).toBeTruthy();
     expect(screen.queryByText('Akses')).toBeNull();
     const microLt3 = screen.getByTestId('floorplan-room-B.03.009');

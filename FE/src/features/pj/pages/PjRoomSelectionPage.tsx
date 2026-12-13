@@ -36,7 +36,19 @@ import {
   type BookableRoom,
 } from '../../../shared/campus-map';
 import { useJadwalStore } from '../../../shared/jadwal';
-import { Alert, Badge, Button, Card, Input } from '../../../shared/ui';
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  DatePicker,
+  Input,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../../../shared/ui';
 import {
   buildDemoRoomAvailability,
   fetchMySchedules,
@@ -334,6 +346,27 @@ export function PjRoomSelectionPage() {
     navigateToFormPage(null, null);
   }
 
+  const scheduleLabelMap = useMemo<Record<string, string>>(() => {
+    const map: Record<string, string> = {};
+    for (const s of schedules) {
+      map[String(s.schedule_entry_id)] =
+        `${s.course?.code ?? '-'} (${s.student_class?.name ?? '-'}) — ${s.effective_slot.day_name} ${s.effective_slot.start_time}–${s.effective_slot.end_time}`;
+    }
+    return map;
+  }, [schedules]);
+
+  const floorLabelMap = useMemo<Record<string, string>>(() => {
+    if (!selectedBuilding) return {};
+    const map: Record<string, string> = {};
+    for (const f of selectedBuilding.floors) {
+      const count = buildingRooms.filter(
+        (r) => r.floor === f.floorNumber,
+      ).length;
+      map[String(f.floorNumber)] = `Lantai ${f.floorNumber} (${count} Ruang)`;
+    }
+    return map;
+  }, [selectedBuilding, buildingRooms]);
+
   const highlightedRoomIds = useMemo(() => {
     if (!searchQuery.trim()) return undefined;
     return new Set(filteredFloorRooms.map((r) => r.id));
@@ -352,20 +385,32 @@ export function PjRoomSelectionPage() {
           <div className="pj-context-bar__main">
             <Badge tone="primary">Jadwal Asal</Badge>
             {schedules.length > 1 ? (
-              <select
-                aria-label="Pilih sesi jadwal kelas"
-                className="pj-select"
-                value={selectedSchedule.schedule_entry_id}
-                onChange={(e) => setSelectedEntryId(Number(e.target.value))}
+              <Select
+                items={scheduleLabelMap}
+                value={String(selectedSchedule.schedule_entry_id)}
+                onValueChange={(nextVal) => {
+                  if (nextVal) setSelectedEntryId(Number(nextVal));
+                }}
               >
-                {schedules.map((s) => (
-                  <option key={s.schedule_entry_id} value={s.schedule_entry_id}>
-                    {s.course?.code} ({s.student_class?.name}) —{' '}
-                    {s.effective_slot.day_name} {s.effective_slot.start_time}–
-                    {s.effective_slot.end_time}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger
+                  aria-label="Pilih sesi jadwal kelas"
+                  className="pj-select-trigger pj-select-trigger--schedule"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {schedules.map((s) => (
+                    <SelectItem
+                      key={s.schedule_entry_id}
+                      value={String(s.schedule_entry_id)}
+                    >
+                      {s.course?.code} ({s.student_class?.name}) —{' '}
+                      {s.effective_slot.day_name} {s.effective_slot.start_time}
+                      –{s.effective_slot.end_time}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             ) : (
               <strong style={{ fontSize: '0.9375rem' }}>
                 <span className="pj-mono">{selectedSchedule.course?.code}</span>{' '}
@@ -382,27 +427,33 @@ export function PjRoomSelectionPage() {
               {selectedSchedule.effective_slot.start_time}–
               {selectedSchedule.effective_slot.end_time}
             </Badge>
+            <Badge tone="primary">
+              {selectedSchedule.effective_slot.duration_slots ??
+                selectedSchedule.course?.sks ??
+                1}{' '}
+              SKS (
+              {(selectedSchedule.effective_slot.duration_slots ??
+                selectedSchedule.course?.sks ??
+                1) * 50}{' '}
+              mnt)
+            </Badge>
           </div>
 
           <div className="pj-context-bar__controls">
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 'var(--space-2)',
-              }}
-            >
+            <div className="pj-date-control">
               <label
                 htmlFor="pj-target-date"
-                style={{ fontSize: '0.85rem', fontWeight: 600 }}
+                className="pj-date-control__label"
               >
                 Tanggal:
               </label>
-              <Input
+              <DatePicker
                 id="pj-target-date"
-                type="date"
                 value={targetDate}
-                onChange={(e) => setTargetDate(e.target.value)}
+                onChange={(nextDate) => {
+                  if (nextDate) setTargetDate(nextDate);
+                }}
+                className="pj-date-picker"
               />
             </div>
           </div>
@@ -765,27 +816,38 @@ export function PjRoomSelectionPage() {
                         )}
                       </div>
 
-                      <select
-                        aria-label="Pilih lantai gedung"
-                        className="rmb-floorplan-floor-select"
-                        value={selectedFloor}
-                        onChange={(e) => {
-                          setSelectedFloor(Number(e.target.value));
+                      <Select
+                        items={floorLabelMap}
+                        value={String(selectedFloor)}
+                        onValueChange={(nextVal) => {
+                          if (!nextVal) return;
+                          setSelectedFloor(Number(nextVal));
                           setSelectedRoomId(null);
                           setSearchQuery('');
                         }}
                       >
-                        {selectedBuilding.floors.map((f) => {
-                          const count = buildingRooms.filter(
-                            (r) => r.floor === f.floorNumber,
-                          ).length;
-                          return (
-                            <option key={f.floorNumber} value={f.floorNumber}>
-                              Lantai {f.floorNumber} ({count} Ruang)
-                            </option>
-                          );
-                        })}
-                      </select>
+                        <SelectTrigger
+                          aria-label="Pilih lantai gedung"
+                          className="pj-select-trigger pj-select-trigger--floor"
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {selectedBuilding.floors.map((f) => {
+                            const count = buildingRooms.filter(
+                              (r) => r.floor === f.floorNumber,
+                            ).length;
+                            return (
+                              <SelectItem
+                                key={f.floorNumber}
+                                value={String(f.floorNumber)}
+                              >
+                                Lantai {f.floorNumber} ({count} Ruang)
+                              </SelectItem>
+                            );
+                          })}
+                        </SelectContent>
+                      </Select>
                     </div>
                   }
                 />
@@ -802,53 +864,39 @@ export function PjRoomSelectionPage() {
               }}
             >
               <Card>
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    gap: 'var(--space-4)',
-                    flexWrap: 'wrap',
-                  }}
-                >
-                  <div>
-                    <div
-                      style={{
-                        display: 'flex',
-                        gap: 'var(--space-2)',
-                        marginBottom: 'var(--space-2)',
-                        flexWrap: 'wrap',
-                      }}
-                    >
-                      <Badge tone="primary">
-                        <span className="pj-mono">
-                          {selectedRoom.shortCode ?? selectedRoom.code}
-                        </span>
-                      </Badge>
-                      <Badge tone="secondary">
-                        Kapasitas {selectedRoom.capacity} kursi
-                      </Badge>
-                      <Badge tone="accent">
-                        <Calendar
-                          size={12}
-                          style={{ marginRight: '4px' }}
-                          aria-hidden="true"
-                        />
-                        {availabilityQuery.data?.day_name
-                          ? `${availabilityQuery.data.day_name} • ${targetDate}`
-                          : targetDate}
-                      </Badge>
+                <div className="pj-room-summary-card">
+                  <div className="pj-room-summary-card__left">
+                    <span className="pj-room-summary-card__icon" aria-hidden="true">
+                      <Building2 size={20} />
+                    </span>
+                    <div>
+                      <div className="pj-room-summary-card__badges">
+                        <Badge tone="primary">
+                          <span className="pj-mono">
+                            {selectedRoom.shortCode ?? selectedRoom.code}
+                          </span>
+                        </Badge>
+                        <Badge tone="secondary">
+                          Kapasitas {selectedRoom.capacity} kursi
+                        </Badge>
+                        <Badge tone="accent">
+                          <Calendar
+                            size={12}
+                            style={{ marginRight: '4px' }}
+                            aria-hidden="true"
+                          />
+                          {availabilityQuery.data?.day_name
+                            ? `${availabilityQuery.data.day_name} • ${targetDate}`
+                            : targetDate}
+                        </Badge>
+                      </div>
+                      <h4 className="pj-room-summary-card__title">
+                        {selectedRoom.name}
+                      </h4>
                     </div>
-                    <h4 style={{ margin: 0 }}>{selectedRoom.name}</h4>
                   </div>
 
-                  <div
-                    style={{
-                      display: 'flex',
-                      gap: 'var(--space-2)',
-                      flexWrap: 'wrap',
-                    }}
-                  >
+                  <div className="pj-room-summary-card__actions">
                     <Button
                       variant="outline"
                       size="sm"
@@ -872,13 +920,7 @@ export function PjRoomSelectionPage() {
 
               {availabilityQuery.isLoading ? (
                 <Card>
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 'var(--space-2)',
-                    }}
-                  >
+                  <div className="pj-loading-inline">
                     <Loader2 size={18} className="pj-spin" aria-hidden="true" />
                     <span>Memuat jadwal ruangan...</span>
                   </div>
