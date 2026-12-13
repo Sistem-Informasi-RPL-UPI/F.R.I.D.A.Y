@@ -25,9 +25,6 @@ function getPageTitle(pathname: string): string {
   if (pathname.startsWith('/organisasi/pengaturan-akun')) {
     return 'Pengaturan Profil Organisasi';
   }
-  if (pathname.startsWith('/organisasi/ubah-kata-sandi')) {
-    return 'Ubah Kata Sandi';
-  }
   if (pathname.startsWith('/organisasi/log-aktivitas')) {
     return 'Log Aktivitas';
   }

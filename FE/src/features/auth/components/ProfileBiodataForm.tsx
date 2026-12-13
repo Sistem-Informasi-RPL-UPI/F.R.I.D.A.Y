@@ -49,7 +49,7 @@ const NONE_SELECT_VALUE = '__none__';
 export interface ProfileBiodataFormProps {
   user: AuthUser;
   mode: 'complete' | 'edit';
-  variant?: 'default' | 'admin-settings';
+  variant?: 'default' | 'account-settings';
   studyPrograms?: readonly AuthStudyProgram[];
   isLive?: boolean;
   onSaved: (updatedUser: AuthUser) => void;
@@ -291,7 +291,7 @@ export function ProfileBiodataForm({
     avatarFile || removeAvatar || orgLogoFile || removeOrgLogo,
   );
   const idPrefix = `biodata-${mode}`;
-  const isAdminSettings = variant === 'admin-settings';
+  const isAccountSettings = variant === 'account-settings';
 
   function handleSubmit(values: ProfileBiodataValues): void {
     setSubmitError(null);
@@ -441,7 +441,7 @@ export function ProfileBiodataForm({
           removed={removeAvatar}
           fallbackText={user.name || user.email}
           shape="circle"
-          compact={isAdminSettings}
+          compact={isAccountSettings}
           disabled={isSubmitting}
           error={avatarError ?? undefined}
           onFileChange={(file) => {
@@ -487,7 +487,7 @@ export function ProfileBiodataForm({
 
           {mode === 'edit' ? (
             <FormField id={`${idPrefix}-email`} label="Email Akun">
-              {isAdminSettings ? (
+              {isAccountSettings ? (
                 <div className="relative">
                   <Input
                     id={`${idPrefix}-email`}
@@ -529,7 +529,7 @@ export function ProfileBiodataForm({
             >
               <Input
                 id={`${idPrefix}-nim-nip`}
-                className={isAdminSettings ? undefined : 'font-mono'}
+                className={isAccountSettings ? undefined : 'font-mono'}
                 placeholder="Opsional, isi jika tersedia"
                 hasError={Boolean(form.formState.errors.nim_nip)}
                 disabled={isSubmitting}

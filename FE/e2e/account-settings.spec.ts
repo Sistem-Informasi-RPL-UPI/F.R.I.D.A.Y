@@ -1,5 +1,65 @@
 import { expect, test } from '@playwright/test';
 
+const accountRoles = [
+  { role: 'student', portal: 'pj', field: 'Program Studi' },
+  { role: 'pj_mata_kuliah', portal: 'pj', field: 'Program Studi' },
+  { role: 'organization', portal: 'organisasi', field: 'Kode Organisasi' },
+  { role: 'organisasi', portal: 'organisasi', field: 'Kode Organisasi' },
+  { role: 'sarpras', portal: 'admin', field: 'NIP (Opsional)' },
+  { role: 'arsip', portal: 'admin', field: 'NIP (Opsional)' },
+  { role: 'admin', portal: 'admin', field: 'NIP (Opsional)' },
+] as const;
+
+for (const { role, portal, field } of accountRoles) {
+  test(`${role} opens the shared settings in the correct portal`, async ({
+    page,
+  }) => {
+    await page.route('**/api/v1/auth/me', (route) =>
+      route.fulfill({
+        json: {
+          data: {
+            id: 1,
+            name: 'Test User',
+            email: 'user@example.edu',
+            nim_nip: null,
+            phone: null,
+            role,
+            is_active: true,
+            email_verified_at: '2026-01-01T00:00:00.000Z',
+            profile_completed_at: '2026-01-01T00:00:00.000Z',
+          },
+        },
+      }),
+    );
+    await page.route('**/api/v1/auth/study-programs', (route) =>
+      route.fulfill({ json: { data: [] } }),
+    );
+
+    await page.goto('/pengaturan-akun');
+    await expect(page).toHaveURL(new RegExp(`/${portal}/pengaturan-akun$`));
+    await expect(
+      page.getByRole('complementary', { name: /Sidebar Navigasi/ }),
+    ).toBeVisible();
+
+    const biodata = page.getByRole('tab', { name: 'Biodata profil' });
+    const security = page.getByRole('tab', { name: 'Keamanan kata sandi' });
+    await expect(biodata).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByLabel(field, { exact: false })).toBeVisible();
+    await security.click();
+    await expect(
+      page.getByRole('heading', { name: 'Ubah Kata Sandi' }),
+    ).toBeVisible();
+
+    await page.goto(`/${portal}/ubah-kata-sandi`);
+    await expect(page).toHaveURL(
+      new RegExp(`/${portal}/pengaturan-akun\\?tab=keamanan$`),
+    );
+    await expect(security).toHaveAttribute('aria-selected', 'true');
+    await page.getByRole('button', { name: 'Batal' }).click();
+    await expect(biodata).toHaveAttribute('aria-selected', 'true');
+  });
+}
+
 test('admin account settings save biodata and open security from the legacy route', async ({
   page,
 }) => {

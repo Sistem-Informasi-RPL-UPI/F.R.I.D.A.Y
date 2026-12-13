@@ -1,4 +1,5 @@
 export {
+  DEMO_PJ_USER,
   PJ_QUERY_KEYS,
   type PjAssignmentItem,
   type ScheduleChangeItem,
