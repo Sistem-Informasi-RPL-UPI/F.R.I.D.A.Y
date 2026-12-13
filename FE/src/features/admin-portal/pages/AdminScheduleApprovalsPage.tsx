@@ -1,39 +1,22 @@
-import { zodResolver } from '@hookform/resolvers/zod';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import {
   Archive,
   ArrowRight,
   Building2,
   CalendarClock,
-  CheckCircle2,
-  Clock,
-  GitMerge,
   Loader2,
-  Save,
-  Settings2,
-  ShieldAlert,
   UserCheck,
-  Users,
-  XCircle,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { useForm } from 'react-hook-form';
-import { toast } from 'sonner';
-import { ApiError } from '../../../shared/api/client';
 import { RoomMappingBoard } from '../../../shared/campus-map';
-import { useOptionalJadwalStore } from '../../../shared/jadwal';
 import {
-  Alert,
   Badge,
-  Button,
   Card,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  FormField,
-  Input,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Tabs,
   TabsContent,
   TabsList,
@@ -41,139 +24,49 @@ import {
 } from '../../../shared/ui';
 import {
   formatIsoDateId,
-  formatIsoDateTimeId,
-  getHostPjStatusMeta,
   getScheduleChangeStatusMeta,
   type ScheduleChangeItem,
 } from '../../pj';
 import {
   ADMIN_SCHEDULE_QUERY_KEYS,
   fetchAdminScheduleChanges,
-  fetchScheduleChangeSettings,
-  reviewAdminScheduleChange,
-  updateScheduleChangeSettings,
   type AdminScheduleSortOrder,
 } from '../api/adminScheduleChangesApi';
-import {
-  adminScheduleRejectionSchema,
-  deadlineSettingsSchema,
-  type AdminScheduleRejectionFormValues,
-  type DeadlineSettingsFormValues,
-} from '../schemas/adminScheduleSchemas';
 import '../styles/adminScheduleApprovals.css';
 
-function AdminRejectDialogContent({
-  target,
-  isPending,
-  onCancel,
-  onConfirm,
-}: {
-  target: ScheduleChangeItem;
-  isPending: boolean;
-  onCancel: () => void;
-  onConfirm: (reason: string) => void;
-}) {
-  const {
-    register,
-    handleSubmit,
-    formState: { errors },
-  } = useForm<AdminScheduleRejectionFormValues>({
-    resolver: zodResolver(adminScheduleRejectionSchema),
-    defaultValues: { rejection_reason: '' },
-  });
+const ALL_VALUE = '__all__';
 
-  return (
-    <form
-      onSubmit={handleSubmit((values) => onConfirm(values.rejection_reason))}
-      noValidate
-    >
-      <p
-        style={{
-          margin: '0 0 var(--space-3)',
-          color: 'var(--color-ink-secondary)',
-          fontSize: 'var(--text-body-sm-size)',
-        }}
-      >
-        Anda akan menolak pengajuan{' '}
-        <strong>
-          {target.is_merge_request ? 'gabung kelas' : 'perubahan jadwal'}
-        </strong>{' '}
-        untuk <strong>{target.course?.code ?? '-'}</strong> Kelas{' '}
-        <strong>{target.student_class?.name ?? '-'}</strong>.
-      </p>
+const ADMIN_STATUS_OPTIONS = [
+  { value: ALL_VALUE, label: 'Semua Status' },
+  { value: 'approved', label: 'Aktif / Disetujui' },
+  { value: 'cancelled', label: 'Dibatalkan' },
+] as const;
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-        <label
-          htmlFor="admin-rejection-reason"
-          style={{
-            fontWeight: 600,
-            fontSize: 'var(--text-body-sm-size)',
-            color: 'var(--color-ink-primary)',
-          }}
-        >
-          Alasan Penolakan <span aria-hidden="true">*</span>
-        </label>
-        <textarea
-          id="admin-rejection-reason"
-          className={`admin-sc-textarea ${errors.rejection_reason ? 'admin-sc-textarea--error' : ''}`}
-          placeholder="Tuliskan alasan penolakan yang jelas untuk PJ Mata Kuliah..."
-          {...register('rejection_reason')}
-        />
-        {errors.rejection_reason && (
-          <span
-            role="alert"
-            style={{
-              color: 'var(--color-danger)',
-              fontSize: 'var(--text-body-sm-size)',
-              fontWeight: 600,
-            }}
-          >
-            {errors.rejection_reason.message}
-          </span>
-        )}
-      </div>
+const ADMIN_STATUS_LABELS: Record<string, string> = Object.fromEntries(
+  ADMIN_STATUS_OPTIONS.map((o) => [o.value, o.label]),
+);
 
-      <div className="admin-sc-dialog-footer">
-        <Button
-          variant="outline"
-          size="md"
-          disabled={isPending}
-          onClick={onCancel}
-        >
-          Batal
-        </Button>
-        <Button type="submit" variant="danger" size="md" disabled={isPending}>
-          {isPending && (
-            <Loader2 size={15} className="admin-sc-spin" aria-hidden="true" />
-          )}
-          <span>Kirim Penolakan</span>
-        </Button>
-      </div>
-    </form>
-  );
-}
+const ADMIN_TYPE_OPTIONS = [
+  { value: ALL_VALUE, label: 'Semua Tipe' },
+  { value: 'temporary', label: 'Pindah Sementara' },
+  { value: 'permanent', label: 'Pindah Permanen' },
+] as const;
 
-function AdminScheduleChangeCard({
-  item,
-  isReviewPending,
-  onApprove,
-  onOpenReject,
-}: {
-  item: ScheduleChangeItem;
-  isReviewPending: boolean;
-  onApprove: (item: ScheduleChangeItem) => void;
-  onOpenReject: (item: ScheduleChangeItem) => void;
-}) {
+const ADMIN_TYPE_LABELS: Record<string, string> = Object.fromEntries(
+  ADMIN_TYPE_OPTIONS.map((o) => [o.value, o.label]),
+);
+
+const ADMIN_SORT_OPTIONS = [
+  { value: 'newest', label: 'Perubahan Terbaru' },
+  { value: 'oldest', label: 'Perubahan Terlama' },
+] as const;
+
+const ADMIN_SORT_LABELS: Record<string, string> = Object.fromEntries(
+  ADMIN_SORT_OPTIONS.map((o) => [o.value, o.label]),
+);
+
+function AdminScheduleChangeCard({ item }: { item: ScheduleChangeItem }) {
   const statusMeta = getScheduleChangeStatusMeta(item.status);
-  const hostMeta = getHostPjStatusMeta(item.host_pj_status);
-  const waitingHostPj =
-    item.is_merge_request && item.host_pj_status === 'pending';
-  const canAdminReview = item.status === 'pending';
-
-  const guestCount = item.student_class?.student_count ?? 0;
-  const hostCount = item.host_class?.student_count ?? 0;
-  const totalStudents = guestCount + hostCount;
-  const roomCapacity = item.target_room?.capacity ?? 0;
 
   return (
     <article
@@ -191,26 +84,12 @@ function AdminScheduleChangeCard({
           <div className="admin-sc-card__badges">
             <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
             <Badge
-              tone={item.change_type === 'permanent' ? 'primary' : 'secondary'}
+              tone={item.change_type === 'permanent' ? 'primary' : 'accent'}
             >
               {item.change_type === 'permanent'
                 ? 'Pindah Permanen'
                 : 'Pindah Sementara'}
             </Badge>
-            {item.is_merge_request && (
-              <Badge tone={hostMeta.tone}>
-                <GitMerge
-                  size={12}
-                  style={{
-                    display: 'inline',
-                    verticalAlign: '-2px',
-                    marginRight: '4px',
-                  }}
-                  aria-hidden="true"
-                />
-                {hostMeta.label}
-              </Badge>
-            )}
             {item.is_from_archived_run && (
               <Badge tone="secondary">
                 <Archive
@@ -243,7 +122,7 @@ function AdminScheduleChangeCard({
           >
             <UserCheck size={14} aria-hidden="true" />
             <span>
-              PJ Pengaju: <strong>{item.requester?.name ?? '-'}</strong> (NIM:{' '}
+              PJ: <strong>{item.requester?.name ?? '-'}</strong> (NIM:{' '}
               <span className="admin-sc-mono">
                 {item.requester?.nim_nip ?? '-'}
               </span>
@@ -254,31 +133,6 @@ function AdminScheduleChangeCard({
             </span>
           </div>
         </div>
-
-        {canAdminReview && (
-          <div className="admin-sc-card__actions">
-            <Button
-              variant="primary"
-              size="sm"
-              disabled={isReviewPending || waitingHostPj}
-              onClick={() => onApprove(item)}
-            >
-              <CheckCircle2 size={14} aria-hidden="true" />
-              <span>
-                {item.is_merge_request ? 'Setujui Gabung' : 'Setujui (ACC)'}
-              </span>
-            </Button>
-            <Button
-              variant="danger"
-              size="sm"
-              disabled={isReviewPending || waitingHostPj}
-              onClick={() => onOpenReject(item)}
-            >
-              <XCircle size={14} aria-hidden="true" />
-              <span>Tolak</span>
-            </Button>
-          </div>
-        )}
       </div>
 
       {/* Slot Asal -> Slot Tujuan */}
@@ -336,117 +190,45 @@ function AdminScheduleChangeCard({
         </div>
       </div>
 
-      {item.is_merge_request && (
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            gap: 'var(--space-3)',
-            flexWrap: 'wrap',
-            padding: 'var(--space-3) var(--space-4)',
-            background: 'var(--color-primary-tint)',
-            border: '1px solid var(--color-border)',
-            borderRadius: 'var(--radius-md)',
-            fontSize: 'var(--text-body-sm-size)',
-          }}
-        >
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 'var(--space-2)',
-            }}
-          >
-            <Users size={15} aria-hidden="true" />
-            <span>
-              Gabungan: Kelas <strong>{item.student_class?.name ?? '-'}</strong>{' '}
-              ({guestCount} mhs) + Kelas Penghuni{' '}
-              <strong>{item.host_class?.name ?? '-'}</strong> ({hostCount} mhs)
-              {item.host_pj ? ` • PJ Penghuni: ${item.host_pj.name}` : ''}
-            </span>
+      <div
+        style={{
+          fontSize: 'var(--text-body-sm-size)',
+          color: 'var(--color-ink-secondary)',
+        }}
+      >
+        {item.reason && (
+          <div>
+            <strong style={{ color: 'var(--color-ink-primary)' }}>
+              Alasan:
+            </strong>{' '}
+            {item.reason}
           </div>
-          <strong>
-            Total {totalStudents} / {roomCapacity || '-'} kursi
-          </strong>
-        </div>
-      )}
-
-      {(item.reason || item.notes) && (
-        <div
-          style={{
-            fontSize: 'var(--text-body-sm-size)',
-            color: 'var(--color-ink-secondary)',
-          }}
-        >
-          {item.reason && (
-            <>
-              <strong style={{ color: 'var(--color-ink-primary)' }}>
-                Alasan:
-              </strong>{' '}
-              {item.reason}
-            </>
-          )}
-          {item.notes
-            ? `${item.reason ? ' — ' : ''}Catatan: ${item.notes}`
-            : ''}
-        </div>
-      )}
-
-      {canAdminReview && waitingHostPj && (
-        <Alert tone="warning">
-          Menunggu persetujuan PJ kelas penghuni terlebih dahulu sebelum Admin
-          dapat memproses pengajuan gabung kelas ini.
-        </Alert>
-      )}
-
-      {canAdminReview && !waitingHostPj && item.expires_at && (
-        <Alert tone="info">
-          <Clock
-            size={15}
-            style={{
-              display: 'inline',
-              verticalAlign: '-3px',
-              marginRight: '6px',
-            }}
-            aria-hidden="true"
-          />
-          Batas waktu ACC hingga{' '}
-          <strong>{formatIsoDateTimeId(item.expires_at)}</strong>.
-        </Alert>
-      )}
-
-      {item.status === 'rejected' &&
-        (item.host_pj_rejection_reason || item.rejection_reason) && (
-          <Alert tone="danger">
-            <ShieldAlert
-              size={15}
-              style={{
-                display: 'inline',
-                verticalAlign: '-3px',
-                marginRight: '6px',
-              }}
-              aria-hidden="true"
-            />
-            Alasan penolakan:{' '}
-            {item.host_pj_rejection_reason ?? item.rejection_reason}
-          </Alert>
         )}
+        {item.notes && (
+          <div>
+            <strong style={{ color: 'var(--color-ink-primary)' }}>
+              Catatan:
+            </strong>{' '}
+            {item.notes}
+          </div>
+        )}
+        {item.change_type === 'permanent' && item.effective_from && (
+          <div>
+            Berlaku efektif:{' '}
+            <strong>{formatIsoDateId(item.effective_from)}</strong> s.d.{' '}
+            <strong>{formatIsoDateId(item.effective_until)}</strong>
+          </div>
+        )}
+      </div>
     </article>
   );
 }
 
 export function AdminScheduleApprovalsPage() {
-  const queryClient = useQueryClient();
-  const jadwalStore = useOptionalJadwalStore();
   const [changeStatusFilter, setChangeStatusFilter] = useState<string>('');
   const [changeTypeFilter, setChangeTypeFilter] = useState<string>('');
-  const [changeSort, setChangeSort] = useState<AdminScheduleSortOrder>('newest');
-  const [mergeStatusFilter, setMergeStatusFilter] = useState<string>('');
-  const [mergeSort, setMergeSort] = useState<AdminScheduleSortOrder>('newest');
-  const [rejectTarget, setRejectTarget] = useState<ScheduleChangeItem | null>(
-    null,
-  );
+  const [changeSort, setChangeSort] =
+    useState<AdminScheduleSortOrder>('newest');
 
   const changesQuery = useQuery({
     queryKey: ADMIN_SCHEDULE_QUERY_KEYS.scheduleChanges(
@@ -457,188 +239,83 @@ export function AdminScheduleApprovalsPage() {
     ),
     queryFn: () =>
       fetchAdminScheduleChanges({
-        is_merge_request: false,
         status: changeStatusFilter || undefined,
         change_type: changeTypeFilter || undefined,
+        is_merge_request: false,
         sort: changeSort,
       }),
-  });
-
-  const mergesQuery = useQuery({
-    queryKey: ADMIN_SCHEDULE_QUERY_KEYS.scheduleChanges(
-      true,
-      mergeStatusFilter,
-      '',
-      mergeSort,
-    ),
-    queryFn: () =>
-      fetchAdminScheduleChanges({
-        is_merge_request: true,
-        status: mergeStatusFilter || undefined,
-        sort: mergeSort,
-      }),
-  });
-
-  const settingsQuery = useQuery({
-    queryKey: ADMIN_SCHEDULE_QUERY_KEYS.settings,
-    queryFn: fetchScheduleChangeSettings,
   });
 
   const changeList = useMemo(
     () => changesQuery.data ?? [],
     [changesQuery.data],
   );
-  const mergeList = useMemo(() => mergesQuery.data ?? [], [mergesQuery.data]);
 
   const kpi = useMemo(
     () => ({
-      pendingChanges: changeList.filter((i) => i.status === 'pending').length,
-      pendingMerges: mergeList.filter((i) => i.status === 'pending').length,
-      deadlineDays: settingsQuery.data?.approval_deadline_business_days ?? 3,
+      total: changeList.length,
+      permanent: changeList.filter(
+        (i) => i.change_type === 'permanent' && i.status === 'approved',
+      ).length,
+      temporary: changeList.filter(
+        (i) => i.change_type === 'temporary' && i.status === 'approved',
+      ).length,
     }),
-    [
-      changeList,
-      mergeList,
-      settingsQuery.data?.approval_deadline_business_days,
-    ],
+    [changeList],
   );
-
-  const reviewChangeMutation = useMutation({
-    mutationFn: ({
-      id,
-      decision,
-      rejectionReason,
-    }: {
-      id: number;
-      decision: 'approved' | 'rejected';
-      rejectionReason?: string;
-    }) => reviewAdminScheduleChange(id, decision, rejectionReason),
-    onSuccess: (_data, variables) => {
-      toast.success(
-        variables.decision === 'approved'
-          ? 'Pengajuan perubahan jadwal berhasil disetujui.'
-          : 'Pengajuan perubahan jadwal telah ditolak.',
-      );
-      setRejectTarget(null);
-      void queryClient.invalidateQueries({
-        queryKey: ADMIN_SCHEDULE_QUERY_KEYS.allPrefix,
-      });
-      void queryClient.invalidateQueries({
-        queryKey: ['shared', 'jadwal', 'scheduled-courses'],
-      });
-      void queryClient.invalidateQueries({
-        queryKey: ['mapping-board'],
-      });
-      void queryClient.invalidateQueries({
-        queryKey: ['pj'],
-      });
-      if (variables.decision === 'approved') {
-        void jadwalStore?.refreshFromBackend();
-      }
-    },
-    onError: (err) => {
-      const msg =
-        err instanceof ApiError
-          ? err.message
-          : 'Gagal memproses persetujuan perubahan jadwal.';
-      toast.error(msg);
-    },
-  });
-
-  const settingsFormValues = useMemo<DeadlineSettingsFormValues>(
-    () => ({
-      approval_deadline_business_days:
-        settingsQuery.data?.approval_deadline_business_days ?? 3,
-    }),
-    [settingsQuery.data?.approval_deadline_business_days],
-  );
-
-  const settingsForm = useForm<DeadlineSettingsFormValues>({
-    resolver: zodResolver(deadlineSettingsSchema),
-    values: settingsFormValues,
-  });
-
-  const updateSettingsMutation = useMutation({
-    mutationFn: (days: number) => updateScheduleChangeSettings(days),
-    onSuccess: (updated) => {
-      toast.success(
-        `Batas waktu ACC diperbarui menjadi ${updated.approval_deadline_business_days} hari kerja.`,
-      );
-      void queryClient.invalidateQueries({
-        queryKey: ADMIN_SCHEDULE_QUERY_KEYS.settings,
-      });
-    },
-    onError: (err) => {
-      const msg =
-        err instanceof ApiError
-          ? err.message
-          : 'Gagal menyimpan pengaturan batas hari kerja.';
-      toast.error(msg);
-    },
-  });
-
-  const isAnyRejectionPending = reviewChangeMutation.isPending;
 
   return (
     <div className="admin-sc-page">
       <header className="admin-sc-header">
         <div>
           <span className="admin-sc-header__eyebrow">
-            PERSETUJUAN &amp; KEPATUHAN SLA ADMIN
+            MONITORING PERUBAHAN JADWAL PJ
           </span>
           <h3 className="admin-sc-header__title">
-            Persetujuan Perubahan Jadwal &amp; Gabung Kelas
+            Monitoring Perubahan Jadwal Kelas
           </h3>
           <p className="admin-sc-header__desc">
-            Kelola antrean ACC perubahan jadwal kuliah sementara/permanen,
-            penggabungan kelas, serta batas hari kerja (Senin–Jumat).
+            Pantau riwayat perpindahan jadwal kelas (permanen maupun sementara)
+            yang diterapkan langsung oleh PJ Mata Kuliah serta okupansi ruangan
+            terkini.
           </p>
         </div>
       </header>
 
       {/* KPI Strip */}
-      <section className="admin-sc-kpi-grid" aria-label="Ringkasan antrean ACC">
+      <section
+        className="admin-sc-kpi-grid"
+        aria-label="Ringkasan perubahan jadwal PJ"
+      >
         <div className="admin-sc-kpi-card">
-          <span className="admin-sc-kpi-card__label">
-            Perubahan Jadwal Menunggu
-          </span>
-          <span className="admin-sc-kpi-card__value">{kpi.pendingChanges}</span>
+          <span className="admin-sc-kpi-card__label">Total Ditampilkan</span>
+          <span className="admin-sc-kpi-card__value">{kpi.total}</span>
         </div>
         <div className="admin-sc-kpi-card">
           <span className="admin-sc-kpi-card__label">
-            Gabung Kelas Menunggu
+            Pindah Permanen Aktif
           </span>
-          <span className="admin-sc-kpi-card__value">{kpi.pendingMerges}</span>
+          <span className="admin-sc-kpi-card__value">{kpi.permanent}</span>
         </div>
         <div className="admin-sc-kpi-card">
           <span className="admin-sc-kpi-card__label">
-            Batas Waktu ACC Aktif
+            Pindah Sementara Aktif
           </span>
-          <span className="admin-sc-kpi-card__value">
-            {kpi.deadlineDays} Hari Kerja
-          </span>
+          <span className="admin-sc-kpi-card__value">{kpi.temporary}</span>
         </div>
       </section>
 
       <Tabs defaultValue="schedule-changes">
         <TabsList
           className="admin-sc-tabs-list"
-          aria-label="Kategori persetujuan dan pengaturan"
+          aria-label="Kategori monitoring jadwal"
         >
           <TabsTrigger
             value="schedule-changes"
             className="admin-sc-tab-trigger"
           >
             <CalendarClock size={16} aria-hidden="true" />
-            <span>Perubahan Jadwal ({kpi.pendingChanges})</span>
-          </TabsTrigger>
-          <TabsTrigger value="merge-requests" className="admin-sc-tab-trigger">
-            <GitMerge size={16} aria-hidden="true" />
-            <span>Penggabungan Kelas ({kpi.pendingMerges})</span>
-          </TabsTrigger>
-          <TabsTrigger value="settings" className="admin-sc-tab-trigger">
-            <Settings2 size={16} aria-hidden="true" />
-            <span>Pengaturan Batas Hari</span>
+            <span>Riwayat Perubahan Jadwal ({kpi.total})</span>
           </TabsTrigger>
           <TabsTrigger value="room-mapping" className="admin-sc-tab-trigger">
             <Building2 size={16} aria-hidden="true" />
@@ -646,7 +323,7 @@ export function AdminScheduleApprovalsPage() {
           </TabsTrigger>
         </TabsList>
 
-        {/* Tab 1: Perubahan Jadwal */}
+        {/* Tab 1: Riwayat Perubahan Jadwal */}
         <TabsContent value="schedule-changes" className="admin-sc-tab-panel">
           <div className="admin-sc-filter-bar">
             <div
@@ -662,19 +339,30 @@ export function AdminScheduleApprovalsPage() {
               >
                 Filter Status
               </label>
-              <select
-                id="admin-change-status-filter"
-                className="admin-sc-select"
-                value={changeStatusFilter}
-                onChange={(e) => setChangeStatusFilter(e.target.value)}
+              <Select
+                items={ADMIN_STATUS_LABELS}
+                value={changeStatusFilter || ALL_VALUE}
+                onValueChange={(nextVal) =>
+                  setChangeStatusFilter(
+                    !nextVal || nextVal === ALL_VALUE ? '' : nextVal,
+                  )
+                }
               >
-                <option value="">Semua Status</option>
-                <option value="pending">Menunggu ACC</option>
-                <option value="approved">Disetujui</option>
-                <option value="rejected">Ditolak</option>
-                <option value="cancelled">Dibatalkan</option>
-                <option value="expired">Kedaluwarsa</option>
-              </select>
+                <SelectTrigger
+                  id="admin-change-status-filter"
+                  aria-label="Filter Status"
+                  className="min-h-10 min-w-[180px]"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {ADMIN_STATUS_OPTIONS.map((opt) => (
+                    <SelectItem key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             <div
@@ -690,16 +378,30 @@ export function AdminScheduleApprovalsPage() {
               >
                 Filter Tipe
               </label>
-              <select
-                id="admin-change-type-filter"
-                className="admin-sc-select"
-                value={changeTypeFilter}
-                onChange={(e) => setChangeTypeFilter(e.target.value)}
+              <Select
+                items={ADMIN_TYPE_LABELS}
+                value={changeTypeFilter || ALL_VALUE}
+                onValueChange={(nextVal) =>
+                  setChangeTypeFilter(
+                    !nextVal || nextVal === ALL_VALUE ? '' : nextVal,
+                  )
+                }
               >
-                <option value="">Semua Tipe</option>
-                <option value="temporary">Pindah Sementara</option>
-                <option value="permanent">Pindah Permanen</option>
-              </select>
+                <SelectTrigger
+                  id="admin-change-type-filter"
+                  aria-label="Filter Tipe"
+                  className="min-h-10 min-w-[180px]"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {ADMIN_TYPE_OPTIONS.map((opt) => (
+                    <SelectItem key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             <div
@@ -715,17 +417,30 @@ export function AdminScheduleApprovalsPage() {
               >
                 Urutkan
               </label>
-              <select
-                id="admin-change-sort-filter"
-                className="admin-sc-select"
+              <Select
+                items={ADMIN_SORT_LABELS}
                 value={changeSort}
-                onChange={(e) =>
-                  setChangeSort(e.target.value as AdminScheduleSortOrder)
-                }
+                onValueChange={(nextVal) => {
+                  if (nextVal === 'newest' || nextVal === 'oldest') {
+                    setChangeSort(nextVal);
+                  }
+                }}
               >
-                <option value="newest">Pengajuan Terbaru</option>
-                <option value="oldest">Pengajuan Terlama</option>
-              </select>
+                <SelectTrigger
+                  id="admin-change-sort-filter"
+                  aria-label="Urutkan"
+                  className="min-h-10 min-w-[190px]"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {ADMIN_SORT_OPTIONS.map((opt) => (
+                    <SelectItem key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
           </div>
 
@@ -743,279 +458,29 @@ export function AdminScheduleApprovalsPage() {
                   className="admin-sc-spin"
                   aria-hidden="true"
                 />
-                <span>Memuat antrean perubahan jadwal...</span>
+                <span>Memuat riwayat perubahan jadwal...</span>
               </div>
             </Card>
           ) : changeList.length === 0 ? (
             <Card>
               <p style={{ margin: 0, color: 'var(--color-ink-muted)' }}>
-                Tidak ada pengajuan perubahan jadwal pada filter ini.
+                Belum ada riwayat perubahan jadwal pada filter ini.
               </p>
             </Card>
           ) : (
             <div className="admin-sc-queue-list">
               {changeList.map((item) => (
-                <AdminScheduleChangeCard
-                  key={item.id}
-                  item={item}
-                  isReviewPending={reviewChangeMutation.isPending}
-                  onApprove={(entry) =>
-                    reviewChangeMutation.mutate({
-                      id: entry.id,
-                      decision: 'approved',
-                    })
-                  }
-                  onOpenReject={(entry) => setRejectTarget(entry)}
-                />
+                <AdminScheduleChangeCard key={item.id} item={item} />
               ))}
             </div>
           )}
         </TabsContent>
 
-        {/* Tab 3: Penggabungan Kelas */}
-        <TabsContent value="merge-requests" className="admin-sc-tab-panel">
-          <div className="admin-sc-filter-bar">
-            <div
-              style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}
-            >
-              <label
-                htmlFor="admin-merge-status-filter"
-                style={{
-                  fontSize: 'var(--text-body-sm-size)',
-                  fontWeight: 600,
-                  color: 'var(--color-ink-secondary)',
-                }}
-              >
-                Filter Status Gabung Kelas
-              </label>
-              <select
-                id="admin-merge-status-filter"
-                className="admin-sc-select"
-                value={mergeStatusFilter}
-                onChange={(e) => setMergeStatusFilter(e.target.value)}
-              >
-                <option value="">Semua Status</option>
-                <option value="pending">Menunggu ACC</option>
-                <option value="approved">Disetujui</option>
-                <option value="rejected">Ditolak</option>
-                <option value="expired">Kedaluwarsa</option>
-              </select>
-            </div>
-
-            <div
-              style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}
-            >
-              <label
-                htmlFor="admin-merge-sort-filter"
-                style={{
-                  fontSize: 'var(--text-body-sm-size)',
-                  fontWeight: 600,
-                  color: 'var(--color-ink-secondary)',
-                }}
-              >
-                Urutkan
-              </label>
-              <select
-                id="admin-merge-sort-filter"
-                className="admin-sc-select"
-                value={mergeSort}
-                onChange={(e) =>
-                  setMergeSort(e.target.value as AdminScheduleSortOrder)
-                }
-              >
-                <option value="newest">Pengajuan Terbaru</option>
-                <option value="oldest">Pengajuan Terlama</option>
-              </select>
-            </div>
-          </div>
-
-          {mergesQuery.isLoading ? (
-            <Card>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 'var(--space-2)',
-                }}
-              >
-                <Loader2
-                  size={18}
-                  className="admin-sc-spin"
-                  aria-hidden="true"
-                />
-                <span>Memuat antrean penggabungan kelas...</span>
-              </div>
-            </Card>
-          ) : mergeList.length === 0 ? (
-            <Card>
-              <p style={{ margin: 0, color: 'var(--color-ink-muted)' }}>
-                Tidak ada pengajuan penggabungan kelas pada filter ini.
-              </p>
-            </Card>
-          ) : (
-            <div className="admin-sc-queue-list">
-              {mergeList.map((item) => (
-                <AdminScheduleChangeCard
-                  key={item.id}
-                  item={item}
-                  isReviewPending={reviewChangeMutation.isPending}
-                  onApprove={(entry) =>
-                    reviewChangeMutation.mutate({
-                      id: entry.id,
-                      decision: 'approved',
-                    })
-                  }
-                  onOpenReject={(entry) => setRejectTarget(entry)}
-                />
-              ))}
-            </div>
-          )}
-        </TabsContent>
-
-        {/* Tab 4: Pengaturan Batas Hari */}
-        <TabsContent value="settings" className="admin-sc-tab-panel">
-          <Card>
-            <h4 style={{ margin: '0 0 var(--space-2)' }}>
-              Pengaturan Batas Waktu Persetujuan (Hari Kerja)
-            </h4>
-            <p
-              style={{
-                margin: '0 0 var(--space-4)',
-                color: 'var(--color-ink-secondary)',
-                fontSize: '0.9375rem',
-              }}
-            >
-              Menentukan batas waktu (Senin–Jumat) bagi admin dan PJ kelas
-              penghuni untuk merespons pengajuan perubahan jadwal maupun gabung
-              kelas. Pengingat otomatis dikirim pada setengah tenggat waktu,
-              lalu pengajuan kedaluwarsa jika melewati batas.
-            </p>
-
-            <form
-              className="admin-sc-settings-form"
-              onSubmit={settingsForm.handleSubmit((values) => {
-                updateSettingsMutation.mutate(
-                  values.approval_deadline_business_days,
-                );
-              })}
-              noValidate
-            >
-              <FormField
-                id="approval_deadline_business_days"
-                label="Batas Hari Kerja Persetujuan (1–30 Hari Kerja)"
-                error={
-                  settingsForm.formState.errors.approval_deadline_business_days
-                    ?.message
-                }
-              >
-                <Input
-                  id="approval_deadline_business_days"
-                  type="number"
-                  min={1}
-                  max={30}
-                  required
-                  hasError={Boolean(
-                    settingsForm.formState.errors
-                      .approval_deadline_business_days,
-                  )}
-                  {...settingsForm.register('approval_deadline_business_days', {
-                    valueAsNumber: true,
-                  })}
-                />
-              </FormField>
-
-              <p
-                style={{
-                  margin: 0,
-                  fontSize: 'var(--text-body-sm-size)',
-                  color: 'var(--color-ink-muted)',
-                }}
-              >
-                Hari kerja dihitung Senin s.d. Jumat. Nilai awal sistem adalah 3
-                hari kerja.
-              </p>
-
-              {settingsQuery.data && (
-                <div
-                  style={{
-                    fontSize: 'var(--text-body-sm-size)',
-                    color: 'var(--color-ink-muted)',
-                  }}
-                >
-                  Pembaruan terakhir:{' '}
-                  {formatIsoDateTimeId(settingsQuery.data.updated_at)}
-                  {settingsQuery.data.updated_by
-                    ? ` oleh ${settingsQuery.data.updated_by.name}`
-                    : ''}
-                </div>
-              )}
-
-              <div>
-                <Button
-                  type="submit"
-                  variant="primary"
-                  size="md"
-                  disabled={updateSettingsMutation.isPending}
-                >
-                  {updateSettingsMutation.isPending ? (
-                    <Loader2
-                      size={16}
-                      className="admin-sc-spin"
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <Save size={16} aria-hidden="true" />
-                  )}
-                  <span>Simpan Pengaturan Batas Hari</span>
-                </Button>
-              </div>
-            </form>
-          </Card>
-        </TabsContent>
-
-        {/* Tab 4: Pemetaan Visual & Okupansi Ruangan */}
+        {/* Tab 2: Pemetaan Visual & Okupansi Ruangan */}
         <TabsContent value="room-mapping" className="admin-sc-tab-panel">
           <RoomMappingBoard />
         </TabsContent>
       </Tabs>
-
-      {/* Dialog Penolakan Terpadu Admin */}
-      <Dialog
-        open={rejectTarget !== null}
-        onOpenChange={(isOpen) => {
-          if (!isOpen && !isAnyRejectionPending) {
-            setRejectTarget(null);
-          }
-        }}
-      >
-        <DialogContent
-          className="max-w-lg"
-          showCloseButton={!isAnyRejectionPending}
-        >
-          <DialogHeader>
-            <DialogTitle>Tolak Pengajuan Perubahan Jadwal</DialogTitle>
-            <DialogDescription>
-              Alasan penolakan wajib diisi agar pemohon mendapat kejelasan.
-            </DialogDescription>
-          </DialogHeader>
-
-          {rejectTarget && (
-            <AdminRejectDialogContent
-              key={`change-${rejectTarget.id}`}
-              target={rejectTarget}
-              isPending={isAnyRejectionPending}
-              onCancel={() => setRejectTarget(null)}
-              onConfirm={(reason) => {
-                reviewChangeMutation.mutate({
-                  id: rejectTarget.id,
-                  decision: 'rejected',
-                  rejectionReason: reason,
-                });
-              }}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

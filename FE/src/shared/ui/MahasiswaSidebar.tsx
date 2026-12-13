@@ -6,7 +6,6 @@ import {
   CalendarDays,
   ChevronDown,
   ClipboardList,
-  GitMerge,
   HelpCircle,
   History,
   LayoutGrid,
@@ -71,7 +70,6 @@ const DROPDOWN_GROUPS: readonly SidebarDropdownGroup[] = [
       { to: '/pj/jadwal', label: 'Jadwal Kelas Saya', Icon: CalendarClock },
       { to: '/pj/ruangan', label: 'Pilih Ruangan & Ajukan', Icon: Building2 },
       { to: '/pj/riwayat', label: 'Riwayat Pengajuan', Icon: History },
-      { to: '/pj/gabung', label: 'Inbox Gabung Kelas', Icon: GitMerge },
     ],
   },
 ];

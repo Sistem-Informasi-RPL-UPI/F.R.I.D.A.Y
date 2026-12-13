@@ -8,7 +8,6 @@ import {
 } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApiError } from '../../shared/api/client';
 import type { BookableRoom } from '../../shared/campus-map';
 import { JadwalProvider } from '../../shared/jadwal';
 import { MahasiswaSidebar } from '../../shared/ui';
@@ -97,7 +96,7 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
     });
     expect(getSlotVisualMeta('temporary')).toMatchObject({
       label: 'Sementara',
-      badgeTone: 'secondary',
+      badgeTone: 'accent',
       selectable: false,
     });
     expect(getSlotVisualMeta('pending')).toMatchObject({
@@ -154,7 +153,7 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
     expect(bar.heightPercent).toBeCloseTo(13.64, 1);
   });
 
-  it('renders all 5 slot markers and merge CTA on RoomScheduleTimeline', () => {
+  it('renders Permanen, Sementara, and Kosong markers without merge CTA on RoomScheduleTimeline', () => {
     const availability: RoomAvailabilityResponse = {
       room: {
         id: 22,
@@ -172,7 +171,7 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
       schedule_run_id: 1,
       time_slots: TEST_SLOTS,
       blocks: [
-        // Slot 1 (07:00-07:50): Permanen eligible for merge with DEMO_MY_SCHEDULES[0] (same course id=1, lecturer id=1, diff req=99)
+        // Slot 1 (07:00-07:50): Permanen
         {
           slot_type: 'permanent',
           status: 'approved',
@@ -190,15 +189,7 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
           course: TEST_SCHEDULE_ITEM.course,
           lecturer: TEST_SCHEDULE_ITEM.lecturer,
           student_class: { id: 9, name: '5B', student_count: 30 },
-          merged_classes: [
-            {
-              schedule_entry_id: 201,
-              schedule_change_id: null,
-              course: TEST_SCHEDULE_ITEM.course,
-              lecturer: TEST_SCHEDULE_ITEM.lecturer,
-              student_class: { id: 9, name: '5B', student_count: 30 },
-            },
-          ],
+          merged_classes: [],
           total_student_count: 30,
         },
         // Slot 2 (07:50-08:40): Sementara
@@ -228,115 +219,45 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
           merged_classes: [],
           total_student_count: 32,
         },
-        // Slot 3 (08:40-09:30): Menunggu
-        {
-          slot_type: 'pending',
-          status: 'pending',
-          change_type: 'temporary',
-          schedule_entry_id: 203,
-          schedule_change_id: 16,
-          schedule_requirement_id: 97,
-          start_time: '08:40',
-          end_time: '09:30',
-          start_time_full: '08:40:00',
-          end_time_full: '09:30:00',
-          target_date: '2026-12-08',
-          origin_label: 'Pindahan dari Rabu 07:00–07:50 (B3.001)',
-          is_merge: false,
-          course: {
-            id: 3,
-            code: 'RPL303',
-            name: 'Jaringan Komputer',
-            sks: 2,
-            study_program: null,
-          },
-          lecturer: { id: 3, nip: '19890101', name: 'Dr. Citra' },
-          student_class: { id: 11, name: '5D', student_count: 30 },
-          merged_classes: [],
-          total_student_count: 30,
-        },
-        // Slot 4 (09:30-10:20): Gabungan (2 classes)
-        {
-          slot_type: 'merged',
-          status: 'approved',
-          change_type: 'temporary',
-          schedule_entry_id: 204,
-          schedule_change_id: 17,
-          schedule_requirement_id: 96,
-          start_time: '09:30',
-          end_time: '10:20',
-          start_time_full: '09:30:00',
-          end_time_full: '10:20:00',
-          target_date: '2026-12-08',
-          origin_label: null,
-          is_merge: true,
-          course: {
-            id: 4,
-            code: 'RPL304',
-            name: 'Sistem Operasi',
-            sks: 2,
-            study_program: null,
-          },
-          lecturer: { id: 4, nip: '19900101', name: 'Dr. Dedi' },
-          student_class: { id: 12, name: '5E', student_count: 35 },
-          merged_classes: [
-            {
-              schedule_entry_id: 204,
-              schedule_change_id: null,
-              course: null,
-              lecturer: null,
-              student_class: { id: 12, name: '5E', student_count: 35 },
-            },
-            {
-              schedule_entry_id: 205,
-              schedule_change_id: 17,
-              course: null,
-              lecturer: null,
-              student_class: { id: 13, name: '5F', student_count: 35 },
-            },
-          ],
-          total_student_count: 70,
-        },
       ],
     };
 
     const onSelectEmpty = vi.fn();
-    const onRequestMerge = vi.fn();
 
     render(
       <RoomScheduleTimeline
         availability={availability}
-        selectedSchedule={TEST_SCHEDULE_ITEM}
-        roomCapacity={80}
         onSelectEmptySlot={onSelectEmpty}
-        onRequestMergeFromBlock={onRequestMerge}
       />,
     );
+
+    const legend = screen.getByRole('list', {
+      name: /Legenda penanda slot ruangan/i,
+    });
+    expect(within(legend).getByText('Permanen')).toBeTruthy();
+    expect(within(legend).getByText('Sementara')).toBeTruthy();
+    expect(within(legend).getByText('Kosong')).toBeTruthy();
+    expect(within(legend).queryByText('Menunggu')).toBeNull();
+    expect(within(legend).queryByText('Gabungan')).toBeNull();
 
     expect(
       screen.getAllByText(/Pindahan dari Senin 13:00–13:50 \(B3\.002\)/i)
         .length,
-    ).toBeGreaterThanOrEqual(2);
-    expect(screen.getByText(/Kelas 5E & 5F/i)).toBeTruthy();
+    ).toBeGreaterThanOrEqual(1);
     expect(
-      screen.getByTestId('slot-occupied-3').getAttribute('aria-disabled'),
-    ).toBe('true');
+      screen.getByTestId('timeline-bar-temporary-1').className,
+    ).toContain('pj-timeline-bar--tight');
+    expect(
+      screen.queryByRole('button', { name: /Ajukan Gabung Kelas/i }),
+    ).toBeNull();
 
     // Empty slot 5 is clickable
     fireEvent.click(screen.getByTestId('slot-empty-5'));
     expect(onSelectEmpty).toHaveBeenCalledTimes(1);
 
-    // Eligible merge block on slot 1 shows Ajukan Gabung Kelas CTA
-    fireEvent.click(
-      screen.getByRole('button', { name: /Ajukan Gabung Kelas/i }),
-    );
-    expect(onRequestMerge).toHaveBeenCalledTimes(1);
-
-    // Timeline bars exist for all 4 blocks
+    // Timeline bars exist for permanent and temporary blocks
     expect(screen.getByTestId('timeline-bar-permanent-0')).toBeTruthy();
     expect(screen.getByTestId('timeline-bar-temporary-1')).toBeTruthy();
-    expect(screen.getByTestId('timeline-bar-pending-2')).toBeTruthy();
-    expect(screen.getByTestId('timeline-bar-merged-3')).toBeTruthy();
   });
 
   it('renders single Ajukan Pemindahan Kelas button and omits Klaim & Status PJ in sidebar', async () => {
@@ -385,50 +306,25 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
     );
     const submitChangeSpy = vi
       .spyOn(pjApi, 'submitScheduleChange')
-      .mockRejectedValueOnce(
-        new ApiError(
-          'Slot ditempati kelas lain dengan mata kuliah dan dosen yang sama.',
-          409,
-          'merge_available',
-          undefined,
-          {
-            merge_candidate: {
-              host_schedule_entry_id: 201,
-              host_schedule_change_id: null,
-              host_class_name: '5B',
-              course_code: 'RPL301',
-              course_name: 'Verifikasi dan Validasi Perangkat Lunak',
-              lecturer_name: 'Dr. Andi Wijaya',
-              lecturer_nip: '198701012018011001',
-              combined_student_count: 69,
-              room_capacity: 80,
-              has_host_pj: true,
-              host_pj_name: 'Bima',
-            },
-          },
-        ),
-      );
-    const submitMergeSpy = vi
-      .spyOn(pjApi, 'submitMergeRequest')
       .mockResolvedValue({
         id: 401,
         schedule_entry_id: 101,
         schedule_requirement_id: 1,
         change_type: 'temporary',
-        status: 'pending',
+        status: 'approved',
         target_date: '2026-12-08',
         target_day_of_week: 2,
         target_day_name: 'Selasa',
-        target_start_time: '10:00',
-        target_end_time: '11:40',
+        target_start_time: '09:30',
+        target_end_time: '12:00',
         time_input_mode: 'manual',
         reason: 'Ujian tengah semester',
         notes: null,
-        is_merge_request: true,
-        merge_target_entry_id: 201,
+        is_merge_request: false,
+        merge_target_entry_id: null,
         merge_target_change_id: null,
-        host_pj_user_id: 5,
-        host_pj_status: 'pending',
+        host_pj_user_id: null,
+        host_pj_status: 'not_required',
         host_pj_responded_at: null,
         host_pj_rejection_reason: null,
         effective_from: null,
@@ -516,69 +412,54 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
       );
     });
 
-    // Fix manual time (3 SKS = 150 minutes: 09:30-12:00) -> triggers 409 merge_available -> offers Ajukan Gabung Kelas
+    // Fix manual time (3 SKS = 150 minutes: 09:30-12:00) -> submits directly without merge offer
     await pickTime('Jam Selesai', '12:00');
     fireEvent.click(screen.getByRole('button', { name: /Kirim Pengajuan/i }));
 
     await waitFor(() => {
-      expect(screen.getByTestId('merge-offer-panel')).toBeTruthy();
+      expect(submitChangeSpy).toHaveBeenCalledTimes(1);
     });
+    expect(screen.queryByTestId('merge-offer-panel')).toBeNull();
+  });
 
-    // Test switching to permanent move: reason field disappears and submit succeeds without reason
+  it('hides reason input when switching to permanent move in PjScheduleChangeFormPage', async () => {
+    vi.spyOn(pjApi, 'fetchMySchedules').mockResolvedValue([TEST_SCHEDULE_ITEM]);
+    const routeState: PjScheduleChangeFormRouteState = {
+      scheduleEntryId: 101,
+      buildingId: 'E',
+      floor: 1,
+      room: TEST_ROOM,
+      targetDate: '2026-12-08',
+      initialSlotId: 201,
+    };
+
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <JadwalProvider>
+          <MemoryRouter
+            initialEntries={[
+              { pathname: '/pj/ruangan/ajukan', state: routeState },
+            ]}
+          >
+            <Routes>
+              <Route
+                path="/pj/ruangan/ajukan"
+                element={<PjScheduleChangeFormPage />}
+              />
+            </Routes>
+          </MemoryRouter>
+        </JadwalProvider>
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByLabelText('Alasan Pengajuan Perubahan')).toBeTruthy();
     await selectFormOption(/Jenis Pemindahan/i, /Pindah Permanen/i);
     await waitFor(() => {
       expect(screen.queryByLabelText('Alasan Pengajuan Perubahan')).toBeNull();
     });
     expect(await screen.findByLabelText('Hari Tujuan')).toBeTruthy();
-
-    submitChangeSpy.mockResolvedValueOnce({
-      id: 402,
-      schedule_entry_id: 101,
-      schedule_requirement_id: 1,
-      change_type: 'permanent',
-      status: 'pending',
-      target_date: null,
-      target_day_of_week: 2,
-      target_day_name: 'Selasa',
-      target_start_time: '10:00',
-      target_end_time: '11:40',
-      time_input_mode: 'manual',
-      reason: '',
-      notes: null,
-      is_merge_request: false,
-      merge_target_entry_id: null,
-      merge_target_change_id: null,
-      host_pj_user_id: null,
-      host_pj_status: 'not_required',
-      host_pj_responded_at: null,
-      host_pj_rejection_reason: null,
-      effective_from: null,
-      effective_until: null,
-      rejection_reason: null,
-      expires_at: null,
-      midpoint_reminded_at: null,
-      reviewed_at: null,
-      created_at: null,
-      is_from_archived_run: false,
-      requester: null,
-      host_pj: null,
-      target_room: null,
-      original_slot: null,
-      course: null,
-      lecturer: null,
-      student_class: null,
-      host_class: null,
-      reviewer: null,
-    });
-
-    // Switch back to temporary to also verify merge submit works, or test permanent submit first:
-    // Actually click Ajukan Gabung Kelas while on permanent or temporary:
-    fireEvent.click(
-      screen.getByRole('button', { name: /Ajukan Gabung Kelas/i }),
-    );
-    await waitFor(() => {
-      expect(submitMergeSpy).toHaveBeenCalledTimes(1);
-    });
   });
 
   it('allows submitting permanent move without reason in PjScheduleChangeFormPage', async () => {

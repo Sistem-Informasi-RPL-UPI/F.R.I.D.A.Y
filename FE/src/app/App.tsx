@@ -52,7 +52,6 @@ import {
 import {
   PjHistoryPage,
   PjLayout,
-  PjMergeInboxPage,
   PjMySchedulesPage,
   PjRoomSelectionPage,
   PjScheduleChangeFormPage,
@@ -258,7 +257,6 @@ export function App() {
           <Route path="ruangan" element={<PjRoomSelectionPage />} />
           <Route path="ruangan/ajukan" element={<PjScheduleChangeFormPage />} />
           <Route path="riwayat" element={<PjHistoryPage />} />
-          <Route path="gabung" element={<PjMergeInboxPage />} />
         </Route>
 
         {/* Portal Organisasi Terpadu */}

@@ -614,7 +614,7 @@ it('isolates organization ownership and prevents concurrent duplicate booking on
         ->assertJsonPath('code', 'forbidden');
 });
 
-it('enforces bidirectional conflict detection between academic/PJ schedules and organization room loans', function (): void {
+it('enforces academic priority over organization room loans while protecting academic slots from organization booking', function (): void {
     $fx = createOrgRoomLoanFixture();
     $mondayDate = '2026-12-07';
     $wednesdayDate = '2026-12-09';
@@ -642,12 +642,13 @@ it('enforces bidirectional conflict detection between academic/PJ schedules and 
             'time_slot_ids' => [$fx['wedSlot1']->id, $fx['wedSlot2']->id],
             'reason' => 'Pindah sementara kuliah tamu',
         ])
-        ->assertCreated();
+        ->assertCreated()
+        ->assertJsonPath('data.status', 'approved');
 
     $this->actingAs($fx['organisasiA'])
         ->postJson('/api/v1/organisasi/room-loans', [
             'room_id' => $fx['room2']->id,
-            'event_name' => 'Tabrak Pending PJ',
+            'event_name' => 'Tabrak Pindah Sementara PJ',
             'pic_name' => 'Alya',
             'pic_phone' => '081200000001',
             'booking_date' => $wednesdayDate,
@@ -662,6 +663,7 @@ it('enforces bidirectional conflict detection between academic/PJ schedules and 
         ->postJson('/api/v1/pj/schedule-changes/'.$pjTempMove->json('data.id').'/cancel')
         ->assertOk();
 
+    // Organisasi borrows room2 on Friday 09:00-11:00
     $fridayDate = '2026-12-11';
     $this->actingAs($fx['organisasiA'])
         ->postJson('/api/v1/organisasi/room-loans', [
@@ -676,6 +678,13 @@ it('enforces bidirectional conflict detection between academic/PJ schedules and 
         ])
         ->assertCreated();
 
+    // PJ room availability hides organization bookings and prioritizes academic schedules
+    $this->actingAs($fx['pjA'])
+        ->getJson("/api/v1/rooms/{$fx['room2']->id}/availability?date={$fridayDate}")
+        ->assertOk()
+        ->assertJsonCount(0, 'data.blocks');
+
+    // PJ temporary move (2 SKS = 100 minutes) succeeds directly without being blocked by organization loan
     $this->actingAs($fx['pjA'])
         ->postJson('/api/v1/pj/schedule-changes', [
             'schedule_entry_id' => $fx['entryA']->id,
@@ -684,13 +693,14 @@ it('enforces bidirectional conflict detection between academic/PJ schedules and 
             'target_date' => $fridayDate,
             'time_input_mode' => 'manual',
             'target_start_time' => '09:00',
-            'target_end_time' => '11:00',
-            'reason' => 'Ingin pakai ruangan yang sudah dibooking organisasi',
+            'target_end_time' => '10:40',
+            'reason' => 'Kuliah prioritas akademik atas jadwal ormawa',
         ])
-        ->assertStatus(409)
-        ->assertJsonPath('code', 'slot_already_taken');
+        ->assertCreated()
+        ->assertJsonPath('data.status', 'approved');
 
-    $permChange = $this->actingAs($fx['pjA'])
+    // Permanent move is immediately active and releases old Monday room1 slot
+    $this->actingAs($fx['pjA'])
         ->postJson('/api/v1/pj/schedule-changes', [
             'schedule_entry_id' => $fx['entryA']->id,
             'change_type' => 'permanent',
@@ -699,13 +709,8 @@ it('enforces bidirectional conflict detection between academic/PJ schedules and 
             'time_slot_ids' => [$fx['wedSlot1']->id, $fx['wedSlot2']->id],
             'reason' => 'Pindah permanen ke Rabu siang',
         ])
-        ->assertCreated();
-
-    $this->actingAs($fx['admin'])
-        ->postJson('/api/v1/admin/schedule-changes/'.$permChange->json('data.id').'/review', [
-            'decision' => 'approved',
-        ])
-        ->assertOk();
+        ->assertCreated()
+        ->assertJsonPath('data.status', 'approved');
 
     $this->actingAs($fx['organisasiA'])
         ->postJson('/api/v1/organisasi/room-loans', [

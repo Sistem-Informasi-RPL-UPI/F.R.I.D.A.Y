@@ -279,7 +279,7 @@ export function getSlotVisualMeta(slotType: SlotVisualType): SlotVisualMeta {
     case 'temporary':
       return {
         label: 'Sementara',
-        badgeTone: 'secondary',
+        badgeTone: 'accent',
         cssModifier: 'pj-slot--temporary',
         description: 'Pindahan sementara pada tanggal ini.',
         selectable: false,

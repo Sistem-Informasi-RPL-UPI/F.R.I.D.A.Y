@@ -8,7 +8,6 @@ import {
   Check,
   CheckCircle2,
   Clock,
-  GitMerge,
   Loader2,
   Lock,
 } from 'lucide-react';
@@ -27,7 +26,7 @@ import {
   type BookableBuildingId,
   type BookableRoom,
 } from '../../../shared/campus-map';
-import { useJadwalStore } from '../../../shared/jadwal';
+import { useJadwalStore, useOptionalJadwalStore } from '../../../shared/jadwal';
 import {
   Alert,
   Badge,
@@ -54,10 +53,8 @@ import {
   fetchMySchedules,
   fetchRoomAvailability,
   PJ_QUERY_KEYS,
-  submitMergeRequest,
   submitScheduleChange,
   type AvailabilityTimeSlot,
-  type MergeCandidate,
   type MyEffectiveScheduleItem,
   type RoomAvailabilityResponse,
   type RoomScheduleBlock,
@@ -82,7 +79,6 @@ export interface PjScheduleChangeFormRouteState {
   room: BookableRoom;
   targetDate: string;
   initialSlotId?: number | null;
-  initialMergeBlock?: RoomScheduleBlock | null;
 }
 
 const MINUTES_PER_SKS = 50;
@@ -185,27 +181,6 @@ function findFirstConsecutiveFreeWindow(
       findBlockConflicts(s.start_time, s.end_time, blocks).length === 0,
   );
   return firstFree ? [firstFree.slot_order] : [];
-}
-
-function buildMergeCandidateFromBlock(
-  block: RoomScheduleBlock,
-  scheduleItem: MyEffectiveScheduleItem,
-  roomCapacity: number,
-): MergeCandidate {
-  const guestCount = scheduleItem.student_class?.student_count ?? 0;
-  return {
-    host_schedule_entry_id: block.schedule_entry_id ?? 0,
-    host_schedule_change_id: block.schedule_change_id,
-    host_class_name: block.student_class?.name ?? null,
-    course_code: block.course?.code ?? null,
-    course_name: block.course?.name ?? null,
-    lecturer_name: block.lecturer?.name ?? null,
-    lecturer_nip: block.lecturer?.nip ?? null,
-    combined_student_count: block.total_student_count + guestCount,
-    room_capacity: roomCapacity,
-    has_host_pj: true,
-    host_pj_name: null,
-  };
 }
 
 export function PjScheduleChangeFormPage() {
@@ -393,8 +368,9 @@ function PjScheduleChangeFormInner({
   onBackToStep,
   onSuccess,
 }: InnerProps) {
-  const { room, initialSlotId = null, initialMergeBlock = null } = routeState;
+  const { room, initialSlotId = null } = routeState;
   const { scheduledCourses } = useJadwalStore();
+  const jadwalStore = useOptionalJadwalStore();
   const initialDate = routeState.targetDate || getTodayIsoDate();
   const initialDayRaw = formatIsoDateToDayOfWeek(initialDate);
   const initialDay =
@@ -420,16 +396,6 @@ function PjScheduleChangeFormInner({
 
   const [slotError, setSlotError] = useState<string | null>(null);
   const [serverError, setServerError] = useState<string | null>(null);
-  const [mergeOffer, setMergeOffer] = useState<MergeCandidate | null>(() =>
-    initialMergeBlock
-      ? buildMergeCandidateFromBlock(
-          initialMergeBlock,
-          scheduleItem,
-          room.capacity,
-        )
-      : null,
-  );
-  const [isSubmittingMerge, setIsSubmittingMerge] = useState(false);
   const [pendingBreakSubmit, setPendingBreakSubmit] =
     useState<ScheduleChangeFormValues | null>(null);
 
@@ -447,10 +413,8 @@ function PjScheduleChangeFormInner({
       target_day_of_week: initialDay,
       time_input_mode: 'slot',
       time_slot_ids: initialSlotId ? [initialSlotId] : [],
-      target_start_time: initialMergeBlock?.start_time ?? '07:00',
-      target_end_time:
-        initialMergeBlock?.end_time ??
-        addMinutesToHhmm('07:00', requiredMinutes),
+      target_start_time: '07:00',
+      target_end_time: addMinutesToHhmm('07:00', requiredMinutes),
       reason: '',
       notes: '',
       skip_break: false,
@@ -464,8 +428,6 @@ function PjScheduleChangeFormInner({
   const timeInputMode = useWatch({ control, name: 'time_input_mode' });
   const startTimeValue = useWatch({ control, name: 'target_start_time' });
   const endTimeValue = useWatch({ control, name: 'target_end_time' });
-  const reasonValue = useWatch({ control, name: 'reason' }) ?? '';
-  const notesValue = useWatch({ control, name: 'notes' }) ?? '';
   const skipBreak = Boolean(useWatch({ control, name: 'skip_break' }));
 
   const availabilityQuery = useQuery<RoomAvailabilityResponse>({
@@ -537,16 +499,6 @@ function PjScheduleChangeFormInner({
         .map((slot) => slot.id);
     }
 
-    if (initialMergeBlock) {
-      return selectableSlots
-        .filter(
-          (slot) =>
-            slot.start_time >= initialMergeBlock.start_time &&
-            slot.end_time <= initialMergeBlock.end_time,
-        )
-        .map((slot) => slot.id);
-    }
-
     if (initialSlotId) {
       const startOrder = initialSlotId % 100 || initialSlotId;
       const snapped = pickConsecutiveFreeOrders(
@@ -574,7 +526,6 @@ function PjScheduleChangeFormInner({
     selectableSlots,
     selectedSlotOrders,
     initialSlotId,
-    initialMergeBlock,
     blocks,
     requiredSks,
   ]);
@@ -624,7 +575,7 @@ function PjScheduleChangeFormInner({
 
   const classStudentCount = scheduleItem.student_class?.student_count ?? 0;
   const isCapacityExceeded =
-    !initialMergeBlock && room.capacity > 0 && classStudentCount > room.capacity;
+    room.capacity > 0 && classStudentCount > room.capacity;
 
   useEffect(() => {
     if (selectableSlots.length === 0) return;
@@ -821,14 +772,12 @@ function PjScheduleChangeFormInner({
   async function executeSubmit(values: ScheduleChangeFormValues) {
     const payload = buildPayload(values);
 
-    if (initialMergeBlock) {
-      await handleMergeSubmit(payload);
-      return;
-    }
-
     try {
       await submitScheduleChange(payload);
-      toast.success('Pengajuan perubahan jadwal berhasil dikirim.');
+      toast.success('Perubahan jadwal berhasil diterapkan.');
+      if (values.change_type === 'permanent') {
+        void jadwalStore?.refreshFromBackend();
+      }
       await onSuccess(
         room,
         values.change_type === 'temporary' ? 'date' : 'day_of_week',
@@ -838,22 +787,12 @@ function PjScheduleChangeFormInner({
       );
     } catch (err) {
       if (err instanceof ApiError) {
-        if (err.status === 409 && err.code === 'merge_available') {
-          const candidate = err.details?.merge_candidate as
-            | MergeCandidate
-            | undefined;
-          if (candidate) {
-            setMergeOffer(candidate);
-          }
-          setServerError(err.message);
-          return;
-        }
         setServerError(err.message);
         toast.error(err.message);
         return;
       }
-      setServerError('Gagal mengirim pengajuan ke server.');
-      toast.error('Gagal mengirim pengajuan ke server.');
+      setServerError('Gagal mengirim perubahan jadwal ke server.');
+      toast.error('Gagal mengirim perubahan jadwal ke server.');
     }
   }
 
@@ -910,55 +849,9 @@ function PjScheduleChangeFormInner({
     await executeSubmit(values);
   }
 
-  async function handleMergeSubmit(
-    explicitPayload?: SubmitScheduleChangePayload,
-  ) {
-    if (changeType === 'temporary' && reasonValue.trim().length < 5) {
-      setServerError(
-        'Isi alasan perubahan minimal 5 karakter sebelum mengajukan gabung kelas.',
-      );
-      return;
-    }
-
-    const payload: SubmitScheduleChangePayload = explicitPayload ?? {
-      schedule_entry_id: scheduleItem.schedule_entry_id,
-      change_type: changeType,
-      target_room_id: room.backendRoomId ?? 1,
-      target_date: changeType === 'temporary' ? targetDate : null,
-      target_day_of_week: changeType === 'permanent' ? targetDayOfWeek : null,
-      time_input_mode: timeInputMode,
-      time_slot_ids: timeInputMode === 'slot' ? selectedSlotIds : undefined,
-      target_start_time: startTimeValue,
-      target_end_time: endTimeValue,
-      reason: changeType === 'temporary' ? reasonValue.trim() : '',
-      notes: notesValue.trim() ? notesValue.trim() : null,
-    };
-
-    setIsSubmittingMerge(true);
-    setServerError(null);
-    try {
-      await submitMergeRequest(payload);
-      toast.success('Pengajuan gabung kelas berhasil dikirim.');
-      await onSuccess(
-        room,
-        changeType === 'temporary' ? 'date' : 'day_of_week',
-        changeType === 'temporary' ? targetDate : targetDayOfWeek,
-      );
-    } catch (err) {
-      const msg =
-        err instanceof ApiError
-          ? err.message
-          : 'Gagal mengirim pengajuan gabung kelas.';
-      setServerError(msg);
-      toast.error(msg);
-    } finally {
-      setIsSubmittingMerge(false);
-    }
-  }
-
   return (
     <div className="pj-page">
-      <div className="pj-toolbar-row">
+      <div className="pj-stepper-row">
         <PjRoomBreadcrumb
           activeStep={4}
           canGoStep2={true}
@@ -967,7 +860,7 @@ function PjScheduleChangeFormInner({
         />
 
         <div className="pj-page-header__badges">
-          <Badge tone="primary">
+          <Badge tone={changeType === 'permanent' ? 'primary' : 'accent'}>
             {changeType === 'temporary'
               ? 'Pindah Sementara'
               : 'Pindah Permanen'}
@@ -975,7 +868,6 @@ function PjScheduleChangeFormInner({
           <Badge tone="secondary">
             <span className="pj-mono">{room.shortCode ?? room.code}</span>
           </Badge>
-          {initialMergeBlock && <Badge tone="accent">Gabung Kelas</Badge>}
         </div>
       </div>
 
@@ -1059,79 +951,7 @@ function PjScheduleChangeFormInner({
         </Alert>
       )}
 
-      {serverError && (
-        <Alert tone={mergeOffer ? 'info' : 'danger'}>{serverError}</Alert>
-      )}
-
-      {mergeOffer && (
-        <div
-          data-testid="merge-offer-panel"
-          style={{
-            padding: 'var(--space-4)',
-            borderRadius: 'var(--radius-md)',
-            border: '1px solid var(--color-prodi-pmm-border)',
-            background: 'var(--color-prodi-pmm-soft)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 'var(--space-2)',
-          }}
-        >
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              gap: 'var(--space-2)',
-            }}
-          >
-            <strong>
-              <GitMerge
-                size={16}
-                style={{
-                  display: 'inline',
-                  verticalAlign: '-2px',
-                  marginRight: '6px',
-                }}
-                aria-hidden="true"
-              />
-              Tersedia Opsi Gabung Kelas ({mergeOffer.course_code})
-            </strong>
-            <Badge tone="primary">
-              {mergeOffer.combined_student_count}/{mergeOffer.room_capacity} mhs
-            </Badge>
-          </div>
-          <p
-            style={{
-              margin: 0,
-              fontSize: '0.875rem',
-              color: 'var(--color-ink-secondary)',
-            }}
-          >
-            Kelas penghuni: <strong>{mergeOffer.host_class_name ?? '-'}</strong>{' '}
-            • Dosen: {mergeOffer.lecturer_name ?? '-'} (NIP{' '}
-            {mergeOffer.lecturer_nip ?? '-'}).{' '}
-            {mergeOffer.has_host_pj
-              ? `Persetujuan akan diteruskan ke PJ kelas penghuni${mergeOffer.host_pj_name ? ` (${mergeOffer.host_pj_name})` : ''} lalu admin.`
-              : 'Kelas penghuni belum memiliki PJ aktif sehingga pengajuan langsung ditinjau admin.'}
-          </p>
-          {!initialMergeBlock && (
-            <div>
-              <Button
-                type="button"
-                variant="primary"
-                size="sm"
-                disabled={isSubmittingMerge}
-                onClick={() => void handleMergeSubmit()}
-              >
-                {isSubmittingMerge && (
-                  <Loader2 size={15} className="pj-spin" aria-hidden="true" />
-                )}
-                <span>Ajukan Gabung Kelas</span>
-              </Button>
-            </div>
-          )}
-        </div>
-      )}
+      {serverError && <Alert tone="danger">{serverError}</Alert>}
 
       <Card>
         <form
@@ -1349,7 +1169,6 @@ function PjScheduleChangeFormInner({
                     <div className="pj-slot-picker-grid">
                       {selectableSlots.map((slot) => {
                         const isOccupied =
-                          !initialMergeBlock &&
                           findBlockConflicts(
                             slot.start_time,
                             slot.end_time,
@@ -1636,14 +1455,12 @@ function PjScheduleChangeFormInner({
               type="submit"
               variant="primary"
               size="md"
-              disabled={isSubmitting || isSubmittingMerge || isCapacityExceeded}
+              disabled={isSubmitting || isCapacityExceeded}
             >
-              {(isSubmitting || isSubmittingMerge) && (
+              {isSubmitting && (
                 <Loader2 size={16} className="pj-spin" aria-hidden="true" />
               )}
-              <span>
-                {initialMergeBlock ? 'Ajukan Gabung Kelas' : 'Kirim Pengajuan'}
-              </span>
+              <span>Kirim Pengajuan</span>
             </Button>
           </div>
         </form>

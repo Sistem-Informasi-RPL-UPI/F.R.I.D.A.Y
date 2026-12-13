@@ -168,6 +168,7 @@ class RoomAvailabilityService
         ?int $ignoreScheduleChangeId = null,
         ?int $ignoreRoomLoanId = null,
         ?int $ignoreScheduleEntryId = null,
+        bool $includeOrganizationLoans = true,
     ): array {
         $dateObj = $date instanceof CarbonInterface ? $date->copy()->startOfDay() : Carbon::parse($date)->startOfDay();
         $dateString = $dateObj->toDateString();
@@ -293,8 +294,10 @@ class RoomAvailabilityService
             $blocks = array_merge($blocks, $this->loadPenjadwalanBlocksForRoomAndDay($room, $dayOfWeek));
         }
 
-        foreach ($this->loadHoldingRoomLoansForDate($room->id, $dateString, $ignoreRoomLoanId) as $roomLoan) {
-            $blocks[] = $this->buildOrganizationLoanBlock($roomLoan, $dateString);
+        if ($includeOrganizationLoans) {
+            foreach ($this->loadHoldingRoomLoansForDate($room->id, $dateString, $ignoreRoomLoanId) as $roomLoan) {
+                $blocks[] = $this->buildOrganizationLoanBlock($roomLoan, $dateString);
+            }
         }
 
         return $this->formatRoomAvailabilityResponse(
@@ -320,6 +323,7 @@ class RoomAvailabilityService
         ?int $ignoreScheduleChangeId = null,
         ?int $ignoreRoomLoanId = null,
         ?int $ignoreScheduleEntryId = null,
+        bool $includeOrganizationLoans = true,
     ): array {
         $refDate = ($referenceDate ?? now())->copy()->startOfDay();
         $refDateString = $refDate->toDateString();
@@ -434,10 +438,12 @@ class RoomAvailabilityService
             $blocks = array_merge($blocks, $this->loadPenjadwalanBlocksForRoomAndDay($room, $dayOfWeek));
         }
 
-        foreach ($this->loadUpcomingHoldingRoomLoans($room->id, $refDateString, $ignoreRoomLoanId) as $roomLoan) {
-            foreach ($roomLoan->bookingDateStrings() as $loanDate) {
-                if ($loanDate >= $refDateString && Carbon::parse($loanDate)->dayOfWeekIso === $dayOfWeek) {
-                    $blocks[] = $this->buildOrganizationLoanBlock($roomLoan, $loanDate);
+        if ($includeOrganizationLoans) {
+            foreach ($this->loadUpcomingHoldingRoomLoans($room->id, $refDateString, $ignoreRoomLoanId) as $roomLoan) {
+                foreach ($roomLoan->bookingDateStrings() as $loanDate) {
+                    if ($loanDate >= $refDateString && Carbon::parse($loanDate)->dayOfWeekIso === $dayOfWeek) {
+                        $blocks[] = $this->buildOrganizationLoanBlock($roomLoan, $loanDate);
+                    }
                 }
             }
         }
@@ -468,10 +474,11 @@ class RoomAvailabilityService
         ?int $ignoreScheduleChangeId = null,
         ?CarbonInterface $referenceDate = null,
         ?int $ignoreScheduleEntryId = null,
+        bool $includeOrganizationLoans = true,
     ): array {
         $schedule = $changeType === ScheduleChange::TYPE_TEMPORARY && $targetDate !== null
-            ? $this->getRoomScheduleForDate($room, $targetDate, $ignoreScheduleChangeId, null, $ignoreScheduleEntryId)
-            : $this->getRoomScheduleForDayOfWeek($room, $targetDayOfWeek, $referenceDate, $ignoreScheduleChangeId, null, $ignoreScheduleEntryId);
+            ? $this->getRoomScheduleForDate($room, $targetDate, $ignoreScheduleChangeId, null, $ignoreScheduleEntryId, $includeOrganizationLoans)
+            : $this->getRoomScheduleForDayOfWeek($room, $targetDayOfWeek, $referenceDate, $ignoreScheduleChangeId, null, $ignoreScheduleEntryId, $includeOrganizationLoans);
 
         $conflicts = [];
         foreach ($schedule['blocks'] as $block) {

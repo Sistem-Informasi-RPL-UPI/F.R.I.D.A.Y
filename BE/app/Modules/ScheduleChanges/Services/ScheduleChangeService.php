@@ -116,20 +116,6 @@ class ScheduleChangeService
                 }
             } else {
                 $targetDayOfWeek = (int) $payload['target_day_of_week'];
-
-                $hasPendingPermanent = ScheduleChange::query()
-                    ->where('schedule_entry_id', $entry->id)
-                    ->where('change_type', ScheduleChange::TYPE_PERMANENT)
-                    ->where('status', ScheduleChange::STATUS_PENDING)
-                    ->exists();
-
-                if ($hasPendingPermanent) {
-                    throw new ScheduleChangeDomainException(
-                        'Masih ada pengajuan pindah permanen yang menunggu persetujuan untuk jadwal ini.',
-                        'pending_permanent_change_exists',
-                        422,
-                    );
-                }
             }
 
             [$startTime, $endTime, $timeInputMode] = $this->resolveTargetTimes($payload, $targetDayOfWeek, $entry);
@@ -144,27 +130,17 @@ class ScheduleChangeService
                     );
                 }
 
-                $pendingTempChanges = ScheduleChange::query()
+                $hasActiveTempOnDate = ScheduleChange::query()
                     ->where('schedule_entry_id', $entry->id)
                     ->where('change_type', ScheduleChange::TYPE_TEMPORARY)
-                    ->where('status', ScheduleChange::STATUS_PENDING)
-                    ->where(function ($q): void {
-                        $q->whereNull('expires_at')->orWhere('expires_at', '>', now());
-                    })
-                    ->get(['id', 'target_date']);
+                    ->whereIn('status', [ScheduleChange::STATUS_PENDING, ScheduleChange::STATUS_APPROVED])
+                    ->whereDate('target_date', $targetDateString)
+                    ->exists();
 
-                if ($pendingTempChanges->contains(fn (ScheduleChange $c): bool => $c->target_date?->toDateString() === $targetDateString)) {
+                if ($hasActiveTempOnDate) {
                     throw new ScheduleChangeDomainException(
-                        'Sudah ada pengajuan pindah sementara yang menunggu persetujuan untuk tanggal tersebut.',
-                        'pending_temporary_date_exists',
-                        422,
-                    );
-                }
-
-                if ($pendingTempChanges->count() >= 2) {
-                    throw new ScheduleChangeDomainException(
-                        'Maksimal 2 pengajuan pindah sementara dapat menunggu persetujuan secara bersamaan untuk jadwal ini.',
-                        'pending_temporary_limit_reached',
+                        'Sudah ada jadwal pindah sementara aktif untuk mata kuliah ini pada tanggal tersebut. Batalkan terlebih dahulu jika ingin mengubah ruangan atau jam.',
+                        'active_temporary_date_exists',
                         422,
                     );
                 }
@@ -216,176 +192,28 @@ class ScheduleChangeService
                 startTime: $startTime,
                 endTime: $endTime,
                 ignoreScheduleEntryId: $ignoreOwnEntryId,
+                includeOrganizationLoans: false,
             );
 
-            $isRequestingMerge = $forceMerge || ! empty($payload['request_merge']);
-            $deadlineDays = SystemSetting::getApprovalDeadlineBusinessDays();
-            $expiresAt = $this->businessDayCalculator->addBusinessDays(now(), $deadlineDays);
-            if ($changeType === ScheduleChange::TYPE_TEMPORARY) {
-                $expiresAt = $this->capTemporaryExpiry($expiresAt, $targetDate, $startTime);
-            }
-
             if ($conflictResult['has_conflict']) {
-                $mergeEval = $this->evaluateMergeCandidate(
-                    room: $room,
-                    guestEntry: $entry,
-                    conflicts: $conflictResult['conflicts'],
-                    startTime: $startTime,
-                    endTime: $endTime,
+                throw new ScheduleChangeDomainException(
+                    'Ruangan pada waktu tersebut sudah terisi jadwal perkuliahan lain.',
+                    'slot_already_taken',
+                    409,
+                    ['conflicts' => $conflictResult['conflicts']],
                 );
-
-                if (! $isRequestingMerge) {
-                    if ($mergeEval['eligible']) {
-                        $host = $mergeEval['host_block'];
-
-                        throw new ScheduleChangeDomainException(
-                            'Slot ditempati kelas lain dengan mata kuliah dan dosen yang sama. Anda dapat mengajukan gabung kelas.',
-                            'merge_available',
-                            409,
-                            [
-                                'merge_candidate' => [
-                                    'host_schedule_entry_id' => $host['schedule_entry_id'],
-                                    'host_schedule_change_id' => $host['schedule_change_id'],
-                                    'host_class_name' => $host['student_class']['name'] ?? null,
-                                    'course_code' => $host['course']['code'] ?? null,
-                                    'course_name' => $host['course']['name'] ?? null,
-                                    'lecturer_name' => $host['lecturer']['name'] ?? null,
-                                    'lecturer_nip' => $host['lecturer']['nip'] ?? null,
-                                    'combined_student_count' => $mergeEval['combined_students'],
-                                    'room_capacity' => $mergeEval['room_capacity'],
-                                    'has_host_pj' => $mergeEval['host_pj_user_id'] !== null,
-                                    'host_pj_name' => $mergeEval['host_pj_name'],
-                                ],
-                            ],
-                        );
-                    }
-
-                    if ($mergeEval['reason'] === 'capacity_exceeded') {
-                        throw new ScheduleChangeDomainException(
-                            "Slot sudah terpakai dan kapasitas ruangan ({$mergeEval['room_capacity']}) tidak mencukupi untuk menggabungkan kelas ({$mergeEval['combined_students']} mahasiswa).",
-                            'slot_already_taken',
-                            409,
-                            ['conflicts' => $conflictResult['conflicts']],
-                        );
-                    }
-
-                    throw new ScheduleChangeDomainException(
-                        'Slot baru saja diambil atau bertabrakan dengan jadwal lain.',
-                        'slot_already_taken',
-                        409,
-                        ['conflicts' => $conflictResult['conflicts']],
-                    );
-                }
-
-                if (! $mergeEval['eligible']) {
-                    if ($mergeEval['reason'] === 'capacity_exceeded') {
-                        throw new ScheduleChangeDomainException(
-                            "Kapasitas ruangan ({$mergeEval['room_capacity']}) tidak mencukupi untuk menggabungkan kedua kelas ({$mergeEval['combined_students']} mahasiswa).",
-                            'merge_capacity_exceeded',
-                            422,
-                            [
-                                'combined_student_count' => $mergeEval['combined_students'],
-                                'room_capacity' => $mergeEval['room_capacity'],
-                            ],
-                        );
-                    }
-
-                    throw new ScheduleChangeDomainException(
-                        'Slot ini tidak memenuhi syarat penggabungan kelas (harus ruangan & jam sama persis, mata kuliah dan dosen sama).',
-                        'merge_not_eligible',
-                        422,
-                    );
-                }
-
-                $host = $mergeEval['host_block'];
-
-                $this->assertNoParticipantConflicts(
-                    entry: $entry,
-                    changeType: $changeType,
-                    targetDate: $targetDate,
-                    targetDayOfWeek: $targetDayOfWeek,
-                    startTime: $startTime,
-                    endTime: $endTime,
-                    mergeTargetEntryId: (int) $host['schedule_entry_id'],
-                );
-
-                $duplicateMergeQuery = ScheduleChange::query()
-                    ->where('schedule_entry_id', $entry->id)
-                    ->where('target_room_id', $room->id)
-                    ->where('target_day_of_week', $targetDayOfWeek)
-                    ->where('target_start_time', $startTime)
-                    ->where('target_end_time', $endTime)
-                    ->where('is_merge_request', true)
-                    ->where('status', ScheduleChange::STATUS_PENDING);
-
-                if ($targetDate !== null) {
-                    $duplicateMergeQuery->whereDate('target_date', $targetDate->toDateString());
-                } else {
-                    $duplicateMergeQuery->whereNull('target_date');
-                }
-
-                if ($duplicateMergeQuery->exists()) {
-                    throw new ScheduleChangeDomainException(
-                        'Pengajuan gabung kelas untuk slot ini sudah dikirim dan sedang menunggu persetujuan.',
-                        'pending_merge_request_exists',
-                        422,
-                    );
-                }
-
-                $hostPjUserId = $mergeEval['host_pj_user_id'];
-                $hostPjStatus = $hostPjUserId !== null
-                    ? ScheduleChange::HOST_STATUS_PENDING
-                    : ScheduleChange::HOST_STATUS_NOT_REQUIRED;
-
-                $change = ScheduleChange::query()->create([
-                    'schedule_entry_id' => $entry->id,
-                    'schedule_requirement_id' => $entry->schedule_requirement_id,
-                    'requested_by' => $pj->id,
-                    'change_type' => $changeType,
-                    'target_room_id' => $room->id,
-                    'target_date' => $targetDate?->toDateString(),
-                    'target_day_of_week' => $targetDayOfWeek,
-                    'target_start_time' => $startTime,
-                    'target_end_time' => $endTime,
-                    'time_input_mode' => $timeInputMode,
-                    'reason' => (string) ($payload['reason'] ?? ''),
-                    'notes' => $payload['notes'] ?? null,
-                    'status' => ScheduleChange::STATUS_PENDING,
-                    'is_merge_request' => true,
-                    'merge_target_entry_id' => $host['schedule_entry_id'],
-                    'merge_target_change_id' => $host['schedule_change_id'],
-                    'host_pj_user_id' => $hostPjUserId,
-                    'host_pj_status' => $hostPjStatus,
-                    'expires_at' => $expiresAt,
-                ]);
-
-                $loaded = $this->loadChangeRelations($change);
-
-                if ($loaded->hostPj !== null) {
-                    $this->notifyMergeEvent($loaded, $loaded->hostPj, 'requested', $loaded->reason);
-                }
-
-                return $loaded;
             }
 
-            if ($isRequestingMerge) {
+            if ($forceMerge || ! empty($payload['request_merge'])) {
                 throw new ScheduleChangeDomainException(
-                    'Slot ini kosong, silakan ajukan pindah jadwal biasa tanpa gabung kelas.',
-                    'merge_target_not_found',
+                    'Fitur gabung kelas sudah dinonaktifkan; silakan pilih slot ruangan yang kosong.',
+                    'merge_not_supported',
                     422,
                 );
             }
 
-            $this->assertNoParticipantConflicts(
-                entry: $entry,
-                changeType: $changeType,
-                targetDate: $targetDate,
-                targetDayOfWeek: $targetDayOfWeek,
-                startTime: $startTime,
-                endTime: $endTime,
-            );
-
-            $change = ScheduleChange::query()->create([
+            $now = now();
+            $createData = [
                 'schedule_entry_id' => $entry->id,
                 'schedule_requirement_id' => $entry->schedule_requirement_id,
                 'requested_by' => $pj->id,
@@ -398,11 +226,23 @@ class ScheduleChangeService
                 'time_input_mode' => $timeInputMode,
                 'reason' => (string) ($payload['reason'] ?? ''),
                 'notes' => $payload['notes'] ?? null,
-                'status' => ScheduleChange::STATUS_PENDING,
+                'status' => ScheduleChange::STATUS_APPROVED,
+                'reviewed_at' => $now,
                 'is_merge_request' => false,
                 'host_pj_status' => ScheduleChange::HOST_STATUS_NOT_REQUIRED,
-                'expires_at' => $expiresAt,
-            ]);
+                'expires_at' => null,
+            ];
+
+            if ($changeType === ScheduleChange::TYPE_PERMANENT) {
+                $createData['effective_from'] = $now->toDateString();
+                $createData['effective_until'] = $period?->end_date?->toDateString();
+            }
+
+            $change = ScheduleChange::query()->create($createData);
+
+            if ($changeType === ScheduleChange::TYPE_PERMANENT) {
+                $this->penjadwalanBridge->applyApprovedPermanentChange($change);
+            }
 
             return $this->loadChangeRelations($change);
         });
@@ -522,9 +362,17 @@ class ScheduleChangeService
                 );
             }
 
-            if ($lockedChange->status !== ScheduleChange::STATUS_PENDING) {
+            $canCancelPending = $lockedChange->status === ScheduleChange::STATUS_PENDING;
+            $canCancelActiveTemp = $lockedChange->status === ScheduleChange::STATUS_APPROVED
+                && $lockedChange->change_type === ScheduleChange::TYPE_TEMPORARY
+                && $lockedChange->target_date !== null
+                && ! Carbon::parse(
+                    $lockedChange->target_date->toDateString().' '.$this->availabilityService->normalizeTime((string) $lockedChange->target_start_time),
+                )->isPast();
+
+            if (! $canCancelPending && ! $canCancelActiveTemp) {
                 throw new ScheduleChangeDomainException(
-                    'Hanya pengajuan berstatus menunggu yang dapat dibatalkan.',
+                    'Hanya pengajuan menunggu atau pindah sementara aktif yang belum berlangsung yang dapat dibatalkan.',
                     'invalid_change_state',
                     422,
                 );

@@ -311,10 +311,9 @@ it('allows admin to configure approval deadline business days and applies it to 
                 'target_end_time' => '10:40',
                 'reason' => 'Kuliah pengganti',
             ])
-            ->assertCreated();
-
-        $expiresAt = Carbon::parse($response->json('data.expires_at'))->setTimezone(config('app.timezone'));
-        expect($expiresAt->format('Y-m-d H:i:s'))->toBe('2026-12-07 09:00:00');
+            ->assertCreated()
+            ->assertJsonPath('data.status', 'approved')
+            ->assertJsonPath('data.expires_at', null);
     } finally {
         Carbon::setTestNow();
     }
@@ -378,7 +377,7 @@ it('submits temporary moves in slot or manual mode, prevents race overlaps, and 
                 'reason' => 'Ujian pengganti di slot pagi',
             ])
             ->assertCreated()
-            ->assertJsonPath('data.status', 'pending')
+            ->assertJsonPath('data.status', 'approved')
             ->assertJsonPath('data.time_input_mode', 'slot')
             ->assertJsonPath('data.target_start_time', '07:00')
             ->assertJsonPath('data.target_end_time', '08:40');
@@ -462,45 +461,14 @@ it('allows owner PJ to cancel a pending request and immediately releases the slo
     }
 });
 
-it('handles admin rejection and approval for temporary and permanent moves with notifications', function (): void {
+it('auto-approves temporary and permanent moves immediately, keeping origin slot on temporary and releasing past/future boundaries on permanent', function (): void {
     $fixture = createWorkflowFixture();
 
     try {
         Carbon::setTestNow('2026-11-30 09:00:00');
 
-        // 1. Rejection releases slot and notifies PJ
-        $rejectedId = $this->actingAs($fixture['pjA'])
-            ->postJson('/api/v1/pj/schedule-changes', [
-                'schedule_entry_id' => $fixture['entryA']->id,
-                'change_type' => 'temporary',
-                'target_room_id' => $fixture['room2']->id,
-                'target_date' => '2026-12-08',
-                'target_start_time' => '07:00',
-                'target_end_time' => '08:40',
-                'reason' => 'Pindah sementara 1',
-            ])
-            ->assertCreated()
-            ->json('data.id');
-
-        $this->actingAs($fixture['admin'])
-            ->postJson("/api/v1/admin/schedule-changes/{$rejectedId}/review", [
-                'decision' => 'rejected',
-            ])
-            ->assertStatus(422);
-
-        $this->actingAs($fixture['admin'])
-            ->postJson("/api/v1/admin/schedule-changes/{$rejectedId}/review", [
-                'decision' => 'rejected',
-                'rejection_reason' => 'Ruangan dipakai rapat fakultas.',
-            ])
-            ->assertOk()
-            ->assertJsonPath('data.status', 'rejected')
-            ->assertJsonPath('data.rejection_reason', 'Ruangan dipakai rapat fakultas.');
-
-        expect($fixture['pjA']->notifications()->where('type', ScheduleChangeStatusNotification::class)->count())->toBe(1);
-
-        // 2. Approved temporary move keeps original slot occupied
-        $approvedTempId = $this->actingAs($fixture['pjA'])
+        // 1. Instant temporary move occupies room2 and keeps room1 occupied on permanent day
+        $this->actingAs($fixture['pjA'])
             ->postJson('/api/v1/pj/schedule-changes', [
                 'schedule_entry_id' => $fixture['entryA']->id,
                 'change_type' => 'temporary',
@@ -511,14 +479,8 @@ it('handles admin rejection and approval for temporary and permanent moves with 
                 'reason' => 'UAS pengganti',
             ])
             ->assertCreated()
-            ->json('data.id');
-
-        $this->actingAs($fixture['admin'])
-            ->postJson("/api/v1/admin/schedule-changes/{$approvedTempId}/review", [
-                'decision' => 'approved',
-            ])
-            ->assertOk()
-            ->assertJsonPath('data.status', 'approved');
+            ->assertJsonPath('data.status', 'approved')
+            ->assertJsonPath('data.expires_at', null);
 
         $this->actingAs($fixture['pjA'])
             ->getJson("/api/v1/rooms/{$fixture['room1']->id}/availability?date=2026-12-07")
@@ -530,8 +492,8 @@ it('handles admin rejection and approval for temporary and permanent moves with 
             ->assertOk()
             ->assertJsonPath('data.blocks.0.slot_type', 'temporary');
 
-        // 3. Approved permanent move applies from approval date until end_date without altering past weeks
-        $permId = $this->actingAs($fixture['pjA'])
+        // 2. Instant permanent move applies from submission date until period end_date without altering past weeks
+        $permResponse = $this->actingAs($fixture['pjA'])
             ->postJson('/api/v1/pj/schedule-changes', [
                 'schedule_entry_id' => $fixture['entryA']->id,
                 'change_type' => 'permanent',
@@ -542,16 +504,15 @@ it('handles admin rejection and approval for temporary and permanent moves with 
                 'reason' => 'Pindah jadwal tetap ke Kamis',
             ])
             ->assertCreated()
-            ->json('data.id');
-
-        $this->actingAs($fixture['admin'])
-            ->postJson("/api/v1/admin/schedule-changes/{$permId}/review", [
-                'decision' => 'approved',
-            ])
-            ->assertOk()
             ->assertJsonPath('data.status', 'approved')
             ->assertJsonPath('data.effective_from', '2026-11-30')
             ->assertJsonPath('data.effective_until', '2027-01-31');
+
+        // Permanent move cannot be cancelled via PJ cancel endpoint
+        $this->actingAs($fixture['pjA'])
+            ->postJson('/api/v1/pj/schedule-changes/'.$permResponse->json('data.id').'/cancel')
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'invalid_change_state');
 
         // Past week (< 2026-11-30) still shows old Monday slot in room1
         $this->actingAs($fixture['pjA'])
@@ -577,13 +538,14 @@ it('handles admin rejection and approval for temporary and permanent moves with 
     }
 });
 
-it('sends midpoint admin reminders idempotently and expires overdue requests to release slots', function (): void {
+it('processes legacy pending deadline reminders idempotently and rejects explicit merge requests', function (): void {
     $fixture = createWorkflowFixture();
 
     try {
         Carbon::setTestNow('2026-11-30 09:00:00');
 
-        $changeId = $this->actingAs($fixture['pjA'])
+        // Merge requests are no longer accepted via PJ submission endpoint
+        $this->actingAs($fixture['pjA'])
             ->postJson('/api/v1/pj/schedule-changes', [
                 'schedule_entry_id' => $fixture['entryA']->id,
                 'change_type' => 'temporary',
@@ -591,53 +553,56 @@ it('sends midpoint admin reminders idempotently and expires overdue requests to 
                 'target_date' => '2026-12-10',
                 'target_start_time' => '13:00',
                 'target_end_time' => '14:40',
-                'reason' => 'Akan diuji midpoint dan expire',
+                'reason' => 'Uji tolak fitur gabung kelas',
+                'request_merge' => true,
             ])
-            ->assertCreated()
-            ->json('data.id');
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'merge_not_supported');
 
-        // Midpoint between 2026-11-30 09:00 and 2026-12-03 09:00 is 2026-12-01 21:00
+        // Legacy pending records still work safely with deadline processor
+        $legacyPending = ScheduleChange::query()->create([
+            'schedule_entry_id' => $fixture['entryA']->id,
+            'schedule_requirement_id' => $fixture['entryA']->schedule_requirement_id,
+            'requested_by' => $fixture['pjA']->id,
+            'change_type' => ScheduleChange::TYPE_TEMPORARY,
+            'status' => ScheduleChange::STATUS_PENDING,
+            'time_input_mode' => 'manual',
+            'origin_room_id' => $fixture['room1']->id,
+            'origin_day_of_week' => 1,
+            'origin_start_time' => '07:00',
+            'origin_end_time' => '08:40',
+            'target_room_id' => $fixture['room2']->id,
+            'target_day_of_week' => 4,
+            'target_date' => '2026-12-10',
+            'target_start_time' => '13:00',
+            'target_end_time' => '14:40',
+            'reason' => 'Pengajuan lama sebelum auto-approve',
+            'expires_at' => Carbon::parse('2026-12-03 09:00:00'),
+        ]);
+
         Carbon::setTestNow('2026-12-01 22:00:00');
-
         $this->artisan('schedule-changes:process-deadlines')->assertSuccessful();
         $this->artisan('schedule-changes:process-deadlines')->assertSuccessful();
 
-        expect(ScheduleChange::query()->findOrFail($changeId)->midpoint_reminded_at)->not->toBeNull();
+        expect($legacyPending->fresh()->midpoint_reminded_at)->not->toBeNull();
         expect($fixture['admin']->notifications()->where('type', ScheduleChangeReminderNotification::class)->count())->toBe(1);
 
-        // Advance past expires_at (2026-12-03 09:00:00)
         Carbon::setTestNow('2026-12-03 09:05:00');
-
         $this->artisan('schedule-changes:process-deadlines')->assertSuccessful();
 
-        $expired = ScheduleChange::query()->findOrFail($changeId);
-        expect($expired->status)->toBe(ScheduleChange::STATUS_EXPIRED);
+        expect($legacyPending->fresh()->status)->toBe(ScheduleChange::STATUS_EXPIRED);
         expect($fixture['pjA']->notifications()->where('type', ScheduleChangeStatusNotification::class)->count())->toBe(1);
-
-        // Released slot can now be claimed by PJ B
-        $this->actingAs($fixture['pjB'])
-            ->postJson('/api/v1/pj/schedule-changes', [
-                'schedule_entry_id' => $fixture['entryB']->id,
-                'change_type' => 'temporary',
-                'target_room_id' => $fixture['room2']->id,
-                'target_date' => '2026-12-10',
-                'target_start_time' => '13:00',
-                'target_end_time' => '14:40',
-                'reason' => 'Mengambil slot setelah kedaluwarsa',
-            ])
-            ->assertCreated();
     } finally {
         Carbon::setTestNow();
     }
 });
 
-it('orders admin schedule changes with pending first and newest history first by default, and supports sort=oldest', function (): void {
+it('orders admin monitoring schedule changes newest first by default, and supports sort=oldest', function (): void {
     $fixture = createWorkflowFixture();
 
     try {
-        // 1. Oldest approved request
         Carbon::setTestNow('2026-11-30 09:00:00');
-        $oldApprovedId = (int) $this->actingAs($fixture['pjA'])
+        $firstId = (int) $this->actingAs($fixture['pjA'])
             ->postJson('/api/v1/pj/schedule-changes', [
                 'schedule_entry_id' => $fixture['entryA']->id,
                 'change_type' => 'temporary',
@@ -645,18 +610,13 @@ it('orders admin schedule changes with pending first and newest history first by
                 'target_date' => '2026-12-08',
                 'target_start_time' => '07:00',
                 'target_end_time' => '08:40',
-                'reason' => 'Pengajuan pertama (lama)',
+                'reason' => 'Perubahan pertama (lama)',
             ])
             ->assertCreated()
             ->json('data.id');
 
-        $this->actingAs($fixture['admin'])
-            ->postJson("/api/v1/admin/schedule-changes/{$oldApprovedId}/review", ['decision' => 'approved'])
-            ->assertOk();
-
-        // 2. Newer approved request
         Carbon::setTestNow('2026-11-30 10:00:00');
-        $newApprovedId = (int) $this->actingAs($fixture['pjA'])
+        $secondId = (int) $this->actingAs($fixture['pjA'])
             ->postJson('/api/v1/pj/schedule-changes', [
                 'schedule_entry_id' => $fixture['entryA']->id,
                 'change_type' => 'temporary',
@@ -664,18 +624,13 @@ it('orders admin schedule changes with pending first and newest history first by
                 'target_date' => '2026-12-09',
                 'target_start_time' => '07:00',
                 'target_end_time' => '08:40',
-                'reason' => 'Pengajuan kedua (lebih baru)',
+                'reason' => 'Perubahan kedua (lebih baru)',
             ])
             ->assertCreated()
             ->json('data.id');
 
-        $this->actingAs($fixture['admin'])
-            ->postJson("/api/v1/admin/schedule-changes/{$newApprovedId}/review", ['decision' => 'approved'])
-            ->assertOk();
-
-        // 3. Pending request (submitted later, must still appear before history in default 'newest' sort)
         Carbon::setTestNow('2026-11-30 11:00:00');
-        $pendingId = (int) $this->actingAs($fixture['pjB'])
+        $thirdId = (int) $this->actingAs($fixture['pjB'])
             ->postJson('/api/v1/pj/schedule-changes', [
                 'schedule_entry_id' => $fixture['entryB']->id,
                 'change_type' => 'temporary',
@@ -683,12 +638,11 @@ it('orders admin schedule changes with pending first and newest history first by
                 'target_date' => '2026-12-10',
                 'target_start_time' => '07:00',
                 'target_end_time' => '08:40',
-                'reason' => 'Pengajuan menunggu ACC',
+                'reason' => 'Perubahan ketiga (terbaru)',
             ])
             ->assertCreated()
             ->json('data.id');
 
-        // Default / sort=newest: pending first, then newest history first
         $defaultIds = collect(
             $this->actingAs($fixture['admin'])
                 ->getJson('/api/v1/admin/schedule-changes?is_merge_request=0')
@@ -696,9 +650,8 @@ it('orders admin schedule changes with pending first and newest history first by
                 ->json('data'),
         )->pluck('id')->all();
 
-        expect($defaultIds)->toBe([$pendingId, $newApprovedId, $oldApprovedId]);
+        expect($defaultIds)->toBe([$thirdId, $secondId, $firstId]);
 
-        // sort=oldest: chronological oldest first
         $oldestIds = collect(
             $this->actingAs($fixture['admin'])
                 ->getJson('/api/v1/admin/schedule-changes?is_merge_request=0&sort=oldest')
@@ -706,7 +659,7 @@ it('orders admin schedule changes with pending first and newest history first by
                 ->json('data'),
         )->pluck('id')->all();
 
-        expect($oldestIds)->toBe([$oldApprovedId, $newApprovedId, $pendingId]);
+        expect($oldestIds)->toBe([$firstId, $secondId, $thirdId]);
     } finally {
         Carbon::setTestNow();
     }
@@ -788,7 +741,7 @@ it('enforces exact course SKS duration (1 SKS = 50 minutes) for temporary and pe
                 'reason' => 'Durasi tepat 2 SKS',
             ])
             ->assertCreated()
-            ->assertJsonPath('data.status', 'pending');
+            ->assertJsonPath('data.status', 'approved');
 
         // 6. Exact 2 SKS (100 minutes) permanent move via manual mode succeeds (201)
         $this->actingAs($fixture['pjA'])
@@ -802,13 +755,13 @@ it('enforces exact course SKS duration (1 SKS = 50 minutes) for temporary and pe
                 'target_end_time' => '11:40',
             ])
             ->assertCreated()
-            ->assertJsonPath('data.status', 'pending');
+            ->assertJsonPath('data.status', 'approved');
     } finally {
         Carbon::setTestNow();
     }
 });
 
-it('blocks class and lecturer conflicts, rejects identical active slots, allows permanent same-room shift, and preserves duration_slots', function (): void {
+it('allows cross-room class and lecturer conflicts, rejects identical active slots, allows permanent same-room shift, and preserves duration_slots', function (): void {
     $fixture = createWorkflowFixture();
 
     try {
@@ -836,7 +789,7 @@ it('blocks class and lecturer conflicts, rejects identical active slots, allows 
             'sks' => 2,
         ]);
 
-        // Tuesday 07:00-08:40 in room2 for Class 5A with another lecturer -> triggers class_schedule_conflict
+        // Tuesday 07:00-08:40 in room2 for Class 5A with another lecturer
         $reqSameClass = ScheduleRequirement::query()->create([
             'academic_period_id' => $fixture['period']->id,
             'course_id' => $otherCourse->id,
@@ -844,7 +797,7 @@ it('blocks class and lecturer conflicts, rejects identical active slots, allows 
             'student_class_id' => $classA->id,
             'duration_slots' => 2,
         ]);
-        // Wednesday 13:00-14:40 in room2 for Class 5C with Lecturer A -> triggers lecturer_schedule_conflict
+        // Wednesday 13:00-14:40 in room2 for Class 5C with Lecturer A
         $reqSameLecturer = ScheduleRequirement::query()->create([
             'academic_period_id' => $fixture['period']->id,
             'course_id' => $otherCourse->id,
@@ -873,7 +826,7 @@ it('blocks class and lecturer conflicts, rejects identical active slots, allows 
             'duration_slots' => 2,
         ]);
 
-        // 1. Class 5A busy Tuesday 07:00-08:40 in room2 -> blocked when trying room1 at 07:30-09:10
+        // 1. Cross-room class schedule overlap is allowed (PJ coordinates directly; only room emptiness matters)
         $this->actingAs($fixture['pjA'])
             ->postJson('/api/v1/pj/schedule-changes', [
                 'schedule_entry_id' => $fixture['entryA']->id,
@@ -883,13 +836,12 @@ it('blocks class and lecturer conflicts, rejects identical active slots, allows 
                 'time_input_mode' => 'manual',
                 'target_start_time' => '07:30',
                 'target_end_time' => '09:10',
-                'reason' => 'Cek bentrok kelas',
+                'reason' => 'Koordinasi manual dengan kelas',
             ])
-            ->assertStatus(409)
-            ->assertJsonPath('code', 'class_schedule_conflict');
+            ->assertCreated()
+            ->assertJsonPath('data.status', 'approved');
 
-        // 2. Lecturer A busy Wednesday 13:00-14:40 in room2 -> blocked even if moving to room1? (room1 has entryB, use room1 14:00-15:40 wait wedSlot is 13:00-14:40 in room1 for entryB)
-        // Use smallRoom (capacity 20 < 35? Use a 3rd room!)
+        // 2. Cross-room lecturer overlap is also allowed as long as target room is empty
         $building = \App\Modules\Facilities\Models\Building::query()->firstOrFail();
         $room3 = Room::query()->create([
             'building_id' => $building->id,
@@ -912,10 +864,10 @@ it('blocks class and lecturer conflicts, rejects identical active slots, allows 
                 'time_input_mode' => 'manual',
                 'target_start_time' => '13:30',
                 'target_end_time' => '15:10',
-                'reason' => 'Cek bentrok dosen',
+                'reason' => 'Sudah konfirmasi langsung dengan dosen',
             ])
-            ->assertStatus(409)
-            ->assertJsonPath('code', 'lecturer_schedule_conflict');
+            ->assertCreated()
+            ->assertJsonPath('data.status', 'approved');
 
         // 3. Exact same active slot rejected with 422 same_as_current_schedule
         $this->actingAs($fixture['pjA'])
@@ -931,8 +883,8 @@ it('blocks class and lecturer conflicts, rejects identical active slots, allows 
             ->assertStatus(422)
             ->assertJsonPath('code', 'same_as_current_schedule');
 
-        // 4. Permanent same-room partial time shift succeeds (own entry excluded) and preserves duration_slots
-        $shiftId = (int) $this->actingAs($fixture['pjA'])
+        // 4. Permanent same-room partial time shift succeeds immediately (own entry excluded) and preserves duration_slots
+        $this->actingAs($fixture['pjA'])
             ->postJson('/api/v1/pj/schedule-changes', [
                 'schedule_entry_id' => $fixture['entryA']->id,
                 'change_type' => 'permanent',
@@ -943,13 +895,7 @@ it('blocks class and lecturer conflicts, rejects identical active slots, allows 
                 'target_end_time' => '09:30',
             ])
             ->assertCreated()
-            ->json('data.id');
-
-        $this->actingAs($fixture['admin'])
-            ->postJson("/api/v1/admin/schedule-changes/{$shiftId}/review", [
-                'decision' => 'approved',
-            ])
-            ->assertOk();
+            ->assertJsonPath('data.status', 'approved');
 
         $this->actingAs($fixture['pjA'])
             ->getJson('/api/v1/pj/my-schedules')
@@ -961,7 +907,7 @@ it('blocks class and lecturer conflicts, rejects identical active slots, allows 
     }
 });
 
-it('enforces today past-time, pending temporary limits, capped expiry, and skip_break SKS calculation', function (): void {
+it('enforces today past-time, single active temporary move per date, upcoming temporary cancellation, and skip_break SKS calculation', function (): void {
     $fixture = createWorkflowFixture();
 
     try {
@@ -982,7 +928,7 @@ it('enforces today past-time, pending temporary limits, capped expiry, and skip_
             ->assertStatus(422)
             ->assertJsonPath('code', 'target_time_in_past');
 
-        // 2. Temporary move tomorrow has expires_at capped to session start (2026-12-01 09:30)
+        // 2. Temporary move tomorrow is immediately approved with expires_at = null
         $tomorrowId = (int) $this->actingAs($fixture['pjA'])
             ->postJson('/api/v1/pj/schedule-changes', [
                 'schedule_entry_id' => $fixture['entryA']->id,
@@ -995,13 +941,11 @@ it('enforces today past-time, pending temporary limits, capped expiry, and skip_
                 'reason' => 'Kuliah besok pagi',
             ])
             ->assertCreated()
+            ->assertJsonPath('data.status', 'approved')
+            ->assertJsonPath('data.expires_at', null)
             ->json('data.id');
 
-        $tomorrowChange = ScheduleChange::query()->findOrFail($tomorrowId);
-        expect($tomorrowChange->expires_at?->copy()->setTimezone(config('app.timezone'))->format('Y-m-d H:i:s'))
-            ->toBe('2026-12-01 09:30:00');
-
-        // 3. Duplicate pending temporary for same date rejected
+        // 3. Duplicate active temporary for same date rejected until cancelled
         $this->actingAs($fixture['pjA'])
             ->postJson('/api/v1/pj/schedule-changes', [
                 'schedule_entry_id' => $fixture['entryA']->id,
@@ -1014,9 +958,9 @@ it('enforces today past-time, pending temporary limits, capped expiry, and skip_
                 'reason' => 'Tanggal sama duplikat',
             ])
             ->assertStatus(422)
-            ->assertJsonPath('code', 'pending_temporary_date_exists');
+            ->assertJsonPath('code', 'active_temporary_date_exists');
 
-        // 4. Second pending temporary on another date succeeds with skip_break across 12:00-13:00 (11:30-14:10 = 160m - 60m break = 100m = 2 SKS)
+        // 4. Temporary moves on additional distinct dates succeed with skip_break across 12:00-13:00 (11:30-14:10 = 160m - 60m break = 100m = 2 SKS)
         $this->actingAs($fixture['pjA'])
             ->postJson('/api/v1/pj/schedule-changes', [
                 'schedule_entry_id' => $fixture['entryA']->id,
@@ -1030,10 +974,9 @@ it('enforces today past-time, pending temporary limits, capped expiry, and skip_
                 'reason' => 'Lewati jam istirahat 12:00-13:00',
             ])
             ->assertCreated()
-            ->assertJsonPath('data.status', 'pending');
+            ->assertJsonPath('data.status', 'approved');
 
-        // 5. Third concurrent pending temporary request blocked (max 2)
-        $this->actingAs($fixture['pjA'])
+        $thirdTempId = (int) $this->actingAs($fixture['pjA'])
             ->postJson('/api/v1/pj/schedule-changes', [
                 'schedule_entry_id' => $fixture['entryA']->id,
                 'change_type' => 'temporary',
@@ -1042,26 +985,24 @@ it('enforces today past-time, pending temporary limits, capped expiry, and skip_
                 'time_input_mode' => 'manual',
                 'target_start_time' => '13:00',
                 'target_end_time' => '14:40',
-                'reason' => 'Melebihi batas 2 pending',
+                'reason' => 'Tanggal berbeda ketiga tetap diperbolehkan',
             ])
-            ->assertStatus(422)
-            ->assertJsonPath('code', 'pending_temporary_limit_reached');
+            ->assertCreated()
+            ->assertJsonPath('data.status', 'approved')
+            ->json('data.id');
 
-        // 6. Advancing past 2026-12-01 09:30 frees availability immediately & admin review marks it expired
+        // 5. Upcoming approved temporary move can be cancelled by owner PJ
+        $this->actingAs($fixture['pjA'])
+            ->postJson("/api/v1/pj/schedule-changes/{$thirdTempId}/cancel")
+            ->assertOk()
+            ->assertJsonPath('data.status', 'cancelled');
+
+        // 6. Advancing past session start time locks cancellation of that past temporary move
         Carbon::setTestNow('2026-12-01 09:35:00');
         $this->actingAs($fixture['pjA'])
-            ->getJson("/api/v1/rooms/{$fixture['room2']->id}/availability?date=2026-12-01")
-            ->assertOk()
-            ->assertJsonCount(0, 'data.blocks');
-
-        $this->actingAs($fixture['admin'])
-            ->postJson("/api/v1/admin/schedule-changes/{$tomorrowId}/review", [
-                'decision' => 'approved',
-            ])
+            ->postJson("/api/v1/pj/schedule-changes/{$tomorrowId}/cancel")
             ->assertStatus(422)
-            ->assertJsonPath('code', 'change_expired');
-
-        expect(ScheduleChange::query()->findOrFail($tomorrowId)->status)->toBe(ScheduleChange::STATUS_EXPIRED);
+            ->assertJsonPath('code', 'invalid_change_state');
     } finally {
         Carbon::setTestNow();
     }
