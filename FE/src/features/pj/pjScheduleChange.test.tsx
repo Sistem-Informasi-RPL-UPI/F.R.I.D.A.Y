@@ -245,8 +245,10 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
         .length,
     ).toBeGreaterThanOrEqual(1);
     expect(
-      screen.getByTestId('timeline-bar-temporary-1').className,
-    ).toContain('pj-timeline-bar--tight');
+      within(screen.getByTestId('timeline-bar-temporary-1')).getByText(
+        /1 SKS/i,
+      ),
+    ).toBeTruthy();
     expect(
       screen.queryByRole('button', { name: /Ajukan Gabung Kelas/i }),
     ).toBeNull();

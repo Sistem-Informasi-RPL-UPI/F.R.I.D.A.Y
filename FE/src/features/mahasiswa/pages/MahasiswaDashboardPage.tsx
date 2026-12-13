@@ -1,6 +1,7 @@
 import {
   ArrowRight,
   Bell,
+  BookOpen,
   Building2,
   Calendar,
   Check,
@@ -77,7 +78,7 @@ export function MahasiswaDashboardPage() {
     }
 
     return (
-      <div className="mhs-dashboard">
+      <div className="mhs-dashboard mhs-dashboard--pj">
         <section className="mhs-hero">
           <div className="mhs-hero__content">
             <div className="mhs-hero__date">{todayLabel}</div>
@@ -95,41 +96,56 @@ export function MahasiswaDashboardPage() {
         </section>
 
         <Card className="pj-active-course-card">
-          <div className="pj-active-course-card__badges">
-            <Badge tone="success">
-              <CheckCircle2 size={14} aria-hidden="true" />
-              <span>PJ Aktif</span>
-            </Badge>
-            {assignment.course_code ? (
-              <Badge tone="primary">
-                <span className="pj-mono">{assignment.course_code}</span>
+          <div className="pj-active-course-card__top">
+            <div className="pj-active-course-card__badges">
+              <Badge tone="success">
+                <CheckCircle2 size={14} aria-hidden="true" />
+                <span>PJ Aktif</span>
               </Badge>
-            ) : null}
-            {assignment.class_name ? (
-              <Badge tone="secondary">Kelas {assignment.class_name}</Badge>
+              {assignment.course_code ? (
+                <Badge tone="primary">
+                  <span className="pj-mono">{assignment.course_code}</span>
+                </Badge>
+              ) : null}
+              {assignment.class_name ? (
+                <Badge tone="secondary">Kelas {assignment.class_name}</Badge>
+              ) : null}
+            </div>
+            {assignment.sks ? (
+              <span className="pj-active-course-card__sks pj-mono">
+                {assignment.sks} SKS • {assignment.sks * 50} mnt
+              </span>
             ) : null}
           </div>
 
-          <h3 className="pj-active-course-card__title">
-            {assignment.course_name ?? 'Mata Kuliah'}
-          </h3>
-
-          <p className="pj-active-course-card__note">
-            Hari, jam, dan ruangan tampil otomatis begitu jadwal tersedia di
-            Data Mata Kuliah.
-          </p>
-
-          <div className="pj-schedule-card__actions">
-            <Link to="/pj/jadwal">
-              <Button type="button" variant="primary" size="sm">
-                <span>Lihat Jadwal Kelas</span>
-                <ArrowRight size={15} aria-hidden="true" />
-              </Button>
-            </Link>
+          <div className="pj-active-course-card__main">
+            <span className="pj-active-course-card__icon" aria-hidden="true">
+              <BookOpen size={20} />
+            </span>
+            <div className="pj-active-course-card__text">
+              <h3 className="pj-active-course-card__title">
+                {assignment.course_name ?? 'Mata Kuliah'}
+              </h3>
+              <p className="pj-active-course-card__note">
+                Hari, jam, dan ruangan tampil otomatis begitu jadwal tersedia
+                di Data Mata Kuliah.
+              </p>
+            </div>
+            <div className="pj-active-course-card__action">
+              <Link to="/pj/jadwal">
+                <Button type="button" variant="primary" size="sm">
+                  <span>Lihat Jadwal Kelas</span>
+                  <ArrowRight size={15} aria-hidden="true" />
+                </Button>
+              </Link>
+            </div>
           </div>
         </Card>
 
-        <section className="mhs-quick-access" aria-label="Akses Cepat">
+        <section
+          className="mhs-quick-access mhs-quick-access--pj"
+          aria-label="Akses Cepat"
+        >
           <div className="mhs-quick-access__intro">
             <span className="mhs-quick-access__tag">AKSES CEPAT</span>
             <h3 className="mhs-quick-access__heading">Menu Portal PJ</h3>

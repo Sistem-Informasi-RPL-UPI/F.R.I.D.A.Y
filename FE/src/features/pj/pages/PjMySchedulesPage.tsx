@@ -1,10 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowRightLeft,
+  BookOpen,
   Calendar,
   CheckCircle2,
   Clock,
+  Info,
   Loader2,
+  Mail,
   MapPin,
   RefreshCw,
   ShieldAlert,
@@ -95,23 +98,34 @@ export function PjMySchedulesPage() {
       assignment.sks ? `${assignment.sks} SKS` : null,
     ].filter((value): value is string => value !== null);
 
+    const initials = user.name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() ?? '')
+      .join('');
+
     return (
       <div className="pj-page">
         <section className="pj-identity-strip" aria-label="Informasi PJ">
-          <div className="pj-identity-strip__items">
-            <div className="pj-identity-chip">
-              <span className="pj-identity-chip__label">PJ:</span>
-              <span className="pj-identity-chip__value">{user.name}</span>
-            </div>
-            <div className="pj-identity-chip">
-              <span className="pj-identity-chip__label">NIM:</span>
-              <span className="pj-identity-chip__value pj-mono">
-                {user.nim_nip ?? '-'}
-              </span>
-            </div>
-            <div className="pj-identity-chip">
-              <span className="pj-identity-chip__label">Email:</span>
-              <span className="pj-identity-chip__value">{user.email}</span>
+          <div className="pj-identity-strip__profile">
+            <span className="pj-identity-strip__avatar" aria-hidden="true">
+              {initials || 'PJ'}
+            </span>
+            <div className="pj-identity-strip__details">
+              <span className="pj-identity-strip__name">{user.name}</span>
+              <div className="pj-identity-strip__meta-row">
+                <span className="pj-identity-chip">
+                  <span className="pj-identity-chip__label">NIM:</span>
+                  <span className="pj-identity-chip__value pj-mono">
+                    {user.nim_nip ?? '-'}
+                  </span>
+                </span>
+                <span className="pj-identity-chip">
+                  <Mail size={13} aria-hidden="true" />
+                  <span className="pj-identity-chip__value">{user.email}</span>
+                </span>
+              </div>
             </div>
           </div>
 
@@ -122,35 +136,57 @@ export function PjMySchedulesPage() {
         </section>
 
         <Card className="pj-active-course-card">
-          <div className="pj-active-course-card__badges">
-            <Badge tone="success">
-              <CheckCircle2 size={14} aria-hidden="true" />
-              <span>PJ Aktif</span>
-            </Badge>
-            {assignment.course_code ? (
-              <Badge tone="primary">
-                <span className="pj-mono">{assignment.course_code}</span>
+          <div className="pj-active-course-card__top">
+            <div className="pj-active-course-card__badges">
+              <Badge tone="success">
+                <CheckCircle2 size={14} aria-hidden="true" />
+                <span>PJ Aktif</span>
               </Badge>
-            ) : null}
-            {assignment.class_name ? (
-              <Badge tone="secondary">Kelas {assignment.class_name}</Badge>
+              {assignment.course_code ? (
+                <Badge tone="primary">
+                  <span className="pj-mono">{assignment.course_code}</span>
+                </Badge>
+              ) : null}
+              {assignment.class_name ? (
+                <Badge tone="secondary">Kelas {assignment.class_name}</Badge>
+              ) : null}
+            </div>
+            {assignment.sks ? (
+              <span className="pj-active-course-card__sks pj-mono">
+                {assignment.sks} SKS • {assignment.sks * 50} mnt
+              </span>
             ) : null}
           </div>
 
-          <h2 className="pj-active-course-card__title">
-            {assignment.course_name ?? 'Mata Kuliah'}
-          </h2>
+          <div className="pj-active-course-card__main">
+            <span className="pj-active-course-card__icon" aria-hidden="true">
+              <BookOpen size={22} />
+            </span>
+            <div className="pj-active-course-card__text">
+              <h2 className="pj-active-course-card__title">
+                {assignment.course_name ?? 'Mata Kuliah'}
+              </h2>
 
-          {metadataItems.length > 0 ? (
-            <p className="pj-active-course-card__meta">
-              {metadataItems.join(' · ')}
+              {metadataItems.length > 0 ? (
+                <div className="pj-active-course-card__meta-chips">
+                  {metadataItems.map((meta) => (
+                    <span key={meta} className="pj-active-course-card__meta-pill">
+                      {meta}
+                    </span>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="pj-active-course-card__note-box">
+            <Info size={15} aria-hidden="true" />
+            <p className="pj-active-course-card__note">
+              Status PJ Anda aktif tanpa perlu persetujuan admin. Hari, jam,
+              dan ruangan tampil otomatis begitu jadwal tersedia di Data Mata
+              Kuliah.
             </p>
-          ) : null}
-
-          <p className="pj-active-course-card__note">
-            Status PJ Anda aktif tanpa perlu persetujuan admin. Hari, jam, dan
-            ruangan tampil otomatis begitu jadwal tersedia di Data Mata Kuliah.
-          </p>
+          </div>
         </Card>
 
         <section

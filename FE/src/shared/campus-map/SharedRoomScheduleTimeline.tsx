@@ -143,9 +143,8 @@ export function SharedRoomScheduleTimeline({
   isLoading = false,
   errorMessage = null,
 }: SharedRoomScheduleTimelineProps) {
-  const timelineHours = buildTimelineHours(dayStart, dayEnd);
   const is24h = dayStart === '00:00' && dayEnd === '24:00';
-  const breakSlots = availability.time_slots.filter((slot) => slot.is_break);
+  const timelineHours = is24h ? buildTimelineHours(dayStart, dayEnd) : [];
 
   const segments: TimelineSegment[] = [];
   let currentEmpty: AvailabilityTimeSlot[] = [];
@@ -227,12 +226,81 @@ export function SharedRoomScheduleTimeline({
   flushEmptyGroup();
   flushOccupiedGroup();
 
-  const emptyBands = segments.filter(
-    (s): s is Extract<TimelineSegment, { kind: 'empty_group' }> =>
-      s.kind === 'empty_group',
-  );
-
   const formattedDate = formatDateHeading(availability.date);
+
+  type AgendaTimelineRow =
+    | {
+        kind: 'occupied';
+        id: string;
+        startTime: string;
+        endTime: string;
+        block: RoomScheduleBlock;
+        extraBlockCount: number;
+      }
+    | {
+        kind: 'free';
+        id: string;
+        startTime: string;
+        endTime: string;
+        slotCount: number;
+      }
+    | {
+        kind: 'break';
+        id: string;
+        startTime: string;
+        endTime: string;
+      };
+
+  const agendaRows: AgendaTimelineRow[] = [];
+  if (!is24h) {
+    const coveredKeys = new Set<string>();
+    for (const seg of segments) {
+      if (seg.kind === 'occupied_group') {
+        coveredKeys.add(getBlockIdentityKey(seg.block));
+        agendaRows.push({
+          kind: 'occupied',
+          id: seg.id,
+          startTime: seg.block.start_time,
+          endTime: seg.block.end_time,
+          block: seg.block,
+          extraBlockCount: seg.extraBlockCount,
+        });
+      } else if (seg.kind === 'empty_group') {
+        agendaRows.push({
+          kind: 'free',
+          id: seg.id,
+          startTime: seg.startTime,
+          endTime: seg.endTime,
+          slotCount: seg.slots.length,
+        });
+      } else {
+        agendaRows.push({
+          kind: 'break',
+          id: seg.id,
+          startTime: seg.slot.start_time,
+          endTime: seg.slot.end_time,
+        });
+      }
+    }
+
+    availability.blocks.forEach((block, index) => {
+      const key = getBlockIdentityKey(block);
+      if (coveredKeys.has(key)) return;
+      coveredKeys.add(key);
+      agendaRows.push({
+        kind: 'occupied',
+        id: `extra-${key}-${index}`,
+        startTime: block.start_time,
+        endTime: block.end_time,
+        block,
+        extraBlockCount: 0,
+      });
+    });
+
+    agendaRows.sort(
+      (a, b) => timeToMinutes(a.startTime) - timeToMinutes(b.startTime),
+    );
+  }
 
   return (
     <div className="pj-schedule-section">
@@ -556,17 +624,10 @@ export function SharedRoomScheduleTimeline({
             >
               {errorMessage}
             </div>
-          ) : (
-            <div
-              className={clsx(
-                is24h ? 'pj-timeline-scroll' : 'pj-timeline-frame',
-              )}
-            >
+          ) : is24h ? (
+            <div className="pj-timeline-scroll">
               <div
-                className={clsx(
-                  'pj-timeline-track',
-                  is24h && 'pj-timeline-track--24h',
-                )}
+                className="pj-timeline-track pj-timeline-track--24h"
                 aria-label="Timeline proporsional jadwal ruangan"
               >
                 {timelineHours.map((hourLabel, idx) => {
@@ -593,68 +654,13 @@ export function SharedRoomScheduleTimeline({
                   );
                 })}
 
-                {!is24h &&
-                  emptyBands.map((band) => {
-                    const fPos = buildTimelineBarPosition(
-                      band.startTime,
-                      band.endTime,
-                      dayStart,
-                      dayEnd,
-                    );
-                    return (
-                      <div
-                        key={`free-${band.id}`}
-                        className="pj-timeline-free-band"
-                        style={{
-                          top: `calc(${fPos.topPercent}% + 2px)`,
-                          height: `calc(${fPos.heightPercent}% - 4px)`,
-                        }}
-                        aria-hidden="true"
-                      >
-                        <span className="pj-timeline-free-band__dot" />
-                        <span>{band.slots.length} slot tersedia</span>
-                      </div>
-                    );
-                  })}
-
-                {!is24h &&
-                  breakSlots.map((brk) => {
-                    const bPos = buildTimelineBarPosition(
-                      brk.start_time,
-                      brk.end_time,
-                      dayStart,
-                      dayEnd,
-                    );
-                    return (
-                      <div
-                        key={`brk-${brk.id}`}
-                        className="pj-timeline-break-band"
-                        style={{
-                          top: `calc(${bPos.topPercent}% + 2px)`,
-                          height: `calc(${bPos.heightPercent}% - 4px)`,
-                        }}
-                        aria-hidden="true"
-                      >
-                        <Coffee size={11} />
-                        <span>
-                          Istirahat •{' '}
-                          <span className="pj-mono">
-                            {brk.start_time}–{brk.end_time}
-                          </span>
-                        </span>
-                      </div>
-                    );
-                  })}
-
-                {availability.blocks.length === 0 &&
-                  (is24h || emptyBands.length === 0) && (
-                    <div className="pj-timeline-empty">
-                      <span>
-                        Belum ada jadwal terisi pada hari{' '}
-                        {availability.day_name}
-                      </span>
-                    </div>
-                  )}
+                {availability.blocks.length === 0 && (
+                  <div className="pj-timeline-empty">
+                    <span>
+                      Belum ada jadwal terisi pada hari {availability.day_name}
+                    </span>
+                  </div>
+                )}
 
                 {availability.blocks.map((block, index) => {
                   const pos = buildTimelineBarPosition(
@@ -663,11 +669,6 @@ export function SharedRoomScheduleTimeline({
                     dayStart,
                     dayEnd,
                   );
-                  const durationMinutes =
-                    timeToMinutes(block.end_time) -
-                    timeToMinutes(block.start_time);
-                  const isCompact = !is24h && durationMinutes < 105;
-                  const isTight = !is24h && durationMinutes < 75;
                   const meta = getSlotVisualMeta(block.slot_type);
                   const barTitle = isOrganizationBlock(block)
                     ? (block.organization_booking?.event_name ??
@@ -681,12 +682,7 @@ export function SharedRoomScheduleTimeline({
                     <div
                       key={`${block.schedule_entry_id ?? 'org'}-${block.room_loan_id ?? block.schedule_change_id ?? index}`}
                       data-testid={`timeline-bar-${block.slot_type}-${index}`}
-                      className={clsx(
-                        'pj-timeline-bar',
-                        meta.cssModifier,
-                        isCompact && 'pj-timeline-bar--compact',
-                        isTight && 'pj-timeline-bar--tight',
-                      )}
+                      className={clsx('pj-timeline-bar', meta.cssModifier)}
                       title={`${block.start_time}–${block.end_time} • ${barTitle} • ${barSub}`}
                       style={{
                         top: `calc(${pos.topPercent}% + 2px)`,
@@ -702,22 +698,173 @@ export function SharedRoomScheduleTimeline({
                         </span>
                       </div>
                       <div className="pj-timeline-bar__title">{barTitle}</div>
-                      {!isTight && (
-                        <div className="pj-timeline-bar__meta">
-                          <span>{barSub}</span>
+                      <div className="pj-timeline-bar__meta">
+                        <span>{barSub}</span>
+                      </div>
+                      {!isOrganizationBlock(block) && block.origin_label && (
+                        <div className="pj-timeline-bar__origin">
+                          {block.origin_label}
                         </div>
                       )}
-                      {!isTight &&
-                        !isOrganizationBlock(block) &&
-                        block.origin_label && (
-                          <div className="pj-timeline-bar__origin">
-                            {block.origin_label}
-                          </div>
-                        )}
                     </div>
                   );
                 })}
               </div>
+            </div>
+          ) : agendaRows.length === 0 ? (
+            <div className="pj-timeline-empty">
+              <span>
+                Belum ada jadwal terisi pada hari {availability.day_name}
+              </span>
+            </div>
+          ) : (
+            <div
+              className="pj-agenda-timeline"
+              aria-label="Timeline jadwal per SKS ruangan"
+            >
+              {agendaRows.map((row) => {
+                if (row.kind === 'free') {
+                  return (
+                    <div key={row.id} className="pj-agenda-row">
+                      <div className="pj-agenda-row__rail pj-mono">
+                        <span className="pj-agenda-row__start">
+                          {row.startTime}
+                        </span>
+                        <span className="pj-agenda-row__end">
+                          {row.endTime}
+                        </span>
+                      </div>
+                      <div
+                        className="pj-agenda-row__axis"
+                        aria-hidden="true"
+                      >
+                        <span className="pj-agenda-row__dot pj-agenda-row__dot--free" />
+                        <span className="pj-agenda-row__line" />
+                      </div>
+                      <div className="pj-agenda-card pj-agenda-card--free">
+                        <div className="pj-agenda-card__head">
+                          <span className="pj-agenda-card__free-label">
+                            <span
+                              className="pj-timeline-free-band__dot"
+                              aria-hidden="true"
+                            />
+                            <span>{row.slotCount} slot tersedia</span>
+                          </span>
+                          <span className="pj-agenda-card__sks pj-mono">
+                            {row.slotCount} SKS
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                }
+
+                if (row.kind === 'break') {
+                  return (
+                    <div key={row.id} className="pj-agenda-row">
+                      <div className="pj-agenda-row__rail pj-mono">
+                        <span className="pj-agenda-row__start">
+                          {row.startTime}
+                        </span>
+                        <span className="pj-agenda-row__end">
+                          {row.endTime}
+                        </span>
+                      </div>
+                      <div
+                        className="pj-agenda-row__axis"
+                        aria-hidden="true"
+                      >
+                        <span className="pj-agenda-row__dot pj-agenda-row__dot--break" />
+                        <span className="pj-agenda-row__line" />
+                      </div>
+                      <div className="pj-agenda-card pj-agenda-card--break">
+                        <div className="pj-agenda-card__head">
+                          <span className="pj-agenda-card__break-label">
+                            <Coffee size={13} aria-hidden="true" />
+                            <span>Istirahat</span>
+                          </span>
+                          <span className="pj-agenda-card__dur pj-mono">
+                            60 mnt
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                }
+
+                const { block, extraBlockCount } = row;
+                const blockIndex = availability.blocks.indexOf(block);
+                const durationMinutes = Math.max(
+                  0,
+                  timeToMinutes(block.end_time) -
+                    timeToMinutes(block.start_time),
+                );
+                const sksCount = Math.max(1, Math.round(durationMinutes / 50));
+                const meta = getSlotVisualMeta(block.slot_type);
+                const barTitle = isOrganizationBlock(block)
+                  ? (block.organization_booking?.event_name ??
+                    'Kegiatan Ormawa')
+                  : `${block.course?.code ?? '-'} (${formatAcademicBlockClasses(block)})`;
+                const barSub = isOrganizationBlock(block)
+                  ? `${block.organization_booking?.organization_name ?? 'Organisasi'} • ${block.organization_booking?.status_label ?? meta.label}`
+                  : (block.lecturer?.name ?? '-');
+
+                return (
+                  <div key={row.id} className="pj-agenda-row">
+                    <div className="pj-agenda-row__rail pj-mono">
+                      <span className="pj-agenda-row__start">
+                        {row.startTime}
+                      </span>
+                      <span className="pj-agenda-row__end">{row.endTime}</span>
+                    </div>
+                    <div className="pj-agenda-row__axis" aria-hidden="true">
+                      <span
+                        className={clsx(
+                          'pj-agenda-row__dot',
+                          block.slot_type === 'temporary'
+                            ? 'pj-agenda-row__dot--temporary'
+                            : 'pj-agenda-row__dot--permanent',
+                        )}
+                      />
+                      <span className="pj-agenda-row__line" />
+                    </div>
+                    <div
+                      data-testid={`timeline-bar-${block.slot_type}-${blockIndex >= 0 ? blockIndex : 0}`}
+                      className={clsx('pj-agenda-card', meta.cssModifier)}
+                    >
+                      <div className="pj-agenda-card__head">
+                        <span className="pj-agenda-card__title">
+                          {barTitle}
+                        </span>
+                        <div className="pj-agenda-card__badges">
+                          <span className="pj-agenda-card__sks pj-mono">
+                            {sksCount} SKS
+                          </span>
+                          <span className="pj-timeline-bar__tag">
+                            {meta.label}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="pj-agenda-card__meta">
+                        <span>{barSub}</span>
+                        {durationMinutes > 0 && (
+                          <span className="pj-mono">
+                            • {durationMinutes} mnt
+                          </span>
+                        )}
+                        {extraBlockCount > 0 && (
+                          <span>• {extraBlockCount + 1} agenda</span>
+                        )}
+                      </div>
+                      {!isOrganizationBlock(block) && block.origin_label && (
+                        <div className="pj-timeline-bar__origin">
+                          {block.origin_label}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>

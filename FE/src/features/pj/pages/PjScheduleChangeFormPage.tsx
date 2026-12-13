@@ -5,11 +5,16 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
+  ArrowRightLeft,
+  BookOpen,
   Check,
   CheckCircle2,
   Clock,
+  GraduationCap,
   Loader2,
   Lock,
+  MapPin,
+  User,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useMemo, useState } from 'react';
@@ -859,88 +864,111 @@ function PjScheduleChangeFormInner({
           onNavigateStep={onBackToStep}
         />
 
-        <div className="pj-page-header__badges">
-          <Badge tone={changeType === 'permanent' ? 'primary' : 'accent'}>
-            {changeType === 'temporary'
-              ? 'Pindah Sementara'
-              : 'Pindah Permanen'}
-          </Badge>
-          <Badge tone="secondary">
-            <span className="pj-mono">{room.shortCode ?? room.code}</span>
-          </Badge>
+        <div className="pj-form-context-bar">
+          <div className="pj-form-context-bar__left">
+            <span className="pj-form-context-bar__icon" aria-hidden="true">
+              <ArrowRightLeft size={16} />
+            </span>
+            <div className="pj-form-context-bar__text">
+              <span className="pj-form-context-bar__title">
+                Formulir Perubahan Jadwal
+              </span>
+              <span className="pj-form-context-bar__sub">
+                {room.name} (
+                <span className="pj-mono">{room.shortCode ?? room.code}</span>) •
+                Kapasitas {room.capacity} kursi
+              </span>
+            </div>
+          </div>
+          <div className="pj-page-header__badges">
+            <Badge tone={changeType === 'permanent' ? 'primary' : 'accent'}>
+              {changeType === 'temporary'
+                ? 'Pindah Sementara'
+                : 'Pindah Permanen'}
+            </Badge>
+            <Badge tone="secondary">
+              <span className="pj-mono">{room.shortCode ?? room.code}</span>
+            </Badge>
+          </div>
         </div>
       </div>
 
       {/* Data Terkunci / Otomatis */}
-      <div className="pj-locked-box" aria-label="Data jadwal terkunci">
-        <div className="pj-meta-item">
-          <span className="pj-meta-item__label">PJ Mata Kuliah</span>
-          <span className="pj-meta-item__value">{user.name}</span>
-          <span
-            className="pj-mono"
-            style={{ fontSize: '0.8rem', color: 'var(--color-ink-secondary)' }}
-          >
-            {user.nim_nip ?? '-'} • {user.study_program?.code ?? '-'}
+      <section className="pj-locked-box" aria-label="Data jadwal terkunci">
+        <div className="pj-locked-box__head">
+          <span className="pj-locked-box__heading">
+            <Lock size={13} aria-hidden="true" />
+            <span>Ringkasan Jadwal Terkunci</span>
+          </span>
+          <span className="pj-locked-box__sks pj-mono">
+            {requiredSks} SKS ({requiredMinutes} mnt)
           </span>
         </div>
 
-        <div className="pj-meta-item">
-          <span className="pj-meta-item__label">Mata Kuliah &amp; Kelas</span>
-          <span className="pj-meta-item__value">
-            <span className="pj-mono">{scheduleItem.course?.code}</span> —{' '}
-            {scheduleItem.course?.name}
-          </span>
-          <span
-            style={{ fontSize: '0.8rem', color: 'var(--color-ink-secondary)' }}
-          >
-            Kelas {scheduleItem.student_class?.name} (
-            {scheduleItem.student_class?.student_count ?? 0} mhs)
-          </span>
-        </div>
-
-        <div className="pj-meta-item">
-          <span className="pj-meta-item__label">Dosen &amp; NIP</span>
-          <span className="pj-meta-item__value">
-            {scheduleItem.lecturer?.name ?? '-'}
-          </span>
-          <span
-            className="pj-mono"
-            style={{ fontSize: '0.8rem', color: 'var(--color-ink-secondary)' }}
-          >
-            NIP: {scheduleItem.lecturer?.nip ?? '-'}
-          </span>
-        </div>
-
-        <div className="pj-meta-item">
-          <span className="pj-meta-item__label">Slot Asal &amp; Tujuan</span>
-          <span
-            style={{
-              fontSize: '0.8125rem',
-              color: 'var(--color-ink-primary)',
-              fontWeight: 600,
-            }}
-          >
-            Asal:{' '}
-            {scheduleItem.effective_slot.room?.short_code ??
-              scheduleItem.effective_slot.room?.code}
-            , {scheduleItem.effective_slot.day_name}{' '}
-            <span className="pj-mono">
-              {scheduleItem.effective_slot.start_time}–
-              {scheduleItem.effective_slot.end_time}
+        <div className="pj-locked-box__grid">
+          <div className="pj-locked-cell">
+            <span className="pj-locked-cell__label">
+              <User size={12} aria-hidden="true" />
+              <span>PJ Mata Kuliah</span>
             </span>
-          </span>
-          <span
-            style={{
-              fontSize: '0.8125rem',
-              color: 'var(--color-primary)',
-              fontWeight: 600,
-            }}
-          >
-            Tujuan: {room.shortCode ?? room.code} ({room.capacity} kursi) •{' '}
-            {changeType === 'temporary' ? targetDate : `Setiap ${dayLabel}`}
-          </span>
+            <span className="pj-locked-cell__value">{user.name}</span>
+            <span className="pj-locked-cell__sub pj-mono">
+              {user.nim_nip ?? '-'} • {user.study_program?.code ?? '-'}
+            </span>
+          </div>
+
+          <div className="pj-locked-cell">
+            <span className="pj-locked-cell__label">
+              <BookOpen size={12} aria-hidden="true" />
+              <span>Mata Kuliah &amp; Kelas</span>
+            </span>
+            <span className="pj-locked-cell__value">
+              <span className="pj-mono">{scheduleItem.course?.code}</span> —{' '}
+              {scheduleItem.course?.name}
+            </span>
+            <span className="pj-locked-cell__sub">
+              Kelas {scheduleItem.student_class?.name} (
+              {scheduleItem.student_class?.student_count ?? 0} mhs)
+            </span>
+          </div>
+
+          <div className="pj-locked-cell">
+            <span className="pj-locked-cell__label">
+              <GraduationCap size={12} aria-hidden="true" />
+              <span>Dosen &amp; NIP</span>
+            </span>
+            <span className="pj-locked-cell__value">
+              {scheduleItem.lecturer?.name ?? '-'}
+            </span>
+            <span className="pj-locked-cell__sub pj-mono">
+              NIP: {scheduleItem.lecturer?.nip ?? '-'}
+            </span>
+          </div>
+
+          <div className="pj-locked-cell">
+            <span className="pj-locked-cell__label">
+              <MapPin size={12} aria-hidden="true" />
+              <span>Slot Asal &amp; Tujuan</span>
+            </span>
+            <div className="pj-locked-slot-pills">
+              <span className="pj-locked-slot-pill">
+                Asal:{' '}
+                {scheduleItem.effective_slot.room?.short_code ??
+                  scheduleItem.effective_slot.room?.code}
+                , {scheduleItem.effective_slot.day_name}{' '}
+                <span className="pj-mono">
+                  {scheduleItem.effective_slot.start_time}–
+                  {scheduleItem.effective_slot.end_time}
+                </span>
+              </span>
+              <span className="pj-locked-slot-pill pj-locked-slot-pill--target">
+                Tujuan: {room.shortCode ?? room.code} ({room.capacity} kursi) •{' '}
+                {changeType === 'temporary' ? targetDate : `Setiap ${dayLabel}`}
+              </span>
+            </div>
+          </div>
         </div>
-      </div>
+      </section>
 
       {isCapacityExceeded && (
         <Alert tone="danger" role="alert">
