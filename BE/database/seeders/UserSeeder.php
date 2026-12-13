@@ -20,10 +20,12 @@ class UserSeeder extends Seeder
             throw new RuntimeException('UserSeeder cannot be run in production.');
         }
 
-        UniversityDomain::query()->firstOrCreate(
-            ['domain' => 'upi.edu'],
-            ['is_active' => true],
-        );
+        foreach (['upi.edu', 'student.upi.edu'] as $domain) {
+            UniversityDomain::query()->firstOrCreate(
+                ['domain' => $domain],
+                ['is_active' => true],
+            );
+        }
 
         $defaultPassword = (string) env('SEED_USER_PASSWORD', 'password123');
 

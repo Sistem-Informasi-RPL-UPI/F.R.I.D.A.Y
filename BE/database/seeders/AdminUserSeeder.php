@@ -51,9 +51,11 @@ class AdminUserSeeder extends Seeder
             ]);
         }
 
-        UniversityDomain::query()->firstOrCreate(
-            ['domain' => 'upi.edu'],
-            ['is_active' => true],
-        );
+        foreach (['upi.edu', 'student.upi.edu'] as $domain) {
+            UniversityDomain::query()->firstOrCreate(
+                ['domain' => $domain],
+                ['is_active' => true],
+            );
+        }
     }
 }
