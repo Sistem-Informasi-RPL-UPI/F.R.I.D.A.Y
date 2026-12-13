@@ -378,8 +378,10 @@ it('seeds default local super_admin and upi.edu allowlist idempotently via Admin
     expect($admin->email_verified_at)->not->toBeNull();
     expect($admin->activated_at)->not->toBeNull();
 
-    $domain = UniversityDomain::query()->where('domain', 'upi.edu')->firstOrFail();
-    expect($domain->is_active)->toBeTrue();
+    foreach (['upi.edu', 'student.upi.edu'] as $expectedDomain) {
+        $domain = UniversityDomain::query()->where('domain', $expectedDomain)->firstOrFail();
+        expect($domain->is_active)->toBeTrue();
+    }
     expect(User::query()->where('email', 'admin@upi.edu')->count())->toBe(1);
 });
 
@@ -412,6 +414,8 @@ it('seeds default local sarpras, student, and organization accounts idempotently
     expect($ormawa->organization->code)->toBe('HIMARPL');
     expect($ormawa->organization->name)->toBe('HIMA RPL');
 
-    $domain = UniversityDomain::query()->where('domain', 'upi.edu')->firstOrFail();
-    expect($domain->is_active)->toBeTrue();
+    foreach (['upi.edu', 'student.upi.edu'] as $expectedDomain) {
+        $domain = UniversityDomain::query()->where('domain', $expectedDomain)->firstOrFail();
+        expect($domain->is_active)->toBeTrue();
+    }
 });
