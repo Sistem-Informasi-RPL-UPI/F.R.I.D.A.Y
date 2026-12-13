@@ -807,3 +807,262 @@ it('enforces exact course SKS duration (1 SKS = 50 minutes) for temporary and pe
         Carbon::setTestNow();
     }
 });
+
+it('blocks class and lecturer conflicts, rejects identical active slots, allows permanent same-room shift, and preserves duration_slots', function (): void {
+    $fixture = createWorkflowFixture();
+
+    try {
+        Carbon::setTestNow('2026-11-30 09:00:00');
+
+        $classA = StudentClass::query()->where('name', '5A')->firstOrFail();
+        $lecturerA = Lecturer::query()->where('nip', '198701012018011001')->firstOrFail();
+        $prodi = StudyProgram::query()->where('code', 'RPL-WF')->firstOrFail();
+
+        $otherLecturer = Lecturer::query()->create([
+            'study_program_id' => $prodi->id,
+            'nip' => '199105052020011003',
+            'name' => 'Dr. Eko Prasetyo',
+        ]);
+        $otherClass = StudentClass::query()->create([
+            'study_program_id' => $prodi->id,
+            'name' => '5C',
+            'cohort_year' => 2024,
+            'student_count' => 28,
+        ]);
+        $otherCourse = Course::query()->create([
+            'study_program_id' => $prodi->id,
+            'code' => 'RPL603',
+            'name' => 'Arsitektur Cloud',
+            'sks' => 2,
+        ]);
+
+        // Tuesday 07:00-08:40 in room2 for Class 5A with another lecturer -> triggers class_schedule_conflict
+        $reqSameClass = ScheduleRequirement::query()->create([
+            'academic_period_id' => $fixture['period']->id,
+            'course_id' => $otherCourse->id,
+            'lecturer_id' => $otherLecturer->id,
+            'student_class_id' => $classA->id,
+            'duration_slots' => 2,
+        ]);
+        // Wednesday 13:00-14:40 in room2 for Class 5C with Lecturer A -> triggers lecturer_schedule_conflict
+        $reqSameLecturer = ScheduleRequirement::query()->create([
+            'academic_period_id' => $fixture['period']->id,
+            'course_id' => $otherCourse->id,
+            'lecturer_id' => $lecturerA->id,
+            'student_class_id' => $otherClass->id,
+            'duration_slots' => 2,
+        ]);
+
+        $run = ScheduleRun::query()->findOrFail($fixture['entryA']->schedule_run_id);
+        $wedSlot1 = TimeSlot::query()->where('day_of_week', 3)->where('slot_order', 1)->firstOrFail();
+
+        ScheduleEntry::query()->create([
+            'schedule_run_id' => $run->id,
+            'schedule_requirement_id' => $reqSameClass->id,
+            'room_id' => $fixture['room2']->id,
+            'time_slot_id' => $fixture['tueSlot1']->id,
+            'day_of_week' => 2,
+            'duration_slots' => 2,
+        ]);
+        ScheduleEntry::query()->create([
+            'schedule_run_id' => $run->id,
+            'schedule_requirement_id' => $reqSameLecturer->id,
+            'room_id' => $fixture['room2']->id,
+            'time_slot_id' => $wedSlot1->id,
+            'day_of_week' => 3,
+            'duration_slots' => 2,
+        ]);
+
+        // 1. Class 5A busy Tuesday 07:00-08:40 in room2 -> blocked when trying room1 at 07:30-09:10
+        $this->actingAs($fixture['pjA'])
+            ->postJson('/api/v1/pj/schedule-changes', [
+                'schedule_entry_id' => $fixture['entryA']->id,
+                'change_type' => 'temporary',
+                'target_room_id' => $fixture['room1']->id,
+                'target_date' => '2026-12-08',
+                'time_input_mode' => 'manual',
+                'target_start_time' => '07:30',
+                'target_end_time' => '09:10',
+                'reason' => 'Cek bentrok kelas',
+            ])
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'class_schedule_conflict');
+
+        // 2. Lecturer A busy Wednesday 13:00-14:40 in room2 -> blocked even if moving to room1? (room1 has entryB, use room1 14:00-15:40 wait wedSlot is 13:00-14:40 in room1 for entryB)
+        // Use smallRoom (capacity 20 < 35? Use a 3rd room!)
+        $building = \App\Modules\Facilities\Models\Building::query()->firstOrFail();
+        $room3 = Room::query()->create([
+            'building_id' => $building->id,
+            'code' => 'B.03.003-WF',
+            'short_code' => 'B3.003',
+            'name' => 'Ruang Kuliah 3',
+            'floor' => 3,
+            'capacity' => 45,
+            'room_type' => 'kelas',
+            'is_bookable' => true,
+            'is_schedulable' => true,
+        ]);
+
+        $this->actingAs($fixture['pjA'])
+            ->postJson('/api/v1/pj/schedule-changes', [
+                'schedule_entry_id' => $fixture['entryA']->id,
+                'change_type' => 'temporary',
+                'target_room_id' => $room3->id,
+                'target_date' => '2026-12-09',
+                'time_input_mode' => 'manual',
+                'target_start_time' => '13:30',
+                'target_end_time' => '15:10',
+                'reason' => 'Cek bentrok dosen',
+            ])
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'lecturer_schedule_conflict');
+
+        // 3. Exact same active slot rejected with 422 same_as_current_schedule
+        $this->actingAs($fixture['pjA'])
+            ->postJson('/api/v1/pj/schedule-changes', [
+                'schedule_entry_id' => $fixture['entryA']->id,
+                'change_type' => 'permanent',
+                'target_room_id' => $fixture['room1']->id,
+                'target_day_of_week' => 1,
+                'time_input_mode' => 'manual',
+                'target_start_time' => '07:00',
+                'target_end_time' => '08:40',
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'same_as_current_schedule');
+
+        // 4. Permanent same-room partial time shift succeeds (own entry excluded) and preserves duration_slots
+        $shiftId = (int) $this->actingAs($fixture['pjA'])
+            ->postJson('/api/v1/pj/schedule-changes', [
+                'schedule_entry_id' => $fixture['entryA']->id,
+                'change_type' => 'permanent',
+                'target_room_id' => $fixture['room1']->id,
+                'target_day_of_week' => 1,
+                'time_input_mode' => 'manual',
+                'target_start_time' => '07:50',
+                'target_end_time' => '09:30',
+            ])
+            ->assertCreated()
+            ->json('data.id');
+
+        $this->actingAs($fixture['admin'])
+            ->postJson("/api/v1/admin/schedule-changes/{$shiftId}/review", [
+                'decision' => 'approved',
+            ])
+            ->assertOk();
+
+        $this->actingAs($fixture['pjA'])
+            ->getJson('/api/v1/pj/my-schedules')
+            ->assertOk()
+            ->assertJsonPath('data.0.effective_slot.start_time', '07:50')
+            ->assertJsonPath('data.0.effective_slot.duration_slots', 2);
+    } finally {
+        Carbon::setTestNow();
+    }
+});
+
+it('enforces today past-time, pending temporary limits, capped expiry, and skip_break SKS calculation', function (): void {
+    $fixture = createWorkflowFixture();
+
+    try {
+        Carbon::setTestNow('2026-11-30 10:00:00');
+
+        // 1. Past start time on same day rejected
+        $this->actingAs($fixture['pjA'])
+            ->postJson('/api/v1/pj/schedule-changes', [
+                'schedule_entry_id' => $fixture['entryA']->id,
+                'change_type' => 'temporary',
+                'target_room_id' => $fixture['room2']->id,
+                'target_date' => '2026-11-30',
+                'time_input_mode' => 'manual',
+                'target_start_time' => '09:00',
+                'target_end_time' => '10:40',
+                'reason' => 'Sudah lewat jamnya',
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'target_time_in_past');
+
+        // 2. Temporary move tomorrow has expires_at capped to session start (2026-12-01 09:30)
+        $tomorrowId = (int) $this->actingAs($fixture['pjA'])
+            ->postJson('/api/v1/pj/schedule-changes', [
+                'schedule_entry_id' => $fixture['entryA']->id,
+                'change_type' => 'temporary',
+                'target_room_id' => $fixture['room2']->id,
+                'target_date' => '2026-12-01',
+                'time_input_mode' => 'manual',
+                'target_start_time' => '09:30',
+                'target_end_time' => '11:10',
+                'reason' => 'Kuliah besok pagi',
+            ])
+            ->assertCreated()
+            ->json('data.id');
+
+        $tomorrowChange = ScheduleChange::query()->findOrFail($tomorrowId);
+        expect($tomorrowChange->expires_at?->copy()->setTimezone(config('app.timezone'))->format('Y-m-d H:i:s'))
+            ->toBe('2026-12-01 09:30:00');
+
+        // 3. Duplicate pending temporary for same date rejected
+        $this->actingAs($fixture['pjA'])
+            ->postJson('/api/v1/pj/schedule-changes', [
+                'schedule_entry_id' => $fixture['entryA']->id,
+                'change_type' => 'temporary',
+                'target_room_id' => $fixture['room2']->id,
+                'target_date' => '2026-12-01',
+                'time_input_mode' => 'manual',
+                'target_start_time' => '13:00',
+                'target_end_time' => '14:40',
+                'reason' => 'Tanggal sama duplikat',
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'pending_temporary_date_exists');
+
+        // 4. Second pending temporary on another date succeeds with skip_break across 12:00-13:00 (11:30-14:10 = 160m - 60m break = 100m = 2 SKS)
+        $this->actingAs($fixture['pjA'])
+            ->postJson('/api/v1/pj/schedule-changes', [
+                'schedule_entry_id' => $fixture['entryA']->id,
+                'change_type' => 'temporary',
+                'target_room_id' => $fixture['room2']->id,
+                'target_date' => '2026-12-08',
+                'time_input_mode' => 'manual',
+                'target_start_time' => '11:30',
+                'target_end_time' => '14:10',
+                'skip_break' => true,
+                'reason' => 'Lewati jam istirahat 12:00-13:00',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.status', 'pending');
+
+        // 5. Third concurrent pending temporary request blocked (max 2)
+        $this->actingAs($fixture['pjA'])
+            ->postJson('/api/v1/pj/schedule-changes', [
+                'schedule_entry_id' => $fixture['entryA']->id,
+                'change_type' => 'temporary',
+                'target_room_id' => $fixture['room2']->id,
+                'target_date' => '2026-12-10',
+                'time_input_mode' => 'manual',
+                'target_start_time' => '13:00',
+                'target_end_time' => '14:40',
+                'reason' => 'Melebihi batas 2 pending',
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'pending_temporary_limit_reached');
+
+        // 6. Advancing past 2026-12-01 09:30 frees availability immediately & admin review marks it expired
+        Carbon::setTestNow('2026-12-01 09:35:00');
+        $this->actingAs($fixture['pjA'])
+            ->getJson("/api/v1/rooms/{$fixture['room2']->id}/availability?date=2026-12-01")
+            ->assertOk()
+            ->assertJsonCount(0, 'data.blocks');
+
+        $this->actingAs($fixture['admin'])
+            ->postJson("/api/v1/admin/schedule-changes/{$tomorrowId}/review", [
+                'decision' => 'approved',
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'change_expired');
+
+        expect(ScheduleChange::query()->findOrFail($tomorrowId)->status)->toBe(ScheduleChange::STATUS_EXPIRED);
+    } finally {
+        Carbon::setTestNow();
+    }
+});

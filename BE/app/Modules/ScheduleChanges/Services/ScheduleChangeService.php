@@ -16,6 +16,7 @@ use App\Modules\ScheduleChanges\Notifications\MergeRequestNotification;
 use App\Modules\ScheduleChanges\Notifications\ScheduleChangeStatusNotification;
 use App\Modules\Scheduling\Models\ScheduleEntry;
 use Carbon\Carbon;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 
 class ScheduleChangeService
@@ -133,6 +134,42 @@ class ScheduleChangeService
 
             [$startTime, $endTime, $timeInputMode] = $this->resolveTargetTimes($payload, $targetDayOfWeek, $entry);
 
+            if ($changeType === ScheduleChange::TYPE_TEMPORARY && $targetDate !== null) {
+                $targetDateString = $targetDate->toDateString();
+                if ($targetDateString === now()->toDateString() && $startTime <= now()->format('H:i:s')) {
+                    throw new ScheduleChangeDomainException(
+                        'Jam mulai pindah sementara untuk hari ini sudah terlewat. Pilih jam yang lebih akhir atau tanggal lain.',
+                        'target_time_in_past',
+                        422,
+                    );
+                }
+
+                $pendingTempChanges = ScheduleChange::query()
+                    ->where('schedule_entry_id', $entry->id)
+                    ->where('change_type', ScheduleChange::TYPE_TEMPORARY)
+                    ->where('status', ScheduleChange::STATUS_PENDING)
+                    ->where(function ($q): void {
+                        $q->whereNull('expires_at')->orWhere('expires_at', '>', now());
+                    })
+                    ->get(['id', 'target_date']);
+
+                if ($pendingTempChanges->contains(fn (ScheduleChange $c): bool => $c->target_date?->toDateString() === $targetDateString)) {
+                    throw new ScheduleChangeDomainException(
+                        'Sudah ada pengajuan pindah sementara yang menunggu persetujuan untuk tanggal tersebut.',
+                        'pending_temporary_date_exists',
+                        422,
+                    );
+                }
+
+                if ($pendingTempChanges->count() >= 2) {
+                    throw new ScheduleChangeDomainException(
+                        'Maksimal 2 pengajuan pindah sementara dapat menunggu persetujuan secara bersamaan untuk jadwal ini.',
+                        'pending_temporary_limit_reached',
+                        422,
+                    );
+                }
+            }
+
             $room = Room::query()
                 ->whereKey((int) $payload['target_room_id'])
                 ->lockForUpdate()
@@ -146,6 +183,20 @@ class ScheduleChangeService
                 );
             }
 
+            $currentSlot = $this->availabilityService->resolveCurrentEffectiveSlot($entry);
+            if (
+                $currentSlot['room_id'] === $room->id
+                && $currentSlot['day_of_week'] === $targetDayOfWeek
+                && $currentSlot['start_time'] === $startTime
+                && $currentSlot['end_time'] === $endTime
+            ) {
+                throw new ScheduleChangeDomainException(
+                    'Jadwal tujuan sama dengan jadwal aktif saat ini. Pilih ruangan, hari, atau jam yang berbeda.',
+                    'same_as_current_schedule',
+                    422,
+                );
+            }
+
             $studentCount = (int) ($entry->requirement->studentClass?->student_count ?? 0);
             if ($room->capacity < $studentCount) {
                 throw new ScheduleChangeDomainException(
@@ -155,6 +206,8 @@ class ScheduleChangeService
                 );
             }
 
+            $ignoreOwnEntryId = $changeType === ScheduleChange::TYPE_PERMANENT ? $entry->id : null;
+
             $conflictResult = $this->availabilityService->checkConflicts(
                 room: $room,
                 changeType: $changeType,
@@ -162,11 +215,15 @@ class ScheduleChangeService
                 targetDayOfWeek: $targetDayOfWeek,
                 startTime: $startTime,
                 endTime: $endTime,
+                ignoreScheduleEntryId: $ignoreOwnEntryId,
             );
 
             $isRequestingMerge = $forceMerge || ! empty($payload['request_merge']);
             $deadlineDays = SystemSetting::getApprovalDeadlineBusinessDays();
             $expiresAt = $this->businessDayCalculator->addBusinessDays(now(), $deadlineDays);
+            if ($changeType === ScheduleChange::TYPE_TEMPORARY) {
+                $expiresAt = $this->capTemporaryExpiry($expiresAt, $targetDate, $startTime);
+            }
 
             if ($conflictResult['has_conflict']) {
                 $mergeEval = $this->evaluateMergeCandidate(
@@ -240,6 +297,18 @@ class ScheduleChangeService
                     );
                 }
 
+                $host = $mergeEval['host_block'];
+
+                $this->assertNoParticipantConflicts(
+                    entry: $entry,
+                    changeType: $changeType,
+                    targetDate: $targetDate,
+                    targetDayOfWeek: $targetDayOfWeek,
+                    startTime: $startTime,
+                    endTime: $endTime,
+                    mergeTargetEntryId: (int) $host['schedule_entry_id'],
+                );
+
                 $duplicateMergeQuery = ScheduleChange::query()
                     ->where('schedule_entry_id', $entry->id)
                     ->where('target_room_id', $room->id)
@@ -263,7 +332,6 @@ class ScheduleChangeService
                     );
                 }
 
-                $host = $mergeEval['host_block'];
                 $hostPjUserId = $mergeEval['host_pj_user_id'];
                 $hostPjStatus = $hostPjUserId !== null
                     ? ScheduleChange::HOST_STATUS_PENDING
@@ -307,6 +375,15 @@ class ScheduleChangeService
                     422,
                 );
             }
+
+            $this->assertNoParticipantConflicts(
+                entry: $entry,
+                changeType: $changeType,
+                targetDate: $targetDate,
+                targetDayOfWeek: $targetDayOfWeek,
+                startTime: $startTime,
+                endTime: $endTime,
+            );
 
             $change = ScheduleChange::query()->create([
                 'schedule_entry_id' => $entry->id,
@@ -378,6 +455,13 @@ class ScheduleChangeService
                     now(),
                     SystemSetting::getApprovalDeadlineBusinessDays(),
                 );
+                if ($lockedChange->change_type === ScheduleChange::TYPE_TEMPORARY) {
+                    $newExpiresAt = $this->capTemporaryExpiry(
+                        $newExpiresAt,
+                        $lockedChange->target_date,
+                        $this->availabilityService->normalizeTime((string) $lockedChange->target_start_time),
+                    );
+                }
 
                 $lockedChange->update([
                     'host_pj_status' => ScheduleChange::HOST_STATUS_APPROVED,
@@ -477,7 +561,13 @@ class ScheduleChangeService
                 );
             }
 
-            if ($lockedChange->expires_at !== null && $lockedChange->expires_at->isPast()) {
+            $sessionHasPassed = $lockedChange->change_type === ScheduleChange::TYPE_TEMPORARY
+                && $lockedChange->target_date !== null
+                && Carbon::parse(
+                    $lockedChange->target_date->toDateString().' '.$this->availabilityService->normalizeTime((string) $lockedChange->target_start_time),
+                )->isPast();
+
+            if ($sessionHasPassed || ($lockedChange->expires_at !== null && $lockedChange->expires_at->isPast())) {
                 $lockedChange->update([
                     'status' => ScheduleChange::STATUS_EXPIRED,
                 ]);
@@ -500,6 +590,10 @@ class ScheduleChangeService
                     ->lockForUpdate()
                     ->firstOrFail();
 
+                $ignoreOwnEntryId = $lockedChange->change_type === ScheduleChange::TYPE_PERMANENT
+                    ? $lockedChange->schedule_entry_id
+                    : null;
+
                 $conflictResult = $this->availabilityService->checkConflicts(
                     room: $room,
                     changeType: $lockedChange->change_type,
@@ -508,16 +602,17 @@ class ScheduleChangeService
                     startTime: $lockedChange->target_start_time,
                     endTime: $lockedChange->target_end_time,
                     ignoreScheduleChangeId: $lockedChange->id,
+                    ignoreScheduleEntryId: $ignoreOwnEntryId,
                 );
 
-                if ($lockedChange->is_merge_request) {
-                    $guestEntry = ScheduleEntry::query()
-                        ->with(['requirement.course', 'requirement.lecturer', 'requirement.studentClass'])
-                        ->findOrFail($lockedChange->schedule_entry_id);
+                $lockedEntry = ScheduleEntry::query()
+                    ->with(['requirement.course', 'requirement.lecturer', 'requirement.studentClass'])
+                    ->findOrFail($lockedChange->schedule_entry_id);
 
+                if ($lockedChange->is_merge_request) {
                     $mergeEval = $this->evaluateMergeCandidate(
                         room: $room,
-                        guestEntry: $guestEntry,
+                        guestEntry: $lockedEntry,
                         conflicts: $conflictResult['conflicts'],
                         startTime: $this->availabilityService->normalizeTime($lockedChange->target_start_time),
                         endTime: $this->availabilityService->normalizeTime($lockedChange->target_end_time),
@@ -546,6 +641,17 @@ class ScheduleChangeService
                         ['conflicts' => $conflictResult['conflicts']],
                     );
                 }
+
+                $this->assertNoParticipantConflicts(
+                    entry: $lockedEntry,
+                    changeType: $lockedChange->change_type,
+                    targetDate: $lockedChange->target_date,
+                    targetDayOfWeek: $lockedChange->target_day_of_week,
+                    startTime: $this->availabilityService->normalizeTime((string) $lockedChange->target_start_time),
+                    endTime: $this->availabilityService->normalizeTime((string) $lockedChange->target_end_time),
+                    ignoreScheduleChangeId: $lockedChange->id,
+                    mergeTargetEntryId: $lockedChange->is_merge_request ? $lockedChange->merge_target_entry_id : null,
+                );
 
                 $updateData = [
                     'status' => ScheduleChange::STATUS_APPROVED,
@@ -744,11 +850,25 @@ class ScheduleChangeService
                 }
 
                 if ($index > 0 && $slot->slot_order !== ($slots[$index - 1]->slot_order + 1)) {
-                    throw new ScheduleChangeDomainException(
-                        'Blok waktu yang dipilih harus berurutan tanpa celah.',
-                        'invalid_time_slots',
-                        422,
-                    );
+                    $prevOrder = $slots[$index - 1]->slot_order;
+                    $skippedSlots = TimeSlot::query()
+                        ->where('day_of_week', $targetDayOfWeek)
+                        ->where('is_active', true)
+                        ->where('slot_order', '>', $prevOrder)
+                        ->where('slot_order', '<', $slot->slot_order)
+                        ->get();
+
+                    $allSkippedAreBreak = $skippedSlots->count() === ($slot->slot_order - $prevOrder - 1)
+                        && $skippedSlots->isNotEmpty()
+                        && $skippedSlots->every(fn (TimeSlot $s): bool => (bool) $s->is_break);
+
+                    if (! $allSkippedAreBreak) {
+                        throw new ScheduleChangeDomainException(
+                            'Blok waktu yang dipilih harus berurutan tanpa celah.',
+                            'invalid_time_slots',
+                            422,
+                        );
+                    }
                 }
             }
 
@@ -778,6 +898,7 @@ class ScheduleChangeService
         $startTime = $this->availabilityService->normalizeTime((string) $payload['target_start_time']);
         $endTime = $this->availabilityService->normalizeTime((string) $payload['target_end_time']);
         $mode = (string) ($payload['time_input_mode'] ?? ScheduleChange::MODE_MANUAL);
+        $skipBreak = (bool) ($payload['skip_break'] ?? false);
 
         if ($startTime >= $endTime) {
             throw new ScheduleChangeDomainException(
@@ -798,15 +919,106 @@ class ScheduleChangeService
         $startMin = TimeSlotCalculator::timeToMinutes(substr($startTime, 0, 5));
         $endMin = TimeSlotCalculator::timeToMinutes(substr($endTime, 0, 5));
         $durationMinutes = $endMin - $startMin;
-        if ($durationMinutes !== $requiredMinutes) {
+        $breakOverlapMinutes = $this->calculateBreakOverlapMinutes($targetDayOfWeek, $startMin, $endMin);
+        $effectiveMinutes = ($skipBreak && $breakOverlapMinutes > 0)
+            ? max(0, $durationMinutes - $breakOverlapMinutes)
+            : $durationMinutes;
+
+        if ($effectiveMinutes !== $requiredMinutes) {
             throw new ScheduleChangeDomainException(
-                "Durasi pindah jadwal harus tepat {$requiredSks} SKS ({$requiredMinutes} menit; 1 SKS = {$minutesPerSks} menit), bukan {$durationMinutes} menit.",
+                "Durasi pindah jadwal harus tepat {$requiredSks} SKS ({$requiredMinutes} menit; 1 SKS = {$minutesPerSks} menit), bukan {$effectiveMinutes} menit.",
                 'invalid_sks_duration',
                 422,
             );
         }
 
         return [$startTime, $endTime, $mode];
+    }
+
+    private function capTemporaryExpiry(Carbon $expiresAt, ?CarbonInterface $targetDate, string $startTime): Carbon
+    {
+        if ($targetDate === null) {
+            return $expiresAt;
+        }
+
+        $sessionStart = Carbon::parse($targetDate->toDateString().' '.$startTime);
+
+        return $expiresAt->gt($sessionStart) ? $sessionStart : $expiresAt;
+    }
+
+    private function assertNoParticipantConflicts(
+        ScheduleEntry $entry,
+        string $changeType,
+        ?CarbonInterface $targetDate,
+        int $targetDayOfWeek,
+        string $startTime,
+        string $endTime,
+        ?int $ignoreScheduleChangeId = null,
+        ?int $mergeTargetEntryId = null,
+    ): void {
+        $result = $this->availabilityService->checkParticipantConflicts(
+            entry: $entry,
+            changeType: $changeType,
+            targetDate: $targetDate,
+            targetDayOfWeek: $targetDayOfWeek,
+            startTime: $startTime,
+            endTime: $endTime,
+            ignoreScheduleChangeId: $ignoreScheduleChangeId,
+            mergeTargetEntryId: $mergeTargetEntryId,
+        );
+
+        if ($result['class_conflict'] !== null) {
+            $c = $result['class_conflict'];
+            throw new ScheduleChangeDomainException(
+                "Kelas {$c['class_name']} sudah memiliki jadwal {$c['course_code']} — {$c['course_name']} pada jam {$c['time_range']} di ruang {$c['room_code']}.",
+                'class_schedule_conflict',
+                409,
+                ['conflict' => $c],
+            );
+        }
+
+        if ($result['lecturer_conflict'] !== null) {
+            $c = $result['lecturer_conflict'];
+            throw new ScheduleChangeDomainException(
+                "Dosen pengampu sedang mengajar {$c['course_code']} (Kelas {$c['class_name']}) pada jam {$c['time_range']} di ruang {$c['room_code']}.",
+                'lecturer_schedule_conflict',
+                409,
+                ['conflict' => $c],
+            );
+        }
+    }
+
+    private function calculateBreakOverlapMinutes(int $dayOfWeek, int $startMin, int $endMin): int
+    {
+        $breakSlots = TimeSlot::query()
+            ->where('day_of_week', $dayOfWeek)
+            ->where('is_active', true)
+            ->where('is_break', true)
+            ->get(['start_time', 'end_time']);
+
+        if ($breakSlots->isEmpty()) {
+            $settings = PengaturanWaktu::query()->first();
+            $bStartStr = $dayOfWeek === 5
+                ? ($settings?->istirahat_mulai_jumat ?? '12:00')
+                : ($settings?->istirahat_mulai ?? '12:00');
+            $bEndStr = $dayOfWeek === 5
+                ? ($settings?->mulai_siang_jumat ?? '13:00')
+                : ($settings?->istirahat_selesai ?? '13:00');
+
+            $bStart = TimeSlotCalculator::timeToMinutes(substr((string) $bStartStr, 0, 5));
+            $bEnd = TimeSlotCalculator::timeToMinutes(substr((string) $bEndStr, 0, 5));
+
+            return max(0, min($endMin, $bEnd) - max($startMin, $bStart));
+        }
+
+        $total = 0;
+        foreach ($breakSlots as $slot) {
+            $bStart = TimeSlotCalculator::timeToMinutes(substr((string) $slot->start_time, 0, 5));
+            $bEnd = TimeSlotCalculator::timeToMinutes(substr((string) $slot->end_time, 0, 5));
+            $total += max(0, min($endMin, $bEnd) - max($startMin, $bStart));
+        }
+
+        return $total;
     }
 
     private function notifyRequesterStatus(ScheduleChange $change): void

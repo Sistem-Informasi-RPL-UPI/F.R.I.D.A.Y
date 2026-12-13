@@ -362,7 +362,7 @@ export type DeriveSlotsResult =
 export function deriveTimeRangeFromSlots(
   selectedSlotIds: readonly number[],
   allSlots: readonly AvailabilityTimeSlot[],
-  options?: { allowBreak?: boolean },
+  options?: { allowBreak?: boolean; allowBreakGap?: boolean },
 ): DeriveSlotsResult {
   if (selectedSlotIds.length === 0) {
     return { valid: false, error: 'Pilih minimal 1 blok waktu.' };
@@ -388,7 +388,22 @@ export function deriveTimeRangeFromSlots(
   chosen.sort((a, b) => a.slot_order - b.slot_order);
 
   for (let i = 1; i < chosen.length; i++) {
-    if (chosen[i].slot_order !== chosen[i - 1].slot_order + 1) {
+    const prevOrder = chosen[i - 1].slot_order;
+    const currOrder = chosen[i].slot_order;
+    if (currOrder !== prevOrder + 1) {
+      if (options?.allowBreakGap) {
+        const between = allSlots.filter(
+          (s) => s.slot_order > prevOrder && s.slot_order < currOrder,
+        );
+        const allBetweenBreak =
+          between.length === currOrder - prevOrder - 1 &&
+          between.length > 0 &&
+          between.every((s) => s.is_break);
+        if (allBetweenBreak) {
+          continue;
+        }
+      }
+
       return {
         valid: false,
         error: 'Blok waktu yang dipilih harus berurutan tanpa celah.',
@@ -407,7 +422,13 @@ export function getBreakTimeOverlap(
   startTime: string,
   endTime: string,
   timeSlots: readonly AvailabilityTimeSlot[],
-): { overlaps: boolean; breakLabel: string } {
+): {
+  overlaps: boolean;
+  breakLabel: string;
+  overlapMinutes: number;
+  breakStart: string;
+  breakEnd: string;
+} {
   if (
     !startTime ||
     !endTime ||
@@ -415,7 +436,13 @@ export function getBreakTimeOverlap(
     !/^\d{2}:\d{2}/.test(endTime) ||
     timeToMinutes(endTime) <= timeToMinutes(startTime)
   ) {
-    return { overlaps: false, breakLabel: '' };
+    return {
+      overlaps: false,
+      breakLabel: '',
+      overlapMinutes: 0,
+      breakStart: '',
+      breakEnd: '',
+    };
   }
 
   const breakSlots = timeSlots.filter((s) => s.is_break);
@@ -427,13 +454,34 @@ export function getBreakTimeOverlap(
         }))
       : [DEFAULT_BREAK_WINDOW];
 
+  const startMin = timeToMinutes(startTime);
+  const endMin = timeToMinutes(endTime);
+  let overlapMinutes = 0;
+  let matchedLabel = '';
+  let matchedStart = '';
+  let matchedEnd = '';
+
   for (const w of windows) {
-    if (timesOverlap(startTime, endTime, w.start, w.end)) {
-      return { overlaps: true, breakLabel: `${w.start}–${w.end}` };
+    const bStart = timeToMinutes(w.start);
+    const bEnd = timeToMinutes(w.end);
+    const overlap = Math.max(0, Math.min(endMin, bEnd) - Math.max(startMin, bStart));
+    if (overlap > 0) {
+      overlapMinutes += overlap;
+      if (!matchedLabel) {
+        matchedLabel = `${w.start}–${w.end}`;
+        matchedStart = w.start;
+        matchedEnd = w.end;
+      }
     }
   }
 
-  return { overlaps: false, breakLabel: '' };
+  return {
+    overlaps: overlapMinutes > 0,
+    breakLabel: matchedLabel,
+    overlapMinutes,
+    breakStart: matchedStart,
+    breakEnd: matchedEnd,
+  };
 }
 
 export function findBlockConflicts(

@@ -429,10 +429,12 @@ export function PjRoomSelectionPage() {
             </Badge>
             <Badge tone="primary">
               {selectedSchedule.effective_slot.duration_slots ??
+                selectedSchedule.original_slot.duration_slots ??
                 selectedSchedule.course?.sks ??
                 1}{' '}
               SKS (
               {(selectedSchedule.effective_slot.duration_slots ??
+                selectedSchedule.original_slot.duration_slots ??
                 selectedSchedule.course?.sks ??
                 1) * 50}{' '}
               mnt)

@@ -187,6 +187,7 @@ export interface SubmitScheduleChangePayload {
   target_end_time?: string;
   reason?: string | null;
   notes?: string | null;
+  skip_break?: boolean;
 }
 
 export interface AppNotificationItem {

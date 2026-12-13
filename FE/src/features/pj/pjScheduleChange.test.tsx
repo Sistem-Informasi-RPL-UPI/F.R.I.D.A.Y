@@ -929,4 +929,145 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
     ).toBeTruthy();
     expect(submitChangeSpy).not.toHaveBeenCalled();
   });
+
+  it('rejects Sunday dates, warns & blocks undersized rooms, and supports Lewati Jam Istirahat option', async () => {
+    vi.spyOn(pjApi, 'fetchMySchedules').mockResolvedValue([TEST_SCHEDULE_ITEM]);
+    vi.spyOn(pjApi, 'fetchRoomAvailability').mockImplementation(
+      async (_roomId, params) =>
+        pjApi.buildDemoRoomAvailability(
+          {
+            id: 22,
+            code: TEST_ROOM.code,
+            short_code: TEST_ROOM.shortCode ?? null,
+            name: TEST_ROOM.name,
+            floor: TEST_ROOM.floor,
+            capacity: TEST_ROOM.capacity,
+            room_type: TEST_ROOM.category,
+          },
+          params,
+        ),
+    );
+    const submitChangeSpy = vi
+      .spyOn(pjApi, 'submitScheduleChange')
+      .mockResolvedValueOnce({} as never);
+
+    const smallRoom: BookableRoom = {
+      ...TEST_ROOM,
+      id: 'api-room-small',
+      code: 'A.01.001',
+      shortCode: 'A1.001',
+      name: 'Ruang Mini',
+      capacity: 15,
+    };
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    const { unmount } = render(
+      <QueryClientProvider client={client}>
+        <JadwalProvider>
+          <MemoryRouter
+            initialEntries={[
+              {
+                pathname: '/pj/ruangan/ajukan',
+                state: {
+                  scheduleEntryId: 101,
+                  buildingId: 'A',
+                  floor: 1,
+                  room: smallRoom,
+                  targetDate: '2026-12-13',
+                  initialSlotId: 1,
+                } satisfies PjScheduleChangeFormRouteState,
+              },
+            ]}
+          >
+            <Routes>
+              <Route
+                path="/pj/ruangan/ajukan"
+                element={<PjScheduleChangeFormPage />}
+              />
+              <Route path="/pj/riwayat" element={<div>Halaman Riwayat</div>} />
+            </Routes>
+          </MemoryRouter>
+        </JadwalProvider>
+      </QueryClientProvider>,
+    );
+
+    expect(
+      await screen.findByText(/Kapasitas ruangan tujuan/i),
+    ).toBeTruthy();
+    expect(
+      (screen.getByRole('button', { name: /Kirim Pengajuan/i }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    unmount();
+
+    render(
+      <QueryClientProvider client={client}>
+        <JadwalProvider>
+          <MemoryRouter
+            initialEntries={[
+              {
+                pathname: '/pj/ruangan/ajukan',
+                state: {
+                  scheduleEntryId: 101,
+                  buildingId: 'E',
+                  floor: 1,
+                  room: TEST_ROOM,
+                  targetDate: '2026-12-13',
+                  initialSlotId: 1,
+                } satisfies PjScheduleChangeFormRouteState,
+              },
+            ]}
+          >
+            <Routes>
+              <Route
+                path="/pj/ruangan/ajukan"
+                element={<PjScheduleChangeFormPage />}
+              />
+              <Route path="/pj/riwayat" element={<div>Halaman Riwayat</div>} />
+            </Routes>
+          </MemoryRouter>
+        </JadwalProvider>
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: /Isi Jam Manual/i }));
+    await pickTime(/Jam Mulai/i, '11:30');
+    fireEvent.change(screen.getByLabelText('Alasan Pengajuan Perubahan'), {
+      target: { value: 'Kuliah pengganti melewati istirahat' },
+    });
+
+    // Submitting with Sunday date triggers Senin-Sabtu error
+    fireEvent.click(screen.getByRole('button', { name: /Kirim Pengajuan/i }));
+    expect(
+      await screen.findByText(/hari Senin sampai Sabtu/i),
+    ).toBeTruthy();
+
+    // Switch break option to Lewati Jam Istirahat -> end time adjusts from 14:00 to 15:00 (+60m break)
+    const skipBreakOption = screen.getByRole('radio', {
+      name: /Lewati Jam Istirahat/i,
+    });
+    fireEvent.click(skipBreakOption);
+    expect(screen.getByLabelText(/Jam Selesai/i).textContent).toContain('15:00');
+    expect(screen.getByText(/Sesuai 3 SKS/i)).toBeTruthy();
+
+    // Pick a Tuesday (2026-12-08) via DatePicker or switch to permanent move and submit without break confirmation modal
+    await selectFormOption(/Jenis Pemindahan/i, /Pindah Permanen/i);
+    fireEvent.click(screen.getByRole('button', { name: /Kirim Pengajuan/i }));
+
+    await waitFor(() => {
+      expect(submitChangeSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          target_start_time: '11:30',
+          target_end_time: '15:00',
+          skip_break: true,
+        }),
+      );
+    });
+    expect(
+      screen.queryByText(/Konfirmasi Penggunaan Jam Istirahat/i),
+    ).toBeNull();
+  });
 });

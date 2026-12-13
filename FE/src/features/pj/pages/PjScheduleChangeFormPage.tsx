@@ -103,6 +103,45 @@ function addMinutesToHhmm(hhmm: string, minsToAdd: number): string {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
+function getActiveBreakWindow(timeSlots: readonly AvailabilityTimeSlot[]): {
+  start: string;
+  end: string;
+} {
+  const breakSlot = timeSlots.find((s) => s.is_break);
+  if (breakSlot) {
+    return {
+      start: breakSlot.start_time.slice(0, 5),
+      end: breakSlot.end_time.slice(0, 5),
+    };
+  }
+  return { start: '12:00', end: '13:00' };
+}
+
+function computeManualEndTime(
+  startHhmm: string,
+  requiredMinutes: number,
+  skipBreak: boolean,
+  timeSlots: readonly AvailabilityTimeSlot[],
+): string {
+  if (!/^\d{2}:\d{2}$/.test(startHhmm)) {
+    return addMinutesToHhmm('07:00', requiredMinutes);
+  }
+  const startMin = timeToMinutes(startHhmm);
+  let endMin = startMin + requiredMinutes;
+  if (skipBreak) {
+    const bw = getActiveBreakWindow(timeSlots);
+    const bStart = timeToMinutes(bw.start);
+    const bEnd = timeToMinutes(bw.end);
+    if (startMin < bEnd && endMin > Math.max(startMin, bStart)) {
+      endMin += bEnd - Math.max(startMin, bStart);
+    }
+  }
+  const clamped = Math.min(23 * 60 + 59, endMin);
+  const h = Math.floor(clamped / 60);
+  const m = clamped % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
 function pickConsecutiveFreeOrders(
   slots: readonly AvailabilityTimeSlot[],
   blocks: readonly RoomScheduleBlock[],
@@ -114,7 +153,7 @@ function pickConsecutiveFreeOrders(
   const collected: number[] = [];
   for (let i = startIdx; i < slots.length && collected.length < count; i++) {
     const slot = slots[i];
-    if (slot.is_break) break;
+    if (slot.is_break) continue;
     const occupied =
       findBlockConflicts(slot.start_time, slot.end_time, blocks).length > 0;
     if (occupied) break;
@@ -414,6 +453,7 @@ function PjScheduleChangeFormInner({
         addMinutesToHhmm('07:00', requiredMinutes),
       reason: '',
       notes: '',
+      skip_break: false,
     },
   });
 
@@ -426,6 +466,7 @@ function PjScheduleChangeFormInner({
   const endTimeValue = useWatch({ control, name: 'target_end_time' });
   const reasonValue = useWatch({ control, name: 'reason' }) ?? '';
   const notesValue = useWatch({ control, name: 'notes' }) ?? '';
+  const skipBreak = Boolean(useWatch({ control, name: 'skip_break' }));
 
   const availabilityQuery = useQuery<RoomAvailabilityResponse>({
     queryKey: PJ_QUERY_KEYS.roomAvailability(
@@ -559,10 +600,31 @@ function PjScheduleChangeFormInner({
     );
   }, [startTimeValue, endTimeValue]);
 
+  const breakOverlap = useMemo(
+    () =>
+      getBreakTimeOverlap(
+        startTimeValue,
+        endTimeValue,
+        availabilityQuery.data?.time_slots ?? [],
+      ),
+    [startTimeValue, endTimeValue, availabilityQuery.data?.time_slots],
+  );
+
+  const effectiveManualMinutes = useMemo(() => {
+    if (skipBreak && breakOverlap.overlaps) {
+      return Math.max(0, manualDurationMinutes - breakOverlap.overlapMinutes);
+    }
+    return manualDurationMinutes;
+  }, [skipBreak, breakOverlap.overlaps, breakOverlap.overlapMinutes, manualDurationMinutes]);
+
   const isDurationMatched =
     timeInputMode === 'slot'
       ? selectedNonBreakCount === requiredSks
-      : manualDurationMinutes === requiredMinutes;
+      : effectiveManualMinutes === requiredMinutes;
+
+  const classStudentCount = scheduleItem.student_class?.student_count ?? 0;
+  const isCapacityExceeded =
+    !initialMergeBlock && room.capacity > 0 && classStudentCount > room.capacity;
 
   useEffect(() => {
     if (selectableSlots.length === 0) return;
@@ -571,7 +633,7 @@ function PjScheduleChangeFormInner({
       const derived = deriveTimeRangeFromSlots(
         selectedSlotIds,
         selectableSlots,
-        { allowBreak: true },
+        { allowBreak: true, allowBreakGap: true },
       );
       if (derived.valid) {
         setValue('target_start_time', derived.startTime, {
@@ -592,16 +654,6 @@ function PjScheduleChangeFormInner({
   const dayLabel =
     DAY_OPTIONS.find((d) => d.value === effectiveDayOfWeek)?.label ?? 'Senin';
 
-  const breakOverlap = useMemo(
-    () =>
-      getBreakTimeOverlap(
-        startTimeValue,
-        endTimeValue,
-        availabilityQuery.data?.time_slots ?? [],
-      ),
-    [startTimeValue, endTimeValue, availabilityQuery.data?.time_slots],
-  );
-
   function handleModeSwitch(mode: 'slot' | 'manual') {
     setValue('time_input_mode', mode, { shouldValidate: true });
     setSlotError(null);
@@ -610,7 +662,7 @@ function PjScheduleChangeFormInner({
       const derived = deriveTimeRangeFromSlots(
         selectedSlotIds,
         selectableSlots,
-        { allowBreak: true },
+        { allowBreak: true, allowBreakGap: true },
       );
       if (derived.valid) {
         setValue('target_start_time', derived.startTime, {
@@ -628,6 +680,24 @@ function PjScheduleChangeFormInner({
         .filter((s) => selectedSlotIds.includes(s.id))
         .map((s) => s.slot_order);
 
+    const isAdjacentSkippingBreak = (order: number, current: number[]): boolean => {
+      if (current.length === 0) return false;
+      const minOrder = Math.min(...current);
+      const maxOrder = Math.max(...current);
+      if (order === minOrder - 1 || order === maxOrder + 1) return true;
+      const startGap = order < minOrder ? order + 1 : maxOrder + 1;
+      const endGap = order < minOrder ? minOrder - 1 : order - 1;
+      if (startGap > endGap) return false;
+      const gapSlots = selectableSlots.filter(
+        (s) => s.slot_order >= startGap && s.slot_order <= endGap,
+      );
+      return (
+        gapSlots.length === endGap - startGap + 1 &&
+        gapSlots.length > 0 &&
+        gapSlots.every((s) => s.is_break)
+      );
+    };
+
     let nextOrders: number[];
     if (baseOrders.includes(slotOrder)) {
       nextOrders = baseOrders.filter((order) => order !== slotOrder);
@@ -635,12 +705,11 @@ function PjScheduleChangeFormInner({
       const currentNonBreakCount = selectableSlots.filter(
         (s) => baseOrders.includes(s.slot_order) && !s.is_break,
       ).length;
-      const isAdjacentToCurrent =
-        baseOrders.length > 0 &&
-        (slotOrder === Math.min(...baseOrders) - 1 ||
-          slotOrder === Math.max(...baseOrders) + 1);
 
-      if (currentNonBreakCount >= requiredSks || !isAdjacentToCurrent) {
+      if (
+        currentNonBreakCount >= requiredSks ||
+        !isAdjacentSkippingBreak(slotOrder, baseOrders)
+      ) {
         const snapped = pickConsecutiveFreeOrders(
           selectableSlots,
           blocks,
@@ -670,6 +739,7 @@ function PjScheduleChangeFormInner({
 
     const derived = deriveTimeRangeFromSlots(nextIds, selectableSlots, {
       allowBreak: true,
+      allowBreakGap: true,
     });
     if (!derived.valid) {
       setSlotError(derived.error);
@@ -693,6 +763,38 @@ function PjScheduleChangeFormInner({
     setValue('target_end_time', derived.endTime, { shouldValidate: true });
   }
 
+  function handleSelectSkipBreak(shouldSkip: boolean) {
+    setValue('skip_break', shouldSkip, { shouldValidate: false });
+    if (timeInputMode === 'manual') {
+      if (
+        /^\d{2}:\d{2}$/.test(startTimeValue) &&
+        startTimeValue >= '07:00' &&
+        startTimeValue <= '18:00'
+      ) {
+        setValue(
+          'target_end_time',
+          computeManualEndTime(
+            startTimeValue,
+            requiredMinutes,
+            shouldSkip,
+            selectableSlots,
+          ),
+          { shouldValidate: true },
+        );
+      }
+    } else if (shouldSkip) {
+      // Remove any explicitly selected break block when choosing to skip break
+      const nonBreakIds = selectableSlots
+        .filter((s) => selectedSlotIds.includes(s.id) && !s.is_break)
+        .map((s) => s.id);
+      const nonBreakOrders = selectableSlots
+        .filter((s) => nonBreakIds.includes(s.id))
+        .map((s) => s.slot_order);
+      setSelectedSlotOrders(nonBreakOrders);
+      setValue('time_slot_ids', nonBreakIds, { shouldValidate: true });
+    }
+  }
+
   function buildPayload(
     values: ScheduleChangeFormValues,
   ): SubmitScheduleChangePayload {
@@ -712,6 +814,7 @@ function PjScheduleChangeFormInner({
       target_end_time: values.target_end_time,
       reason: isTemp ? (values.reason?.trim() ?? '') : '',
       notes: values.notes?.trim() ? values.notes.trim() : null,
+      skip_break: Boolean(values.skip_break),
     };
   }
 
@@ -756,11 +859,17 @@ function PjScheduleChangeFormInner({
 
   async function onFormSubmit(values: ScheduleChangeFormValues) {
     setServerError(null);
+    if (isCapacityExceeded) {
+      setServerError(
+        `Kapasitas ruangan (${room.capacity} kursi) lebih kecil dari jumlah mahasiswa kelas (${classStudentCount} mhs).`,
+      );
+      return;
+    }
     if (values.time_input_mode === 'slot') {
       const derived = deriveTimeRangeFromSlots(
         selectedSlotIds,
         selectableSlots,
-        { allowBreak: true },
+        { allowBreak: true, allowBreakGap: true },
       );
       if (!derived.valid) {
         setSlotError(derived.error);
@@ -778,6 +887,7 @@ function PjScheduleChangeFormInner({
       values.time_input_mode === 'slot'
         ? deriveTimeRangeFromSlots(selectedSlotIds, selectableSlots, {
             allowBreak: true,
+            allowBreakGap: true,
           })
         : {
             valid: true as const,
@@ -785,7 +895,7 @@ function PjScheduleChangeFormInner({
             endTime: values.target_end_time,
           };
 
-    if (submitRange.valid) {
+    if (submitRange.valid && !values.skip_break) {
       const overlap = getBreakTimeOverlap(
         submitRange.startTime,
         submitRange.endTime,
@@ -940,6 +1050,15 @@ function PjScheduleChangeFormInner({
         </div>
       </div>
 
+      {isCapacityExceeded && (
+        <Alert tone="danger" role="alert">
+          Kapasitas ruangan tujuan (<strong>{room.capacity} kursi</strong>) lebih
+          kecil dari jumlah mahasiswa kelas (
+          <strong>{classStudentCount} mhs</strong>). Silakan kembali dan pilih
+          ruangan dengan kapasitas yang mencukupi.
+        </Alert>
+      )}
+
       {serverError && (
         <Alert tone={mergeOffer ? 'info' : 'danger'}>{serverError}</Alert>
       )}
@@ -1078,6 +1197,7 @@ function PjScheduleChangeFormInner({
                       id="pj-form-target-date"
                       value={targetDate}
                       minDate={getTodayIsoDate()}
+                      disabledDaysOfWeek={[0]}
                       hasError={Boolean(errors.target_date)}
                       onChange={(nextDate) =>
                         setValue('target_date', nextDate, {
@@ -1205,7 +1325,7 @@ function PjScheduleChangeFormInner({
                   </span>
                 ) : (
                   <span>
-                    {manualDurationMinutes}/{requiredMinutes} menit
+                    {effectiveManualMinutes}/{requiredMinutes} menit
                   </span>
                 )}
               </Badge>
@@ -1327,7 +1447,12 @@ function PjScheduleChangeFormInner({
                               ) {
                                 setValue(
                                   'target_end_time',
-                                  addMinutesToHhmm(nextStart, requiredMinutes),
+                                  computeManualEndTime(
+                                    nextStart,
+                                    requiredMinutes,
+                                    skipBreak,
+                                    selectableSlots,
+                                  ),
                                   { shouldValidate: true },
                                 );
                               }
@@ -1379,11 +1504,78 @@ function PjScheduleChangeFormInner({
             </motion.div>
 
             {breakOverlap.overlaps && (
-              <Alert tone="warning" style={{ marginTop: 'var(--space-3)' }}>
-                Waktu yang dipilih melewati jam istirahat (
-                <strong className="pj-mono">{breakOverlap.breakLabel}</strong>).
-                Anda tetap dapat melanjutkan setelah konfirmasi.
-              </Alert>
+              <div
+                className="pj-break-choice-card"
+                role="region"
+                aria-label="Opsi jam istirahat"
+              >
+                <div className="pj-break-choice-card__head">
+                  <AlertTriangle size={16} aria-hidden="true" />
+                  <span>
+                    Rentang waktu melewati jam istirahat (
+                    <strong className="pj-mono">
+                      {breakOverlap.breakLabel}
+                    </strong>
+                    ). Pilih perlakuan jam istirahat:
+                  </span>
+                </div>
+
+                <div
+                  className="pj-break-choice-grid"
+                  role="radiogroup"
+                  aria-label="Perlakuan jam istirahat"
+                >
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={skipBreak}
+                    className={clsx(
+                      'pj-break-choice-btn',
+                      skipBreak && 'pj-break-choice-btn--active',
+                    )}
+                    onClick={() => handleSelectSkipBreak(true)}
+                  >
+                    <span className="pj-break-choice-btn__top">
+                      <span className="pj-break-choice-btn__title">
+                        Lewati Jam Istirahat (Jeda {breakOverlap.breakLabel})
+                      </span>
+                      <span
+                        className="pj-break-choice-btn__radio"
+                        aria-hidden="true"
+                      />
+                    </span>
+                    <span className="pj-break-choice-btn__desc">
+                      Jam istirahat tidak dihitung SKS; waktu selesai otomatis
+                      menyesuaikan jeda (+{breakOverlap.overlapMinutes} menit).
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={!skipBreak}
+                    className={clsx(
+                      'pj-break-choice-btn',
+                      !skipBreak && 'pj-break-choice-btn--active',
+                    )}
+                    onClick={() => handleSelectSkipBreak(false)}
+                  >
+                    <span className="pj-break-choice-btn__top">
+                      <span className="pj-break-choice-btn__title">
+                        Tetap Pakai Jam Istirahat
+                      </span>
+                      <span
+                        className="pj-break-choice-btn__radio"
+                        aria-hidden="true"
+                      />
+                    </span>
+                    <span className="pj-break-choice-btn__desc">
+                      Kuliah berjalan terus pada {breakOverlap.breakLabel} (perlu
+                      konfirmasi sebelum pengajuan dikirim).
+                    </span>
+                  </button>
+                </div>
+              </div>
             )}
           </div>
 
@@ -1444,7 +1636,7 @@ function PjScheduleChangeFormInner({
               type="submit"
               variant="primary"
               size="md"
-              disabled={isSubmitting || isSubmittingMerge}
+              disabled={isSubmitting || isSubmittingMerge || isCapacityExceeded}
             >
               {(isSubmitting || isSubmittingMerge) && (
                 <Loader2 size={16} className="pj-spin" aria-hidden="true" />
