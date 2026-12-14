@@ -1,6 +1,5 @@
 import clsx from 'clsx';
 import {
-  Activity,
   Building2,
   CalendarClock,
   CalendarDays,
@@ -69,7 +68,7 @@ const DROPDOWN_GROUPS: readonly SidebarDropdownGroup[] = [
     items: [
       { to: '/pj/jadwal', label: 'Jadwal Kelas Saya', Icon: CalendarClock },
       { to: '/pj/ruangan', label: 'Pilih Ruangan & Ajukan', Icon: Building2 },
-      { to: '/pj/riwayat', label: 'Riwayat Pengajuan', Icon: History },
+      { to: '/pj/riwayat', label: 'Riwayat Perubahan Jadwal', Icon: History },
     ],
   },
 ];
@@ -109,16 +108,6 @@ export function MahasiswaSidebar({
   const bottomNavItems: readonly SidebarNavItem[] = isOrganisasiOnly
     ? []
     : [
-        {
-          to: `${basePrefix}/riwayat-peminjaman`,
-          label: 'Riwayat Peminjaman',
-          Icon: History,
-        },
-        {
-          to: `${basePrefix}/log-aktivitas`,
-          label: 'Log Aktivitas',
-          Icon: Activity,
-        },
         {
           to: `${basePrefix}/pengaturan-akun`,
           label: 'Pengaturan Akun',
