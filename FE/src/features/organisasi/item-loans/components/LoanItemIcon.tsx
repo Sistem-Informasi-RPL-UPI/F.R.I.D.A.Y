@@ -25,6 +25,6 @@ export interface LoanItemIconProps {
 }
 
 export function LoanItemIcon({ itemId, size = 22 }: LoanItemIconProps) {
-  const Icon = itemId ? ITEM_ICON_MAP[itemId] : Package;
+  const Icon = (itemId && ITEM_ICON_MAP[itemId]) || Package;
   return <Icon size={size} strokeWidth={1.9} aria-hidden="true" />;
 }
