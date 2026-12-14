@@ -61,6 +61,18 @@ describe('PRD Mind Mapping Jadwal 2023/2024 (v1.3) shared utilities', () => {
     const bytes = buildKaprodiTemplateXlsx();
     expect(bytes.byteLength).toBeGreaterThan(200);
 
+    const entries = await extractZipEntries(bytes.buffer as ArrayBuffer);
+    const sheet1 = entries['xl/worksheets/sheet1.xml'] ?? '';
+    expect(entries['xl/styles.xml']).toContain('<styleSheet');
+    expect(sheet1).toContain(
+      '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>',
+    );
+    expect(sheet1).toContain('sqref="A2:A500"');
+    expect(sheet1).toContain('sqref="K2:K500"');
+    expect(sheet1).toContain(
+      '"Ruang Kelas Biasa,Laboratorium Praktikum,Online"',
+    );
+
     const parsedRows = await parseXlsxRowsByCoordinate(
       bytes.buffer as ArrayBuffer,
     );

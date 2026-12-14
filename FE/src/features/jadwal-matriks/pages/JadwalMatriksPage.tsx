@@ -1588,7 +1588,7 @@ export function JadwalMatriksPage() {
           </div>
         </div>
 
-        <div className="ds-matrix-wrap ds-kbk-matrix-wrap">
+        <div className="ds-matrix-scroll ds-kbk-matrix-wrap">
           <table className="ds-matrix-table ds-matrix-table--kbk">
             <thead>
               <tr className="ds-matrix-sticky-top-1 ds-matrix-head-row--kbk">

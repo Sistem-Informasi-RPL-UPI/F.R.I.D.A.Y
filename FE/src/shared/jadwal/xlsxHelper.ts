@@ -176,21 +176,54 @@ export function buildKaprodiTemplateXlsx(): Uint8Array {
   ];
 
   const colLetters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K'];
-  const headerCells = headers
+  const colWidths = [22, 18, 32, 9, 12, 10, 16, 24, 16, 24, 24];
+  const centeredCols = new Set([3, 4, 5, 6, 8]); // D, E, F, G, I
+
+  const colsXml = colWidths
     .map(
-      (h, idx) =>
-        `<c r="${colLetters[idx]}1" t="inlineStr"><is><t>${escapeXml(h)}</t></is></c>`,
+      (w, idx) =>
+        `<col min="${idx + 1}" max="${idx + 1}" width="${w}" customWidth="1"/>`,
     )
     .join('');
 
+  const headerCells = headers
+    .map(
+      (h, idx) =>
+        `<c r="${colLetters[idx]}1" s="1" t="inlineStr"><is><t>${escapeXml(h)}</t></is></c>`,
+    )
+    .join('');
+
+  const bodyRowsXml: string[] = [];
+  for (let r = 2; r <= 50; r++) {
+    const isAlt = r % 2 === 1;
+    const cells = colLetters
+      .map((col, idx) => {
+        const isCenter = centeredCols.has(idx);
+        const styleIdx = isAlt ? (isCenter ? 5 : 4) : isCenter ? 3 : 2;
+        return `<c r="${col}${r}" s="${styleIdx}"/>`;
+      })
+      .join('');
+    bodyRowsXml.push(`<row r="${r}" ht="22" customHeight="1">${cells}</row>`);
+  }
+
   const sheetXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <sheetViews>
+    <sheetView tabSelected="1" workbookViewId="0">
+      <pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>
+      <selection pane="bottomLeft" activeCell="A2" sqref="A2"/>
+    </sheetView>
+  </sheetViews>
+  <sheetFormatPr defaultRowHeight="22"/>
+  <cols>${colsXml}</cols>
   <sheetData>
-    <row r="1">${headerCells}</row>
+    <row r="1" ht="26" customHeight="1">${headerCells}</row>
+    ${bodyRowsXml.join('')}
   </sheetData>
+  <autoFilter ref="A1:K50"/>
   <dataValidations count="2">
     <dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1" sqref="A2:A500">
-      <formula1>"PGSD,PGPAUD,Teknik Komputer,RPL,PMM"</formula1>
+      <formula1>"PGSD,PGPAUD,Teknik Komputer,RPL,PMM,MKDU"</formula1>
     </dataValidation>
     <dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1" sqref="K2:K500">
       <formula1>"Ruang Kelas Biasa,Laboratorium Praktikum,Online"</formula1>
@@ -198,11 +231,50 @@ export function buildKaprodiTemplateXlsx(): Uint8Array {
   </dataValidations>
 </worksheet>`;
 
+  const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <fonts count="2">
+    <font><sz val="10"/><color rgb="FF0F172A"/><name val="Calibri"/></font>
+    <font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>
+  </fonts>
+  <fills count="4">
+    <fill><patternFill patternType="none"/></fill>
+    <fill><patternFill patternType="gray125"/></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FF0F172A"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFF8FAFC"/><bgColor indexed="64"/></patternFill></fill>
+  </fills>
+  <borders count="2">
+    <border><left/><right/><top/><bottom/><diagonal/></border>
+    <border>
+      <left style="thin"><color rgb="FFCBD5E1"/></left>
+      <right style="thin"><color rgb="FFCBD5E1"/></right>
+      <top style="thin"><color rgb="FFCBD5E1"/></top>
+      <bottom style="thin"><color rgb="FFCBD5E1"/></bottom>
+      <diagonal/>
+    </border>
+  </borders>
+  <cellStyleXfs count="1">
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>
+  </cellStyleXfs>
+  <cellXfs count="6">
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+    <xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+  </cellXfs>
+  <cellStyles count="1">
+    <cellStyle name="Normal" xfId="0" builtinId="0"/>
+  </cellStyles>
+</styleSheet>`;
+
   const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
   <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
   <Default Extension="xml" ContentType="application/xml"/>
   <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+  <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
   <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
 </Types>`;
 
@@ -221,6 +293,7 @@ export function buildKaprodiTemplateXlsx(): Uint8Array {
   const workbookRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
 </Relationships>`;
 
   return buildZipArchive([
@@ -228,6 +301,7 @@ export function buildKaprodiTemplateXlsx(): Uint8Array {
     { path: '_rels/.rels', content: rootRelsXml },
     { path: 'xl/workbook.xml', content: workbookXml },
     { path: 'xl/_rels/workbook.xml.rels', content: workbookRelsXml },
+    { path: 'xl/styles.xml', content: stylesXml },
     { path: 'xl/worksheets/sheet1.xml', content: sheetXml },
   ]);
 }
