@@ -78,7 +78,7 @@ class RoomLoanResource extends JsonResource
                         'item_category' => $item?->category,
                         'quantity' => $itemLoan->quantity,
                         'booking_date' => $itemLoan->borrowed_at?->toDateString(),
-                        'return_available' => ! $multiDate || ! $itemLoan->borrowed_at?->greaterThan($now),
+                        'return_available' => true,
                         'is_returned_checked' => (bool) $itemLoan->is_returned_checked,
                         'returned_checked_at' => $itemLoan->returned_checked_at?->toIso8601String(),
                         'returned_checked_by' => $checker ? [

@@ -7,7 +7,6 @@ export {
 export { PjLayout } from './components/PjLayout';
 export { PjClaimForm } from './components/PjClaimForm';
 export { PjHistoryPage } from './pages/PjHistoryPage';
-export { PjMergeInboxPage } from './pages/PjMergeInboxPage';
 export { PjMySchedulesPage } from './pages/PjMySchedulesPage';
 export { PjRoomSelectionPage } from './pages/PjRoomSelectionPage';
 export { PjScheduleChangeFormPage } from './pages/PjScheduleChangeFormPage';

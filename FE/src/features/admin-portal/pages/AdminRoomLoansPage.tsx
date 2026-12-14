@@ -363,11 +363,18 @@ function AdminLoanCard({
         </div>
       )}
 
-      {loan.revision_note && loan.status === 'needs_revision' && (
-        <Alert tone="warning">
-          <strong>Catatan Revisi Arsip:</strong> {loan.revision_note}
-        </Alert>
-      )}
+      {loan.revision_note &&
+        (loan.status === 'needs_revision' ||
+          loan.status === 'pending_archive_verification') && (
+          <Alert tone="warning">
+            <strong>
+              {loan.status === 'needs_revision'
+                ? 'Catatan Revisi Arsip:'
+                : 'Catatan Revisi Sebelumnya (Hasil Revisi Diunggah):'}
+            </strong>{' '}
+            {loan.revision_note}
+          </Alert>
+        )}
 
       <div className="admin-rl-doc-section">
         <div

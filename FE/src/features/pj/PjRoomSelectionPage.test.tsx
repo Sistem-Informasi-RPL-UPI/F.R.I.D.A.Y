@@ -76,9 +76,10 @@ describe('PjRoomSelectionPage (CampusMapSelector -> FloorPlanViewer -> RoomSched
       screen.queryByRole('button', { name: /Ajukan Peminjaman/i }),
     ).toBeNull();
 
-    // Search input and floor dropdown live inside the Denah card
+    // Search input, floor dropdown, and DatePicker live inside the Denah card
     expect(screen.getByLabelText(/Pilih lantai gedung/i)).toBeTruthy();
     expect(screen.getByLabelText(/Cari ruangan tujuan/i)).toBeTruthy();
+    expect(document.getElementById('pj-target-date')).toBeTruthy();
 
     // Switch floor via Select dropdown to Lantai 2 -> Akses corridor removed, Microteaching shows 3 sub-zones
     await selectFloorOption(/Lantai 2/i);
@@ -108,15 +109,17 @@ describe('PjRoomSelectionPage (CampusMapSelector -> FloorPlanViewer -> RoomSched
     );
     fireEvent.click(roomOnFloorPlan);
 
-    // Step 3: RoomScheduleTimeline & 5 markers legend
+    // Step 3: RoomScheduleTimeline & 3 markers legend (Permanen, Sementara, Kosong)
     const legend = await screen.findByRole('list', {
       name: /Legenda penanda slot ruangan/i,
     });
     expect(within(legend).getByText('Permanen')).toBeTruthy();
     expect(within(legend).getByText('Sementara')).toBeTruthy();
-    expect(within(legend).getByText('Menunggu')).toBeTruthy();
-    expect(within(legend).getByText('Gabungan')).toBeTruthy();
     expect(within(legend).getByText('Kosong')).toBeTruthy();
+    expect(within(legend).queryByText('Menunggu')).toBeNull();
+    expect(within(legend).queryByText('Gabungan')).toBeNull();
+    expect(within(legend).queryByText('Acara Ormawa')).toBeNull();
+    expect(within(legend).queryByText('Proses Ormawa')).toBeNull();
   });
 
   it('supports quick-floor shortcut directly to Gedung E Lantai 2 without Ruang Gudang', async () => {

@@ -89,6 +89,7 @@ export interface DatePickerProps {
   fromYear?: number;
   toYear?: number;
   clearable?: boolean;
+  disabledDaysOfWeek?: number[];
   placeholder?: string;
   hasError?: boolean;
   disabled?: boolean;
@@ -106,6 +107,7 @@ export function DatePicker({
   fromYear = 1950,
   toYear,
   clearable = false,
+  disabledDaysOfWeek,
   placeholder = 'Pilih tanggal',
   hasError = false,
   disabled = false,
@@ -334,13 +336,14 @@ export function DatePicker({
             }
 
             const iso = toIsoDate(viewMonth.year, viewMonth.month, dayNumber);
-            const isDisabled =
-              Boolean(minDate && iso < minDate) ||
-              Boolean(maxDate && iso > maxDate);
-            const isSelected = iso === value;
-            const isToday = iso === todayIso;
             const weekday = (firstWeekday + dayNumber - 1) % 7;
             const isWeekend = weekday === 0 || weekday === 6;
+            const isDisabled =
+              Boolean(minDate && iso < minDate) ||
+              Boolean(maxDate && iso > maxDate) ||
+              Boolean(disabledDaysOfWeek?.includes(weekday));
+            const isSelected = iso === value;
+            const isToday = iso === todayIso;
 
             return (
               <button
@@ -373,7 +376,8 @@ export function DatePicker({
         {(() => {
           const isTodayAllowed =
             !(minDate && todayIso < minDate) &&
-            !(maxDate && todayIso > maxDate);
+            !(maxDate && todayIso > maxDate) &&
+            !disabledDaysOfWeek?.includes(today.getDay());
           const showClear = clearable && Boolean(value);
           if (!isTodayAllowed && !showClear) return null;
 

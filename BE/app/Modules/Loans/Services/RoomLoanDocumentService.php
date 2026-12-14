@@ -28,6 +28,8 @@ class RoomLoanDocumentService
         'application/pdf',
         'image/jpeg',
         'image/png',
+        'application/zip',
+        'application/x-zip-compressed',
     ];
 
     /**
@@ -38,8 +40,8 @@ class RoomLoanDocumentService
         return [
             'file',
             'max:'.self::MAX_SIZE_KB,
-            'mimetypes:application/pdf,image/jpeg,image/png',
-            'mimes:pdf,jpg,jpeg,png',
+            'mimetypes:application/pdf,image/jpeg,image/png,application/zip,application/x-zip-compressed',
+            'mimes:pdf,jpg,jpeg,png,zip',
             static function (string $attribute, mixed $value, Closure $fail): void {
                 if (! $value instanceof UploadedFile) {
                     return;
@@ -47,7 +49,7 @@ class RoomLoanDocumentService
 
                 $detectedMime = self::detectRealMime($value);
                 if (! in_array($detectedMime, self::ALLOWED_MIMES, true)) {
-                    $fail('Isi file tidak sesuai dengan format PDF, JPG, atau PNG yang valid.');
+                    $fail('Isi file tidak sesuai dengan format PDF, JPG, PNG, atau ZIP yang valid.');
                 }
             },
         ];

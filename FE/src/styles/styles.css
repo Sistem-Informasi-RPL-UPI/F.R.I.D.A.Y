@@ -10,7 +10,6 @@
 @import './theme.css';
 
 @layer base {
-
   *,
   *::before,
   *::after {
@@ -95,7 +94,6 @@
 }
 
 @layer components {
-
   /* 04. Grid System */
   .ds-container {
     max-width: var(--container-max);
@@ -126,7 +124,6 @@
   }
 
   @media (max-width: 768px) {
-
     .ds-col-6,
     .ds-col-4,
     .ds-col-3 {
@@ -344,9 +341,11 @@
 
   .ds-time-picker__trigger:hover:not(:disabled) {
     border-color: var(--color-primary);
-    background-color: color-mix(in srgb,
-        var(--color-primary-tint) 45%,
-        var(--color-surface));
+    background-color: color-mix(
+      in srgb,
+      var(--color-primary-tint) 45%,
+      var(--color-surface)
+    );
   }
 
   .ds-time-picker__trigger:disabled {
@@ -1363,7 +1362,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-
   *,
   *::before,
   *::after {
@@ -1708,16 +1706,20 @@
 
 .mhs-sidebar__active-indicator::before {
   top: -26px;
-  background: radial-gradient(circle at 0 0,
-      transparent 25.5px,
-      var(--color-neutral) 26px);
+  background: radial-gradient(
+    circle at 0 0,
+    transparent 25.5px,
+    var(--color-neutral) 26px
+  );
 }
 
 .mhs-sidebar__active-indicator::after {
   bottom: -26px;
-  background: radial-gradient(circle at 0 100%,
-      transparent 25.5px,
-      var(--color-neutral) 26px);
+  background: radial-gradient(
+    circle at 0 100%,
+    transparent 25.5px,
+    var(--color-neutral) 26px
+  );
 }
 
 .mhs-sidebar__nav-item {
@@ -1790,16 +1792,20 @@
 
 .mhs-sidebar__nav-item--active::before {
   top: -26px;
-  background: radial-gradient(circle at 0 0,
-      transparent 25.5px,
-      var(--color-neutral) 26px);
+  background: radial-gradient(
+    circle at 0 0,
+    transparent 25.5px,
+    var(--color-neutral) 26px
+  );
 }
 
 .mhs-sidebar__nav-item--active::after {
   bottom: -26px;
-  background: radial-gradient(circle at 0 100%,
-      transparent 25.5px,
-      var(--color-neutral) 26px);
+  background: radial-gradient(
+    circle at 0 100%,
+    transparent 25.5px,
+    var(--color-neutral) 26px
+  );
 }
 
 .mhs-sidebar__nav-icon {
@@ -2272,9 +2278,11 @@
 
 /* Hero / Welcome Banner */
 .mhs-hero {
-  background: linear-gradient(135deg,
-      var(--color-primary) 0%,
-      var(--color-primary-hover) 100%);
+  background: linear-gradient(
+    135deg,
+    var(--color-primary) 0%,
+    var(--color-primary-hover) 100%
+  );
   border-radius: var(--radius-xl);
   padding: var(--space-8) 36px;
   color: var(--color-ink-inverse);
@@ -2393,6 +2401,17 @@
   pointer-events: none;
 }
 
+.mhs-dashboard--pj {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.mhs-dashboard--pj .mhs-hero,
+.mhs-dashboard--pj .mhs-quick-access {
+  margin-bottom: 0;
+}
+
 /* Akses Cepat */
 .mhs-quick-access {
   background: var(--color-surface);
@@ -2405,6 +2424,41 @@
   align-items: center;
   margin-bottom: var(--space-6);
   box-shadow: var(--shadow-xs);
+}
+
+.mhs-quick-access--pj {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-4);
+  border-radius: var(--radius-lg);
+  padding: var(--space-6);
+}
+
+.mhs-quick-access--pj .mhs-quick-access__heading {
+  font-family: var(--font-heading);
+  font-size: var(--text-h5-size);
+  line-height: var(--text-h5-lh);
+  letter-spacing: -0.015em;
+}
+
+.mhs-quick-access--pj .mhs-quick-access__desc {
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--color-ink-secondary);
+}
+
+.mhs-quick-access--pj .mhs-quick-access__cards {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.mhs-quick-access--pj .mhs-action-card {
+  border-radius: var(--radius-md);
+}
+
+.mhs-quick-access--pj .mhs-action-card__title {
+  font-family: var(--font-heading);
+  font-size: 0.95rem;
 }
 
 .mhs-quick-access__tag {
@@ -2843,6 +2897,10 @@
   }
 
   .mhs-quick-access {
+    grid-template-columns: 1fr;
+  }
+
+  .mhs-quick-access--pj .mhs-quick-access__cards {
     grid-template-columns: 1fr;
   }
 
@@ -3750,7 +3808,7 @@
   background-color: var(--color-primary-soft);
 }
 
-.mhs-basket-upload__input:focus-visible+.mhs-basket-upload__dropzone {
+.mhs-basket-upload__input:focus-visible + .mhs-basket-upload__dropzone {
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
 }
@@ -3802,7 +3860,7 @@
   min-width: 0;
 }
 
-.mhs-basket-upload__file-info>div {
+.mhs-basket-upload__file-info > div {
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -4645,7 +4703,6 @@
 }
 
 @keyframes mhs-activity-pulse {
-
   0%,
   100% {
     opacity: 1;
@@ -4714,13 +4771,17 @@
   inset: 0;
   z-index: -1;
   background:
-    radial-gradient(120% 90% at 90% -10%,
+    radial-gradient(
+      120% 90% at 90% -10%,
       rgba(59, 130, 246, 0.28) 0%,
-      transparent 55%),
-    linear-gradient(105deg,
+      transparent 55%
+    ),
+    linear-gradient(
+      105deg,
       rgba(3, 20, 52, 0.78) 0%,
       rgba(4, 32, 82, 0.5) 45%,
-      rgba(4, 32, 82, 0.12) 100%),
+      rgba(4, 32, 82, 0.12) 100%
+    ),
     linear-gradient(180deg, rgba(3, 20, 52, 0.08), rgba(3, 20, 52, 0.45));
 }
 
@@ -5269,10 +5330,12 @@
 
   .login-shell__scrim {
     background:
-      linear-gradient(180deg,
+      linear-gradient(
+        180deg,
         rgba(3, 20, 52, 0.72) 0%,
         rgba(3, 20, 52, 0.5) 40%,
-        rgba(3, 20, 52, 0.72) 100%),
+        rgba(3, 20, 52, 0.72) 100%
+      ),
       linear-gradient(105deg, rgba(4, 32, 82, 0.45), rgba(4, 32, 82, 0.2));
   }
 
@@ -5322,7 +5385,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-
   .login-submit,
   .login-submit svg,
   .login-google,
@@ -5532,7 +5594,7 @@
   background-color: var(--color-surface-muted);
 }
 
-.admin-loan-detail__doc>div:nth-child(2) {
+.admin-loan-detail__doc > div:nth-child(2) {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
@@ -5626,6 +5688,7 @@
 
 .ds-kbk-matrix-wrap {
   max-height: 560px;
+  overflow: auto;
 }
 
 .ds-matrix-table--kbk {
@@ -5712,10 +5775,12 @@
 
 .ds-admin-layout .mhs-main-area {
   background:
-    radial-gradient(ellipse 52% 38% at 62% -4%,
+    radial-gradient(
+      ellipse 52% 38% at 62% -4%,
       rgba(199, 214, 255, 0.45) 0%,
       rgba(226, 235, 255, 0.18) 48%,
-      transparent 76%),
+      transparent 76%
+    ),
     var(--color-neutral);
 }
 
@@ -6631,8 +6696,10 @@
 
 .kd-form-grid {
   display: grid;
-  grid-template-columns:
-    minmax(0, 1.05fr) minmax(0, 1.2fr) minmax(0, 1.05fr) auto;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.2fr) minmax(
+      0,
+      1.05fr
+    ) auto;
   gap: 16px;
   align-items: end;
 }
@@ -6986,7 +7053,6 @@
 }
 
 @media (max-width: 768px) {
-
   .kd-kpi-grid,
   .kd-form-grid {
     grid-template-columns: 1fr;

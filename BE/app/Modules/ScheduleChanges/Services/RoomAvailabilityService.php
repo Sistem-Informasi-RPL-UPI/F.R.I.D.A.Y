@@ -167,6 +167,8 @@ class RoomAvailabilityService
         CarbonInterface|string $date,
         ?int $ignoreScheduleChangeId = null,
         ?int $ignoreRoomLoanId = null,
+        ?int $ignoreScheduleEntryId = null,
+        bool $includeOrganizationLoans = true,
     ): array {
         $dateObj = $date instanceof CarbonInterface ? $date->copy()->startOfDay() : Carbon::parse($date)->startOfDay();
         $dateString = $dateObj->toDateString();
@@ -197,6 +199,10 @@ class RoomAvailabilityService
                 ->map(fn (Collection $group): ScheduleChange => $group->first());
 
             foreach ($entries as $entry) {
+                if ($ignoreScheduleEntryId !== null && $entry->id === $ignoreScheduleEntryId) {
+                    continue;
+                }
+
                 /** @var ScheduleChange|null $effectivePermanent */
                 $effectivePermanent = $effectivePermanentByEntry->get($entry->id);
 
@@ -233,6 +239,7 @@ class RoomAvailabilityService
                 fn (ScheduleChange $c): bool => $c->change_type === ScheduleChange::TYPE_PERMANENT
                     && $c->status === ScheduleChange::STATUS_APPROVED
                     && $c->is_merge_request
+                    && ($ignoreScheduleEntryId === null || $c->schedule_entry_id !== $ignoreScheduleEntryId)
                     && $c->target_room_id === $room->id
                     && $c->target_day_of_week === $dayOfWeek
                     && $c->effective_from !== null
@@ -248,6 +255,7 @@ class RoomAvailabilityService
                 fn (ScheduleChange $c): bool => $c->change_type === ScheduleChange::TYPE_PERMANENT
                     && $c->status === ScheduleChange::STATUS_PENDING
                     && ! $c->is_merge_request
+                    && ($ignoreScheduleEntryId === null || $c->schedule_entry_id !== $ignoreScheduleEntryId)
                     && $c->target_room_id === $room->id
                     && $c->target_day_of_week === $dayOfWeek,
             );
@@ -286,8 +294,10 @@ class RoomAvailabilityService
             $blocks = array_merge($blocks, $this->loadPenjadwalanBlocksForRoomAndDay($room, $dayOfWeek));
         }
 
-        foreach ($this->loadHoldingRoomLoansForDate($room->id, $dateString, $ignoreRoomLoanId) as $roomLoan) {
-            $blocks[] = $this->buildOrganizationLoanBlock($roomLoan, $dateString);
+        if ($includeOrganizationLoans) {
+            foreach ($this->loadHoldingRoomLoansForDate($room->id, $dateString, $ignoreRoomLoanId) as $roomLoan) {
+                $blocks[] = $this->buildOrganizationLoanBlock($roomLoan, $dateString);
+            }
         }
 
         return $this->formatRoomAvailabilityResponse(
@@ -312,6 +322,8 @@ class RoomAvailabilityService
         ?CarbonInterface $referenceDate = null,
         ?int $ignoreScheduleChangeId = null,
         ?int $ignoreRoomLoanId = null,
+        ?int $ignoreScheduleEntryId = null,
+        bool $includeOrganizationLoans = true,
     ): array {
         $refDate = ($referenceDate ?? now())->copy()->startOfDay();
         $refDateString = $refDate->toDateString();
@@ -340,6 +352,10 @@ class RoomAvailabilityService
                 ->map(fn (Collection $group): ScheduleChange => $group->first());
 
             foreach ($entries as $entry) {
+                if ($ignoreScheduleEntryId !== null && $entry->id === $ignoreScheduleEntryId) {
+                    continue;
+                }
+
                 /** @var ScheduleChange|null $effectivePermanent */
                 $effectivePermanent = $effectivePermanentByEntry->get($entry->id);
 
@@ -376,6 +392,7 @@ class RoomAvailabilityService
                 fn (ScheduleChange $c): bool => $c->change_type === ScheduleChange::TYPE_PERMANENT
                     && $c->status === ScheduleChange::STATUS_APPROVED
                     && $c->is_merge_request
+                    && ($ignoreScheduleEntryId === null || $c->schedule_entry_id !== $ignoreScheduleEntryId)
                     && $c->target_room_id === $room->id
                     && $c->target_day_of_week === $dayOfWeek
                     && ($c->effective_from === null || $c->effective_from->toDateString() <= $refDateString)
@@ -390,6 +407,7 @@ class RoomAvailabilityService
                 fn (ScheduleChange $c): bool => $c->change_type === ScheduleChange::TYPE_PERMANENT
                     && $c->status === ScheduleChange::STATUS_PENDING
                     && ! $c->is_merge_request
+                    && ($ignoreScheduleEntryId === null || $c->schedule_entry_id !== $ignoreScheduleEntryId)
                     && $c->target_room_id === $room->id
                     && $c->target_day_of_week === $dayOfWeek,
             );
@@ -420,10 +438,12 @@ class RoomAvailabilityService
             $blocks = array_merge($blocks, $this->loadPenjadwalanBlocksForRoomAndDay($room, $dayOfWeek));
         }
 
-        foreach ($this->loadUpcomingHoldingRoomLoans($room->id, $refDateString, $ignoreRoomLoanId) as $roomLoan) {
-            foreach ($roomLoan->bookingDateStrings() as $loanDate) {
-                if ($loanDate >= $refDateString && Carbon::parse($loanDate)->dayOfWeekIso === $dayOfWeek) {
-                    $blocks[] = $this->buildOrganizationLoanBlock($roomLoan, $loanDate);
+        if ($includeOrganizationLoans) {
+            foreach ($this->loadUpcomingHoldingRoomLoans($room->id, $refDateString, $ignoreRoomLoanId) as $roomLoan) {
+                foreach ($roomLoan->bookingDateStrings() as $loanDate) {
+                    if ($loanDate >= $refDateString && Carbon::parse($loanDate)->dayOfWeekIso === $dayOfWeek) {
+                        $blocks[] = $this->buildOrganizationLoanBlock($roomLoan, $loanDate);
+                    }
                 }
             }
         }
@@ -453,10 +473,12 @@ class RoomAvailabilityService
         string $endTime,
         ?int $ignoreScheduleChangeId = null,
         ?CarbonInterface $referenceDate = null,
+        ?int $ignoreScheduleEntryId = null,
+        bool $includeOrganizationLoans = true,
     ): array {
         $schedule = $changeType === ScheduleChange::TYPE_TEMPORARY && $targetDate !== null
-            ? $this->getRoomScheduleForDate($room, $targetDate, $ignoreScheduleChangeId)
-            : $this->getRoomScheduleForDayOfWeek($room, $targetDayOfWeek, $referenceDate, $ignoreScheduleChangeId);
+            ? $this->getRoomScheduleForDate($room, $targetDate, $ignoreScheduleChangeId, null, $ignoreScheduleEntryId, $includeOrganizationLoans)
+            : $this->getRoomScheduleForDayOfWeek($room, $targetDayOfWeek, $referenceDate, $ignoreScheduleChangeId, null, $ignoreScheduleEntryId, $includeOrganizationLoans);
 
         $conflicts = [];
         foreach ($schedule['blocks'] as $block) {
@@ -468,6 +490,256 @@ class RoomAvailabilityService
         return [
             'has_conflict' => $conflicts !== [],
             'conflicts' => $conflicts,
+        ];
+    }
+
+    /**
+     * Resolve the current effective (room_id, day_of_week, start_time, end_time) for an entry.
+     *
+     * @return array{room_id: int, day_of_week: int, start_time: string, end_time: string}
+     */
+    public function resolveCurrentEffectiveSlot(ScheduleEntry $entry, ?CarbonInterface $referenceDate = null): array
+    {
+        $refDateString = ($referenceDate ?? now())->copy()->toDateString();
+
+        $effectivePermanent = ScheduleChange::query()
+            ->where('schedule_entry_id', $entry->id)
+            ->where('change_type', ScheduleChange::TYPE_PERMANENT)
+            ->where('status', ScheduleChange::STATUS_APPROVED)
+            ->where(function ($q) use ($refDateString): void {
+                $q->whereNull('effective_from')->orWhereDate('effective_from', '<=', $refDateString);
+            })
+            ->where(function ($q) use ($refDateString): void {
+                $q->whereNull('effective_until')->orWhereDate('effective_until', '>=', $refDateString);
+            })
+            ->orderByDesc('effective_from')
+            ->orderByDesc('id')
+            ->first();
+
+        if ($effectivePermanent !== null) {
+            return [
+                'room_id' => (int) $effectivePermanent->target_room_id,
+                'day_of_week' => (int) $effectivePermanent->target_day_of_week,
+                'start_time' => $this->normalizeTime((string) $effectivePermanent->target_start_time),
+                'end_time' => $this->normalizeTime((string) $effectivePermanent->target_end_time),
+            ];
+        }
+
+        $range = $this->resolveEntryTimeRange($entry);
+
+        return [
+            'room_id' => (int) $entry->room_id,
+            'day_of_week' => (int) $entry->day_of_week,
+            'start_time' => $range['start_time'],
+            'end_time' => $range['end_time'],
+        ];
+    }
+
+    /**
+     * Detect lecturer or student-class schedule conflicts across all rooms at the target time.
+     *
+     * @return array{
+     *     has_conflict: bool,
+     *     class_conflict: array<string, mixed>|null,
+     *     lecturer_conflict: array<string, mixed>|null
+     * }
+     */
+    public function checkParticipantConflicts(
+        ScheduleEntry $entry,
+        string $changeType,
+        ?CarbonInterface $targetDate,
+        int $targetDayOfWeek,
+        string $startTime,
+        string $endTime,
+        ?int $ignoreScheduleChangeId = null,
+        ?int $mergeTargetEntryId = null,
+        ?CarbonInterface $referenceDate = null,
+    ): array {
+        $req = $entry->requirement;
+        if ($req === null) {
+            return ['has_conflict' => false, 'class_conflict' => null, 'lecturer_conflict' => null];
+        }
+
+        $guestClassId = (int) $req->student_class_id;
+        $guestLecturerId = (int) $req->lecturer_id;
+
+        $approvedRun = $this->resolveApprovedRun($changeType === ScheduleChange::TYPE_TEMPORARY ? $targetDate : null, $req->academic_period_id);
+        if ($approvedRun === null) {
+            return ['has_conflict' => false, 'class_conflict' => null, 'lecturer_conflict' => null];
+        }
+
+        $entries = $this->loadApprovedRunEntries($approvedRun);
+        $changes = $this->loadRunScheduleChanges($entries->pluck('id'), $ignoreScheduleChangeId);
+        $timeSlotsByDay = $this->loadActiveTimeSlotsByDay();
+
+        $refDateString = ($changeType === ScheduleChange::TYPE_TEMPORARY && $targetDate !== null
+            ? $targetDate
+            : ($referenceDate ?? now())
+        )->copy()->toDateString();
+
+        $effectivePermanentByEntry = $changes
+            ->filter(fn (ScheduleChange $c): bool => $c->change_type === ScheduleChange::TYPE_PERMANENT
+                && $c->status === ScheduleChange::STATUS_APPROVED
+                && ($c->effective_from === null || $c->effective_from->toDateString() <= $refDateString)
+                && ($c->effective_until === null || $c->effective_until->toDateString() >= $refDateString))
+            ->sortByDesc(fn (ScheduleChange $c): string => sprintf('%s-%010d', $c->effective_from?->toDateString() ?? '', $c->id))
+            ->groupBy('schedule_entry_id')
+            ->map(fn (Collection $group): ScheduleChange => $group->first());
+
+        $classConflict = null;
+        $lecturerConflict = null;
+
+        $inspectCandidate = function (
+            int $candidateEntryId,
+            ?int $candidateClassId,
+            ?int $candidateLecturerId,
+            ?string $courseCode,
+            ?string $courseName,
+            ?string $className,
+            ?Room $room,
+            string $blockStart,
+            string $blockEnd,
+        ) use (
+            $entry,
+            $guestClassId,
+            $guestLecturerId,
+            $mergeTargetEntryId,
+            $startTime,
+            $endTime,
+            &$classConflict,
+            &$lecturerConflict,
+        ): void {
+            if ($candidateEntryId === $entry->id) {
+                return;
+            }
+            if (! $this->timesOverlap($startTime, $endTime, $blockStart, $blockEnd)) {
+                return;
+            }
+
+            $roomLabel = $room?->short_code ?? $room?->code ?? '-';
+            $timeLabel = $this->formatShortTime($blockStart).'–'.$this->formatShortTime($blockEnd);
+
+            if ($classConflict === null && $candidateClassId !== null && $candidateClassId === $guestClassId) {
+                $classConflict = [
+                    'schedule_entry_id' => $candidateEntryId,
+                    'course_code' => $courseCode ?? '-',
+                    'course_name' => $courseName ?? '-',
+                    'class_name' => $className ?? '-',
+                    'room_code' => $roomLabel,
+                    'time_range' => $timeLabel,
+                ];
+            }
+
+            $isMergeHost = $mergeTargetEntryId !== null && $candidateEntryId === $mergeTargetEntryId;
+            if (! $isMergeHost && $lecturerConflict === null && $candidateLecturerId !== null && $candidateLecturerId === $guestLecturerId) {
+                $lecturerConflict = [
+                    'schedule_entry_id' => $candidateEntryId,
+                    'course_code' => $courseCode ?? '-',
+                    'course_name' => $courseName ?? '-',
+                    'class_name' => $className ?? '-',
+                    'room_code' => $roomLabel,
+                    'time_range' => $timeLabel,
+                ];
+            }
+        };
+
+        // Track entries overridden by an approved temporary move on the specific target date
+        $tempMovedEntryIdsOnDate = $changeType === ScheduleChange::TYPE_TEMPORARY && $targetDate !== null
+            ? $changes
+                ->filter(fn (ScheduleChange $c): bool => $c->change_type === ScheduleChange::TYPE_TEMPORARY
+                    && $c->status === ScheduleChange::STATUS_APPROVED
+                    && $c->target_date?->toDateString() === $refDateString)
+                ->pluck('schedule_entry_id')
+                ->all()
+            : [];
+
+        foreach ($entries as $otherEntry) {
+            if ($otherEntry->id === $entry->id) {
+                continue;
+            }
+
+            // On a specific date, if an approved temporary move already relocated this entry, evaluate its temporary slot below
+            if (in_array($otherEntry->id, $tempMovedEntryIdsOnDate, true)) {
+                continue;
+            }
+
+            /** @var ScheduleChange|null $effectivePerm */
+            $effectivePerm = $effectivePermanentByEntry->get($otherEntry->id);
+            if ($effectivePerm !== null) {
+                $candDay = (int) $effectivePerm->target_day_of_week;
+                $candStart = $this->normalizeTime((string) $effectivePerm->target_start_time);
+                $candEnd = $this->normalizeTime((string) $effectivePerm->target_end_time);
+                $candRoom = $effectivePerm->targetRoom;
+            } else {
+                $range = $this->resolveEntryTimeRange($otherEntry, $timeSlotsByDay);
+                $candDay = (int) $otherEntry->day_of_week;
+                $candStart = $range['start_time'];
+                $candEnd = $range['end_time'];
+                $candRoom = $otherEntry->room;
+            }
+
+            if ($candDay !== $targetDayOfWeek) {
+                continue;
+            }
+
+            $otherReq = $otherEntry->requirement;
+            $inspectCandidate(
+                candidateEntryId: $otherEntry->id,
+                candidateClassId: $otherReq?->student_class_id,
+                candidateLecturerId: $otherReq?->lecturer_id,
+                courseCode: $otherReq?->course?->code,
+                courseName: $otherReq?->course?->name,
+                className: $otherReq?->studentClass?->name,
+                room: $candRoom,
+                blockStart: $candStart,
+                blockEnd: $candEnd,
+            );
+        }
+
+        // Also check pending permanent & matching temporary changes (approved or pending) across all rooms
+        foreach ($changes as $otherChange) {
+            if ($otherChange->schedule_entry_id === $entry->id) {
+                continue;
+            }
+
+            if ($otherChange->change_type === ScheduleChange::TYPE_PERMANENT) {
+                if ($otherChange->status !== ScheduleChange::STATUS_PENDING || (int) $otherChange->target_day_of_week !== $targetDayOfWeek) {
+                    continue;
+                }
+            } else {
+                if ($changeType === ScheduleChange::TYPE_TEMPORARY && $targetDate !== null) {
+                    if ($otherChange->target_date?->toDateString() !== $refDateString) {
+                        continue;
+                    }
+                } else {
+                    if (
+                        (int) $otherChange->target_day_of_week !== $targetDayOfWeek
+                        || $otherChange->target_date === null
+                        || $otherChange->target_date->toDateString() < $refDateString
+                    ) {
+                        continue;
+                    }
+                }
+            }
+
+            $otherReq = $otherChange->scheduleRequirement;
+            $inspectCandidate(
+                candidateEntryId: $otherChange->schedule_entry_id,
+                candidateClassId: $otherReq?->student_class_id,
+                candidateLecturerId: $otherReq?->lecturer_id,
+                courseCode: $otherReq?->course?->code,
+                courseName: $otherReq?->course?->name,
+                className: $otherReq?->studentClass?->name,
+                room: $otherChange->targetRoom,
+                blockStart: $this->normalizeTime((string) $otherChange->target_start_time),
+                blockEnd: $this->normalizeTime((string) $otherChange->target_end_time),
+            );
+        }
+
+        return [
+            'has_conflict' => $classConflict !== null || $lecturerConflict !== null,
+            'class_conflict' => $classConflict,
+            'lecturer_conflict' => $lecturerConflict,
         ];
     }
 
@@ -610,7 +882,7 @@ class RoomAvailabilityService
                 'day_name' => self::DAY_NAMES[$effectivePermanent->target_day_of_week] ?? (string) $effectivePermanent->target_day_of_week,
                 'start_time' => $this->formatShortTime($effectivePermanent->target_start_time),
                 'end_time' => $this->formatShortTime($effectivePermanent->target_end_time),
-                'duration_slots' => null,
+                'duration_slots' => $entry->duration_slots,
             ] : $originalSlot;
 
             $activeChanges = $entryChanges
@@ -730,7 +1002,16 @@ class RoomAvailabilityService
                 'targetRoom.building',
             ])
             ->whereIn('schedule_entry_id', $entryIds)
-            ->whereIn('status', [ScheduleChange::STATUS_APPROVED, ScheduleChange::STATUS_PENDING])
+            ->where(function ($query): void {
+                $query->where('status', ScheduleChange::STATUS_APPROVED)
+                    ->orWhere(function ($pendingQuery): void {
+                        $pendingQuery->where('status', ScheduleChange::STATUS_PENDING)
+                            ->where(function ($expQuery): void {
+                                $expQuery->whereNull('expires_at')
+                                    ->orWhere('expires_at', '>', now());
+                            });
+                    });
+            })
             ->when(
                 $ignoreScheduleChangeId !== null,
                 fn ($query) => $query->whereKeyNot($ignoreScheduleChangeId),

@@ -5,12 +5,16 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
+  ArrowRightLeft,
+  BookOpen,
   Check,
   CheckCircle2,
   Clock,
-  GitMerge,
+  GraduationCap,
   Loader2,
   Lock,
+  MapPin,
+  User,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useMemo, useState } from 'react';
@@ -27,7 +31,7 @@ import {
   type BookableBuildingId,
   type BookableRoom,
 } from '../../../shared/campus-map';
-import { useJadwalStore } from '../../../shared/jadwal';
+import { useJadwalStore, useOptionalJadwalStore } from '../../../shared/jadwal';
 import {
   Alert,
   Badge,
@@ -54,10 +58,8 @@ import {
   fetchMySchedules,
   fetchRoomAvailability,
   PJ_QUERY_KEYS,
-  submitMergeRequest,
   submitScheduleChange,
   type AvailabilityTimeSlot,
-  type MergeCandidate,
   type MyEffectiveScheduleItem,
   type RoomAvailabilityResponse,
   type RoomScheduleBlock,
@@ -82,7 +84,6 @@ export interface PjScheduleChangeFormRouteState {
   room: BookableRoom;
   targetDate: string;
   initialSlotId?: number | null;
-  initialMergeBlock?: RoomScheduleBlock | null;
 }
 
 const MINUTES_PER_SKS = 50;
@@ -103,6 +104,45 @@ function addMinutesToHhmm(hhmm: string, minsToAdd: number): string {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
+function getActiveBreakWindow(timeSlots: readonly AvailabilityTimeSlot[]): {
+  start: string;
+  end: string;
+} {
+  const breakSlot = timeSlots.find((s) => s.is_break);
+  if (breakSlot) {
+    return {
+      start: breakSlot.start_time.slice(0, 5),
+      end: breakSlot.end_time.slice(0, 5),
+    };
+  }
+  return { start: '12:00', end: '13:00' };
+}
+
+function computeManualEndTime(
+  startHhmm: string,
+  requiredMinutes: number,
+  skipBreak: boolean,
+  timeSlots: readonly AvailabilityTimeSlot[],
+): string {
+  if (!/^\d{2}:\d{2}$/.test(startHhmm)) {
+    return addMinutesToHhmm('07:00', requiredMinutes);
+  }
+  const startMin = timeToMinutes(startHhmm);
+  let endMin = startMin + requiredMinutes;
+  if (skipBreak) {
+    const bw = getActiveBreakWindow(timeSlots);
+    const bStart = timeToMinutes(bw.start);
+    const bEnd = timeToMinutes(bw.end);
+    if (startMin < bEnd && endMin > Math.max(startMin, bStart)) {
+      endMin += bEnd - Math.max(startMin, bStart);
+    }
+  }
+  const clamped = Math.min(23 * 60 + 59, endMin);
+  const h = Math.floor(clamped / 60);
+  const m = clamped % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
 function pickConsecutiveFreeOrders(
   slots: readonly AvailabilityTimeSlot[],
   blocks: readonly RoomScheduleBlock[],
@@ -114,7 +154,7 @@ function pickConsecutiveFreeOrders(
   const collected: number[] = [];
   for (let i = startIdx; i < slots.length && collected.length < count; i++) {
     const slot = slots[i];
-    if (slot.is_break) break;
+    if (slot.is_break) continue;
     const occupied =
       findBlockConflicts(slot.start_time, slot.end_time, blocks).length > 0;
     if (occupied) break;
@@ -146,27 +186,6 @@ function findFirstConsecutiveFreeWindow(
       findBlockConflicts(s.start_time, s.end_time, blocks).length === 0,
   );
   return firstFree ? [firstFree.slot_order] : [];
-}
-
-function buildMergeCandidateFromBlock(
-  block: RoomScheduleBlock,
-  scheduleItem: MyEffectiveScheduleItem,
-  roomCapacity: number,
-): MergeCandidate {
-  const guestCount = scheduleItem.student_class?.student_count ?? 0;
-  return {
-    host_schedule_entry_id: block.schedule_entry_id ?? 0,
-    host_schedule_change_id: block.schedule_change_id,
-    host_class_name: block.student_class?.name ?? null,
-    course_code: block.course?.code ?? null,
-    course_name: block.course?.name ?? null,
-    lecturer_name: block.lecturer?.name ?? null,
-    lecturer_nip: block.lecturer?.nip ?? null,
-    combined_student_count: block.total_student_count + guestCount,
-    room_capacity: roomCapacity,
-    has_host_pj: true,
-    host_pj_name: null,
-  };
 }
 
 export function PjScheduleChangeFormPage() {
@@ -354,8 +373,9 @@ function PjScheduleChangeFormInner({
   onBackToStep,
   onSuccess,
 }: InnerProps) {
-  const { room, initialSlotId = null, initialMergeBlock = null } = routeState;
+  const { room, initialSlotId = null } = routeState;
   const { scheduledCourses } = useJadwalStore();
+  const jadwalStore = useOptionalJadwalStore();
   const initialDate = routeState.targetDate || getTodayIsoDate();
   const initialDayRaw = formatIsoDateToDayOfWeek(initialDate);
   const initialDay =
@@ -381,16 +401,6 @@ function PjScheduleChangeFormInner({
 
   const [slotError, setSlotError] = useState<string | null>(null);
   const [serverError, setServerError] = useState<string | null>(null);
-  const [mergeOffer, setMergeOffer] = useState<MergeCandidate | null>(() =>
-    initialMergeBlock
-      ? buildMergeCandidateFromBlock(
-          initialMergeBlock,
-          scheduleItem,
-          room.capacity,
-        )
-      : null,
-  );
-  const [isSubmittingMerge, setIsSubmittingMerge] = useState(false);
   const [pendingBreakSubmit, setPendingBreakSubmit] =
     useState<ScheduleChangeFormValues | null>(null);
 
@@ -408,12 +418,11 @@ function PjScheduleChangeFormInner({
       target_day_of_week: initialDay,
       time_input_mode: 'slot',
       time_slot_ids: initialSlotId ? [initialSlotId] : [],
-      target_start_time: initialMergeBlock?.start_time ?? '07:00',
-      target_end_time:
-        initialMergeBlock?.end_time ??
-        addMinutesToHhmm('07:00', requiredMinutes),
+      target_start_time: '07:00',
+      target_end_time: addMinutesToHhmm('07:00', requiredMinutes),
       reason: '',
       notes: '',
+      skip_break: false,
     },
   });
 
@@ -424,8 +433,7 @@ function PjScheduleChangeFormInner({
   const timeInputMode = useWatch({ control, name: 'time_input_mode' });
   const startTimeValue = useWatch({ control, name: 'target_start_time' });
   const endTimeValue = useWatch({ control, name: 'target_end_time' });
-  const reasonValue = useWatch({ control, name: 'reason' }) ?? '';
-  const notesValue = useWatch({ control, name: 'notes' }) ?? '';
+  const skipBreak = Boolean(useWatch({ control, name: 'skip_break' }));
 
   const availabilityQuery = useQuery<RoomAvailabilityResponse>({
     queryKey: PJ_QUERY_KEYS.roomAvailability(
@@ -496,16 +504,6 @@ function PjScheduleChangeFormInner({
         .map((slot) => slot.id);
     }
 
-    if (initialMergeBlock) {
-      return selectableSlots
-        .filter(
-          (slot) =>
-            slot.start_time >= initialMergeBlock.start_time &&
-            slot.end_time <= initialMergeBlock.end_time,
-        )
-        .map((slot) => slot.id);
-    }
-
     if (initialSlotId) {
       const startOrder = initialSlotId % 100 || initialSlotId;
       const snapped = pickConsecutiveFreeOrders(
@@ -533,7 +531,6 @@ function PjScheduleChangeFormInner({
     selectableSlots,
     selectedSlotOrders,
     initialSlotId,
-    initialMergeBlock,
     blocks,
     requiredSks,
   ]);
@@ -559,10 +556,31 @@ function PjScheduleChangeFormInner({
     );
   }, [startTimeValue, endTimeValue]);
 
+  const breakOverlap = useMemo(
+    () =>
+      getBreakTimeOverlap(
+        startTimeValue,
+        endTimeValue,
+        availabilityQuery.data?.time_slots ?? [],
+      ),
+    [startTimeValue, endTimeValue, availabilityQuery.data?.time_slots],
+  );
+
+  const effectiveManualMinutes = useMemo(() => {
+    if (skipBreak && breakOverlap.overlaps) {
+      return Math.max(0, manualDurationMinutes - breakOverlap.overlapMinutes);
+    }
+    return manualDurationMinutes;
+  }, [skipBreak, breakOverlap.overlaps, breakOverlap.overlapMinutes, manualDurationMinutes]);
+
   const isDurationMatched =
     timeInputMode === 'slot'
       ? selectedNonBreakCount === requiredSks
-      : manualDurationMinutes === requiredMinutes;
+      : effectiveManualMinutes === requiredMinutes;
+
+  const classStudentCount = scheduleItem.student_class?.student_count ?? 0;
+  const isCapacityExceeded =
+    room.capacity > 0 && classStudentCount > room.capacity;
 
   useEffect(() => {
     if (selectableSlots.length === 0) return;
@@ -571,7 +589,7 @@ function PjScheduleChangeFormInner({
       const derived = deriveTimeRangeFromSlots(
         selectedSlotIds,
         selectableSlots,
-        { allowBreak: true },
+        { allowBreak: true, allowBreakGap: true },
       );
       if (derived.valid) {
         setValue('target_start_time', derived.startTime, {
@@ -592,16 +610,6 @@ function PjScheduleChangeFormInner({
   const dayLabel =
     DAY_OPTIONS.find((d) => d.value === effectiveDayOfWeek)?.label ?? 'Senin';
 
-  const breakOverlap = useMemo(
-    () =>
-      getBreakTimeOverlap(
-        startTimeValue,
-        endTimeValue,
-        availabilityQuery.data?.time_slots ?? [],
-      ),
-    [startTimeValue, endTimeValue, availabilityQuery.data?.time_slots],
-  );
-
   function handleModeSwitch(mode: 'slot' | 'manual') {
     setValue('time_input_mode', mode, { shouldValidate: true });
     setSlotError(null);
@@ -610,7 +618,7 @@ function PjScheduleChangeFormInner({
       const derived = deriveTimeRangeFromSlots(
         selectedSlotIds,
         selectableSlots,
-        { allowBreak: true },
+        { allowBreak: true, allowBreakGap: true },
       );
       if (derived.valid) {
         setValue('target_start_time', derived.startTime, {
@@ -628,6 +636,24 @@ function PjScheduleChangeFormInner({
         .filter((s) => selectedSlotIds.includes(s.id))
         .map((s) => s.slot_order);
 
+    const isAdjacentSkippingBreak = (order: number, current: number[]): boolean => {
+      if (current.length === 0) return false;
+      const minOrder = Math.min(...current);
+      const maxOrder = Math.max(...current);
+      if (order === minOrder - 1 || order === maxOrder + 1) return true;
+      const startGap = order < minOrder ? order + 1 : maxOrder + 1;
+      const endGap = order < minOrder ? minOrder - 1 : order - 1;
+      if (startGap > endGap) return false;
+      const gapSlots = selectableSlots.filter(
+        (s) => s.slot_order >= startGap && s.slot_order <= endGap,
+      );
+      return (
+        gapSlots.length === endGap - startGap + 1 &&
+        gapSlots.length > 0 &&
+        gapSlots.every((s) => s.is_break)
+      );
+    };
+
     let nextOrders: number[];
     if (baseOrders.includes(slotOrder)) {
       nextOrders = baseOrders.filter((order) => order !== slotOrder);
@@ -635,12 +661,11 @@ function PjScheduleChangeFormInner({
       const currentNonBreakCount = selectableSlots.filter(
         (s) => baseOrders.includes(s.slot_order) && !s.is_break,
       ).length;
-      const isAdjacentToCurrent =
-        baseOrders.length > 0 &&
-        (slotOrder === Math.min(...baseOrders) - 1 ||
-          slotOrder === Math.max(...baseOrders) + 1);
 
-      if (currentNonBreakCount >= requiredSks || !isAdjacentToCurrent) {
+      if (
+        currentNonBreakCount >= requiredSks ||
+        !isAdjacentSkippingBreak(slotOrder, baseOrders)
+      ) {
         const snapped = pickConsecutiveFreeOrders(
           selectableSlots,
           blocks,
@@ -670,6 +695,7 @@ function PjScheduleChangeFormInner({
 
     const derived = deriveTimeRangeFromSlots(nextIds, selectableSlots, {
       allowBreak: true,
+      allowBreakGap: true,
     });
     if (!derived.valid) {
       setSlotError(derived.error);
@@ -693,6 +719,38 @@ function PjScheduleChangeFormInner({
     setValue('target_end_time', derived.endTime, { shouldValidate: true });
   }
 
+  function handleSelectSkipBreak(shouldSkip: boolean) {
+    setValue('skip_break', shouldSkip, { shouldValidate: false });
+    if (timeInputMode === 'manual') {
+      if (
+        /^\d{2}:\d{2}$/.test(startTimeValue) &&
+        startTimeValue >= '07:00' &&
+        startTimeValue <= '18:00'
+      ) {
+        setValue(
+          'target_end_time',
+          computeManualEndTime(
+            startTimeValue,
+            requiredMinutes,
+            shouldSkip,
+            selectableSlots,
+          ),
+          { shouldValidate: true },
+        );
+      }
+    } else if (shouldSkip) {
+      // Remove any explicitly selected break block when choosing to skip break
+      const nonBreakIds = selectableSlots
+        .filter((s) => selectedSlotIds.includes(s.id) && !s.is_break)
+        .map((s) => s.id);
+      const nonBreakOrders = selectableSlots
+        .filter((s) => nonBreakIds.includes(s.id))
+        .map((s) => s.slot_order);
+      setSelectedSlotOrders(nonBreakOrders);
+      setValue('time_slot_ids', nonBreakIds, { shouldValidate: true });
+    }
+  }
+
   function buildPayload(
     values: ScheduleChangeFormValues,
   ): SubmitScheduleChangePayload {
@@ -712,20 +770,19 @@ function PjScheduleChangeFormInner({
       target_end_time: values.target_end_time,
       reason: isTemp ? (values.reason?.trim() ?? '') : '',
       notes: values.notes?.trim() ? values.notes.trim() : null,
+      skip_break: Boolean(values.skip_break),
     };
   }
 
   async function executeSubmit(values: ScheduleChangeFormValues) {
     const payload = buildPayload(values);
 
-    if (initialMergeBlock) {
-      await handleMergeSubmit(payload);
-      return;
-    }
-
     try {
       await submitScheduleChange(payload);
-      toast.success('Pengajuan perubahan jadwal berhasil dikirim.');
+      toast.success('Perubahan jadwal berhasil diterapkan.');
+      if (values.change_type === 'permanent') {
+        void jadwalStore?.refreshFromBackend();
+      }
       await onSuccess(
         room,
         values.change_type === 'temporary' ? 'date' : 'day_of_week',
@@ -735,32 +792,28 @@ function PjScheduleChangeFormInner({
       );
     } catch (err) {
       if (err instanceof ApiError) {
-        if (err.status === 409 && err.code === 'merge_available') {
-          const candidate = err.details?.merge_candidate as
-            | MergeCandidate
-            | undefined;
-          if (candidate) {
-            setMergeOffer(candidate);
-          }
-          setServerError(err.message);
-          return;
-        }
         setServerError(err.message);
         toast.error(err.message);
         return;
       }
-      setServerError('Gagal mengirim pengajuan ke server.');
-      toast.error('Gagal mengirim pengajuan ke server.');
+      setServerError('Gagal mengirim perubahan jadwal ke server.');
+      toast.error('Gagal mengirim perubahan jadwal ke server.');
     }
   }
 
   async function onFormSubmit(values: ScheduleChangeFormValues) {
     setServerError(null);
+    if (isCapacityExceeded) {
+      setServerError(
+        `Kapasitas ruangan (${room.capacity} kursi) lebih kecil dari jumlah mahasiswa kelas (${classStudentCount} mhs).`,
+      );
+      return;
+    }
     if (values.time_input_mode === 'slot') {
       const derived = deriveTimeRangeFromSlots(
         selectedSlotIds,
         selectableSlots,
-        { allowBreak: true },
+        { allowBreak: true, allowBreakGap: true },
       );
       if (!derived.valid) {
         setSlotError(derived.error);
@@ -778,6 +831,7 @@ function PjScheduleChangeFormInner({
       values.time_input_mode === 'slot'
         ? deriveTimeRangeFromSlots(selectedSlotIds, selectableSlots, {
             allowBreak: true,
+            allowBreakGap: true,
           })
         : {
             valid: true as const,
@@ -785,7 +839,7 @@ function PjScheduleChangeFormInner({
             endTime: values.target_end_time,
           };
 
-    if (submitRange.valid) {
+    if (submitRange.valid && !values.skip_break) {
       const overlap = getBreakTimeOverlap(
         submitRange.startTime,
         submitRange.endTime,
@@ -800,55 +854,9 @@ function PjScheduleChangeFormInner({
     await executeSubmit(values);
   }
 
-  async function handleMergeSubmit(
-    explicitPayload?: SubmitScheduleChangePayload,
-  ) {
-    if (changeType === 'temporary' && reasonValue.trim().length < 5) {
-      setServerError(
-        'Isi alasan perubahan minimal 5 karakter sebelum mengajukan gabung kelas.',
-      );
-      return;
-    }
-
-    const payload: SubmitScheduleChangePayload = explicitPayload ?? {
-      schedule_entry_id: scheduleItem.schedule_entry_id,
-      change_type: changeType,
-      target_room_id: room.backendRoomId ?? 1,
-      target_date: changeType === 'temporary' ? targetDate : null,
-      target_day_of_week: changeType === 'permanent' ? targetDayOfWeek : null,
-      time_input_mode: timeInputMode,
-      time_slot_ids: timeInputMode === 'slot' ? selectedSlotIds : undefined,
-      target_start_time: startTimeValue,
-      target_end_time: endTimeValue,
-      reason: changeType === 'temporary' ? reasonValue.trim() : '',
-      notes: notesValue.trim() ? notesValue.trim() : null,
-    };
-
-    setIsSubmittingMerge(true);
-    setServerError(null);
-    try {
-      await submitMergeRequest(payload);
-      toast.success('Pengajuan gabung kelas berhasil dikirim.');
-      await onSuccess(
-        room,
-        changeType === 'temporary' ? 'date' : 'day_of_week',
-        changeType === 'temporary' ? targetDate : targetDayOfWeek,
-      );
-    } catch (err) {
-      const msg =
-        err instanceof ApiError
-          ? err.message
-          : 'Gagal mengirim pengajuan gabung kelas.';
-      setServerError(msg);
-      toast.error(msg);
-    } finally {
-      setIsSubmittingMerge(false);
-    }
-  }
-
   return (
     <div className="pj-page">
-      <div className="pj-toolbar-row">
+      <div className="pj-stepper-row">
         <PjRoomBreadcrumb
           activeStep={4}
           canGoStep2={true}
@@ -856,163 +864,122 @@ function PjScheduleChangeFormInner({
           onNavigateStep={onBackToStep}
         />
 
-        <div className="pj-page-header__badges">
-          <Badge tone="primary">
-            {changeType === 'temporary'
-              ? 'Pindah Sementara'
-              : 'Pindah Permanen'}
-          </Badge>
-          <Badge tone="secondary">
-            <span className="pj-mono">{room.shortCode ?? room.code}</span>
-          </Badge>
-          {initialMergeBlock && <Badge tone="accent">Gabung Kelas</Badge>}
+        <div className="pj-form-context-bar">
+          <div className="pj-form-context-bar__left">
+            <span className="pj-form-context-bar__icon" aria-hidden="true">
+              <ArrowRightLeft size={16} />
+            </span>
+            <div className="pj-form-context-bar__text">
+              <span className="pj-form-context-bar__title">
+                Formulir Perubahan Jadwal
+              </span>
+              <span className="pj-form-context-bar__sub">
+                {room.name} (
+                <span className="pj-mono">{room.shortCode ?? room.code}</span>) •
+                Kapasitas {room.capacity} kursi
+              </span>
+            </div>
+          </div>
+          <div className="pj-page-header__badges">
+            <Badge tone={changeType === 'permanent' ? 'primary' : 'accent'}>
+              {changeType === 'temporary'
+                ? 'Pindah Sementara'
+                : 'Pindah Permanen'}
+            </Badge>
+            <Badge tone="secondary">
+              <span className="pj-mono">{room.shortCode ?? room.code}</span>
+            </Badge>
+          </div>
         </div>
       </div>
 
       {/* Data Terkunci / Otomatis */}
-      <div className="pj-locked-box" aria-label="Data jadwal terkunci">
-        <div className="pj-meta-item">
-          <span className="pj-meta-item__label">PJ Mata Kuliah</span>
-          <span className="pj-meta-item__value">{user.name}</span>
-          <span
-            className="pj-mono"
-            style={{ fontSize: '0.8rem', color: 'var(--color-ink-secondary)' }}
-          >
-            {user.nim_nip ?? '-'} • {user.study_program?.code ?? '-'}
+      <section className="pj-locked-box" aria-label="Data jadwal terkunci">
+        <div className="pj-locked-box__head">
+          <span className="pj-locked-box__heading">
+            <Lock size={13} aria-hidden="true" />
+            <span>Ringkasan Jadwal Terkunci</span>
+          </span>
+          <span className="pj-locked-box__sks pj-mono">
+            {requiredSks} SKS ({requiredMinutes} mnt)
           </span>
         </div>
 
-        <div className="pj-meta-item">
-          <span className="pj-meta-item__label">Mata Kuliah &amp; Kelas</span>
-          <span className="pj-meta-item__value">
-            <span className="pj-mono">{scheduleItem.course?.code}</span> —{' '}
-            {scheduleItem.course?.name}
-          </span>
-          <span
-            style={{ fontSize: '0.8rem', color: 'var(--color-ink-secondary)' }}
-          >
-            Kelas {scheduleItem.student_class?.name} (
-            {scheduleItem.student_class?.student_count ?? 0} mhs)
-          </span>
-        </div>
-
-        <div className="pj-meta-item">
-          <span className="pj-meta-item__label">Dosen &amp; NIP</span>
-          <span className="pj-meta-item__value">
-            {scheduleItem.lecturer?.name ?? '-'}
-          </span>
-          <span
-            className="pj-mono"
-            style={{ fontSize: '0.8rem', color: 'var(--color-ink-secondary)' }}
-          >
-            NIP: {scheduleItem.lecturer?.nip ?? '-'}
-          </span>
-        </div>
-
-        <div className="pj-meta-item">
-          <span className="pj-meta-item__label">Slot Asal &amp; Tujuan</span>
-          <span
-            style={{
-              fontSize: '0.8125rem',
-              color: 'var(--color-ink-primary)',
-              fontWeight: 600,
-            }}
-          >
-            Asal:{' '}
-            {scheduleItem.effective_slot.room?.short_code ??
-              scheduleItem.effective_slot.room?.code}
-            , {scheduleItem.effective_slot.day_name}{' '}
-            <span className="pj-mono">
-              {scheduleItem.effective_slot.start_time}–
-              {scheduleItem.effective_slot.end_time}
+        <div className="pj-locked-box__grid">
+          <div className="pj-locked-cell">
+            <span className="pj-locked-cell__label">
+              <User size={12} aria-hidden="true" />
+              <span>PJ Mata Kuliah</span>
             </span>
-          </span>
-          <span
-            style={{
-              fontSize: '0.8125rem',
-              color: 'var(--color-primary)',
-              fontWeight: 600,
-            }}
-          >
-            Tujuan: {room.shortCode ?? room.code} ({room.capacity} kursi) •{' '}
-            {changeType === 'temporary' ? targetDate : `Setiap ${dayLabel}`}
-          </span>
-        </div>
-      </div>
-
-      {serverError && (
-        <Alert tone={mergeOffer ? 'info' : 'danger'}>{serverError}</Alert>
-      )}
-
-      {mergeOffer && (
-        <div
-          data-testid="merge-offer-panel"
-          style={{
-            padding: 'var(--space-4)',
-            borderRadius: 'var(--radius-md)',
-            border: '1px solid var(--color-prodi-pmm-border)',
-            background: 'var(--color-prodi-pmm-soft)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 'var(--space-2)',
-          }}
-        >
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              gap: 'var(--space-2)',
-            }}
-          >
-            <strong>
-              <GitMerge
-                size={16}
-                style={{
-                  display: 'inline',
-                  verticalAlign: '-2px',
-                  marginRight: '6px',
-                }}
-                aria-hidden="true"
-              />
-              Tersedia Opsi Gabung Kelas ({mergeOffer.course_code})
-            </strong>
-            <Badge tone="primary">
-              {mergeOffer.combined_student_count}/{mergeOffer.room_capacity} mhs
-            </Badge>
+            <span className="pj-locked-cell__value">{user.name}</span>
+            <span className="pj-locked-cell__sub pj-mono">
+              {user.nim_nip ?? '-'} • {user.study_program?.code ?? '-'}
+            </span>
           </div>
-          <p
-            style={{
-              margin: 0,
-              fontSize: '0.875rem',
-              color: 'var(--color-ink-secondary)',
-            }}
-          >
-            Kelas penghuni: <strong>{mergeOffer.host_class_name ?? '-'}</strong>{' '}
-            • Dosen: {mergeOffer.lecturer_name ?? '-'} (NIP{' '}
-            {mergeOffer.lecturer_nip ?? '-'}).{' '}
-            {mergeOffer.has_host_pj
-              ? `Persetujuan akan diteruskan ke PJ kelas penghuni${mergeOffer.host_pj_name ? ` (${mergeOffer.host_pj_name})` : ''} lalu admin.`
-              : 'Kelas penghuni belum memiliki PJ aktif sehingga pengajuan langsung ditinjau admin.'}
-          </p>
-          {!initialMergeBlock && (
-            <div>
-              <Button
-                type="button"
-                variant="primary"
-                size="sm"
-                disabled={isSubmittingMerge}
-                onClick={() => void handleMergeSubmit()}
-              >
-                {isSubmittingMerge && (
-                  <Loader2 size={15} className="pj-spin" aria-hidden="true" />
-                )}
-                <span>Ajukan Gabung Kelas</span>
-              </Button>
+
+          <div className="pj-locked-cell">
+            <span className="pj-locked-cell__label">
+              <BookOpen size={12} aria-hidden="true" />
+              <span>Mata Kuliah &amp; Kelas</span>
+            </span>
+            <span className="pj-locked-cell__value">
+              <span className="pj-mono">{scheduleItem.course?.code}</span> —{' '}
+              {scheduleItem.course?.name}
+            </span>
+            <span className="pj-locked-cell__sub">
+              Kelas {scheduleItem.student_class?.name} (
+              {scheduleItem.student_class?.student_count ?? 0} mhs)
+            </span>
+          </div>
+
+          <div className="pj-locked-cell">
+            <span className="pj-locked-cell__label">
+              <GraduationCap size={12} aria-hidden="true" />
+              <span>Dosen &amp; NIP</span>
+            </span>
+            <span className="pj-locked-cell__value">
+              {scheduleItem.lecturer?.name ?? '-'}
+            </span>
+            <span className="pj-locked-cell__sub pj-mono">
+              NIP: {scheduleItem.lecturer?.nip ?? '-'}
+            </span>
+          </div>
+
+          <div className="pj-locked-cell">
+            <span className="pj-locked-cell__label">
+              <MapPin size={12} aria-hidden="true" />
+              <span>Slot Asal &amp; Tujuan</span>
+            </span>
+            <div className="pj-locked-slot-pills">
+              <span className="pj-locked-slot-pill">
+                Asal:{' '}
+                {scheduleItem.effective_slot.room?.short_code ??
+                  scheduleItem.effective_slot.room?.code}
+                , {scheduleItem.effective_slot.day_name}{' '}
+                <span className="pj-mono">
+                  {scheduleItem.effective_slot.start_time}–
+                  {scheduleItem.effective_slot.end_time}
+                </span>
+              </span>
+              <span className="pj-locked-slot-pill pj-locked-slot-pill--target">
+                Tujuan: {room.shortCode ?? room.code} ({room.capacity} kursi) •{' '}
+                {changeType === 'temporary' ? targetDate : `Setiap ${dayLabel}`}
+              </span>
             </div>
-          )}
+          </div>
         </div>
+      </section>
+
+      {isCapacityExceeded && (
+        <Alert tone="danger" role="alert">
+          Kapasitas ruangan tujuan (<strong>{room.capacity} kursi</strong>) lebih
+          kecil dari jumlah mahasiswa kelas (
+          <strong>{classStudentCount} mhs</strong>). Silakan kembali dan pilih
+          ruangan dengan kapasitas yang mencukupi.
+        </Alert>
       )}
+
+      {serverError && <Alert tone="danger">{serverError}</Alert>}
 
       <Card>
         <form
@@ -1078,6 +1045,7 @@ function PjScheduleChangeFormInner({
                       id="pj-form-target-date"
                       value={targetDate}
                       minDate={getTodayIsoDate()}
+                      disabledDaysOfWeek={[0]}
                       hasError={Boolean(errors.target_date)}
                       onChange={(nextDate) =>
                         setValue('target_date', nextDate, {
@@ -1205,7 +1173,7 @@ function PjScheduleChangeFormInner({
                   </span>
                 ) : (
                   <span>
-                    {manualDurationMinutes}/{requiredMinutes} menit
+                    {effectiveManualMinutes}/{requiredMinutes} menit
                   </span>
                 )}
               </Badge>
@@ -1229,7 +1197,6 @@ function PjScheduleChangeFormInner({
                     <div className="pj-slot-picker-grid">
                       {selectableSlots.map((slot) => {
                         const isOccupied =
-                          !initialMergeBlock &&
                           findBlockConflicts(
                             slot.start_time,
                             slot.end_time,
@@ -1327,7 +1294,12 @@ function PjScheduleChangeFormInner({
                               ) {
                                 setValue(
                                   'target_end_time',
-                                  addMinutesToHhmm(nextStart, requiredMinutes),
+                                  computeManualEndTime(
+                                    nextStart,
+                                    requiredMinutes,
+                                    skipBreak,
+                                    selectableSlots,
+                                  ),
                                   { shouldValidate: true },
                                 );
                               }
@@ -1379,11 +1351,78 @@ function PjScheduleChangeFormInner({
             </motion.div>
 
             {breakOverlap.overlaps && (
-              <Alert tone="warning" style={{ marginTop: 'var(--space-3)' }}>
-                Waktu yang dipilih melewati jam istirahat (
-                <strong className="pj-mono">{breakOverlap.breakLabel}</strong>).
-                Anda tetap dapat melanjutkan setelah konfirmasi.
-              </Alert>
+              <div
+                className="pj-break-choice-card"
+                role="region"
+                aria-label="Opsi jam istirahat"
+              >
+                <div className="pj-break-choice-card__head">
+                  <AlertTriangle size={16} aria-hidden="true" />
+                  <span>
+                    Rentang waktu melewati jam istirahat (
+                    <strong className="pj-mono">
+                      {breakOverlap.breakLabel}
+                    </strong>
+                    ). Pilih perlakuan jam istirahat:
+                  </span>
+                </div>
+
+                <div
+                  className="pj-break-choice-grid"
+                  role="radiogroup"
+                  aria-label="Perlakuan jam istirahat"
+                >
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={skipBreak}
+                    className={clsx(
+                      'pj-break-choice-btn',
+                      skipBreak && 'pj-break-choice-btn--active',
+                    )}
+                    onClick={() => handleSelectSkipBreak(true)}
+                  >
+                    <span className="pj-break-choice-btn__top">
+                      <span className="pj-break-choice-btn__title">
+                        Lewati Jam Istirahat (Jeda {breakOverlap.breakLabel})
+                      </span>
+                      <span
+                        className="pj-break-choice-btn__radio"
+                        aria-hidden="true"
+                      />
+                    </span>
+                    <span className="pj-break-choice-btn__desc">
+                      Jam istirahat tidak dihitung SKS; waktu selesai otomatis
+                      menyesuaikan jeda (+{breakOverlap.overlapMinutes} menit).
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={!skipBreak}
+                    className={clsx(
+                      'pj-break-choice-btn',
+                      !skipBreak && 'pj-break-choice-btn--active',
+                    )}
+                    onClick={() => handleSelectSkipBreak(false)}
+                  >
+                    <span className="pj-break-choice-btn__top">
+                      <span className="pj-break-choice-btn__title">
+                        Tetap Pakai Jam Istirahat
+                      </span>
+                      <span
+                        className="pj-break-choice-btn__radio"
+                        aria-hidden="true"
+                      />
+                    </span>
+                    <span className="pj-break-choice-btn__desc">
+                      Kuliah berjalan terus pada {breakOverlap.breakLabel} (perlu
+                      konfirmasi sebelum pengajuan dikirim).
+                    </span>
+                  </button>
+                </div>
+              </div>
             )}
           </div>
 
@@ -1444,14 +1483,12 @@ function PjScheduleChangeFormInner({
               type="submit"
               variant="primary"
               size="md"
-              disabled={isSubmitting || isSubmittingMerge}
+              disabled={isSubmitting || isCapacityExceeded}
             >
-              {(isSubmitting || isSubmittingMerge) && (
+              {isSubmitting && (
                 <Loader2 size={16} className="pj-spin" aria-hidden="true" />
               )}
-              <span>
-                {initialMergeBlock ? 'Ajukan Gabung Kelas' : 'Kirim Pengajuan'}
-              </span>
+              <span>Kirim Pengajuan</span>
             </Button>
           </div>
         </form>
