@@ -62,7 +62,23 @@ return new class extends Migration
         Schema::dropIfExists('audit_logs');
         Schema::dropIfExists('university_domains');
         Schema::dropIfExists('organizations');
-        DB::statement('ALTER TABLE users DROP CHECK users_role_check');
+        if (DB::getDriverName() !== 'sqlite') {
+            $hasRoleCheck = DB::table('information_schema.table_constraints')
+                ->where('constraint_schema', DB::getDatabaseName())
+                ->where('table_name', 'users')
+                ->where('constraint_name', 'users_role_check')
+                ->exists();
+
+            if ($hasRoleCheck) {
+                $versionRow = DB::selectOne('SELECT VERSION() AS version');
+                $isMariaDb = str_contains(strtolower((string) ($versionRow->version ?? '')), 'mariadb');
+                DB::statement(
+                    $isMariaDb
+                        ? 'ALTER TABLE users DROP CONSTRAINT users_role_check'
+                        : 'ALTER TABLE users DROP CHECK users_role_check'
+                );
+            }
+        }
         DB::table('users')->where('role', 'super_admin')->update(['role' => 'admin']);
         DB::table('users')->where('role', 'student')->update(['role' => 'mahasiswa']);
         Schema::table('users', fn (Blueprint $table) => $table->dropColumn('activated_at'));
