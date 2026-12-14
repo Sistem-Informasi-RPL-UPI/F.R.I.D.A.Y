@@ -25,29 +25,21 @@ class UserResource extends JsonResource
 
         $activePjAssignment = null;
         if ($this->relationLoaded('activePjAssignment') && $this->activePjAssignment !== null) {
-            $assignment = $this->activePjAssignment;
-            $requirement = $assignment->relationLoaded('scheduleRequirement') ? $assignment->scheduleRequirement : null;
-            $course = $requirement && $requirement->relationLoaded('course') ? $requirement->course : null;
-            $courseStudyProgram = $course && $course->relationLoaded('studyProgram') ? $course->studyProgram : null;
-            $studentClass = $requirement && $requirement->relationLoaded('studentClass') ? $requirement->studentClass : null;
-            $lecturer = $requirement && $requirement->relationLoaded('lecturer') ? $requirement->lecturer : null;
-            $claimedCourse = $assignment->relationLoaded('mataKuliah') ? $assignment->mataKuliah : null;
+            $activePjAssignment = $this->formatPjAssignment($this->activePjAssignment);
+        }
 
-            $activePjAssignment = [
-                'id' => $assignment->id,
-                'schedule_requirement_id' => $assignment->schedule_requirement_id,
-                'mata_kuliah_id' => $claimedCourse?->id,
-                'status' => $assignment->status,
-                'rejection_reason' => $assignment->rejection_reason,
-                'course_code' => $claimedCourse?->kode ?? $course?->code,
-                'course_name' => $claimedCourse?->nama ?? $course?->name,
-                'class_name' => $claimedCourse?->kelas ?? $studentClass?->name,
-                'prodi' => $claimedCourse?->prodi ?? $courseStudyProgram?->code,
-                'sks' => $claimedCourse?->sks !== null ? (int) $claimedCourse->sks : ($course?->sks !== null ? (int) $course->sks : null),
-                'semester' => $claimedCourse?->semester,
-                'lecturer_name' => $lecturer?->name,
-                'lecturer_nip' => $lecturer?->nip,
-            ];
+        $activePjAssignments = [];
+        if ($this->relationLoaded('approvedPjAssignments')) {
+            $activePjAssignments = $this->approvedPjAssignments
+                ->map(fn ($assignment): array => $this->formatPjAssignment($assignment))
+                ->values()
+                ->all();
+        }
+        if ($activePjAssignments === [] && $activePjAssignment !== null) {
+            $activePjAssignments = [$activePjAssignment];
+        }
+        if ($activePjAssignment === null && $activePjAssignments !== []) {
+            $activePjAssignment = $activePjAssignments[count($activePjAssignments) - 1];
         }
 
         return [
@@ -79,6 +71,36 @@ class UserResource extends JsonResource
                 'contact_phone' => $this->organization->contact_phone,
             ] : null,
             'active_pj_assignment' => $activePjAssignment,
+            'active_pj_assignments' => $activePjAssignments,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function formatPjAssignment(mixed $assignment): array
+    {
+        $requirement = $assignment->relationLoaded('scheduleRequirement') ? $assignment->scheduleRequirement : null;
+        $course = $requirement && $requirement->relationLoaded('course') ? $requirement->course : null;
+        $courseStudyProgram = $course && $course->relationLoaded('studyProgram') ? $course->studyProgram : null;
+        $studentClass = $requirement && $requirement->relationLoaded('studentClass') ? $requirement->studentClass : null;
+        $lecturer = $requirement && $requirement->relationLoaded('lecturer') ? $requirement->lecturer : null;
+        $claimedCourse = $assignment->relationLoaded('mataKuliah') ? $assignment->mataKuliah : null;
+
+        return [
+            'id' => $assignment->id,
+            'schedule_requirement_id' => $assignment->schedule_requirement_id,
+            'mata_kuliah_id' => $claimedCourse?->id,
+            'status' => $assignment->status,
+            'rejection_reason' => $assignment->rejection_reason,
+            'course_code' => $claimedCourse?->kode ?? $course?->code,
+            'course_name' => $claimedCourse?->nama ?? $course?->name,
+            'class_name' => $claimedCourse?->kelas ?? $studentClass?->name,
+            'prodi' => $claimedCourse?->prodi ?? $courseStudyProgram?->code,
+            'sks' => $claimedCourse?->sks !== null ? (int) $claimedCourse->sks : ($course?->sks !== null ? (int) $course->sks : null),
+            'semester' => $claimedCourse?->semester,
+            'lecturer_name' => $lecturer?->name,
+            'lecturer_nip' => $lecturer?->nip,
         ];
     }
 }

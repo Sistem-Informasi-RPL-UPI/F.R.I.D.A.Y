@@ -39,21 +39,19 @@ class PjAssignmentService
                 throw new ScheduleChangeDomainException('Token mata kuliah tidak valid.', 'invalid_course_token', 422);
             }
 
-            $existing = $student->activePjAssignment()->first();
-            if ($existing !== null) {
-                if ($existing->mata_kuliah_id === $course->id && $existing->status === PjAssignment::STATUS_APPROVED) {
-                    return $existing->load('mataKuliah');
-                }
-
-                throw new ScheduleChangeDomainException(
-                    'Anda sudah memiliki pengajuan atau penugasan PJ aktif.',
-                    'pj_assignment_already_exists',
-                    409,
-                );
+            $existingForCourse = $student->pjAssignments()
+                ->where('mata_kuliah_id', $course->id)
+                ->where('status', PjAssignment::STATUS_APPROVED)
+                ->first();
+            if ($existingForCourse !== null) {
+                return $existingForCourse->load('mataKuliah');
             }
 
             if (PjAssignment::query()->where('mata_kuliah_id', $course->id)
-                ->where('status', PjAssignment::STATUS_APPROVED)->whereHas('user')->exists()) {
+                ->where('status', PjAssignment::STATUS_APPROVED)
+                ->where('user_id', '!=', $student->id)
+                ->whereHas('user')
+                ->exists()) {
                 throw new ScheduleChangeDomainException(
                     'Kelas ini sudah memiliki PJ.',
                     'requirement_already_assigned',

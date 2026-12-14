@@ -2201,17 +2201,21 @@
 }
 
 .pj-slot--empty-clickable:hover {
-  border-color: var(--color-primary);
-  border-left-color: var(--color-primary);
-  background: var(--color-primary-tint);
+  border-color: var(--color-success);
+  border-left-color: var(--color-success);
+  background: color-mix(
+    in srgb,
+    var(--color-success) 10%,
+    var(--color-surface)
+  );
   box-shadow: var(--shadow-sm);
   transform: translateY(-1px);
 }
 
 .pj-slot--empty-clickable:hover .pj-slot-cta {
-  background: var(--color-primary);
-  border-color: var(--color-primary);
-  color: var(--color-ink-inverse);
+  background: var(--color-success);
+  border-color: var(--color-success);
+  color: #ffffff;
 }
 
 .pj-slot-cta {
@@ -2231,38 +2235,82 @@
 }
 
 .pj-slot--permanent {
-  background: color-mix(in srgb, var(--color-primary-soft) 45%, var(--color-surface));
-  border-color: color-mix(in srgb, var(--color-primary) 24%, var(--color-border));
+  background: color-mix(
+    in srgb,
+    var(--color-primary-soft) 45%,
+    var(--color-surface)
+  );
+  border-color: color-mix(
+    in srgb,
+    var(--color-primary) 24%,
+    var(--color-border)
+  );
   border-left: 3.5px solid var(--color-primary);
 }
 
 .pj-slot--temporary {
-  background: color-mix(in srgb, var(--color-info-soft) 55%, var(--color-surface));
+  background: color-mix(
+    in srgb,
+    var(--color-info-soft) 55%,
+    var(--color-surface)
+  );
   border-color: color-mix(in srgb, var(--color-info) 24%, var(--color-border));
   border-left: 3.5px solid var(--color-info);
 }
 
 .pj-slot--pending {
-  background: color-mix(in srgb, var(--color-accent-soft) 65%, var(--color-surface));
-  border-color: color-mix(in srgb, var(--color-warning) 28%, var(--color-border));
+  background: color-mix(
+    in srgb,
+    var(--color-accent-soft) 65%,
+    var(--color-surface)
+  );
+  border-color: color-mix(
+    in srgb,
+    var(--color-warning) 28%,
+    var(--color-border)
+  );
   border-left: 3.5px solid var(--color-warning);
 }
 
 .pj-slot--merged {
-  background: color-mix(in srgb, var(--color-prodi-pmm-soft) 55%, var(--color-surface));
-  border-color: color-mix(in srgb, var(--color-prodi-pmm) 25%, var(--color-border));
+  background: color-mix(
+    in srgb,
+    var(--color-prodi-pmm-soft) 55%,
+    var(--color-surface)
+  );
+  border-color: color-mix(
+    in srgb,
+    var(--color-prodi-pmm) 25%,
+    var(--color-border)
+  );
   border-left: 3.5px solid var(--color-prodi-pmm);
 }
 
 .pj-slot--organization {
-  background: color-mix(in srgb, var(--color-online-teal-soft) 55%, var(--color-surface));
-  border-color: color-mix(in srgb, var(--color-online-teal) 26%, var(--color-border));
+  background: color-mix(
+    in srgb,
+    var(--color-online-teal-soft) 55%,
+    var(--color-surface)
+  );
+  border-color: color-mix(
+    in srgb,
+    var(--color-online-teal) 26%,
+    var(--color-border)
+  );
   border-left: 3.5px solid var(--color-online-teal);
 }
 
 .pj-slot--organization-pending {
-  background: color-mix(in srgb, var(--color-warning-soft) 60%, var(--color-surface));
-  border-color: color-mix(in srgb, var(--color-warning) 26%, var(--color-border));
+  background: color-mix(
+    in srgb,
+    var(--color-warning-soft) 60%,
+    var(--color-surface)
+  );
+  border-color: color-mix(
+    in srgb,
+    var(--color-warning) 26%,
+    var(--color-border)
+  );
   border-left: 3.5px solid var(--color-warning);
 }
 

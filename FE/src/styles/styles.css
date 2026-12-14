@@ -6696,10 +6696,9 @@
 
 .kd-form-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.2fr) minmax(
-      0,
-      1.05fr
-    ) auto;
+  grid-template-columns:
+    minmax(0, 1.05fr) minmax(0, 1.2fr) minmax(0, 1.05fr)
+    auto;
   gap: 16px;
   align-items: end;
 }
@@ -7495,4 +7494,27 @@
   .dmk-filter-grid {
     grid-template-columns: 1fr;
   }
+}
+
+/* Temporary PJ Room-Change Overlay Card on Peta Jadwal */
+.ds-temp-move-card {
+  background-color: #fffbeb;
+  border: 1.5px dashed #d97706;
+  border-left: 4px solid #d97706;
+  color: #78350f;
+  margin-top: 2px;
+}
+
+.ds-temp-move-card__badge {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background-color: #fef3c7;
+  border: 1px solid #f59e0b;
+  color: #92400e;
+  font-size: 0.65rem;
+  font-weight: 800;
+  margin-bottom: 3px;
 }

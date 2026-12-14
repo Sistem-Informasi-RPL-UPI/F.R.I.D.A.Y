@@ -124,6 +124,13 @@ class User extends Authenticatable implements MustVerifyEmail
             ->latestOfMany();
     }
 
+    public function approvedPjAssignments(): HasMany
+    {
+        return $this->hasMany(PjAssignment::class)
+            ->where('status', PjAssignment::STATUS_APPROVED)
+            ->orderBy('id');
+    }
+
     /**
      * Get the attributes that should be cast.
      *

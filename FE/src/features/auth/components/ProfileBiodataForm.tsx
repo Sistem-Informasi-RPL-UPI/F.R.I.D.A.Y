@@ -111,6 +111,7 @@ function getInitialName(user: AuthUser, mode: 'complete' | 'edit'): string {
 function createBiodataSchema(
   role: ManagedAccountRole,
   requireNim: boolean,
+  requireFullStudentBiodata: boolean,
   todayIso: string,
 ) {
   return z.object({
@@ -126,23 +127,46 @@ function createBiodataSchema(
           .min(1, 'NIM wajib diisi untuk akun PJ Mata Kuliah.')
           .max(32, 'NIM maksimal 32 karakter.')
       : z.string().trim().max(32, 'NIM/NIP maksimal 32 karakter.'),
-    study_program_id: z.string(),
-    gender: z.string(),
-    birth_date: z
-      .string()
-      .trim()
-      .refine((val) => val === '' || val <= todayIso, {
-        message: 'Tanggal lahir tidak boleh melebihi hari ini.',
-      }),
+    study_program_id: requireFullStudentBiodata
+      ? z.string().refine((val) => val !== '' && val !== NONE_SELECT_VALUE, {
+          message: 'Program studi wajib dipilih.',
+        })
+      : z.string(),
+    gender: requireFullStudentBiodata
+      ? z.string().refine((val) => val === 'L' || val === 'P', {
+          message: 'Jenis kelamin wajib dipilih.',
+        })
+      : z.string(),
+    birth_date: requireFullStudentBiodata
+      ? z
+          .string()
+          .trim()
+          .min(1, 'Tanggal lahir wajib diisi.')
+          .refine((val) => val <= todayIso, {
+            message: 'Tanggal lahir tidak boleh melebihi hari ini.',
+          })
+      : z
+          .string()
+          .trim()
+          .refine((val) => val === '' || val <= todayIso, {
+            message: 'Tanggal lahir tidak boleh melebihi hari ini.',
+          }),
     phone:
-      role === 'organization'
+      role === 'organization' || requireFullStudentBiodata
         ? z
             .string()
             .trim()
+            .min(1, 'Nomor telepon/WhatsApp wajib diisi.')
             .min(8, 'Nomor telepon/WhatsApp minimal 8 digit.')
             .max(24, 'Nomor telepon maksimal 24 karakter.')
         : z.string().trim().max(24, 'Nomor telepon maksimal 24 karakter.'),
-    address: z.string().trim().max(500, 'Alamat maksimal 500 karakter.'),
+    address: requireFullStudentBiodata
+      ? z
+          .string()
+          .trim()
+          .min(1, 'Alamat domisili wajib diisi.')
+          .max(500, 'Alamat maksimal 500 karakter.')
+      : z.string().trim().max(500, 'Alamat maksimal 500 karakter.'),
     organization_code:
       role === 'organization'
         ? z
@@ -214,6 +238,8 @@ export function ProfileBiodataForm({
   const isLockedAcademicIdentity =
     mode === 'edit' && user.role === 'pj_mata_kuliah';
   const requireNim = normalizedRole === 'student' && !isLockedAcademicIdentity;
+  const requireFullStudentBiodata =
+    mode === 'complete' && normalizedRole === 'student';
   const todayIso = useMemo(() => getTodayIsoDate(), []);
 
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -225,8 +251,14 @@ export function ProfileBiodataForm({
   const [removeOrgLogo, setRemoveOrgLogo] = useState(false);
 
   const schema = useMemo(
-    () => createBiodataSchema(normalizedRole, requireNim, todayIso),
-    [normalizedRole, requireNim, todayIso],
+    () =>
+      createBiodataSchema(
+        normalizedRole,
+        requireNim,
+        requireFullStudentBiodata,
+        todayIso,
+      ),
+    [normalizedRole, requireFullStudentBiodata, requireNim, todayIso],
   );
 
   const form = useForm<ProfileBiodataValues>({
@@ -287,16 +319,33 @@ export function ProfileBiodataForm({
   });
 
   const isSubmitting = profileMutation.isPending;
+  const hasEffectiveAvatar =
+    Boolean(avatarFile) || (Boolean(user.avatar_url) && !removeAvatar);
   const hasMediaChanges = Boolean(
     avatarFile || removeAvatar || orgLogoFile || removeOrgLogo,
   );
   const idPrefix = `biodata-${mode}`;
   const isAccountSettings = variant === 'account-settings';
 
+  function handleInvalid(): void {
+    setSubmitError(null);
+    setOrgLogoError(null);
+    if (requireFullStudentBiodata && !hasEffectiveAvatar) {
+      setAvatarError('Foto profil wajib diunggah.');
+    } else {
+      setAvatarError(null);
+    }
+  }
+
   function handleSubmit(values: ProfileBiodataValues): void {
     setSubmitError(null);
     setAvatarError(null);
     setOrgLogoError(null);
+
+    if (requireFullStudentBiodata && !hasEffectiveAvatar) {
+      setAvatarError('Foto profil wajib diunggah.');
+      return;
+    }
 
     const payload: ProfileCompletionInput = {
       phone: values.phone.trim() || null,
@@ -430,12 +479,12 @@ export function ProfileBiodataForm({
 
       <form
         className="flex flex-col gap-4"
-        onSubmit={form.handleSubmit(handleSubmit)}
+        onSubmit={form.handleSubmit(handleSubmit, handleInvalid)}
         noValidate
       >
         <ProfilePhotoUpload
           id={`${idPrefix}-avatar`}
-          label="Foto Profil"
+          label={requireFullStudentBiodata ? 'Foto Profil *' : 'Foto Profil'}
           currentUrl={user.avatar_url}
           selectedFile={avatarFile}
           removed={removeAvatar}
@@ -541,7 +590,9 @@ export function ProfileBiodataForm({
           {normalizedRole === 'student' ? (
             <FormField
               id={`${idPrefix}-study-program`}
-              label="Program Studi"
+              label={
+                requireFullStudentBiodata ? 'Program Studi *' : 'Program Studi'
+              }
               error={form.formState.errors.study_program_id?.message}
             >
               <Controller
@@ -592,7 +643,9 @@ export function ProfileBiodataForm({
 
           <FormField
             id={`${idPrefix}-gender`}
-            label="Jenis Kelamin"
+            label={
+              requireFullStudentBiodata ? 'Jenis Kelamin *' : 'Jenis Kelamin'
+            }
             error={form.formState.errors.gender?.message}
           >
             <Controller
@@ -634,7 +687,9 @@ export function ProfileBiodataForm({
 
           <FormField
             id={`${idPrefix}-birth-date`}
-            label="Tanggal Lahir"
+            label={
+              requireFullStudentBiodata ? 'Tanggal Lahir *' : 'Tanggal Lahir'
+            }
             error={form.formState.errors.birth_date?.message}
           >
             <Controller
@@ -649,7 +704,7 @@ export function ProfileBiodataForm({
                   captionLayout="dropdown"
                   fromYear={1950}
                   toYear={Number(todayIso.slice(0, 4))}
-                  clearable
+                  clearable={!requireFullStudentBiodata}
                   placeholder="Pilih tanggal lahir"
                   hasError={Boolean(form.formState.errors.birth_date)}
                   disabled={isSubmitting}
@@ -661,7 +716,7 @@ export function ProfileBiodataForm({
           <FormField
             id={`${idPrefix}-phone`}
             label={
-              normalizedRole === 'organization'
+              normalizedRole === 'organization' || requireFullStudentBiodata
                 ? 'Nomor Telepon / WhatsApp *'
                 : 'Nomor Telepon / WhatsApp'
             }
@@ -680,13 +735,21 @@ export function ProfileBiodataForm({
           <div className="sm:col-span-2">
             <FormField
               id={`${idPrefix}-address`}
-              label="Alamat Domisili"
+              label={
+                requireFullStudentBiodata
+                  ? 'Alamat Domisili *'
+                  : 'Alamat Domisili'
+              }
               error={form.formState.errors.address?.message}
             >
               <Textarea
                 id={`${idPrefix}-address`}
                 rows={2}
-                placeholder="Alamat domisili saat ini (opsional)"
+                placeholder={
+                  requireFullStudentBiodata
+                    ? 'Masukkan alamat domisili saat ini'
+                    : 'Alamat domisili saat ini (opsional)'
+                }
                 hasError={Boolean(form.formState.errors.address)}
                 disabled={isSubmitting}
                 {...form.register('address')}

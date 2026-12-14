@@ -33,23 +33,15 @@ class ScheduleChangeService
     public function submit(User $pj, array $payload, bool $forceMerge = false): ScheduleChange
     {
         return DB::transaction(function () use ($pj, $payload, $forceMerge): ScheduleChange {
-            $assignment = $pj->approvedPjAssignment()
+            $assignments = $pj->approvedPjAssignments()
                 ->with(['scheduleRequirement.academicPeriod', 'scheduleRequirement.studentClass'])
-                ->first();
+                ->get();
 
-            if ($assignment === null) {
+            if ($assignments->isEmpty()) {
                 throw new ScheduleChangeDomainException(
                     'Akun Anda belum memiliki penugasan PJ aktif.',
                     'pj_assignment_not_approved',
                     403,
-                );
-            }
-
-            if ($assignment->scheduleRequirement === null) {
-                throw new ScheduleChangeDomainException(
-                    'Kelas Anda belum terhubung ke jadwal resmi untuk pengajuan perubahan.',
-                    'official_schedule_unavailable',
-                    422,
                 );
             }
 
@@ -63,7 +55,24 @@ class ScheduleChangeService
                 ])
                 ->findOrFail((int) $payload['schedule_entry_id']);
 
-            if ($entry->schedule_requirement_id !== $assignment->schedule_requirement_id) {
+            $assignment = $assignments->first(
+                fn (PjAssignment $a): bool => $a->schedule_requirement_id !== null
+                    && $a->schedule_requirement_id === $entry->schedule_requirement_id
+            );
+
+            if ($assignment === null) {
+                $hasAnyLinkedRequirement = $assignments->contains(
+                    fn (PjAssignment $a): bool => $a->scheduleRequirement !== null
+                );
+
+                if (! $hasAnyLinkedRequirement) {
+                    throw new ScheduleChangeDomainException(
+                        'Kelas Anda belum terhubung ke jadwal resmi untuk pengajuan perubahan.',
+                        'official_schedule_unavailable',
+                        422,
+                    );
+                }
+
                 throw new ScheduleChangeDomainException(
                     'Anda tidak memiliki izin mengubah jadwal kelas lain.',
                     'forbidden_schedule_entry',

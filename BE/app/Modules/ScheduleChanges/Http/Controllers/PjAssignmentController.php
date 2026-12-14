@@ -59,6 +59,8 @@ class PjAssignmentController extends Controller
             $segments = array_values(array_map(function (array $item, int $idx) use ($total): array {
                 $slot = is_array($item['effective_slot'] ?? null) ? $item['effective_slot'] : [];
                 $room = is_array($slot['room'] ?? null) ? $slot['room'] : null;
+                $courseInfo = is_array($item['course'] ?? null) ? $item['course'] : null;
+                $classInfo = is_array($item['student_class'] ?? null) ? $item['student_class'] : null;
                 $startTime = (string) ($slot['start_time'] ?? '07:00');
                 $endTime = (string) ($slot['end_time'] ?? '08:40');
                 $roomKode = is_array($room)
@@ -78,6 +80,11 @@ class PjAssignmentController extends Controller
 
                 return [
                     'id' => (int) ($item['schedule_entry_id'] ?? ($idx + 1)),
+                    'scheduleEntryId' => isset($item['schedule_entry_id']) ? (int) $item['schedule_entry_id'] : null,
+                    'mataKuliahId' => isset($item['mata_kuliah_id']) ? (int) $item['mata_kuliah_id'] : null,
+                    'courseCode' => is_array($courseInfo) ? ($courseInfo['code'] ?? null) : null,
+                    'courseName' => is_array($courseInfo) ? ($courseInfo['name'] ?? null) : null,
+                    'className' => is_array($classInfo) ? ($classInfo['name'] ?? null) : null,
                     'segmenKe' => $idx + 1,
                     'badgeLabel' => $total > 1 ? sprintf('(%d/%d)', $idx + 1, $total) : null,
                     'day' => mb_strtoupper((string) ($slot['day_name'] ?? 'SENIN')),
@@ -97,17 +104,39 @@ class PjAssignmentController extends Controller
             return response()->json(['data' => $segments]);
         }
 
-        $course = $request->user()->approvedPjAssignment()
-            ->with('mataKuliah.segments')->first()?->mataKuliah;
-        if ($course === null || $course->segments->isEmpty()) {
+        $assignments = $request->user()->approvedPjAssignments()
+            ->with('mataKuliah.segments')->get();
+        if ($assignments->isEmpty()) {
             return response()->json(['data' => []]);
         }
 
-        Ruangan::ensureSeeded();
-        $rooms = Ruangan::query()->whereKey($course->segments->pluck('ruangan_id')->all())->get()->keyBy('id');
-        $formatted = TimeSlotCalculator::formatCourse($course, collect(), $rooms, PengaturanWaktu::current());
+        $roomIds = $assignments
+            ->flatMap(fn (PjAssignment $a) => $a->mataKuliah?->segments?->pluck('ruangan_id') ?? collect())
+            ->unique()
+            ->values()
+            ->all();
 
-        return response()->json(['data' => $formatted['segments']]);
+        Ruangan::ensureSeeded();
+        $rooms = $roomIds !== [] ? Ruangan::query()->whereKey($roomIds)->get()->keyBy('id') : collect();
+        $settings = PengaturanWaktu::current();
+        $allSegments = [];
+
+        foreach ($assignments as $assignment) {
+            $course = $assignment->mataKuliah;
+            if ($course === null || $course->segments->isEmpty()) {
+                continue;
+            }
+            $formatted = TimeSlotCalculator::formatCourse($course, collect(), $rooms, $settings);
+            foreach ($formatted['segments'] as $seg) {
+                $seg['mataKuliahId'] = $course->id;
+                $seg['courseCode'] = $course->kode;
+                $seg['courseName'] = $course->nama;
+                $seg['className'] = $course->kelas;
+                $allSegments[] = $seg;
+            }
+        }
+
+        return response()->json(['data' => $allSegments]);
     }
 
     public function current(Request $request): PjAssignmentResource|JsonResponse

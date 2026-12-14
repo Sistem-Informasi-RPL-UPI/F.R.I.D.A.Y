@@ -171,6 +171,26 @@ export interface MataKuliah {
   pjmkToken: string;
 }
 
+export interface TemporaryScheduleOverlay {
+  id: number;
+  day: DayName;
+  room: number;
+  pos: number;
+  len: number;
+  includeBreak?: boolean;
+  targetDate: string;
+  courseCode: string;
+  courseName: string;
+  prodi: string;
+  semester: string;
+  kelas: string;
+  lecturerName: string;
+  requesterName: string;
+  timeDisplay: string;
+  roomKode: string;
+  reason: string | null;
+}
+
 export interface TimeSlotRow {
   pos: number | null;
   isBreak: boolean;
