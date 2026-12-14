@@ -4,10 +4,10 @@ import {
   render,
   screen,
   waitFor,
-  within,
 } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { JadwalProvider } from '../../shared/jadwal';
 import * as adminApi from './api/adminScheduleChangesApi';
 import { AdminScheduleApprovalsPage } from './pages/AdminScheduleApprovalsPage';
 
@@ -17,9 +17,11 @@ function renderPage() {
   });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter>
-        <AdminScheduleApprovalsPage />
-      </MemoryRouter>
+      <JadwalProvider>
+        <MemoryRouter>
+          <AdminScheduleApprovalsPage />
+        </MemoryRouter>
+      </JadwalProvider>
     </QueryClientProvider>,
   );
 }
@@ -30,153 +32,68 @@ function activateTab(tabName: RegExp) {
   fireEvent.click(tab);
 }
 
+async function selectDropdownOption(
+  label: RegExp | string,
+  optionText: RegExp | string,
+) {
+  fireEvent.click(screen.getByLabelText(label));
+  const option = await screen.findByRole('option', { name: optionText });
+  fireEvent.pointerDown(option, { pointerType: 'mouse' });
+  fireEvent.click(option);
+}
+
 describe('AdminScheduleApprovalsPage', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
 
-    vi.spyOn(adminApi, 'fetchAdminScheduleChanges').mockImplementation(
-      async (filters) => {
-        if (filters?.is_merge_request) {
-          return adminApi.DEMO_ADMIN_MERGE_REQUESTS;
-        }
-        return adminApi.DEMO_ADMIN_SCHEDULE_CHANGES;
-      },
-    );
-    vi.spyOn(adminApi, 'fetchScheduleChangeSettings').mockResolvedValue(
-      adminApi.DEMO_ADMIN_DEADLINE_SETTING,
+    vi.spyOn(adminApi, 'fetchAdminScheduleChanges').mockResolvedValue(
+      adminApi.DEMO_ADMIN_SCHEDULE_CHANGES,
     );
   });
 
-  it('omits PJ claim tab, approves/rejects normal schedule change, and blocks merge approve while host_pj_status is pending', async () => {
-    const reviewChangeSpy = vi
-      .spyOn(adminApi, 'reviewAdminScheduleChange')
-      .mockResolvedValue({
-        ...adminApi.DEMO_ADMIN_SCHEDULE_CHANGES[0],
-        status: 'approved',
-      });
-
+  it('renders monitoring view without approval/merge/deadline tabs and supports sorting', async () => {
     renderPage();
 
-    expect(screen.queryByRole('tab', { name: /Klaim PJ/i })).toBeNull();
+    expect(
+      screen.getByRole('heading', {
+        name: /Monitoring Perubahan Jadwal Kelas/i,
+      }),
+    ).toBeTruthy();
 
-    // Default tab is Perubahan Jadwal
-    const sortSelect = screen.getByLabelText(/Urutkan/i) as HTMLSelectElement;
-    expect(sortSelect.value).toBe('newest');
-    fireEvent.change(sortSelect, { target: { value: 'oldest' } });
+    // Removed tabs & approval buttons must not be rendered
+    expect(screen.queryByRole('tab', { name: /Klaim PJ/i })).toBeNull();
+    expect(
+      screen.queryByRole('tab', { name: /Penggabungan Kelas/i }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole('tab', { name: /Pengaturan Batas Hari/i }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: /Setujui \(ACC\)/i }),
+    ).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Tolak$/i })).toBeNull();
+
+    const card501 = await screen.findByTestId('admin-change-card-501');
+    expect(card501).toBeTruthy();
+
+    // Select Urutkan -> Perubahan Terlama
+    await selectDropdownOption(/Urutkan/i, /Perubahan Terlama/i);
     await waitFor(() => {
       expect(adminApi.fetchAdminScheduleChanges).toHaveBeenCalledWith(
         expect.objectContaining({ is_merge_request: false, sort: 'oldest' }),
       );
     });
-    fireEvent.change(sortSelect, { target: { value: 'newest' } });
-
-    const card501 = await screen.findByTestId('admin-change-card-501');
-    fireEvent.click(
-      within(card501).getByRole('button', { name: /Setujui \(ACC\)/i }),
-    );
-    await waitFor(() => {
-      expect(reviewChangeSpy).toHaveBeenCalledWith(501, 'approved', undefined);
-    });
-
-    // Reject requires reason >= 5 chars
-    fireEvent.click(within(card501).getByRole('button', { name: /Tolak/i }));
-    const dialog = await screen.findByRole('dialog');
-
-    fireEvent.click(
-      within(dialog).getByRole('button', { name: /Kirim Penolakan/i }),
-    );
-    await waitFor(() => {
-      expect(within(dialog).getByRole('alert').textContent).toContain(
-        'minimal 5 karakter',
-      );
-    });
-
-    fireEvent.change(within(dialog).getByLabelText(/Alasan Penolakan/i), {
-      target: { value: 'Ruangan sedang dipakai seminar fakultas.' },
-    });
-    fireEvent.click(
-      within(dialog).getByRole('button', { name: /Kirim Penolakan/i }),
-    );
-
-    await waitFor(() => {
-      expect(reviewChangeSpy).toHaveBeenCalledWith(
-        501,
-        'rejected',
-        'Ruangan sedang dipakai seminar fakultas.',
-      );
-    });
-
-    // Switch to Penggabungan Kelas tab
-    activateTab(/Penggabungan Kelas/i);
-
-    const pendingHostCard = await screen.findByTestId('admin-change-card-601');
-    expect(
-      within(pendingHostCard).getByText(
-        /Menunggu persetujuan PJ kelas penghuni terlebih dahulu/i,
-      ),
-    ).toBeTruthy();
-    expect(
-      (
-        within(pendingHostCard).getByRole('button', {
-          name: /Setujui Gabung/i,
-        }) as HTMLButtonElement
-      ).disabled,
-    ).toBe(true);
-
-    const readyMergeCard = screen.getByTestId('admin-change-card-602');
-    const approveReadyBtn = within(readyMergeCard).getByRole('button', {
-      name: /Setujui Gabung/i,
-    }) as HTMLButtonElement;
-    expect(approveReadyBtn.disabled).toBe(false);
-
-    fireEvent.click(approveReadyBtn);
-    await waitFor(() => {
-      expect(reviewChangeSpy).toHaveBeenCalledWith(602, 'approved', undefined);
-    });
   });
 
-  it('validates deadline business days (1-30) with Zod before calling PATCH settings', async () => {
-    const updateSettingsSpy = vi
-      .spyOn(adminApi, 'updateScheduleChangeSettings')
-      .mockResolvedValue({
-        approval_deadline_business_days: 5,
-        updated_at: '2026-11-30T15:00:00+07:00',
-        updated_by: { id: 1, name: 'Admin Akademik' },
-      });
-
+  it('switches to Denah & Okupansi Ruangan tab cleanly', async () => {
     renderPage();
 
-    await waitFor(() => {
-      expect(screen.getByText(/3 Hari Kerja/i)).toBeTruthy();
-    });
-
-    activateTab(/Pengaturan Batas Hari/i);
-
-    const daysInput = await screen.findByLabelText(
-      /Batas Hari Kerja Persetujuan/i,
-    );
-
-    // Invalid > 30
-    fireEvent.change(daysInput, { target: { value: '35' } });
-    fireEvent.click(
-      screen.getByRole('button', { name: /Simpan Pengaturan Batas Hari/i }),
-    );
+    activateTab(/Denah & Okupansi Ruangan/i);
 
     await waitFor(() => {
-      expect(screen.getByRole('alert').textContent).toMatch(
-        /maksimal 30 hari kerja/i,
-      );
-    });
-    expect(updateSettingsSpy).not.toHaveBeenCalled();
-
-    // Valid value 5
-    fireEvent.change(daysInput, { target: { value: '5' } });
-    fireEvent.click(
-      screen.getByRole('button', { name: /Simpan Pengaturan Batas Hari/i }),
-    );
-
-    await waitFor(() => {
-      expect(updateSettingsSpy).toHaveBeenCalledWith(5);
+      expect(
+        screen.getByRole('tabpanel', { name: /Denah & Okupansi Ruangan/i }),
+      ).toBeTruthy();
     });
   });
 });

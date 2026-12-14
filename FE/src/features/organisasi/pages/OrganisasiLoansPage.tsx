@@ -16,6 +16,7 @@ import {
   Package,
   Upload,
   Users,
+  X,
   XCircle,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -74,20 +75,20 @@ const CANCELLABLE_STATUSES: ReadonlyArray<RoomLoanStatus> = [
 
 function UploadFinalDocumentBox({ loan }: { loan: RoomLoanItem }) {
   const queryClient = useQueryClient();
-  const [finalFile, setFinalFile] = useState<File | null>(null);
+  const [finalFiles, setFinalFiles] = useState<File[]>([]);
   const [fileError, setFileError] = useState<string | null>(null);
 
   const isRevision = loan.status === 'needs_revision';
 
   const uploadMutation = useMutation({
     mutationFn: () => {
-      if (!finalFile) {
-        throw new Error('Pilih file dokumen final terlebih dahulu.');
+      if (finalFiles.length === 0) {
+        throw new Error('Pilih minimal satu file dokumen final terlebih dahulu.');
       }
-      return uploadFinalDocument(loan.id, finalFile);
+      return uploadFinalDocument(loan.id, finalFiles);
     },
     onSuccess: () => {
-      setFinalFile(null);
+      setFinalFiles([]);
       setFileError(null);
       toast.success(
         'Dokumen final berhasil diunggah dan menunggu pemeriksaan Bagian Arsip.',
@@ -108,9 +109,52 @@ function UploadFinalDocumentBox({ loan }: { loan: RoomLoanItem }) {
     },
   });
 
-  function handleFileChange(file: File | null) {
-    setFinalFile(file);
-    setFileError(validateUploadFile(file, true));
+  function handleFilesChange(fileList: FileList | null) {
+    const incoming = fileList ? Array.from(fileList) : [];
+    if (incoming.length === 0) {
+      return;
+    }
+
+    for (const f of incoming) {
+      const err = validateUploadFile(f, true);
+      if (err) {
+        setFileError(`${f.name}: ${err}`);
+        return;
+      }
+    }
+
+    const seen = new Set(
+      finalFiles.map((f) => `${f.name}-${f.size}-${f.lastModified}`),
+    );
+    const merged = [...finalFiles];
+    for (const f of incoming) {
+      const sig = `${f.name}-${f.size}-${f.lastModified}`;
+      if (!seen.has(sig)) {
+        seen.add(sig);
+        merged.push(f);
+      }
+    }
+
+    if (merged.length > 10) {
+      setFinalFiles(merged.slice(0, 10));
+      setFileError('Maksimal 10 file per pengunggahan dokumen final.');
+      return;
+    }
+
+    setFinalFiles(merged);
+    setFileError(null);
+  }
+
+  function removeSelectedFile(idx: number) {
+    const next = finalFiles.filter((_, i) => i !== idx);
+    setFinalFiles(next);
+    const firstErr = next
+      .map((f) => {
+        const err = validateUploadFile(f, true);
+        return err ? `${f.name}: ${err}` : null;
+      })
+      .find(Boolean);
+    setFileError(firstErr ?? null);
   }
 
   return (
@@ -158,20 +202,41 @@ function UploadFinalDocumentBox({ loan }: { loan: RoomLoanItem }) {
           className="org-file-field__label"
         >
           {isRevision ? 'Unggah Ulang Dokumen Final' : 'Unggah Dokumen Final'}{' '}
-          (PDF, JPG, atau PNG — Maks. 10 MB)
+          (PDF, JPG, PNG, atau ZIP — Bisa lebih dari 1 file, Maks. 10 MB/file)
         </label>
         <input
           id={`final-doc-${loan.id}`}
           type="file"
-          accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+          multiple
+          accept=".pdf,.jpg,.jpeg,.png,.zip,application/pdf,image/jpeg,image/png,application/zip,application/x-zip-compressed"
           className="org-file-input"
-          onChange={(e) => handleFileChange(e.target.files?.[0] ?? null)}
+          onChange={(e) => {
+            handleFilesChange(e.target.files);
+            e.target.value = '';
+          }}
         />
-        {finalFile && !fileError && (
-          <p className="org-file-hint--ok">
-            File siap unggah: <strong>{finalFile.name}</strong> (
-            {formatFileSize(finalFile.size)})
-          </p>
+        {finalFiles.length > 0 && (
+          <div className="org-file-list">
+            {finalFiles.map((file, idx) => (
+              <div
+                key={`${file.name}-${file.size}-${file.lastModified}-${idx}`}
+                className="org-file-hint--ok"
+              >
+                <span>
+                  File siap unggah: <strong>{file.name}</strong> (
+                  {formatFileSize(file.size)})
+                </span>
+                <button
+                  type="button"
+                  className="org-file-remove-btn"
+                  aria-label={`Hapus ${file.name}`}
+                  onClick={() => removeSelectedFile(idx)}
+                >
+                  <X size={13} aria-hidden="true" />
+                </button>
+              </div>
+            ))}
+          </div>
         )}
         {fileError && (
           <p role="alert" className="org-file-hint--error">
@@ -185,7 +250,9 @@ function UploadFinalDocumentBox({ loan }: { loan: RoomLoanItem }) {
           variant="primary"
           size="sm"
           disabled={
-            uploadMutation.isPending || !finalFile || Boolean(fileError)
+            uploadMutation.isPending ||
+            finalFiles.length === 0 ||
+            Boolean(fileError)
           }
           onClick={() => uploadMutation.mutate()}
         >
@@ -283,7 +350,6 @@ function ReturnItemsChecklistBox({ loan }: { loan: RoomLoanItem }) {
               <input
                 type="checkbox"
                 checked={Boolean(checkedMap[item.id])}
-                disabled={item.return_available === false}
                 onChange={(e) =>
                   setCheckedMap((prev) => ({
                     ...prev,

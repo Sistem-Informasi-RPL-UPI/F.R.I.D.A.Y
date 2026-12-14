@@ -2172,6 +2172,17 @@
   pointer-events: none;
 }
 
+.mhs-dashboard--pj {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.mhs-dashboard--pj .mhs-hero,
+.mhs-dashboard--pj .mhs-quick-access {
+  margin-bottom: 0;
+}
+
 /* Akses Cepat */
 .mhs-quick-access {
   background: var(--color-surface);
@@ -2184,6 +2195,41 @@
   align-items: center;
   margin-bottom: var(--space-6);
   box-shadow: var(--shadow-xs);
+}
+
+.mhs-quick-access--pj {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-4);
+  border-radius: var(--radius-lg);
+  padding: var(--space-6);
+}
+
+.mhs-quick-access--pj .mhs-quick-access__heading {
+  font-family: var(--font-heading);
+  font-size: var(--text-h5-size);
+  line-height: var(--text-h5-lh);
+  letter-spacing: -0.015em;
+}
+
+.mhs-quick-access--pj .mhs-quick-access__desc {
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--color-ink-secondary);
+}
+
+.mhs-quick-access--pj .mhs-quick-access__cards {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.mhs-quick-access--pj .mhs-action-card {
+  border-radius: var(--radius-md);
+}
+
+.mhs-quick-access--pj .mhs-action-card__title {
+  font-family: var(--font-heading);
+  font-size: 0.95rem;
 }
 
 .mhs-quick-access__tag {
@@ -2622,6 +2668,10 @@
   }
 
   .mhs-quick-access {
+    grid-template-columns: 1fr;
+  }
+
+  .mhs-quick-access--pj .mhs-quick-access__cards {
     grid-template-columns: 1fr;
   }
 

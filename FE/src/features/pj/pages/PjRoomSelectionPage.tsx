@@ -55,7 +55,6 @@ import {
   fetchRoomAvailability,
   PJ_QUERY_KEYS,
   type AvailabilityTimeSlot,
-  type RoomScheduleBlock,
 } from '../api/pjApi';
 import { PjRoomBreadcrumb } from '../components/PjRoomBreadcrumb';
 import { RoomScheduleTimeline } from '../components/RoomScheduleTimeline';
@@ -316,10 +315,7 @@ export function PjRoomSelectionPage() {
     setStep(3);
   }
 
-  function navigateToFormPage(
-    initialSlotId: number | null,
-    initialMergeBlock: RoomScheduleBlock | null,
-  ) {
+  function navigateToFormPage(initialSlotId: number | null) {
     if (!selectedRoom || !selectedSchedule) return;
     navigate('/pj/ruangan/ajukan', {
       state: {
@@ -329,21 +325,16 @@ export function PjRoomSelectionPage() {
         room: selectedRoom,
         targetDate,
         initialSlotId,
-        initialMergeBlock,
       },
     });
   }
 
   function handleOpenFormWithSlot(slot: AvailabilityTimeSlot) {
-    navigateToFormPage(slot.id, null);
-  }
-
-  function handleOpenFormWithMerge(block: RoomScheduleBlock) {
-    navigateToFormPage(null, block);
+    navigateToFormPage(slot.id);
   }
 
   function handleOpenFormManual() {
-    navigateToFormPage(null, null);
+    navigateToFormPage(null);
   }
 
   const scheduleLabelMap = useMemo<Record<string, string>>(() => {
@@ -374,7 +365,7 @@ export function PjRoomSelectionPage() {
 
   return (
     <div className="pj-page">
-      {/* Konteks Jadwal Asal + Tanggal Cek Jadwal */}
+      {/* Konteks Jadwal Asal */}
       {!selectedSchedule ? (
         <Alert tone="warning">
           Anda belum memiliki jadwal kelas resmi yang ditetapkan oleh admin.
@@ -429,39 +420,22 @@ export function PjRoomSelectionPage() {
             </Badge>
             <Badge tone="primary">
               {selectedSchedule.effective_slot.duration_slots ??
+                selectedSchedule.original_slot.duration_slots ??
                 selectedSchedule.course?.sks ??
                 1}{' '}
               SKS (
               {(selectedSchedule.effective_slot.duration_slots ??
+                selectedSchedule.original_slot.duration_slots ??
                 selectedSchedule.course?.sks ??
                 1) * 50}{' '}
               mnt)
             </Badge>
           </div>
-
-          <div className="pj-context-bar__controls">
-            <div className="pj-date-control">
-              <label
-                htmlFor="pj-target-date"
-                className="pj-date-control__label"
-              >
-                Tanggal:
-              </label>
-              <DatePicker
-                id="pj-target-date"
-                value={targetDate}
-                onChange={(nextDate) => {
-                  if (nextDate) setTargetDate(nextDate);
-                }}
-                className="pj-date-picker"
-              />
-            </div>
-          </div>
         </div>
       )}
 
       {/* Breadcrumb Navigasi Tahap + Ringkasan Okupansi Step 2 */}
-      <div className="pj-toolbar-row">
+      <div className="pj-stepper-row">
         <PjRoomBreadcrumb
           activeStep={step}
           canGoStep2={Boolean(selectedBuilding)}
@@ -470,44 +444,60 @@ export function PjRoomSelectionPage() {
         />
 
         {step === 2 && selectedBuilding && selectedFloor !== null && (
-          <div className="rmb-occupancy-panel__badges">
-            <Badge tone="accent">
-              <Clock
-                size={12}
-                style={{ marginRight: '4px' }}
-                aria-hidden="true"
-              />
-              {occupiedFloorRooms.length} Terpakai
-            </Badge>
-            <Badge tone="success">
-              <CheckCircle2
-                size={12}
-                style={{ marginRight: '4px' }}
-                aria-hidden="true"
-              />
-              {Math.max(0, floorRooms.length - occupiedFloorRooms.length)} Bebas
-            </Badge>
-            {occupiedFloorRooms.length > 0 && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setShowOccupiedList((prev) => !prev)}
-              >
-                <span>
-                  {showOccupiedList ? 'Tutup Terpakai' : 'Lihat Terpakai'}
+          <div className="pj-occupancy-bar">
+            <div className="pj-occupancy-bar__left">
+              <span className="pj-occupancy-bar__icon" aria-hidden="true">
+                <Layers size={16} />
+              </span>
+              <div className="pj-occupancy-bar__text">
+                <span className="pj-occupancy-bar__title">
+                  Okupansi {selectedBuilding.name} — Lantai {selectedFloor}
                 </span>
-                <ChevronDown
-                  size={14}
-                  style={{
-                    transform: showOccupiedList
-                      ? 'rotate(180deg)'
-                      : 'rotate(0deg)',
-                    transition: 'transform var(--transition-fast)',
-                  }}
+                <span className="pj-occupancy-bar__sub">
+                  {floorRooms.length} ruangan pada lantai ini • klik ruangan
+                  pada denah untuk cek slot
+                </span>
+              </div>
+            </div>
+            <div className="rmb-occupancy-panel__badges">
+              <Badge tone="accent">
+                <Clock
+                  size={12}
+                  style={{ marginRight: '4px' }}
                   aria-hidden="true"
                 />
-              </Button>
-            )}
+                {occupiedFloorRooms.length} Terpakai
+              </Badge>
+              <Badge tone="success">
+                <CheckCircle2
+                  size={12}
+                  style={{ marginRight: '4px' }}
+                  aria-hidden="true"
+                />
+                {Math.max(0, floorRooms.length - occupiedFloorRooms.length)} Bebas
+              </Badge>
+              {occupiedFloorRooms.length > 0 && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setShowOccupiedList((prev) => !prev)}
+                >
+                  <span>
+                    {showOccupiedList ? 'Tutup Terpakai' : 'Lihat Terpakai'}
+                  </span>
+                  <ChevronDown
+                    size={14}
+                    style={{
+                      transform: showOccupiedList
+                        ? 'rotate(180deg)'
+                        : 'rotate(0deg)',
+                      transition: 'transform var(--transition-fast)',
+                    }}
+                    aria-hidden="true"
+                  />
+                </Button>
+              )}
+            </div>
           </div>
         )}
       </div>
@@ -848,6 +838,16 @@ export function PjRoomSelectionPage() {
                           })}
                         </SelectContent>
                       </Select>
+
+                      <DatePicker
+                        id="pj-target-date"
+                        value={targetDate}
+                        disabledDaysOfWeek={[0]}
+                        onChange={(nextDate) => {
+                          if (nextDate) setTargetDate(nextDate);
+                        }}
+                        className="pj-date-picker"
+                      />
                     </div>
                   }
                 />
@@ -932,10 +932,7 @@ export function PjRoomSelectionPage() {
               ) : (
                 <RoomScheduleTimeline
                   availability={availabilityQuery.data}
-                  selectedSchedule={selectedSchedule}
-                  roomCapacity={selectedRoom.capacity}
                   onSelectEmptySlot={handleOpenFormWithSlot}
-                  onRequestMergeFromBlock={handleOpenFormWithMerge}
                 />
               )}
             </div>

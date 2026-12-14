@@ -188,7 +188,7 @@ export function AdminLayout({
     },
     {
       to: '/admin/persetujuan-jadwal',
-      label: 'Persetujuan Perubahan Jadwal',
+      label: 'Monitoring Perubahan Jadwal',
       Icon: ClipboardCheck,
     },
     {
@@ -255,7 +255,7 @@ export function AdminLayout({
     '/admin/dashboard': dashboardPageTitle,
     '/admin/dosen': 'Master Data & Kelola Dosen',
     '/admin/daftar-mata-kuliah': 'Rekap Daftar Mata Kuliah',
-    '/admin/persetujuan-jadwal': 'Persetujuan Perubahan Jadwal & Gabung Kelas',
+    '/admin/persetujuan-jadwal': 'Monitoring Perubahan Jadwal Kelas',
     '/admin/peminjaman-barang': 'Kelola Peminjaman Barang',
     '/admin/peminjaman-ruangan':
       userRole === 'arsip'
