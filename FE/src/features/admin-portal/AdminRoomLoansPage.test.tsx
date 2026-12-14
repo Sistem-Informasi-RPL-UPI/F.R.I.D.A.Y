@@ -216,4 +216,76 @@ describe('AdminRoomLoansPage (Verifikasi Arsip & Monitoring)', () => {
       within(card).queryByRole('button', { name: /Minta Revisi/i }),
     ).toBeNull();
   });
+
+  it('sorts Arsip Digital newest-first by default, supports switching to Terlama, and displays all uploaded final files', async () => {
+    const base = makeBaseLoans()[0];
+    setDemoRoomLoansStore([
+      {
+        ...base,
+        id: 601,
+        event_name: 'Arsip Lama Oktober',
+        status: 'completed',
+        status_label: 'Selesai (Arsip Digital)',
+        archived_at: '2026-10-10T08:00:00Z',
+        created_at: '2026-10-01T08:00:00Z',
+        documents: [
+          {
+            ...base.documents[0],
+            id: 7101,
+            room_loan_id: 601,
+            original_filename: 'file-satu.pdf',
+          },
+          {
+            ...base.documents[0],
+            id: 7102,
+            room_loan_id: 601,
+            original_filename: 'file-dua.png',
+          },
+        ],
+      },
+      {
+        ...base,
+        id: 602,
+        event_name: 'Arsip Terbaru Desember',
+        status: 'completed',
+        status_label: 'Selesai (Arsip Digital)',
+        archived_at: '2026-12-10T08:00:00Z',
+        created_at: '2026-12-01T08:00:00Z',
+        documents: [],
+      },
+    ]);
+
+    renderPage('arsip');
+
+    fireEvent.click(screen.getByRole('tab', { name: /Arsip Digital/i }));
+    await screen.findByTestId('admin-room-loan-card-602');
+
+    const cardsNewestFirst = screen.getAllByTestId(/^admin-room-loan-card-/);
+    expect(cardsNewestFirst[0].getAttribute('data-testid')).toBe(
+      'admin-room-loan-card-602',
+    );
+    expect(cardsNewestFirst[1].getAttribute('data-testid')).toBe(
+      'admin-room-loan-card-601',
+    );
+    expect(cardsNewestFirst[1].textContent).toContain('file-satu.pdf');
+    expect(cardsNewestFirst[1].textContent).toContain('file-dua.png');
+    expect(cardsNewestFirst[1].textContent).toContain('2 file');
+
+    // Switch sort to Terlama
+    const sortTrigger = screen.getByRole('combobox', {
+      name: /Urutkan daftar/i,
+    });
+    fireEvent.click(sortTrigger);
+    const oldestOption = await screen.findByRole('option', { name: 'Terlama' });
+    fireEvent.pointerDown(oldestOption, { pointerType: 'mouse' });
+    fireEvent.click(oldestOption);
+
+    const cardsOldestFirst = screen.getAllByTestId(/^admin-room-loan-card-/);
+    expect(cardsOldestFirst[0].getAttribute('data-testid')).toBe(
+      'admin-room-loan-card-601',
+    );
+    expect(cardsOldestFirst[1].getAttribute('data-testid')).toBe(
+      'admin-room-loan-card-602',
+    );
+  });
 });

@@ -26,7 +26,18 @@ import {
   formatIsoDateTimeId,
 } from '../../../shared/campus-map';
 import { formatRoomLoanDates } from '../../organisasi/utils/roomLoanHelpers';
-import { Alert, Badge, Button, Card, Input } from '../../../shared/ui';
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  Input,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../../../shared/ui';
 import { useAuth } from '../../auth';
 import {
   ORGANISASI_QUERY_KEYS,
@@ -89,6 +100,13 @@ const TAB_CONFIG: ReadonlyArray<{
     label: 'Denah & Okupansi Ruangan',
   },
 ];
+
+type SortOrder = 'newest' | 'oldest';
+
+const SORT_ORDER_LABELS: Record<SortOrder, string> = {
+  newest: 'Terbaru',
+  oldest: 'Terlama',
+};
 
 function extractErrorMessage(err: unknown, fallback: string): string {
   if (err instanceof ApiError) {
@@ -351,15 +369,15 @@ function AdminLoanCard({
                       ? ` • ${item.return_condition_note}`
                       : ''}
                   </span>
-                </div>
+                  </div>
                 <Badge tone={item.is_returned_checked ? 'success' : 'accent'}>
                   {item.is_returned_checked
                     ? 'Sudah Dikembalikan'
                     : 'Belum Dikembalikan'}
                 </Badge>
-              </div>
+                </div>
             ))}
-          </div>
+            </div>
         </div>
       )}
 
@@ -386,7 +404,12 @@ function AdminLoanCard({
             flexWrap: 'wrap',
           }}
         >
-          <h4 className="admin-rl-doc-section__title">Dokumen Final</h4>
+          <h4 className="admin-rl-doc-section__title">
+            Dokumen Final
+            {loan.documents.length > 0
+              ? ` (${loan.documents.length} file)`
+              : ''}
+          </h4>
           <Button
             type="button"
             variant="ghost"
@@ -409,7 +432,7 @@ function AdminLoanCard({
             {loan.documents.map((doc) => (
               <LoanDocumentRow key={doc.id} doc={doc} />
             ))}
-          </div>
+            </div>
         )}
 
         {showVersions && (
@@ -425,9 +448,9 @@ function AdminLoanCard({
                 {versionDocs.map((doc) => (
                   <LoanDocumentRow key={doc.id} doc={doc} />
                 ))}
-              </div>
+                </div>
             )}
-          </div>
+            </div>
         )}
       </div>
 
@@ -465,7 +488,7 @@ function AdminLoanCard({
               <RotateCcw size={14} aria-hidden="true" />
               <span>Minta Revisi</span>
             </Button>
-          </div>
+            </div>
 
           {showRevisionForm && (
             <div className="admin-rl-inline-panel admin-rl-inline-panel--warning">
@@ -516,8 +539,8 @@ function AdminLoanCard({
                 >
                   Batal
                 </Button>
+                </div>
               </div>
-            </div>
           )}
         </>
       )}
@@ -529,6 +552,7 @@ export function AdminRoomLoansPage() {
   const auth = useAuth();
   const [activeTab, setActiveTab] = useState<AdminLoanTab>('pending_archive');
   const [searchInput, setSearchInput] = useState('');
+  const [sortOrder, setSortOrder] = useState<SortOrder>('newest');
 
   const role = auth.data?.role;
   const canVerifyArchive = role !== 'sarpras';
@@ -575,7 +599,7 @@ export function AdminRoomLoansPage() {
     const allowedStatuses = currentTab?.statuses ?? [];
     const term = searchInput.trim().toLowerCase();
 
-    return allLoans.filter((loan) => {
+    const filtered = allLoans.filter((loan) => {
       if (
         allowedStatuses.length > 0 &&
         !allowedStatuses.includes(loan.status)
@@ -596,7 +620,24 @@ export function AdminRoomLoansPage() {
         .toLowerCase()
         .includes(term);
     });
-  }, [allLoans, activeTab, searchInput]);
+
+    const getSortTime = (loan: RoomLoanItem) => {
+      const raw =
+        activeTab === 'archive'
+          ? (loan.archived_at ?? loan.created_at ?? loan.booking_date)
+          : (loan.created_at ?? loan.booking_date);
+      const ts = raw ? Date.parse(raw) : Number.NaN;
+      return Number.isNaN(ts) ? 0 : ts;
+    };
+
+    return filtered.sort((a, b) => {
+      const diff = getSortTime(a) - getSortTime(b);
+      if (diff !== 0) {
+        return sortOrder === 'newest' ? -diff : diff;
+      }
+      return sortOrder === 'newest' ? b.id - a.id : a.id - b.id;
+    });
+  }, [allLoans, activeTab, searchInput, sortOrder]);
 
   return (
     <div className="admin-rl-page">
@@ -635,7 +676,7 @@ export function AdminRoomLoansPage() {
               ruangan, daftar barang, dan status pengembalian. Verifikasi
               dokumen final dilakukan oleh Bagian Arsip atau Admin Utama.
             </span>
-          </div>
+            </div>
         </Alert>
       )}
 
@@ -734,6 +775,27 @@ export function AdminRoomLoansPage() {
                 />
               </div>
             </div>
+
+            <div className="admin-rl-sort-box">
+              <label htmlFor="admin-rl-sort" className="admin-rl-file-label">
+                Urutkan
+              </label>
+              <Select<SortOrder>
+                items={SORT_ORDER_LABELS}
+                value={sortOrder}
+                onValueChange={(nextVal) => {
+                  if (nextVal) setSortOrder(nextVal);
+                }}
+              >
+                <SelectTrigger id="admin-rl-sort" aria-label="Urutkan daftar">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="newest">Terbaru</SelectItem>
+                  <SelectItem value="oldest">Terlama</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
           </div>
 
           {loansQuery.isLoading ? (
@@ -745,7 +807,7 @@ export function AdminRoomLoansPage() {
                   aria-hidden="true"
                 />
                 <span>Memuat antrean peminjaman &amp; arsip Ormawa...</span>
-              </div>
+                </div>
             </Card>
           ) : loansQuery.isError ? (
             <Alert tone="danger">
@@ -768,7 +830,7 @@ export function AdminRoomLoansPage() {
                 <p className="admin-rl-description">
                   Tidak ada pengajuan pada tab ini.
                 </p>
-              </div>
+                </div>
             </Card>
           ) : (
             <div className="admin-rl-queue-list">
@@ -779,7 +841,7 @@ export function AdminRoomLoansPage() {
                   canVerifyArchive={canVerifyArchive}
                 />
               ))}
-            </div>
+              </div>
           )}
         </>
       )}

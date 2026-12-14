@@ -146,6 +146,13 @@
   min-width: min(100%, 260px);
 }
 
+.admin-rl-sort-box {
+  min-width: 180px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
 .admin-rl-queue-list {
   display: flex;
   flex-direction: column;

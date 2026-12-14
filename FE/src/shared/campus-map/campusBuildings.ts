@@ -1183,6 +1183,16 @@ const WEEKDAY_MAP: Record<number, DayName | null> = {
   6: null,
 };
 
+const INDONESIAN_DAY_NAMES: readonly string[] = [
+  'Minggu',
+  'Senin',
+  'Selasa',
+  'Rabu',
+  'Kamis',
+  'Jumat',
+  'Sabtu',
+];
+
 export function getDayNameFromDate(isoDate: string): DayName | null {
   const parts = isoDate.split('-').map(Number);
   if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) {
@@ -1194,6 +1204,19 @@ export function getDayNameFromDate(isoDate: string): DayName | null {
   }
   const dateObj = new Date(year, month - 1, day);
   return WEEKDAY_MAP[dateObj.getDay()] ?? null;
+}
+
+export function getIndonesianDayNameFromDate(isoDate: string): string | null {
+  const parts = isoDate.split('-').map(Number);
+  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) {
+    return null;
+  }
+  const [year, month, day] = parts;
+  if (!year || !month || !day) {
+    return null;
+  }
+  const dateObj = new Date(year, month - 1, day);
+  return INDONESIAN_DAY_NAMES[dateObj.getDay()] ?? null;
 }
 
 export function getTodayIsoDate(): string {

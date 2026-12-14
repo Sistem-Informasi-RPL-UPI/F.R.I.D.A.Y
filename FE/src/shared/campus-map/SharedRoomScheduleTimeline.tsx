@@ -24,6 +24,7 @@ export interface SharedRoomScheduleTimelineProps {
   leftSlot?: ReactNode;
   timelineHeaderExtra?: ReactNode;
   allowBreakSelection?: boolean;
+  hideSks?: boolean;
   isLoading?: boolean;
   errorMessage?: string | null;
 }
@@ -140,6 +141,7 @@ export function SharedRoomScheduleTimeline({
   leftSlot,
   timelineHeaderExtra,
   allowBreakSelection = false,
+  hideSks = false,
   isLoading = false,
   errorMessage = null,
 }: SharedRoomScheduleTimelineProps) {
@@ -696,10 +698,18 @@ export function SharedRoomScheduleTimeline({
           ) : (
             <div
               className="pj-agenda-timeline"
-              aria-label="Timeline jadwal per SKS ruangan"
+              aria-label={
+                hideSks
+                  ? 'Timeline jadwal ruangan'
+                  : 'Timeline jadwal per SKS ruangan'
+              }
             >
               {agendaRows.map((row) => {
                 if (row.kind === 'free') {
+                  const freeMinutes = Math.max(
+                    0,
+                    timeToMinutes(row.endTime) - timeToMinutes(row.startTime),
+                  );
                   return (
                     <div key={row.id} className="pj-agenda-row">
                       <div className="pj-agenda-row__rail pj-mono">
@@ -724,11 +734,23 @@ export function SharedRoomScheduleTimeline({
                               className="pj-timeline-free-band__dot"
                               aria-hidden="true"
                             />
-                            <span>{row.slotCount} slot tersedia</span>
+                            <span>
+                              {hideSks
+                                ? 'Tersedia'
+                                : `${row.slotCount} slot tersedia`}
+                            </span>
                           </span>
-                          <span className="pj-agenda-card__sks pj-mono">
-                            {row.slotCount} SKS
-                          </span>
+                          {hideSks ? (
+                            freeMinutes > 0 && (
+                              <span className="pj-agenda-card__dur pj-mono">
+                                {freeMinutes} mnt
+                              </span>
+                            )
+                          ) : (
+                            <span className="pj-agenda-card__sks pj-mono">
+                              {row.slotCount} SKS
+                            </span>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -811,9 +833,11 @@ export function SharedRoomScheduleTimeline({
                           {barTitle}
                         </span>
                         <div className="pj-agenda-card__badges">
-                          <span className="pj-agenda-card__sks pj-mono">
-                            {sksCount} SKS
-                          </span>
+                          {!hideSks && (
+                            <span className="pj-agenda-card__sks pj-mono">
+                              {sksCount} SKS
+                            </span>
+                          )}
                           <span className="pj-timeline-bar__tag">
                             {meta.label}
                           </span>
