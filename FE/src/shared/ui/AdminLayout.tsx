@@ -87,7 +87,7 @@ export function AdminLayout({
   // Auto-collapse sidebar on /admin/jadwal/matriks so the 37-room matrix stays wide
   const collapsed = collapseOverrides[location.pathname] ?? isMatrixPage;
 
-  const { navRef, indicator } = useSidebarIndicator([
+  const { navRef, indicatorRef } = useSidebarIndicator([
     location.pathname,
     collapsed,
     userRole,
@@ -325,14 +325,13 @@ export function AdminLayout({
                   />
                 </svg>
               </div>
-              {!collapsed && (
-                <div className="mhs-sidebar__brand-text">
-                  <h1 className="mhs-sidebar__brand-title">FRIDAY</h1>
-                  <p className="mhs-sidebar__brand-subtitle">
-                    {sidebarSubtitle}
-                  </p>
-                </div>
-              )}
+              <div
+                className="mhs-sidebar__brand-text"
+                aria-hidden={collapsed || undefined}
+              >
+                <h1 className="mhs-sidebar__brand-title">FRIDAY</h1>
+                <p className="mhs-sidebar__brand-subtitle">{sidebarSubtitle}</p>
+              </div>
             </Link>
 
             <button
@@ -355,20 +354,9 @@ export function AdminLayout({
             className="mhs-sidebar__nav mhs-sidebar__nav--animated"
           >
             <div
+              ref={indicatorRef}
               aria-hidden="true"
-              className={`mhs-sidebar__active-indicator ${
-                indicator.animated
-                  ? 'mhs-sidebar__active-indicator--animated'
-                  : ''
-              } ${
-                indicator.visible
-                  ? 'mhs-sidebar__active-indicator--visible'
-                  : ''
-              }`.trim()}
-              style={{
-                transform: `translate3d(0, ${indicator.top}px, 0)`,
-                height: `${indicator.height}px`,
-              }}
+              className="mhs-sidebar__active-indicator"
             />
             {adminSidebarMenus.map((item) => (
               <NavLink
@@ -387,9 +375,12 @@ export function AdminLayout({
                 <span className="mhs-sidebar__nav-icon" aria-hidden="true">
                   <item.Icon size={20} strokeWidth={1.85} />
                 </span>
-                {!collapsed && (
-                  <span className="mhs-sidebar__nav-label">{item.label}</span>
-                )}
+                <span
+                  className="mhs-sidebar__nav-label"
+                  aria-hidden={collapsed || undefined}
+                >
+                  {item.label}
+                </span>
               </NavLink>
             ))}
           </nav>
@@ -405,37 +396,44 @@ export function AdminLayout({
             title="Keluar"
           >
             <LogOut size={20} strokeWidth={1.85} aria-hidden="true" />
-            {!collapsed && <span>Keluar</span>}
+            <span
+              className="mhs-sidebar__logout-label"
+              aria-hidden={collapsed || undefined}
+            >
+              Keluar
+            </span>
           </button>
 
-          {!collapsed && (
-            <div
-              className="mhs-sidebar__social-links"
-              aria-label="Tautan Media Sosial"
+          <div
+            className="mhs-sidebar__social-links"
+            aria-label="Tautan Media Sosial"
+            aria-hidden={collapsed || undefined}
+          >
+            <a
+              href="#facebook"
+              onClick={(e) => e.preventDefault()}
+              className="mhs-sidebar__social-link"
+              tabIndex={collapsed ? -1 : undefined}
             >
-              <a
-                href="#facebook"
-                onClick={(e) => e.preventDefault()}
-                className="mhs-sidebar__social-link"
-              >
-                Facebook
-              </a>
-              <a
-                href="#twitter"
-                onClick={(e) => e.preventDefault()}
-                className="mhs-sidebar__social-link"
-              >
-                Twitter
-              </a>
-              <a
-                href="#google"
-                onClick={(e) => e.preventDefault()}
-                className="mhs-sidebar__social-link"
-              >
-                Google
-              </a>
-            </div>
-          )}
+              Facebook
+            </a>
+            <a
+              href="#twitter"
+              onClick={(e) => e.preventDefault()}
+              className="mhs-sidebar__social-link"
+              tabIndex={collapsed ? -1 : undefined}
+            >
+              Twitter
+            </a>
+            <a
+              href="#google"
+              onClick={(e) => e.preventDefault()}
+              className="mhs-sidebar__social-link"
+              tabIndex={collapsed ? -1 : undefined}
+            >
+              Google
+            </a>
+          </div>
         </div>
       </aside>
 
@@ -558,19 +556,28 @@ export function AdminLayout({
                   <Button
                     size="sm"
                     variant="outline"
+                    shape="pill"
                     onClick={() => navigate(prevStep.to)}
                   >
                     <ArrowLeft size={15} strokeWidth={2} aria-hidden="true" />{' '}
                     Sebelumnya: {prevStep.label}
                   </Button>
                 ) : (
-                  <span />
+                  <span className="mhs-wizard-progress-note">
+                    <span
+                      className="mhs-wizard-progress-note__dot"
+                      aria-hidden="true"
+                    />
+                    Tahap {activeStep.stepNumber} dari {workflowSteps.length} •{' '}
+                    <strong>{activeStep.label}</strong>
+                  </span>
                 )}
 
                 {nextStep && (
                   <Button
                     size="sm"
                     variant="primary"
+                    shape="pill"
                     onClick={() => navigate(nextStep.to)}
                   >
                     Selanjutnya: {nextStep.label}{' '}
