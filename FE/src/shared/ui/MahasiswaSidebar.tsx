@@ -3,7 +3,6 @@ import {
   Building2,
   CalendarClock,
   CalendarDays,
-  ChevronDown,
   ClipboardList,
   HelpCircle,
   History,
@@ -12,8 +11,8 @@ import {
   Settings,
   type LucideIcon,
 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
-import { Link, NavLink, useLocation } from 'react-router';
+import { type ReactNode } from 'react';
+import { Link, NavLink } from 'react-router';
 
 export interface MahasiswaSidebarProps {
   onLogout?: () => void;
@@ -30,14 +29,6 @@ interface SidebarNavItem {
   Icon: LucideIcon;
   end?: boolean;
   badge?: string;
-}
-
-interface SidebarDropdownGroup {
-  key: 'pj' | 'organisasi';
-  prefix: string;
-  label: string;
-  Icon: LucideIcon;
-  items: readonly SidebarNavItem[];
 }
 
 const ORGANISASI_LINEAR_NAV_ITEMS: readonly SidebarNavItem[] = [
@@ -59,20 +50,6 @@ const ORGANISASI_LINEAR_NAV_ITEMS: readonly SidebarNavItem[] = [
   },
 ];
 
-const DROPDOWN_GROUPS: readonly SidebarDropdownGroup[] = [
-  {
-    key: 'pj',
-    prefix: '/pj',
-    label: 'Perubahan Jadwal (PJ)',
-    Icon: CalendarClock,
-    items: [
-      { to: '/pj/jadwal', label: 'Jadwal Kelas Saya', Icon: CalendarClock },
-      { to: '/pj/ruangan', label: 'Pilih Ruangan & Ajukan', Icon: Building2 },
-      { to: '/pj/riwayat', label: 'Riwayat Perubahan Jadwal', Icon: History },
-    ],
-  },
-];
-
 export function MahasiswaSidebar({
   onLogout,
   rolePrefix,
@@ -81,20 +58,13 @@ export function MahasiswaSidebar({
   statusCard,
   logoutSlot,
 }: MahasiswaSidebarProps) {
-  const location = useLocation();
-  const [openOverrides, setOpenOverrides] = useState<Record<string, boolean>>(
-    {},
-  );
   const resolvedGroups = visibleGroups ?? (rolePrefix ? [rolePrefix] : ['pj']);
   const isOrganisasiOnly =
     rolePrefix === 'organisasi' ||
     (resolvedGroups.length === 1 && resolvedGroups[0] === 'organisasi');
-  const shownGroups = isOrganisasiOnly
-    ? []
-    : DROPDOWN_GROUPS.filter((group) => resolvedGroups.includes(group.key));
   const basePrefix = rolePrefix ? `/${rolePrefix}` : '';
 
-  const topNavItems: readonly SidebarNavItem[] = isOrganisasiOnly
+  const navItems: readonly SidebarNavItem[] = isOrganisasiOnly
     ? ORGANISASI_LINEAR_NAV_ITEMS
     : [
         {
@@ -103,11 +73,21 @@ export function MahasiswaSidebar({
           Icon: LayoutGrid,
           end: true,
         },
-      ];
-
-  const bottomNavItems: readonly SidebarNavItem[] = isOrganisasiOnly
-    ? []
-    : [
+        {
+          to: '/pj/jadwal',
+          label: 'Jadwal Kelas Saya',
+          Icon: CalendarClock,
+        },
+        {
+          to: '/pj/ruangan',
+          label: 'Pilih Ruangan & Ajukan',
+          Icon: Building2,
+        },
+        {
+          to: '/pj/riwayat',
+          label: 'Riwayat Perubahan Jadwal',
+          Icon: History,
+        },
         {
           to: `${basePrefix}/pengaturan-akun`,
           label: 'Pengaturan Akun',
@@ -156,75 +136,7 @@ export function MahasiswaSidebar({
 
         {/* Menu Section */}
         <div className="mhs-sidebar__menu-label">MENU UTAMA</div>
-        <nav className="mhs-sidebar__nav">
-          {topNavItems.map(renderNavItem)}
-
-          {shownGroups.map((group) => {
-            const isRouteInGroup = location.pathname.startsWith(group.prefix);
-            const isOpen = openOverrides[group.key] ?? isRouteInGroup;
-            const submenuId = `mhs-sidebar-submenu-${group.key}`;
-
-            return (
-              <div key={group.key} className="mhs-sidebar__group">
-                <button
-                  type="button"
-                  aria-expanded={isOpen}
-                  aria-controls={submenuId}
-                  className={clsx(
-                    'mhs-sidebar__nav-item mhs-sidebar__group-trigger',
-                    isRouteInGroup && 'mhs-sidebar__group-trigger--active',
-                  )}
-                  onClick={() =>
-                    setOpenOverrides((prev) => ({
-                      ...prev,
-                      [group.key]: !isOpen,
-                    }))
-                  }
-                >
-                  <span className="mhs-sidebar__nav-icon" aria-hidden="true">
-                    <group.Icon size={18} strokeWidth={1.9} />
-                  </span>
-                  <span className="mhs-sidebar__nav-label">{group.label}</span>
-                  <ChevronDown
-                    size={16}
-                    strokeWidth={2}
-                    aria-hidden="true"
-                    className={clsx(
-                      'mhs-sidebar__group-chevron',
-                      isOpen && 'mhs-sidebar__group-chevron--open',
-                    )}
-                  />
-                </button>
-
-                {isOpen && (
-                  <div id={submenuId} className="mhs-sidebar__submenu">
-                    {group.items.map((sub) => (
-                      <NavLink
-                        key={sub.to}
-                        to={sub.to}
-                        className={({ isActive }) =>
-                          clsx(
-                            'mhs-sidebar__subitem',
-                            isActive && 'mhs-sidebar__subitem--active',
-                          )
-                        }
-                      >
-                        <sub.Icon
-                          size={15}
-                          strokeWidth={1.9}
-                          aria-hidden="true"
-                        />
-                        <span>{sub.label}</span>
-                      </NavLink>
-                    ))}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-
-          {bottomNavItems.map(renderNavItem)}
-        </nav>
+        <nav className="mhs-sidebar__nav">{navItems.map(renderNavItem)}</nav>
       </div>
 
       <div className="mhs-sidebar__bottom">

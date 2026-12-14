@@ -631,19 +631,29 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
       '/',
     );
 
-    const pjTrigger = screen.getByRole('button', {
-      name: /Perubahan Jadwal \(PJ\)/i,
-    });
+    expect(
+      screen.queryByRole('button', { name: /Perubahan Jadwal \(PJ\)/i }),
+    ).toBeNull();
     expect(
       screen.queryByRole('link', { name: /Ajukan Peminjaman/i }),
     ).toBeNull();
-
-    expect(pjTrigger.getAttribute('aria-expanded')).toBe('false');
-    fireEvent.click(pjTrigger);
-    expect(pjTrigger.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('link', { name: /Dashboard/i })).toBeTruthy();
     expect(
       screen.getByRole('link', { name: /Jadwal Kelas Saya/i }),
     ).toBeTruthy();
+    expect(
+      screen.getByRole('link', { name: /Pilih Ruangan & Ajukan/i }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('link', { name: /Riwayat Perubahan Jadwal/i }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('link', { name: /Pengaturan Akun/i }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole('link', { name: /Riwayat Peminjaman/i }),
+    ).toBeNull();
+    expect(screen.queryByRole('link', { name: /Log Aktivitas/i })).toBeNull();
 
     firstRender.unmount();
 
