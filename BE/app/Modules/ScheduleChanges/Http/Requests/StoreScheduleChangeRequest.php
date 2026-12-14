@@ -30,6 +30,7 @@ class StoreScheduleChangeRequest extends FormRequest
             'reason' => ['required_if:change_type,temporary', 'nullable', 'string', 'max:1000'],
             'notes' => ['nullable', 'string', 'max:1000'],
             'request_merge' => ['sometimes', 'boolean'],
+            'skip_break' => ['sometimes', 'boolean'],
         ];
     }
 }

@@ -729,13 +729,14 @@
 }
 
 .rmb-results-context__title {
+  font-family: var(--font-heading);
   font-size: 1.2rem;
   margin: 0 0 var(--space-1);
   color: var(--color-ink-primary);
 }
 
 .rmb-results-context__desc {
-  font-size: 0.85rem;
+  font-size: var(--text-body-sm-size);
   color: var(--color-ink-secondary);
   margin: 0;
 }
@@ -753,7 +754,7 @@
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
-  padding: var(--space-4) var(--space-5);
+  padding: var(--space-4) var(--space-6);
   box-shadow: var(--shadow-xs);
 }
 
@@ -1105,16 +1106,16 @@
 .rmb-floorplan-card__controls {
   display: flex;
   align-items: center;
-  flex-wrap: nowrap;
-  gap: var(--space-3);
+  flex-wrap: wrap;
+  gap: var(--space-2);
   flex-shrink: 0;
 }
 
 .rmb-floorplan-card__controls .rmb-search-wrap {
-  flex: 0 0 240px;
-  width: 240px;
-  min-width: 200px;
-  max-width: 260px;
+  flex: 1 1 210px;
+  width: 220px;
+  min-width: 190px;
+  max-width: 250px;
 }
 
 .rmb-floorplan-card__controls .rmb-search-input {
@@ -1215,7 +1216,7 @@
   box-shadow: 0 0 0 3px var(--color-primary-soft);
 }
 
-@media (max-width: 640px) {
+@media (max-width: 768px) {
   .rmb-floorplan-card__controls {
     width: 100%;
     flex-wrap: wrap;
@@ -2482,13 +2483,24 @@
 }
 
 .pj-timeline-empty {
-  position: absolute;
-  inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
+  min-height: 112px;
   padding: var(--space-4);
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--color-border-strong);
+  background: var(--color-surface-muted);
+  text-align: center;
   pointer-events: none;
+}
+
+.pj-timeline-track .pj-timeline-empty {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
+  border: 0;
+  background: transparent;
 }
 
 .pj-timeline-empty span {
@@ -2766,7 +2778,7 @@
 .rmb-mapping-board {
   display: flex;
   flex-direction: column;
-  gap: var(--space-5);
+  gap: var(--space-6);
 }
 
 .rmb-mapping-board__head {
@@ -2808,7 +2820,7 @@
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
-  padding: var(--space-4) var(--space-5);
+  padding: var(--space-4) var(--space-6);
   box-shadow: var(--shadow-xs);
 }
 

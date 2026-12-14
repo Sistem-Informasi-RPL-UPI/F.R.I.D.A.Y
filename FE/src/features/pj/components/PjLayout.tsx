@@ -18,8 +18,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/pj/jadwal': 'Jadwal Kelas Saya',
   '/pj/ruangan': 'Pemilihan Ruangan & Jadwal',
   '/pj/ruangan/ajukan': 'Ajukan Perubahan Jadwal Ruangan',
-  '/pj/riwayat': 'Riwayat & Status Pengajuan',
-  '/pj/gabung': 'Inbox Persetujuan Gabung Kelas',
+  '/pj/riwayat': 'Riwayat Perubahan Jadwal',
 };
 
 function getInitials(name: string): string {
@@ -73,9 +72,9 @@ function LivePjLayout({ user }: { user: AuthUser }) {
             <button
               type="button"
               className="mhs-header__icon-btn"
-              aria-label="Inbox Gabung Kelas"
-              title="Inbox Gabung Kelas"
-              onClick={() => navigate('/pj/gabung')}
+              aria-label="Riwayat Perubahan Jadwal"
+              title="Riwayat Perubahan Jadwal"
+              onClick={() => navigate('/pj/riwayat')}
             >
               <Bell size={18} strokeWidth={1.9} aria-hidden="true" />
             </button>

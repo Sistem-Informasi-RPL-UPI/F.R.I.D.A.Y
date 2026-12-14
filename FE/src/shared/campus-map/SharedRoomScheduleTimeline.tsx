@@ -1,12 +1,5 @@
 import clsx from 'clsx';
-import {
-  Calendar,
-  Clock,
-  Coffee,
-  Info,
-  Plus,
-  Users,
-} from 'lucide-react';
+import { Calendar, CalendarDays, Clock, Coffee, Info } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Badge } from '../ui';
 import {
@@ -53,6 +46,17 @@ function buildTimelineHours(dayStart: string, dayEnd: string): string[] {
     hours.push(`${String(h).padStart(2, '0')}:00`);
   }
   return hours;
+}
+
+function formatDateHeading(isoDate: string | null): string {
+  if (!isoDate) return '';
+  const parsed = new Date(`${isoDate}T00:00:00`);
+  if (Number.isNaN(parsed.getTime())) return isoDate;
+  return new Intl.DateTimeFormat('id-ID', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }).format(parsed);
 }
 
 function getBlockIdentityKey(block: RoomScheduleBlock): string {
@@ -105,12 +109,32 @@ function getBlockSecondaryMeta(block: RoomScheduleBlock): string {
   return `Kelas ${formatAcademicBlockClasses(block)} • ${block.lecturer?.name ?? '-'}${countPart}`;
 }
 
+type TimelineSegment =
+  | {
+      kind: 'empty_group';
+      id: string;
+      startTime: string;
+      endTime: string;
+      slots: AvailabilityTimeSlot[];
+    }
+  | {
+      kind: 'occupied_group';
+      id: string;
+      block: RoomScheduleBlock;
+      extraBlockCount: number;
+      slots: AvailabilityTimeSlot[];
+    }
+  | {
+      kind: 'break';
+      id: string;
+      slot: AvailabilityTimeSlot;
+    };
+
 export function SharedRoomScheduleTimeline({
   availability,
   onSelectEmptySlot,
   renderOccupiedAction,
   legendTypes = DEFAULT_LEGEND_ORDER,
-  emptySlotHint = 'Klik untuk pilih blok waktu ini',
   dayStart = '07:00',
   dayEnd = '18:00',
   leftSlot,
@@ -119,331 +143,408 @@ export function SharedRoomScheduleTimeline({
   isLoading = false,
   errorMessage = null,
 }: SharedRoomScheduleTimelineProps) {
-  const timelineHours = buildTimelineHours(dayStart, dayEnd);
   const is24h = dayStart === '00:00' && dayEnd === '24:00';
-  const breakSlots = availability.time_slots.filter((slot) => slot.is_break);
+  const timelineHours = is24h ? buildTimelineHours(dayStart, dayEnd) : [];
 
-  const slotBlockInfos = availability.time_slots.map((slot) => {
+  const segments: TimelineSegment[] = [];
+  let currentEmpty: AvailabilityTimeSlot[] = [];
+  let currentOccupied: {
+    key: string;
+    block: RoomScheduleBlock;
+    extraBlockCount: number;
+    slots: AvailabilityTimeSlot[];
+  } | null = null;
+
+  function flushEmptyGroup() {
+    if (currentEmpty.length === 0) return;
+    segments.push({
+      kind: 'empty_group',
+      id: `empty-${currentEmpty[0].id}-${currentEmpty[currentEmpty.length - 1].id}`,
+      startTime: currentEmpty[0].start_time,
+      endTime: currentEmpty[currentEmpty.length - 1].end_time,
+      slots: currentEmpty,
+    });
+    currentEmpty = [];
+  }
+
+  function flushOccupiedGroup() {
+    if (!currentOccupied) return;
+    segments.push({
+      kind: 'occupied_group',
+      id: `occ-${currentOccupied.key}-${currentOccupied.slots[0].id}`,
+      block: currentOccupied.block,
+      extraBlockCount: currentOccupied.extraBlockCount,
+      slots: currentOccupied.slots,
+    });
+    currentOccupied = null;
+  }
+
+  for (const slot of availability.time_slots) {
     if (slot.is_break) {
-      return { overlapping: [] as RoomScheduleBlock[], key: null as string | null };
+      flushEmptyGroup();
+      flushOccupiedGroup();
+      segments.push({
+        kind: 'break',
+        id: `brk-${slot.id}`,
+        slot,
+      });
+      continue;
     }
+
     const overlapping = findBlockConflicts(
       slot.start_time,
       slot.end_time,
       availability.blocks,
     );
-    const key =
-      overlapping.length > 0 ? getBlockIdentityKey(overlapping[0]) : null;
-    return { overlapping, key };
-  });
+
+    if (overlapping.length === 0) {
+      flushOccupiedGroup();
+      currentEmpty.push(slot);
+      continue;
+    }
+
+    flushEmptyGroup();
+    const primary = overlapping[0];
+    const key = getBlockIdentityKey(primary);
+
+    if (currentOccupied && currentOccupied.key === key) {
+      currentOccupied.slots.push(slot);
+      currentOccupied.extraBlockCount = Math.max(
+        currentOccupied.extraBlockCount,
+        overlapping.length - 1,
+      );
+    } else {
+      flushOccupiedGroup();
+      currentOccupied = {
+        key,
+        block: primary,
+        extraBlockCount: Math.max(0, overlapping.length - 1),
+        slots: [slot],
+      };
+    }
+  }
+  flushEmptyGroup();
+  flushOccupiedGroup();
+
+  const formattedDate = formatDateHeading(availability.date);
+
+  type AgendaTimelineRow =
+    | {
+        kind: 'occupied';
+        id: string;
+        startTime: string;
+        endTime: string;
+        block: RoomScheduleBlock;
+        extraBlockCount: number;
+      }
+    | {
+        kind: 'free';
+        id: string;
+        startTime: string;
+        endTime: string;
+        slotCount: number;
+      }
+    | {
+        kind: 'break';
+        id: string;
+        startTime: string;
+        endTime: string;
+      };
+
+  const agendaRows: AgendaTimelineRow[] = [];
+  if (!is24h) {
+    const coveredKeys = new Set<string>();
+    for (const seg of segments) {
+      if (seg.kind === 'occupied_group') {
+        coveredKeys.add(getBlockIdentityKey(seg.block));
+        agendaRows.push({
+          kind: 'occupied',
+          id: seg.id,
+          startTime: seg.block.start_time,
+          endTime: seg.block.end_time,
+          block: seg.block,
+          extraBlockCount: seg.extraBlockCount,
+        });
+      } else if (seg.kind === 'empty_group') {
+        agendaRows.push({
+          kind: 'free',
+          id: seg.id,
+          startTime: seg.startTime,
+          endTime: seg.endTime,
+          slotCount: seg.slots.length,
+        });
+      } else {
+        agendaRows.push({
+          kind: 'break',
+          id: seg.id,
+          startTime: seg.slot.start_time,
+          endTime: seg.slot.end_time,
+        });
+      }
+    }
+
+    availability.blocks.forEach((block, index) => {
+      const key = getBlockIdentityKey(block);
+      if (coveredKeys.has(key)) return;
+      coveredKeys.add(key);
+      agendaRows.push({
+        kind: 'occupied',
+        id: `extra-${key}-${index}`,
+        startTime: block.start_time,
+        endTime: block.end_time,
+        block,
+        extraBlockCount: 0,
+      });
+    });
+
+    agendaRows.sort(
+      (a, b) => timeToMinutes(a.startTime) - timeToMinutes(b.startTime),
+    );
+  }
 
   return (
-    <div
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 'var(--space-4)',
-      }}
-    >
-      {/* Legenda Penanda Slot */}
-      <div
-        className="pj-legend"
-        role="list"
-        aria-label="Legenda penanda slot ruangan"
-      >
-        {legendTypes.map((type) => {
-          const meta = getSlotVisualMeta(type);
-          return (
-            <div key={type} className="pj-legend__item" role="listitem">
-              <span
-                className={clsx(
-                  'pj-legend__swatch',
-                  `pj-legend__swatch--${type}`,
-                )}
-                aria-hidden="true"
-              />
-              <span>{meta.label}</span>
-            </div>
-          );
-        })}
+    <div className="pj-schedule-section">
+      {/* Header Jadwal Ruangan & Legenda */}
+      <div className="pj-schedule-head">
+        <div className="pj-schedule-head__left">
+          <span className="pj-schedule-head__icon" aria-hidden="true">
+            <CalendarDays size={16} />
+          </span>
+          <div className="pj-schedule-head__text">
+            <h4 className="pj-schedule-head__title">Jadwal Ruangan</h4>
+            <span className="pj-schedule-head__meta">
+              {(availability.room?.short_code ?? availability.room?.code) && (
+                <>
+                  <span className="pj-mono">
+                    {availability.room?.short_code ?? availability.room?.code}
+                  </span>{' '}
+                  •{' '}
+                </>
+              )}
+              {availability.day_name}
+              {formattedDate ? `, ${formattedDate}` : ''}
+            </span>
+          </div>
+        </div>
+        <div
+          className="pj-legend pj-legend--inline"
+          role="list"
+          aria-label="Legenda penanda slot ruangan"
+        >
+          {legendTypes.map((type) => {
+            const meta = getSlotVisualMeta(type);
+            return (
+              <div
+                key={type}
+                className="pj-legend__item pj-legend__item--chip"
+                role="listitem"
+              >
+                <span
+                  className={clsx(
+                    'pj-legend__swatch',
+                    `pj-legend__swatch--${type}`,
+                  )}
+                  aria-hidden="true"
+                />
+                <span>{meta.label}</span>
+              </div>
+            );
+          })}
+        </div>
       </div>
 
       <div className="pj-schedule-split">
-        {/* Panel Kiri: Slot Baku atau Form Pengajuan */}
+        {/* Panel Kiri: Slot Baku Terkelompok atau Form Organisasi */}
         {leftSlot ? (
           leftSlot
         ) : (
           <div className="pj-slot-list" aria-label="Daftar blok waktu ruangan">
             {availability.time_slots.length === 0 ? (
-              <div className="pj-slot-row pj-slot--empty">
-                <div className="pj-slot-row__main">
-                  <span className="pj-slot-row__title">
+              <div className="pj-empty-group">
+                <div className="pj-empty-group__head">
+                  <span className="pj-empty-group__title">
                     Belum ada konfigurasi blok waktu pada hari{' '}
                     {availability.day_name}
                   </span>
-                  <span className="pj-slot-row__sub">
-                    Anda tetap dapat mengajukan menggunakan mode input jam
-                    manual.
-                  </span>
                 </div>
+                <span className="pj-slot-row__sub">
+                  Anda tetap dapat mengajukan menggunakan mode input jam manual.
+                </span>
               </div>
             ) : (
-              availability.time_slots.map((slot, slotIdx) => {
-                if (slot.is_break) {
-                  if (allowBreakSelection) {
-                    return (
-                      <button
-                        key={slot.id}
-                        type="button"
-                        data-testid={`slot-row-break-${slot.slot_order}`}
-                        className="pj-slot-row pj-slot--break pj-slot--empty-clickable"
-                        onClick={() => onSelectEmptySlot(slot)}
-                      >
-                        <div className="pj-slot-row__rail">
-                          <span className="pj-slot-row__time">
-                            {slot.start_time}
-                          </span>
-                          <span className="pj-slot-row__time-end">
-                            {slot.end_time}
-                          </span>
-                        </div>
-                        <div className="pj-slot-row__main">
-                          <span className="pj-slot-row__title">
-                            <Coffee
-                              size={14}
-                              style={{
-                                display: 'inline',
-                                verticalAlign: '-2px',
-                                marginRight: '6px',
-                              }}
-                              aria-hidden="true"
-                            />
-                            Jam Istirahat
-                          </span>
-                          <span className="pj-slot-row__sub">
-                            Bisa digunakan dengan konfirmasi
-                          </span>
-                        </div>
-                        <div className="pj-slot-row__right">
-                          <Badge tone="accent">Istirahat</Badge>
-                          <span className="pj-slot-cta" aria-hidden="true">
-                            <Plus size={14} />
-                          </span>
-                        </div>
-                      </button>
-                    );
-                  }
-
+              segments.map((seg) => {
+                if (seg.kind === 'break') {
+                  const slot = seg.slot;
                   return (
                     <div
-                      key={slot.id}
-                      className="pj-slot-row pj-slot--break"
+                      key={seg.id}
                       data-testid={`slot-row-break-${slot.slot_order}`}
+                      className="pj-break-card"
                     >
-                      <div className="pj-slot-row__rail">
-                        <span className="pj-slot-row__time">
-                          {slot.start_time}
-                        </span>
-                        <span className="pj-slot-row__time-end">
-                          {slot.end_time}
-                        </span>
-                      </div>
-                      <div className="pj-slot-row__main">
-                        <span className="pj-slot-row__title">
-                          <Coffee
-                            size={14}
-                            style={{
-                              display: 'inline',
-                              verticalAlign: '-2px',
-                              marginRight: '6px',
-                            }}
-                            aria-hidden="true"
-                          />
+                      <span className="pj-break-card__time pj-mono">
+                        {slot.start_time}–{slot.end_time}
+                      </span>
+                      <div className="pj-break-card__main">
+                        <span className="pj-break-card__title">
                           Jam Istirahat
                         </span>
-                        <span className="pj-slot-row__sub">
-                          Jeda perkuliahan reguler
+                        <span className="pj-break-card__sub">
+                          {allowBreakSelection
+                            ? 'Bisa digunakan dengan konfirmasi'
+                            : 'Jeda perkuliahan reguler'}
                         </span>
                       </div>
-                      <div className="pj-slot-row__right">
+                      {allowBreakSelection ? (
+                        <button
+                          type="button"
+                          className="pj-break-card__btn"
+                          aria-label={`Pilih jam istirahat ${slot.start_time}–${slot.end_time}`}
+                          onClick={() => onSelectEmptySlot(slot)}
+                        >
+                          Pilih
+                        </button>
+                      ) : (
                         <Badge tone="secondary">Istirahat</Badge>
-                      </div>
+                      )}
                     </div>
                   );
                 }
 
-                const { overlapping, key: currentKey } = slotBlockInfos[slotIdx];
-
-                if (overlapping.length === 0) {
-                  const emptyMeta = getSlotVisualMeta('empty');
-                  const slotMinutes = Math.max(
-                    0,
-                    timeToMinutes(slot.end_time) -
-                      timeToMinutes(slot.start_time),
-                  );
+                if (seg.kind === 'empty_group') {
                   return (
-                    <button
-                      key={slot.id}
-                      type="button"
-                      data-testid={`slot-empty-${slot.slot_order}`}
-                      className={clsx(
-                        'pj-slot-row',
-                        emptyMeta.cssModifier,
-                        'pj-slot--empty-clickable',
-                      )}
-                      onClick={() => onSelectEmptySlot(slot)}
-                    >
-                      <div className="pj-slot-row__rail">
-                        <span className="pj-slot-row__time">
-                          {slot.start_time}
-                        </span>
-                        <span className="pj-slot-row__time-end">
-                          {slot.end_time}
-                        </span>
-                      </div>
-                      <div className="pj-slot-row__main">
-                        <span className="pj-slot-row__title">
+                    <div key={seg.id} className="pj-empty-group">
+                      <div className="pj-empty-group__head">
+                        <span className="pj-empty-group__title">
                           Slot Tersedia
                         </span>
-                        <span className="pj-slot-row__sub">
-                          {emptySlotHint}
-                          {slotMinutes > 0 ? ` • ${slotMinutes} mnt` : ''}
+                        <span className="pj-empty-group__meta">
+                          <span className="pj-mono">
+                            {seg.startTime}–{seg.endTime}
+                          </span>{' '}
+                          • {seg.slots.length} slot kosong
                         </span>
                       </div>
-                      <div className="pj-slot-row__right">
-                        <Badge tone={emptyMeta.badgeTone}>
-                          {emptyMeta.label}
-                        </Badge>
-                        <span className="pj-slot-cta" aria-hidden="true">
-                          <Plus size={14} />
-                        </span>
-                      </div>
-                    </button>
-                  );
-                }
 
-                const primaryBlock = overlapping[0];
-                const meta = getSlotVisualMeta(primaryBlock.slot_type);
-                const prevKey =
-                  slotIdx > 0 ? slotBlockInfos[slotIdx - 1].key : null;
-                const nextKey =
-                  slotIdx + 1 < slotBlockInfos.length
-                    ? slotBlockInfos[slotIdx + 1].key
-                    : null;
-                const isSameAsPrev =
-                  currentKey !== null && prevKey === currentKey;
-                const isSameAsNext =
-                  currentKey !== null && nextKey === currentKey;
-
-                const groupClass =
-                  !isSameAsPrev && isSameAsNext
-                    ? 'pj-slot-row--group-start'
-                    : isSameAsPrev && isSameAsNext
-                      ? 'pj-slot-row--group-mid'
-                      : isSameAsPrev && !isSameAsNext
-                        ? 'pj-slot-row--group-end'
-                        : undefined;
-
-                if (isSameAsPrev) {
-                  return (
-                    <div
-                      key={slot.id}
-                      data-testid={`slot-occupied-${slot.slot_order}`}
-                      aria-disabled="true"
-                      className={clsx(
-                        'pj-slot-row',
-                        meta.cssModifier,
-                        'pj-slot-row--continuation',
-                        groupClass,
-                      )}
-                    >
-                      <div className="pj-slot-row__rail pj-slot-row__rail--compact">
-                        <span className="pj-slot-row__time">
-                          {slot.start_time} – {slot.end_time}
-                        </span>
-                      </div>
-                      <div className="pj-slot-row__main">
-                        <span className="pj-slot-row__cont-label">
-                          Lanjutan sesi •{' '}
-                          {isOrganizationBlock(primaryBlock)
-                            ? (primaryBlock.organization_booking?.event_name ??
-                              'Kegiatan Organisasi')
-                            : (primaryBlock.course?.code ?? '-')}
-                        </span>
-                      </div>
-                      <div className="pj-slot-row__right">
-                        <span className="pj-slot-row__cont-tag">
-                          {meta.label}
-                        </span>
+                      <div className="pj-empty-group__grid">
+                        {seg.slots.map((slot) => {
+                          const slotMinutes = Math.max(
+                            0,
+                            timeToMinutes(slot.end_time) -
+                              timeToMinutes(slot.start_time),
+                          );
+                          return (
+                            <div
+                              key={slot.id}
+                              className="pj-empty-slot-card"
+                            >
+                              <div className="pj-empty-slot-card__info">
+                                <span className="pj-empty-slot-card__time pj-mono">
+                                  {slot.start_time}–{slot.end_time}
+                                </span>
+                                <span className="pj-empty-slot-card__dur">
+                                  {slotMinutes} mnt
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                data-testid={`slot-empty-${slot.slot_order}`}
+                                className="pj-empty-slot-card__btn"
+                                aria-label={`Pilih slot ${slot.start_time}–${slot.end_time}`}
+                                onClick={() => onSelectEmptySlot(slot)}
+                              >
+                                Pilih
+                              </button>
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
                   );
                 }
+
+                const { block, slots, extraBlockCount } = seg;
+                const meta = getSlotVisualMeta(block.slot_type);
+                const durationMinutes = Math.max(
+                  0,
+                  timeToMinutes(block.end_time) -
+                    timeToMinutes(block.start_time),
+                );
+                const firstOrder = slots[0].slot_order;
 
                 return (
                   <div
-                    key={slot.id}
-                    data-testid={`slot-occupied-${slot.slot_order}`}
+                    key={seg.id}
+                    data-testid={`slot-occupied-${firstOrder}`}
                     aria-disabled="true"
-                    className={clsx('pj-slot-row', meta.cssModifier, groupClass)}
+                    className={clsx('pj-session-card', meta.cssModifier)}
                   >
-                    <div className="pj-slot-row__rail">
-                      <span className="pj-slot-row__time">
-                        {slot.start_time}
-                      </span>
-                      <span className="pj-slot-row__time-end">
-                        {slot.end_time}
-                      </span>
-                    </div>
-
-                    <div className="pj-slot-row__main">
-                      <div className="pj-slot-row__title-wrap">
-                        <span className="pj-slot-row__title">
-                          {getBlockPrimaryTitle(primaryBlock)}
+                    <div className="pj-session-card__head">
+                      <div className="pj-session-card__time-wrap">
+                        <span className="pj-session-card__time pj-mono">
+                          {block.start_time}–{block.end_time}
                         </span>
-                        {isSameAsNext && (
-                          <span className="pj-slot-row__span-pill">
-                            {primaryBlock.start_time}–{primaryBlock.end_time}
+                        {durationMinutes > 0 && (
+                          <span className="pj-session-card__dur">
+                            • {durationMinutes} mnt
                           </span>
                         )}
                       </div>
-                      <span className="pj-slot-row__sub">
-                        {getBlockSecondaryMeta(primaryBlock)}
-                        {overlapping.length > 1
-                          ? ` • ${overlapping.length} agenda`
+                      <div className="pj-session-card__badges">
+                        <Badge tone={meta.badgeTone}>{meta.label}</Badge>
+                        {renderOccupiedAction?.(block)}
+                      </div>
+                    </div>
+
+                    <div className="pj-session-card__body">
+                      <div className="pj-session-card__title">
+                        {getBlockPrimaryTitle(block)}
+                      </div>
+                      <div className="pj-session-card__sub">
+                        {getBlockSecondaryMeta(block)}
+                        {extraBlockCount > 0
+                          ? ` • ${extraBlockCount + 1} agenda`
                           : ''}
-                      </span>
-                      {primaryBlock.slot_type === 'temporary' && (
-                        <span className="pj-slot-row__meta-note">
+                      </div>
+                      {block.slot_type === 'temporary' && (
+                        <div className="pj-session-card__origin">
                           <Calendar size={12} aria-hidden="true" />
                           <span>
-                            {primaryBlock.target_date ?? availability.date} •{' '}
-                            {primaryBlock.origin_label ?? 'Pindahan sementara'}
+                            {block.origin_label ??
+                              `Pindahan sementara${block.target_date ? ` (${block.target_date})` : ''}`}
                           </span>
-                        </span>
+                        </div>
                       )}
-                      {primaryBlock.slot_type === 'pending' &&
-                        primaryBlock.origin_label && (
-                          <span className="pj-slot-row__meta-note">
-                            <Info size={12} aria-hidden="true" />
-                            <span>{primaryBlock.origin_label}</span>
-                          </span>
-                        )}
-                      {isOrganizationBlock(primaryBlock) &&
-                        primaryBlock.organization_booking?.status_label && (
-                          <span className="pj-slot-row__meta-note">
+                      {isOrganizationBlock(block) &&
+                        block.organization_booking?.status_label && (
+                          <div className="pj-slot-row__meta-note">
                             <Info size={12} aria-hidden="true" />
                             <span>
-                              Status:{' '}
-                              {primaryBlock.organization_booking.status_label}
+                              Status: {block.organization_booking.status_label}
                             </span>
-                          </span>
+                          </div>
                         )}
                     </div>
 
-                    <div className="pj-slot-row__right">
-                      <Badge tone={meta.badgeTone}>{meta.label}</Badge>
-                      {renderOccupiedAction?.(primaryBlock)}
+                    <div className="pj-session-card__footer">
+                      <span className="pj-session-card__interval-label">
+                        Interval sesi
+                      </span>
+                      <div className="pj-session-card__interval-chips">
+                        {slots.map((s) => (
+                          <span
+                            key={s.id}
+                            className="pj-session-card__interval-chip pj-mono"
+                          >
+                            {s.start_time}–{s.end_time}
+                          </span>
+                        ))}
+                      </div>
+                      {slots.length > 1 && !isOrganizationBlock(block) && (
+                        <span className="pj-session-card__interval-note">
+                          • {slots.length - 1} interval lanjutan sesi{' '}
+                          {block.course?.code ?? ''}
+                        </span>
+                      )}
                     </div>
                   </div>
                 );
@@ -452,7 +553,7 @@ export function SharedRoomScheduleTimeline({
           </div>
         )}
 
-        {/* Timeline Proporsional Jam Nyata (termasuk booking manual) */}
+        {/* Panel Kanan: Timeline Proporsional Jam Nyata */}
         <div className="pj-timeline-card">
           <div
             className="pj-timeline-head"
@@ -467,17 +568,15 @@ export function SharedRoomScheduleTimeline({
                 <Clock size={15} />
               </span>
               <div>
-                <h5 className="pj-timeline-head__title">
-                  Timeline Jam Nyata ({availability.day_name})
-                </h5>
-                {availability.date && (
-                  <span className="pj-timeline-head__sub pj-mono">
-                    {availability.date} • {dayStart}–{dayEnd}
-                  </span>
-                )}
+                <h5 className="pj-timeline-head__title">Timeline Jam Nyata</h5>
+                <span className="pj-timeline-head__sub pj-mono">
+                  {availability.day_name}
+                  {formattedDate ? `, ${formattedDate}` : ''} • {dayStart}–
+                  {dayEnd}
+                </span>
               </div>
             </div>
-            <Badge tone="secondary">{availability.blocks.length} Blok</Badge>
+            <Badge tone="secondary">{availability.blocks.length} blok</Badge>
           </div>
 
           {timelineHeaderExtra && (
@@ -501,13 +600,10 @@ export function SharedRoomScheduleTimeline({
             >
               {errorMessage}
             </div>
-          ) : (
-            <div className={clsx(is24h && 'pj-timeline-scroll')}>
+          ) : is24h ? (
+            <div className="pj-timeline-scroll">
               <div
-                className={clsx(
-                  'pj-timeline-track',
-                  is24h && 'pj-timeline-track--24h',
-                )}
+                className="pj-timeline-track pj-timeline-track--24h"
                 aria-label="Timeline proporsional jadwal ruangan"
               >
                 {timelineHours.map((hourLabel, idx) => {
@@ -534,32 +630,6 @@ export function SharedRoomScheduleTimeline({
                   );
                 })}
 
-                {!is24h &&
-                  breakSlots.map((brk) => {
-                    const bPos = buildTimelineBarPosition(
-                      brk.start_time,
-                      brk.end_time,
-                      dayStart,
-                      dayEnd,
-                    );
-                    return (
-                      <div
-                        key={`brk-${brk.id}`}
-                        className="pj-timeline-break-band"
-                        style={{
-                          top: `${bPos.topPercent}%`,
-                          height: `${bPos.heightPercent}%`,
-                        }}
-                        aria-hidden="true"
-                      >
-                        <Coffee size={11} />
-                        <span>
-                          Istirahat ({brk.start_time}–{brk.end_time})
-                        </span>
-                      </div>
-                    );
-                  })}
-
                 {availability.blocks.length === 0 && (
                   <div className="pj-timeline-empty">
                     <span>
@@ -582,16 +652,17 @@ export function SharedRoomScheduleTimeline({
                     : `${block.course?.code ?? '-'} (${formatAcademicBlockClasses(block)})`;
                   const barSub = isOrganizationBlock(block)
                     ? `${block.organization_booking?.organization_name ?? 'Organisasi'} • ${block.organization_booking?.status_label ?? meta.label}`
-                    : `${block.lecturer?.name ?? '-'}${block.origin_label ? ` • ${block.origin_label}` : ''}`;
+                    : (block.lecturer?.name ?? '-');
 
                   return (
                     <div
                       key={`${block.schedule_entry_id ?? 'org'}-${block.room_loan_id ?? block.schedule_change_id ?? index}`}
                       data-testid={`timeline-bar-${block.slot_type}-${index}`}
                       className={clsx('pj-timeline-bar', meta.cssModifier)}
+                      title={`${block.start_time}–${block.end_time} • ${barTitle} • ${barSub}`}
                       style={{
-                        top: `${pos.topPercent}%`,
-                        height: `${pos.heightPercent}%`,
+                        top: `calc(${pos.topPercent}% + 2px)`,
+                        height: `calc(${pos.heightPercent}% - 4px)`,
                       }}
                     >
                       <div className="pj-timeline-bar__head">
@@ -604,13 +675,170 @@ export function SharedRoomScheduleTimeline({
                       </div>
                       <div className="pj-timeline-bar__title">{barTitle}</div>
                       <div className="pj-timeline-bar__meta">
-                        <Users size={11} aria-hidden="true" />
                         <span>{barSub}</span>
                       </div>
+                      {!isOrganizationBlock(block) && block.origin_label && (
+                        <div className="pj-timeline-bar__origin">
+                          {block.origin_label}
+                        </div>
+                      )}
                     </div>
                   );
                 })}
               </div>
+            </div>
+          ) : agendaRows.length === 0 ? (
+            <div className="pj-timeline-empty">
+              <span>
+                Belum ada jadwal terisi pada hari {availability.day_name}
+              </span>
+            </div>
+          ) : (
+            <div
+              className="pj-agenda-timeline"
+              aria-label="Timeline jadwal per SKS ruangan"
+            >
+              {agendaRows.map((row) => {
+                if (row.kind === 'free') {
+                  return (
+                    <div key={row.id} className="pj-agenda-row">
+                      <div className="pj-agenda-row__rail pj-mono">
+                        <span className="pj-agenda-row__start">
+                          {row.startTime}
+                        </span>
+                        <span className="pj-agenda-row__end">
+                          {row.endTime}
+                        </span>
+                      </div>
+                      <div
+                        className="pj-agenda-row__axis"
+                        aria-hidden="true"
+                      >
+                        <span className="pj-agenda-row__dot pj-agenda-row__dot--free" />
+                        <span className="pj-agenda-row__line" />
+                      </div>
+                      <div className="pj-agenda-card pj-agenda-card--free">
+                        <div className="pj-agenda-card__head">
+                          <span className="pj-agenda-card__free-label">
+                            <span
+                              className="pj-timeline-free-band__dot"
+                              aria-hidden="true"
+                            />
+                            <span>{row.slotCount} slot tersedia</span>
+                          </span>
+                          <span className="pj-agenda-card__sks pj-mono">
+                            {row.slotCount} SKS
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                }
+
+                if (row.kind === 'break') {
+                  return (
+                    <div key={row.id} className="pj-agenda-row">
+                      <div className="pj-agenda-row__rail pj-mono">
+                        <span className="pj-agenda-row__start">
+                          {row.startTime}
+                        </span>
+                        <span className="pj-agenda-row__end">
+                          {row.endTime}
+                        </span>
+                      </div>
+                      <div
+                        className="pj-agenda-row__axis"
+                        aria-hidden="true"
+                      >
+                        <span className="pj-agenda-row__dot pj-agenda-row__dot--break" />
+                        <span className="pj-agenda-row__line" />
+                      </div>
+                      <div className="pj-agenda-card pj-agenda-card--break">
+                        <div className="pj-agenda-card__head">
+                          <span className="pj-agenda-card__break-label">
+                            <Coffee size={13} aria-hidden="true" />
+                            <span>Istirahat</span>
+                          </span>
+                          <span className="pj-agenda-card__dur pj-mono">
+                            60 mnt
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                }
+
+                const { block, extraBlockCount } = row;
+                const blockIndex = availability.blocks.indexOf(block);
+                const durationMinutes = Math.max(
+                  0,
+                  timeToMinutes(block.end_time) -
+                    timeToMinutes(block.start_time),
+                );
+                const sksCount = Math.max(1, Math.round(durationMinutes / 50));
+                const meta = getSlotVisualMeta(block.slot_type);
+                const barTitle = isOrganizationBlock(block)
+                  ? (block.organization_booking?.event_name ??
+                    'Kegiatan Ormawa')
+                  : `${block.course?.code ?? '-'} (${formatAcademicBlockClasses(block)})`;
+                const barSub = isOrganizationBlock(block)
+                  ? `${block.organization_booking?.organization_name ?? 'Organisasi'} • ${block.organization_booking?.status_label ?? meta.label}`
+                  : (block.lecturer?.name ?? '-');
+
+                return (
+                  <div key={row.id} className="pj-agenda-row">
+                    <div className="pj-agenda-row__rail pj-mono">
+                      <span className="pj-agenda-row__start">
+                        {row.startTime}
+                      </span>
+                      <span className="pj-agenda-row__end">{row.endTime}</span>
+                    </div>
+                    <div className="pj-agenda-row__axis" aria-hidden="true">
+                      <span
+                        className={clsx(
+                          'pj-agenda-row__dot',
+                          `pj-agenda-row__dot--${block.slot_type}`,
+                        )}
+                      />
+                      <span className="pj-agenda-row__line" />
+                    </div>
+                    <div
+                      data-testid={`timeline-bar-${block.slot_type}-${blockIndex >= 0 ? blockIndex : 0}`}
+                      className={clsx('pj-agenda-card', meta.cssModifier)}
+                    >
+                      <div className="pj-agenda-card__head">
+                        <span className="pj-agenda-card__title">
+                          {barTitle}
+                        </span>
+                        <div className="pj-agenda-card__badges">
+                          <span className="pj-agenda-card__sks pj-mono">
+                            {sksCount} SKS
+                          </span>
+                          <span className="pj-timeline-bar__tag">
+                            {meta.label}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="pj-agenda-card__meta">
+                        <span>{barSub}</span>
+                        {durationMinutes > 0 && (
+                          <span className="pj-mono">
+                            • {durationMinutes} mnt
+                          </span>
+                        )}
+                        {extraBlockCount > 0 && (
+                          <span>• {extraBlockCount + 1} agenda</span>
+                        )}
+                      </div>
+                      {!isOrganizationBlock(block) && block.origin_label && (
+                        <div className="pj-timeline-bar__origin">
+                          {block.origin_label}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>

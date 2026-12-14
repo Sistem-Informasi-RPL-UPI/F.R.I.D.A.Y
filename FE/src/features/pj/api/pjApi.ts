@@ -187,6 +187,7 @@ export interface SubmitScheduleChangePayload {
   target_end_time?: string;
   reason?: string | null;
   notes?: string | null;
+  skip_break?: boolean;
 }
 
 export interface AppNotificationItem {
@@ -644,7 +645,7 @@ export async function submitScheduleChange(
       schedule_entry_id: payload.schedule_entry_id,
       schedule_requirement_id: schedule.schedule_requirement_id,
       change_type: payload.change_type,
-      status: 'pending',
+      status: 'approved',
       target_date: payload.target_date ?? null,
       target_day_of_week:
         payload.change_type === 'permanent'
@@ -663,10 +664,13 @@ export async function submitScheduleChange(
       host_pj_status: 'not_required',
       host_pj_responded_at: null,
       host_pj_rejection_reason: null,
-      effective_from: null,
+      effective_from:
+        payload.change_type === 'permanent'
+          ? new Date().toISOString().slice(0, 10)
+          : null,
       effective_until: null,
       rejection_reason: null,
-      expires_at: new Date(Date.now() + 3 * 86400_000).toISOString(),
+      expires_at: null,
       midpoint_reminded_at: null,
       reviewed_at: null,
       created_at: new Date().toISOString(),
@@ -743,7 +747,7 @@ export async function submitMergeRequest(
       schedule_entry_id: payload.schedule_entry_id,
       schedule_requirement_id: schedule.schedule_requirement_id,
       change_type: payload.change_type,
-      status: 'pending',
+      status: 'approved',
       target_date: payload.target_date ?? null,
       target_day_of_week:
         payload.target_day_of_week ?? schedule.effective_slot.day_of_week,
@@ -760,10 +764,13 @@ export async function submitMergeRequest(
       host_pj_status: 'pending',
       host_pj_responded_at: null,
       host_pj_rejection_reason: null,
-      effective_from: null,
+      effective_from:
+        payload.change_type === 'permanent'
+          ? new Date().toISOString().slice(0, 10)
+          : null,
       effective_until: null,
       rejection_reason: null,
-      expires_at: new Date(Date.now() + 3 * 86400_000).toISOString(),
+      expires_at: null,
       midpoint_reminded_at: null,
       reviewed_at: null,
       created_at: new Date().toISOString(),
@@ -809,10 +816,10 @@ export const DEMO_MY_SCHEDULE_CHANGES: ScheduleChangeItem[] = [
     schedule_entry_id: 101,
     schedule_requirement_id: 1,
     change_type: 'temporary',
-    status: 'pending',
-    target_date: '2026-12-09',
-    target_day_of_week: 3,
-    target_day_name: 'Rabu',
+    status: 'approved',
+    target_date: '2026-12-18',
+    target_day_of_week: 5,
+    target_day_name: 'Jumat',
     target_start_time: '13:00',
     target_end_time: '15:30',
     time_input_mode: 'slot',
@@ -828,7 +835,7 @@ export const DEMO_MY_SCHEDULE_CHANGES: ScheduleChangeItem[] = [
     effective_from: null,
     effective_until: null,
     rejection_reason: null,
-    expires_at: '2026-12-03T17:00:00+07:00',
+    expires_at: null,
     midpoint_reminded_at: null,
     reviewed_at: null,
     created_at: '2026-11-30T09:15:00+07:00',
@@ -917,28 +924,26 @@ export const DEMO_MY_SCHEDULE_CHANGES: ScheduleChangeItem[] = [
     schedule_entry_id: 101,
     schedule_requirement_id: 1,
     change_type: 'temporary',
-    status: 'rejected',
+    status: 'cancelled',
     target_date: '2026-11-20',
     target_day_of_week: 5,
     target_day_name: 'Jumat',
     target_start_time: '13:00',
     target_end_time: '15:30',
     time_input_mode: 'manual',
-    reason: 'Gabung kelas kuliah tamu dengan Kelas 5B.',
+    reason: 'Kuliah tamu dibatalkan karena jadwal narasumber bergeser.',
     notes: null,
-    is_merge_request: true,
-    merge_target_entry_id: 201,
+    is_merge_request: false,
+    merge_target_entry_id: null,
     merge_target_change_id: null,
-    host_pj_user_id: 5,
-    host_pj_status: 'rejected',
-    host_pj_responded_at: '2026-11-18T11:00:00+07:00',
-    host_pj_rejection_reason:
-      'Kelas 5B sedang melaksanakan kuis terpisah pada minggu tersebut.',
+    host_pj_user_id: null,
+    host_pj_status: 'not_required',
+    host_pj_responded_at: null,
+    host_pj_rejection_reason: null,
     effective_from: null,
     effective_until: null,
-    rejection_reason:
-      'Ditolak oleh PJ kelas penghuni: Kelas 5B sedang melaksanakan kuis terpisah pada minggu tersebut.',
-    expires_at: '2026-11-19T17:00:00+07:00',
+    rejection_reason: null,
+    expires_at: null,
     midpoint_reminded_at: null,
     reviewed_at: null,
     created_at: '2026-11-17T08:40:00+07:00',
@@ -950,7 +955,7 @@ export const DEMO_MY_SCHEDULE_CHANGES: ScheduleChangeItem[] = [
       nim_nip: DEMO_PJ_USER.nim_nip,
       study_program: { id: 1, code: 'RPL', name: 'Rekayasa Perangkat Lunak' },
     },
-    host_pj: { id: 5, name: 'Bima Pratama', nim_nip: '2201055' },
+    host_pj: null,
     target_room: {
       id: 22,
       building_code: 'GD-E',
@@ -965,7 +970,7 @@ export const DEMO_MY_SCHEDULE_CHANGES: ScheduleChangeItem[] = [
     course: DEMO_MY_SCHEDULES[0].course,
     lecturer: DEMO_MY_SCHEDULES[0].lecturer,
     student_class: DEMO_MY_SCHEDULES[0].student_class,
-    host_class: { id: 2, name: '5B', student_count: 34 },
+    host_class: null,
     reviewer: null,
   },
   {

@@ -147,8 +147,15 @@ export interface SubmitOrgRoomLoanItemInput {
   item_category?: string;
 }
 
+export interface DateSchedulePayload {
+  booking_date: string;
+  start_time: string;
+  end_time: string;
+}
+
 export interface SubmitOrgRoomLoanPayload {
   room_id?: number | null;
+  room_ids?: number[];
   event_name: string;
   organization_name?: string;
   pic_name?: string;
@@ -156,6 +163,7 @@ export interface SubmitOrgRoomLoanPayload {
   event_description?: string;
   booking_date: string;
   booking_dates?: string[];
+  date_schedules?: DateSchedulePayload[];
   time_input_mode: 'slot' | 'manual';
   time_slot_ids?: number[];
   start_time?: string;
@@ -164,6 +172,7 @@ export interface SubmitOrgRoomLoanPayload {
   notes?: string;
   items?: SubmitOrgRoomLoanItemInput[];
   room_summary?: RoomSummary | null;
+  room_summaries?: RoomSummary[];
 }
 
 export interface ConfirmItemsReturnEntryPayload {
@@ -853,91 +862,123 @@ export async function submitOrganizationRoomLoan(
   payload: SubmitOrgRoomLoanPayload,
 ): Promise<RoomLoanItem> {
   if (!shouldUseBackendApi()) {
-    const nextId =
-      Math.max(500, ...demoRoomLoansStore.map((item) => item.id)) + 1;
-    const startTime = payload.start_time ?? '09:30';
-    const endTime = payload.end_time ?? '11:10';
+    const startTime =
+      payload.date_schedules?.[0]?.start_time ?? payload.start_time ?? '09:30';
+    const endTime =
+      payload.date_schedules?.[0]?.end_time ?? payload.end_time ?? '11:10';
     const dates = payload.booking_dates ?? [payload.booking_date];
-    const demoItems: RoomLoanItemEntry[] = dates.flatMap((date, dateIndex) =>
-      (payload.items ?? []).map((entry, index) => {
-        const catalog = DEMO_ITEMS_CATALOG.find((c) => c.id === entry.item_id);
-        return {
-          id: Date.now() + dateIndex * (payload.items?.length ?? 0) + index,
-          booking_date: date,
-          item_id: entry.item_id,
-          item_code: entry.item_code ?? catalog?.code ?? null,
-          item_name: entry.item_name ?? catalog?.name ?? 'Barang',
-          item_category: entry.item_category ?? catalog?.category ?? null,
-          quantity: entry.quantity,
-          is_returned_checked: false,
-          returned_checked_at: null,
-          returned_checked_by: null,
-          return_condition_note: null,
-          status: 'reserved',
-        };
-      }),
-    );
+    const roomSummaries =
+      payload.room_summaries && payload.room_summaries.length > 0
+        ? payload.room_summaries
+        : payload.room_summary
+          ? [payload.room_summary]
+          : [null];
 
     const demoIdentity = resolveOrgProfileIdentity(DEMO_ORGANISASI_USER);
-    const created: RoomLoanItem = {
-      id: nextId,
-      user_id: DEMO_ORGANISASI_USER.id,
-      room_id: payload.room_id ?? null,
-      event_name: payload.event_name,
-      organization_name:
-        payload.organization_name?.trim() || demoIdentity.organizationName,
-      pic_name: payload.pic_name?.trim() || demoIdentity.picName,
-      pic_phone: payload.pic_phone?.trim() || demoIdentity.picPhone,
-      purpose: payload.event_name,
-      event_description: payload.event_description ?? null,
-      booking_date: payload.booking_date,
-      booking_dates: dates,
-      day_of_week: formatIsoDateToDayOfWeek(payload.booking_date),
-      day_name: getDayNameFromDate(payload.booking_date),
-      start_time: startTime,
-      end_time: endTime,
-      time_input_mode: payload.time_input_mode,
-      start_at: `${payload.booking_date}T${startTime}:00Z`,
-      end_at: `${dates.at(-1)}T${endTime}:00Z`,
-      attendee_count: payload.room_id ? (payload.attendee_count ?? 1) : null,
-      status: 'awaiting_final_document',
-      status_label: 'Menunggu Dokumen Final',
-      execution_status: 'upcoming',
-      is_holding_slot: true,
-      is_blocking_slot: true,
-      has_items: demoItems.length > 0,
-      all_items_returned: demoItems.length === 0,
-      revision_note: null,
-      rejection_reason: null,
-      notes: payload.notes ?? null,
-      final_document_submitted_at: null,
-      archived_at: null,
-      items_returned_at: null,
-      expires_at: `${payload.booking_date}T${startTime}:00Z`,
-      reviewed_at: null,
-      created_at: new Date().toISOString(),
-      room: payload.room_summary ?? null,
-      items: demoItems,
-      user: {
-        id: DEMO_ORGANISASI_USER.id,
-        name: DEMO_ORGANISASI_USER.name,
-        email: DEMO_ORGANISASI_USER.email,
-      },
-      reviewer: null,
-      archived_by: null,
-      documents: [],
-    };
-    demoRoomLoansStore = [created, ...demoRoomLoansStore];
+    const createdList: RoomLoanItem[] = [];
+    let nextId = Math.max(500, ...demoRoomLoansStore.map((item) => item.id));
+
+    for (let rIdx = 0; rIdx < roomSummaries.length; rIdx++) {
+      nextId += 1;
+      const roomSummary = roomSummaries[rIdx];
+      const roomId = roomSummary?.id ?? payload.room_ids?.[rIdx] ?? payload.room_id ?? null;
+      const demoItems: RoomLoanItemEntry[] =
+        rIdx === 0
+          ? dates.flatMap((date, dateIndex) =>
+              (payload.items ?? []).map((entry, index) => {
+                const catalog = DEMO_ITEMS_CATALOG.find(
+                  (c) => c.id === entry.item_id,
+                );
+                return {
+                  id:
+                    Date.now() +
+                    dateIndex * (payload.items?.length ?? 0) +
+                    index,
+                  booking_date: date,
+                  item_id: entry.item_id,
+                  item_code: entry.item_code ?? catalog?.code ?? null,
+                  item_name: entry.item_name ?? catalog?.name ?? 'Barang',
+                  item_category: entry.item_category ?? catalog?.category ?? null,
+                  quantity: entry.quantity,
+                  is_returned_checked: false,
+                  returned_checked_at: null,
+                  returned_checked_by: null,
+                  return_condition_note: null,
+                  status: 'reserved',
+                };
+              }),
+            )
+          : [];
+
+      const created: RoomLoanItem = {
+        id: nextId,
+        user_id: DEMO_ORGANISASI_USER.id,
+        room_id: roomId,
+        event_name: payload.event_name,
+        organization_name:
+          payload.organization_name?.trim() || demoIdentity.organizationName,
+        pic_name: payload.pic_name?.trim() || demoIdentity.picName,
+        pic_phone: payload.pic_phone?.trim() || demoIdentity.picPhone,
+        purpose: payload.event_name,
+        event_description: payload.event_description ?? null,
+        booking_date: payload.booking_date,
+        booking_dates: dates,
+        day_of_week: formatIsoDateToDayOfWeek(payload.booking_date),
+        day_name: getDayNameFromDate(payload.booking_date),
+        start_time: startTime,
+        end_time: endTime,
+        time_input_mode: payload.time_input_mode,
+        start_at: `${payload.booking_date}T${startTime}:00Z`,
+        end_at: `${dates.at(-1)}T${endTime}:00Z`,
+        attendee_count: roomId ? (payload.attendee_count ?? 1) : null,
+        status: 'awaiting_final_document',
+        status_label: 'Menunggu Dokumen Final',
+        execution_status: 'upcoming',
+        is_holding_slot: true,
+        is_blocking_slot: true,
+        has_items: demoItems.length > 0,
+        all_items_returned: demoItems.length === 0,
+        revision_note: null,
+        rejection_reason: null,
+        notes: payload.notes ?? null,
+        final_document_submitted_at: null,
+        archived_at: null,
+        items_returned_at: null,
+        expires_at: `${payload.booking_date}T${startTime}:00Z`,
+        reviewed_at: null,
+        created_at: new Date().toISOString(),
+        room: roomSummary,
+        items: demoItems,
+        user: {
+          id: DEMO_ORGANISASI_USER.id,
+          name: DEMO_ORGANISASI_USER.name,
+          email: DEMO_ORGANISASI_USER.email,
+        },
+        reviewer: null,
+        archived_by: null,
+        documents: [],
+      };
+      createdList.push(created);
+    }
+
+    demoRoomLoansStore = [...createdList, ...demoRoomLoansStore];
     pushDemoOrgNotification(
-      created,
-      `Pengajuan "${created.event_name}" berhasil disimpan. Silakan urus tanda tangan manual lalu unggah dokumen final.`,
+      createdList[0],
+      `Pengajuan "${createdList[0].event_name}" (${createdList.length > 1 ? `${createdList.length} ruangan` : createdList[0].room?.short_code ?? createdList[0].room?.code ?? 'Barang'}) berhasil disimpan. Silakan urus tanda tangan manual lalu unggah dokumen final.`,
     );
-    return created;
+    return createdList[0];
   }
 
   await ensureCsrfCookie();
   const body = {
-    room_id: payload.room_id ?? null,
+    room_id:
+      payload.room_ids && payload.room_ids.length > 1
+        ? undefined
+        : (payload.room_id ?? null),
+    room_ids:
+      payload.room_ids && payload.room_ids.length > 1
+        ? payload.room_ids
+        : undefined,
     event_name: payload.event_name,
     organization_name: payload.organization_name || undefined,
     pic_name: payload.pic_name || undefined,
@@ -945,6 +986,7 @@ export async function submitOrganizationRoomLoan(
     event_description: payload.event_description || undefined,
     booking_date: payload.booking_date,
     booking_dates: payload.booking_dates,
+    date_schedules: payload.date_schedules,
     time_input_mode: payload.time_input_mode,
     time_slot_ids:
       payload.time_input_mode === 'slot' ? payload.time_slot_ids : undefined,
@@ -952,7 +994,10 @@ export async function submitOrganizationRoomLoan(
       payload.time_input_mode === 'manual' ? payload.start_time : undefined,
     end_time:
       payload.time_input_mode === 'manual' ? payload.end_time : undefined,
-    attendee_count: payload.room_id ? payload.attendee_count : null,
+    attendee_count:
+      payload.room_id || (payload.room_ids && payload.room_ids.length > 0)
+        ? payload.attendee_count
+        : null,
     notes: payload.notes || undefined,
     items:
       payload.items && payload.items.length > 0
@@ -963,50 +1008,52 @@ export async function submitOrganizationRoomLoan(
         : undefined,
   };
 
-  const res = await apiRequest<{ data: RoomLoanItem }>(
+  const res = await apiRequest<{ data: RoomLoanItem | RoomLoanItem[] }>(
     '/api/v1/organisasi/room-loans',
     {
       method: 'POST',
       body: JSON.stringify(body),
     },
   );
-  return res.data;
+  return Array.isArray(res.data) ? res.data[0] : res.data;
 }
 
 export async function uploadFinalDocument(
   loanId: number,
-  finalFile: File,
+  finalFiles: File | File[],
 ): Promise<RoomLoanItem> {
+  const files = Array.isArray(finalFiles) ? finalFiles : [finalFiles];
+
   if (!shouldUseBackendApi()) {
     demoRoomLoansStore = demoRoomLoansStore.map((item) => {
       if (item.id !== loanId) return item;
       const prevVersions = item.document_versions ?? item.documents;
       const nextVersion =
         prevVersions.reduce((max, d) => Math.max(max, d.version), 0) + 1;
-      const finalDoc: RoomLoanDocumentItem = {
-        id: Date.now(),
+      const nowIso = new Date().toISOString();
+      const newDocs: RoomLoanDocumentItem[] = files.map((file, idx) => ({
+        id: Date.now() + idx,
         room_loan_id: loanId,
         document_type: 'final',
         document_type_label: 'Dokumen Final',
-        version: nextVersion,
-        is_current: true,
-        original_filename: finalFile.name,
-        mime_type: finalFile.type || 'application/pdf',
-        size_bytes: finalFile.size,
-        download_url: `/api/v1/room-loan-documents/${Date.now()}/download`,
+        version: nextVersion + idx,
+        is_current: idx === files.length - 1,
+        original_filename: file.name,
+        mime_type: file.type || 'application/pdf',
+        size_bytes: file.size,
+        download_url: `/api/v1/room-loan-documents/${Date.now() + idx}/download`,
         uploaded_by: { id: 3, name: DEMO_ORGANISASI_USER.name },
-        created_at: new Date().toISOString(),
-      };
+        created_at: nowIso,
+      }));
       const updated: RoomLoanItem = {
         ...item,
         status: 'pending_archive_verification',
         status_label: 'Menunggu Verifikasi Arsip',
-        final_document_submitted_at: new Date().toISOString(),
-        revision_note: null,
+        final_document_submitted_at: nowIso,
         expires_at: null,
-        documents: [finalDoc],
+        documents: newDocs,
         document_versions: [
-          finalDoc,
+          ...newDocs,
           ...prevVersions.map((d) => ({ ...d, is_current: false })),
         ],
       };
@@ -1021,7 +1068,11 @@ export async function uploadFinalDocument(
 
   await ensureCsrfCookie();
   const fd = new FormData();
-  fd.append('final_file', finalFile);
+  if (files.length === 1) {
+    fd.append('final_file', files[0]);
+  } else {
+    files.forEach((f) => fd.append('final_files[]', f));
+  }
 
   const res = await apiRequest<{ data: RoomLoanItem }>(
     `/api/v1/organisasi/room-loans/${loanId}/final-document`,

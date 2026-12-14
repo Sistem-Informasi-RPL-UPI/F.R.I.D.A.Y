@@ -7,6 +7,19 @@ function parseHhmmToMinutes(hhmm: string): number {
   return (Number.isFinite(h) ? h : 0) * 60 + (Number.isFinite(m) ? m : 0);
 }
 
+function getLocalTodayIso(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function getCurrentLocalHhmm(): string {
+  const now = new Date();
+  return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+}
+
 export const scheduleChangeFormSchema = z
   .object({
     change_type: z.enum(['temporary', 'permanent']),
@@ -29,6 +42,7 @@ export const scheduleChangeFormSchema = z
       .string()
       .max(1000, 'Catatan tambahan maksimal 1000 karakter.')
       .optional(),
+    skip_break: z.boolean().optional(),
   })
   .superRefine((data, ctx) => {
     if (data.change_type === 'temporary' && !data.target_date?.trim()) {
@@ -37,6 +51,18 @@ export const scheduleChangeFormSchema = z
         message: 'Tanggal pindah sementara wajib dipilih.',
         path: ['target_date'],
       });
+    }
+
+    if (data.change_type === 'temporary' && data.target_date?.trim()) {
+      const parsed = new Date(`${data.target_date}T00:00:00`);
+      if (!Number.isNaN(parsed.getTime()) && parsed.getDay() === 0) {
+        ctx.addIssue({
+          code: 'custom',
+          message:
+            'Perpindahan jadwal PJ hanya dapat diajukan untuk hari Senin sampai Sabtu.',
+          path: ['target_date'],
+        });
+      }
     }
 
     if (
@@ -78,6 +104,17 @@ export const scheduleChangeFormSchema = z
         message: 'Jam mulai perubahan jadwal PJ minimal pukul 07:00.',
         path: ['target_start_time'],
       });
+    } else if (
+      data.change_type === 'temporary' &&
+      data.target_date === getLocalTodayIso() &&
+      data.target_start_time <= getCurrentLocalHhmm()
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        message:
+          'Jam mulai pindah sementara untuk hari ini sudah terlewat.',
+        path: ['target_start_time'],
+      });
     }
 
     if (data.target_end_time > '18:00') {
@@ -100,9 +137,15 @@ export const scheduleChangeFormSchema = z
 export function createScheduleChangeFormSchema(
   requiredSks: number,
   minutesPerSks = 50,
+  breakWindow: { start: string; end: string } = {
+    start: '12:00',
+    end: '13:00',
+  },
 ) {
   const safeSks = Math.max(1, requiredSks);
   const expectedMinutes = safeSks * minutesPerSks;
+  const breakStartMin = parseHhmmToMinutes(breakWindow.start);
+  const breakEndMin = parseHhmmToMinutes(breakWindow.end);
 
   return scheduleChangeFormSchema.superRefine((data, ctx) => {
     if (data.time_input_mode !== 'manual') return;
@@ -114,9 +157,17 @@ export function createScheduleChangeFormSchema(
       return;
     }
 
+    const startMin = parseHhmmToMinutes(data.target_start_time);
+    const endMin = parseHhmmToMinutes(data.target_end_time);
+    const rawMinutes = endMin - startMin;
+    const overlapMin = Math.max(
+      0,
+      Math.min(endMin, breakEndMin) - Math.max(startMin, breakStartMin),
+    );
     const actualMinutes =
-      parseHhmmToMinutes(data.target_end_time) -
-      parseHhmmToMinutes(data.target_start_time);
+      data.skip_break && overlapMin > 0
+        ? Math.max(0, rawMinutes - overlapMin)
+        : rawMinutes;
 
     if (actualMinutes !== expectedMinutes) {
       ctx.addIssue({

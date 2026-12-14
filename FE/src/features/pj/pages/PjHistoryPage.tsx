@@ -4,14 +4,12 @@ import {
   ArrowRight,
   CalendarClock,
   CheckCircle2,
-  Clock,
   FileText,
-  GitMerge,
   Inbox,
   Loader2,
   PlusCircle,
+  Repeat,
   RotateCcw,
-  ShieldAlert,
   UserCheck,
   XCircle,
 } from 'lucide-react';
@@ -19,6 +17,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
 import { ApiError } from '../../../shared/api/client';
+import { getTodayIsoDate } from '../../../shared/campus-map';
 import {
   Alert,
   Badge,
@@ -44,8 +43,6 @@ import {
 import { PjNotificationPanel } from '../components/PjNotificationPanel';
 import {
   formatIsoDateId,
-  formatIsoDateTimeId,
-  getHostPjStatusMeta,
   getScheduleChangeStatusMeta,
 } from '../utils/scheduleSlotHelpers';
 
@@ -55,11 +52,8 @@ const ALL_FILTER_VALUE = '__all__';
 
 const STATUS_FILTER_OPTIONS = [
   { value: ALL_FILTER_VALUE, label: 'Semua Status' },
-  { value: 'pending', label: 'Menunggu ACC' },
-  { value: 'approved', label: 'Disetujui' },
-  { value: 'rejected', label: 'Ditolak' },
+  { value: 'approved', label: 'Aktif / Disetujui' },
   { value: 'cancelled', label: 'Dibatalkan' },
-  { value: 'expired', label: 'Kedaluwarsa' },
 ] as const;
 
 const STATUS_FILTER_LABELS: Record<string, string> = Object.fromEntries(
@@ -83,6 +77,7 @@ export function PjHistoryPage() {
   const [cancelTarget, setCancelTarget] = useState<ScheduleChangeItem | null>(
     null,
   );
+  const todayIso = getTodayIsoDate();
 
   const historyQuery = useQuery({
     queryKey: [...PJ_QUERY_KEYS.scheduleChanges, statusFilter, typeFilter],
@@ -96,26 +91,28 @@ export function PjHistoryPage() {
   const changes = useMemo(() => historyQuery.data ?? [], [historyQuery.data]);
 
   const kpiCounts = useMemo(() => {
-    let pending = 0;
     let approved = 0;
-    let ended = 0;
+    let permanent = 0;
+    let cancelled = 0;
     for (const item of changes) {
-      if (item.status === 'pending') pending += 1;
-      else if (item.status === 'approved') approved += 1;
-      else ended += 1;
+      if (item.status === 'approved') approved += 1;
+      if (item.status === 'approved' && item.change_type === 'permanent') {
+        permanent += 1;
+      }
+      if (item.status === 'cancelled') cancelled += 1;
     }
     return {
       total: changes.length,
-      pending,
       approved,
-      ended,
+      permanent,
+      cancelled,
     };
   }, [changes]);
 
   const cancelMutation = useMutation({
     mutationFn: (id: number) => cancelScheduleChange(id),
     onSuccess: () => {
-      toast.success('Pengajuan perubahan jadwal berhasil dibatalkan.');
+      toast.success('Pindah sementara berhasil dibatalkan dan slot dilepas.');
       setCancelTarget(null);
       void queryClient.invalidateQueries({
         queryKey: PJ_QUERY_KEYS.scheduleChanges,
@@ -128,7 +125,7 @@ export function PjHistoryPage() {
       const msg =
         err instanceof ApiError
           ? err.message
-          : 'Gagal membatalkan pengajuan perubahan jadwal.';
+          : 'Gagal membatalkan perubahan jadwal.';
       toast.error(msg);
     },
   });
@@ -137,7 +134,8 @@ export function PjHistoryPage() {
     <div className="pj-page">
       <div className="pj-toolbar-row">
         <p className="pj-page-subtitle">
-          Pantau status pengajuan pindah jadwal &amp; gabung kelas Anda.
+          Pantau riwayat perpindahan jadwal permanen &amp; sementara yang
+          diterapkan untuk kelas Anda.
         </p>
         <Link to="/pj/ruangan">
           <Button variant="primary" size="sm">
@@ -148,7 +146,7 @@ export function PjHistoryPage() {
       </div>
 
       {/* KPI Ringkas */}
-      <section className="pj-kpi-grid" aria-label="Ringkasan status pengajuan">
+      <section className="pj-kpi-grid" aria-label="Ringkasan status perubahan">
         <div className="pj-kpi-card pj-kpi-card--primary">
           <div className="pj-kpi-card__head">
             <span className="pj-kpi-card__label">Total Ditampilkan</span>
@@ -158,37 +156,37 @@ export function PjHistoryPage() {
           </div>
           <span className="pj-kpi-card__value">{kpiCounts.total}</span>
         </div>
-        <div className="pj-kpi-card pj-kpi-card--warning">
-          <div className="pj-kpi-card__head">
-            <span className="pj-kpi-card__label">Menunggu ACC</span>
-            <span className="pj-kpi-card__icon" aria-hidden="true">
-              <Clock size={16} />
-            </span>
-          </div>
-          <span className="pj-kpi-card__value">{kpiCounts.pending}</span>
-        </div>
         <div className="pj-kpi-card pj-kpi-card--success">
           <div className="pj-kpi-card__head">
-            <span className="pj-kpi-card__label">Disetujui</span>
+            <span className="pj-kpi-card__label">Aktif / Disetujui</span>
             <span className="pj-kpi-card__icon" aria-hidden="true">
               <CheckCircle2 size={16} />
             </span>
           </div>
           <span className="pj-kpi-card__value">{kpiCounts.approved}</span>
         </div>
+        <div className="pj-kpi-card pj-kpi-card--primary">
+          <div className="pj-kpi-card__head">
+            <span className="pj-kpi-card__label">Pindah Permanen</span>
+            <span className="pj-kpi-card__icon" aria-hidden="true">
+              <Repeat size={16} />
+            </span>
+          </div>
+          <span className="pj-kpi-card__value">{kpiCounts.permanent}</span>
+        </div>
         <div className="pj-kpi-card pj-kpi-card--muted">
           <div className="pj-kpi-card__head">
-            <span className="pj-kpi-card__label">Selesai / Lainnya</span>
+            <span className="pj-kpi-card__label">Dibatalkan</span>
             <span className="pj-kpi-card__icon" aria-hidden="true">
               <Archive size={16} />
             </span>
           </div>
-          <span className="pj-kpi-card__value">{kpiCounts.ended}</span>
+          <span className="pj-kpi-card__value">{kpiCounts.cancelled}</span>
         </div>
       </section>
 
       {/* Filter Bar */}
-      <section className="pj-filter-bar" aria-label="Filter riwayat pengajuan">
+      <section className="pj-filter-bar" aria-label="Filter riwayat perubahan">
         <div className="pj-filter-group">
           <div className="pj-filter-field">
             <label
@@ -277,12 +275,12 @@ export function PjHistoryPage() {
         <Card>
           <div className="pj-loading-inline">
             <Loader2 size={18} className="pj-spin" aria-hidden="true" />
-            <span>Memuat riwayat pengajuan...</span>
+            <span>Memuat riwayat perubahan jadwal...</span>
           </div>
         </Card>
       ) : historyQuery.isError ? (
         <Alert tone="danger">
-          Gagal memuat riwayat pengajuan perubahan jadwal. Silakan coba lagi.
+          Gagal memuat riwayat perubahan jadwal. Silakan coba lagi.
         </Alert>
       ) : changes.length === 0 ? (
         <Card>
@@ -291,7 +289,7 @@ export function PjHistoryPage() {
               <Inbox size={20} />
             </span>
             <p className="pj-empty-state__text">
-              Belum ada pengajuan perubahan jadwal yang sesuai dengan filter.
+              Belum ada riwayat perubahan jadwal yang sesuai dengan filter.
             </p>
           </div>
         </Card>
@@ -299,9 +297,11 @@ export function PjHistoryPage() {
         <div className="pj-history-list">
           {changes.map((item) => {
             const statusMeta = getScheduleChangeStatusMeta(item.status);
-            const hostMeta = getHostPjStatusMeta(item.host_pj_status);
-            const rejectionMsg =
-              item.host_pj_rejection_reason ?? item.rejection_reason;
+            const canCancelTemporary =
+              item.status === 'pending' ||
+              (item.status === 'approved' &&
+                item.change_type === 'temporary' &&
+                (!item.target_date || item.target_date >= todayIso));
 
             return (
               <article
@@ -323,27 +323,13 @@ export function PjHistoryPage() {
                         tone={
                           item.change_type === 'permanent'
                             ? 'primary'
-                            : 'secondary'
+                            : 'accent'
                         }
                       >
                         {item.change_type === 'permanent'
                           ? 'Pindah Permanen'
                           : 'Pindah Sementara'}
                       </Badge>
-                      {item.is_merge_request && (
-                        <Badge tone={hostMeta.tone}>
-                          <GitMerge
-                            size={12}
-                            style={{
-                              display: 'inline',
-                              verticalAlign: '-2px',
-                              marginRight: '4px',
-                            }}
-                            aria-hidden="true"
-                          />
-                          Gabung Kelas • {hostMeta.label}
-                        </Badge>
-                      )}
                       {item.is_from_archived_run && (
                         <Badge tone="secondary">
                           <Archive
@@ -388,14 +374,14 @@ export function PjHistoryPage() {
                     </div>
                   </div>
 
-                  {item.status === 'pending' && (
+                  {canCancelTemporary && (
                     <Button
                       variant="danger"
                       size="sm"
                       onClick={() => setCancelTarget(item)}
                     >
                       <XCircle size={14} aria-hidden="true" />
-                      <span>Batalkan Pengajuan</span>
+                      <span>Batalkan Pindah</span>
                     </Button>
                   )}
                 </div>
@@ -471,17 +457,6 @@ export function PjHistoryPage() {
                       {item.notes}
                     </div>
                   )}
-                  {item.is_merge_request && item.host_class && (
-                    <div>
-                      <strong style={{ color: 'var(--color-ink-primary)' }}>
-                        Kelas Penghuni:
-                      </strong>{' '}
-                      Kelas {item.host_class.name}
-                      {item.host_pj
-                        ? ` (PJ: ${item.host_pj.name})`
-                        : ' (Tanpa PJ terverifikasi)'}
-                    </div>
-                  )}
                   {item.change_type === 'permanent' &&
                     item.status === 'approved' &&
                     item.effective_from && (
@@ -502,41 +477,9 @@ export function PjHistoryPage() {
                     )}
                 </div>
 
-                {item.status === 'pending' && item.expires_at && (
-                  <Alert tone="warning">
-                    <Clock
-                      size={15}
-                      style={{
-                        display: 'inline',
-                        verticalAlign: '-3px',
-                        marginRight: '6px',
-                      }}
-                      aria-hidden="true"
-                    />
-                    Tenggat ACC hingga{' '}
-                    <strong>{formatIsoDateTimeId(item.expires_at)}</strong>{' '}
-                    (otomatis kedaluwarsa jika terlewat).
-                  </Alert>
-                )}
-
-                {item.status === 'rejected' && rejectionMsg && (
-                  <Alert tone="danger">
-                    <ShieldAlert
-                      size={15}
-                      style={{
-                        display: 'inline',
-                        verticalAlign: '-3px',
-                        marginRight: '6px',
-                      }}
-                      aria-hidden="true"
-                    />
-                    Alasan penolakan: {rejectionMsg}
-                  </Alert>
-                )}
-
                 {item.is_from_archived_run && (
                   <Alert tone="info">
-                    Pengajuan ini berasal dari versi jadwal yang sudah
+                    Perubahan ini berasal dari versi jadwal yang sudah
                     diarsipkan karena ada pengesahan jadwal baru pada periode
                     yang sama.
                   </Alert>
@@ -549,7 +492,7 @@ export function PjHistoryPage() {
 
       {/* Notifikasi Terbaru */}
       <PjNotificationPanel
-        title="Notifikasi Pengajuan & Jadwal"
+        title="Notifikasi Perubahan Jadwal"
         filterTypes={NOTIF_FILTER_TYPES}
       />
 
@@ -567,16 +510,16 @@ export function PjHistoryPage() {
           showCloseButton={!cancelMutation.isPending}
         >
           <DialogHeader>
-            <DialogTitle>Konfirmasi Pembatalan Pengajuan</DialogTitle>
+            <DialogTitle>Konfirmasi Pembatalan Pindah Sementara</DialogTitle>
             <DialogDescription>
-              Pengajuan yang dibatalkan akan langsung melepas penahanan slot
-              ruangan tujuan.
+              Pembatalan akan langsung melepas penempatan ruangan tujuan pada
+              tanggal tersebut.
             </DialogDescription>
           </DialogHeader>
 
           {cancelTarget && (
             <Alert tone="warning">
-              Anda akan membatalkan pengajuan{' '}
+              Anda akan membatalkan pindah sementara{' '}
               <strong>
                 {cancelTarget.course?.code} ({cancelTarget.course?.name})
               </strong>{' '}
@@ -615,7 +558,7 @@ export function PjHistoryPage() {
               {cancelMutation.isPending && (
                 <Loader2 size={15} className="pj-spin" aria-hidden="true" />
               )}
-              <span>Ya, Batalkan Pengajuan</span>
+              <span>Ya, Batalkan Pindah</span>
             </Button>
           </div>
         </DialogContent>

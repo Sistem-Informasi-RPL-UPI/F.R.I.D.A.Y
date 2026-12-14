@@ -8,6 +8,7 @@ import {
   Building2,
   Calendar,
   Check,
+  CheckCircle2,
   ChevronRight,
   ClipboardList,
   Clock,
@@ -16,9 +17,9 @@ import {
   Loader2,
   MapPin,
   Package,
+  Plus,
   Search,
   UserCheck,
-  Users,
   X,
 } from 'lucide-react';
 import { motion } from 'motion/react';
@@ -35,7 +36,6 @@ import {
   buildBookableRooms,
   computeOccupiedRoomIdsForDate,
   computeRoomSessionCountsForDate,
-  deriveTimeRangeFromSlots,
   fetchBackendScheduledCourses,
   fetchBookableRoomsFromApi,
   findBlockConflicts,
@@ -57,6 +57,8 @@ import {
   Button,
   Card,
   FormField,
+  DatePicker,
+  TimePicker,
   Input,
   Select,
   SelectContent,
@@ -164,17 +166,28 @@ export function OrganisasiRoomSelectionPage() {
   const [hoveredBuildingId, setHoveredBuildingId] =
     useState<BookableBuildingId | null>(null);
   const [selectedFloor, setSelectedFloor] = useState<number>(1);
-  const [selectedRoom, setSelectedRoom] = useState<BookableRoom | null>(null);
+  const [selectedRooms, setSelectedRooms] = useState<BookableRoom[]>([]);
+  const selectedRoom = selectedRooms[0] ?? null;
+  const totalSelectedCapacity = useMemo(
+    () => selectedRooms.reduce((sum, r) => sum + r.capacity, 0),
+    [selectedRooms],
+  );
   const [hoveredRoomId, setHoveredRoomId] = useState<string | null>(null);
   const [roomSearch, setRoomSearch] = useState('');
   const [dateSelection, setDateSelection] = useState<string[] | null>(null);
   const bookingDates = dateSelection ?? [getTodayIsoDate()];
   const bookingDate = bookingDates[0] ?? '';
   const isMultiDate = bookingDates.length > 1;
+  const [activeScheduleDate, setActiveScheduleDate] = useState<string>('');
+  const viewedScheduleDate = bookingDates.includes(activeScheduleDate)
+    ? activeScheduleDate
+    : bookingDate;
+  const [perDateCustomMode, setPerDateCustomMode] = useState(false);
+  const [perDateTimes, setPerDateTimes] = useState<
+    Record<string, { start: string; end: string }>
+  >({});
 
   // Waktu kegiatan & barang
-  const [timeInputMode, setTimeInputMode] = useState<'slot' | 'manual'>('slot');
-  const [selectedSlotIds, setSelectedSlotIds] = useState<number[]>([]);
   const [manualStartTime, setManualStartTime] = useState(
     DEFAULT_BOOKING_TIME.start,
   );
@@ -273,6 +286,29 @@ export function OrganisasiRoomSelectionPage() {
     [allRooms],
   );
 
+  const floorLabelMap = useMemo(() => {
+    const map: Record<string, string> = {};
+    if (!activeBuilding) return map;
+    for (const f of activeBuilding.floors) {
+      const count = buildingRooms.filter(
+        (r) => r.floor === f.floorNumber,
+      ).length;
+      map[String(f.floorNumber)] = `Lantai ${f.floorNumber} (${count} Ruang)`;
+    }
+    return map;
+  }, [activeBuilding, buildingRooms]);
+
+  const occupiedFloorRoomsCount = useMemo(
+    () =>
+      floorRooms.filter(
+        (room) =>
+          (roomSessionCountById.get(room.id) ?? 0) > 0 ||
+          (room.jadwalRoomId !== undefined &&
+            occupiedRoomIds.has(room.jadwalRoomId)),
+      ).length,
+    [floorRooms, roomSessionCountById, occupiedRoomIds],
+  );
+
   const demoRoomIndex =
     selectedRoom && !isBackendMode
       ? fallbackRooms.findIndex((room) => room.id === selectedRoom.id)
@@ -294,26 +330,30 @@ export function OrganisasiRoomSelectionPage() {
     needsRoom &&
     wizardStep >= 2 &&
     roomSubStep === 'schedule' &&
-    Boolean(selectedRoom && resolvedRoomId && bookingDate);
+    Boolean(selectedRoom && resolvedRoomId && viewedScheduleDate);
   const availabilityQuery = useQuery({
     queryKey: ORGANISASI_QUERY_KEYS.roomAvailability(
       resolvedRoomId,
-      bookingDate,
+      viewedScheduleDate,
     ),
-    queryFn: () => fetchOrgRoomAvailability(roomSummary, bookingDate),
+    queryFn: () => fetchOrgRoomAvailability(roomSummary, viewedScheduleDate),
     enabled: shouldFetchRoomAvailability,
   });
+  const otherDatesForAvailability = useMemo(
+    () => bookingDates.filter((d) => d !== viewedScheduleDate),
+    [bookingDates, viewedScheduleDate],
+  );
   const otherDateAvailabilityQuery = useQuery({
     queryKey: [
       'organisasi',
       'room-availability',
       resolvedRoomId,
       'additional-dates',
-      ...bookingDates.slice(1),
+      ...otherDatesForAvailability,
     ],
     queryFn: () =>
       Promise.all(
-        bookingDates.slice(1).map(async (date) => {
+        otherDatesForAvailability.map(async (date) => {
           const availability = await fetchOrgRoomAvailability(
             roomSummary,
             date,
@@ -327,44 +367,16 @@ export function OrganisasiRoomSelectionPage() {
     enabled: shouldFetchRoomAvailability && isMultiDate,
   });
 
-  const timeSlots = useMemo(
-    () => availabilityQuery.data?.time_slots ?? [],
-    [availabilityQuery.data],
-  );
   const blocks = useMemo(
     () => availabilityQuery.data?.blocks ?? [],
     [availabilityQuery.data],
   );
 
-  const selectableSlots = useMemo(
-    () => timeSlots.filter((s) => !s.is_break),
-    [timeSlots],
-  );
-
-  const occupiedSlotIds = useMemo(() => {
-    const taken = new Set<number>();
-    for (const slot of selectableSlots) {
-      if (
-        findBlockConflicts(slot.start_time, slot.end_time, blocks).length > 0
-      ) {
-        taken.add(slot.id);
-      }
-    }
-    return taken;
-  }, [selectableSlots, blocks]);
-
-  const effectiveTimeInputMode: 'slot' | 'manual' =
-    needsRoom && !isMultiDate ? timeInputMode : 'manual';
+  const effectiveTimeInputMode = 'manual' as const;
 
   const effectiveTimeRange = useMemo(() => {
     if (!needsRoom) return DEFAULT_BOOKING_TIME;
 
-    if (effectiveTimeInputMode === 'slot') {
-      const derived = deriveTimeRangeFromSlots(selectedSlotIds, timeSlots);
-      return derived.valid
-        ? { start: derived.startTime, end: derived.endTime, error: null }
-        : { start: '', end: '', error: derived.error };
-    }
     return {
       start: manualStartTime,
       end: manualEndTime,
@@ -373,21 +385,44 @@ export function OrganisasiRoomSelectionPage() {
           ? 'Jam selesai harus lebih besar dari jam mulai.'
           : null,
     };
+  }, [needsRoom, manualStartTime, manualEndTime]);
+
+  const hasValidRange = useMemo(() => {
+    if (
+      bookingDate < getTodayIsoDate() ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(bookingDate)
+    ) {
+      return false;
+    }
+    if (isMultiDate && perDateCustomMode) {
+      return bookingDates.every((d) => {
+        const entry = perDateTimes[d] ?? {
+          start: manualStartTime,
+          end: manualEndTime,
+        };
+        return (
+          /^\d{2}:\d{2}$/.test(entry.start) &&
+          /^\d{2}:\d{2}$/.test(entry.end) &&
+          entry.end > entry.start
+        );
+      });
+    }
+    return (
+      /^\d{2}:\d{2}$/.test(effectiveTimeRange.start) &&
+      /^\d{2}:\d{2}$/.test(effectiveTimeRange.end) &&
+      effectiveTimeRange.end > effectiveTimeRange.start
+    );
   }, [
-    needsRoom,
-    effectiveTimeInputMode,
-    selectedSlotIds,
-    timeSlots,
+    bookingDate,
+    bookingDates,
+    isMultiDate,
+    perDateCustomMode,
+    perDateTimes,
     manualStartTime,
     manualEndTime,
+    effectiveTimeRange.start,
+    effectiveTimeRange.end,
   ]);
-
-  const hasValidRange =
-    bookingDate >= getTodayIsoDate() &&
-    /^\d{4}-\d{2}-\d{2}$/.test(bookingDate) &&
-    /^\d{2}:\d{2}$/.test(effectiveTimeRange.start) &&
-    /^\d{2}:\d{2}$/.test(effectiveTimeRange.end) &&
-    effectiveTimeRange.end > effectiveTimeRange.start;
 
   const clientConflicts = useMemo(() => {
     if (!needsRoom || !selectedRoom || !hasValidRange) {
@@ -504,7 +539,7 @@ export function OrganisasiRoomSelectionPage() {
       event_description: '',
       booking_date: bookingDate,
       time_input_mode: effectiveTimeInputMode,
-      time_slot_ids: selectedSlotIds,
+      time_slot_ids: [],
       start_time: effectiveTimeRange.start || manualStartTime,
       end_time: effectiveTimeRange.end || manualEndTime,
       attendee_count: selectedRoom ? Math.min(30, selectedRoom.capacity) : null,
@@ -515,7 +550,7 @@ export function OrganisasiRoomSelectionPage() {
   useEffect(() => {
     setValue('booking_date', bookingDate);
     setValue('time_input_mode', effectiveTimeInputMode);
-    setValue('time_slot_ids', selectedSlotIds);
+    setValue('time_slot_ids', []);
     setValue('start_time', effectiveTimeRange.start || manualStartTime);
     setValue('end_time', effectiveTimeRange.end || manualEndTime);
     if (needsRoom && selectedRoom) {
@@ -526,7 +561,6 @@ export function OrganisasiRoomSelectionPage() {
   }, [
     bookingDate,
     effectiveTimeInputMode,
-    selectedSlotIds,
     effectiveTimeRange.start,
     effectiveTimeRange.end,
     manualStartTime,
@@ -551,9 +585,7 @@ export function OrganisasiRoomSelectionPage() {
       setSelectedFloor(
         building ? getDefaultFloorForBuilding(building, roomsForBld) : 1,
       );
-      setSelectedRoom(null);
       setRoomSearch('');
-      setSelectedSlotIds([]);
     }
     setSelectedBuildingId(buildingId);
   }
@@ -570,34 +602,40 @@ export function OrganisasiRoomSelectionPage() {
 
     setSelectedBuildingId(buildingId);
     setSelectedFloor(nextFloor);
-    setSelectedRoom(null);
     setRoomSearch('');
-    setSelectedSlotIds([]);
     setRoomSubStep('room');
   }
 
   function handleSelectRoom(room: BookableRoom) {
-    setSelectedRoom(room);
-    setSelectedSlotIds([]);
+    setSelectedRooms((prev) =>
+      prev.some((r) => r.id === room.id) ? prev : [...prev, room],
+    );
     setSelectionError(null);
     setRoomSubStep('schedule');
   }
 
-  function handleSelectEmptySlot(slot: AvailabilityTimeSlot) {
-    setTimeInputMode('slot');
-    setSelectedSlotIds((prev) =>
-      prev.includes(slot.id) ? prev : [...prev, slot.id],
+  function handleRemoveRoom(roomId: string) {
+    setSelectedRooms((prev) =>
+      prev.length > 1 ? prev.filter((r) => r.id !== roomId) : prev,
     );
-    setSelectionError(null);
   }
 
-  function toggleSlotId(slotId: number) {
-    setSelectedSlotIds((prev) =>
-      prev.includes(slotId)
-        ? prev.filter((id) => id !== slotId)
-        : [...prev, slotId],
-    );
+  function handleSelectEmptySlot(slot: AvailabilityTimeSlot) {
+    const start = slot.start_time.slice(0, 5);
+    const end = slot.end_time.slice(0, 5);
+    if (isMultiDate && perDateCustomMode) {
+      setPerDateTimes((prev) => ({
+        ...prev,
+        [viewedScheduleDate]: { start, end },
+      }));
+    } else {
+      setManualStartTime(start);
+      setManualEndTime(end);
+    }
     setSelectionError(null);
+    toast.success(
+      `Jam ${start}–${end} dipilih${isMultiDate && perDateCustomMode ? ` untuk ${formatIsoDateId(viewedScheduleDate)}` : ''}.`,
+    );
   }
 
   function handleAddItem(itemId: number) {
@@ -637,7 +675,6 @@ export function OrganisasiRoomSelectionPage() {
         ? selected
         : [...selected, date].sort();
     });
-    setSelectedSlotIds([]);
     setSelectionError(null);
   }
 
@@ -729,8 +766,46 @@ export function OrganisasiRoomSelectionPage() {
       : [];
 
     try {
+      const resolveRoomBackendId = (r: BookableRoom): number | null => {
+        if (r.backendRoomId) return r.backendRoomId;
+        const idx = fallbackRooms.findIndex((item) => item.id === r.id);
+        return idx >= 0 ? idx + 1 : null;
+      };
+      const resolvedRoomIds = needsRoom
+        ? selectedRooms
+            .map(resolveRoomBackendId)
+            .filter((id): id is number => id !== null)
+        : [];
+      const roomSummaries = needsRoom
+        ? selectedRooms.map((r) => ({
+            id: resolveRoomBackendId(r) ?? 1,
+            code: r.code,
+            short_code: r.shortCode ?? null,
+            name: r.name,
+            floor: r.floor,
+            capacity: r.capacity,
+            room_type: r.category,
+            building_name: `Gedung ${r.buildingId}`,
+          }))
+        : [];
+      const dateSchedulesPayload =
+        isMultiDate && perDateCustomMode
+          ? bookingDates.map((d) => {
+              const times = perDateTimes[d] ?? {
+                start: manualStartTime,
+                end: manualEndTime,
+              };
+              return {
+                booking_date: d,
+                start_time: times.start,
+                end_time: times.end,
+              };
+            })
+          : undefined;
+
       const created = await submitOrganizationRoomLoan({
         room_id: needsRoom ? resolvedRoomId : null,
+        room_ids: resolvedRoomIds.length > 1 ? resolvedRoomIds : undefined,
         event_name: values.event_name,
         organization_name: identity.organizationName,
         pic_name: identity.picName,
@@ -738,33 +813,18 @@ export function OrganisasiRoomSelectionPage() {
         event_description: values.event_description || undefined,
         booking_date: bookingDate,
         booking_dates: isMultiDate ? bookingDates : undefined,
+        date_schedules: dateSchedulesPayload,
         time_input_mode: effectiveTimeInputMode,
-        time_slot_ids:
-          effectiveTimeInputMode === 'slot' ? selectedSlotIds : undefined,
+        time_slot_ids: undefined,
         start_time:
-          effectiveTimeInputMode === 'manual'
-            ? effectiveTimeRange.start
-            : undefined,
+          dateSchedulesPayload?.[0]?.start_time ?? effectiveTimeRange.start,
         end_time:
-          effectiveTimeInputMode === 'manual'
-            ? effectiveTimeRange.end
-            : undefined,
+          dateSchedulesPayload?.[0]?.end_time ?? effectiveTimeRange.end,
         attendee_count:
           needsRoom && selectedRoom ? (values.attendee_count ?? 1) : null,
         items: itemsPayload,
-        room_summary:
-          needsRoom && selectedRoom && resolvedRoomId !== null
-            ? {
-                id: resolvedRoomId,
-                code: selectedRoom.code,
-                short_code: selectedRoom.shortCode ?? null,
-                name: selectedRoom.name,
-                floor: selectedRoom.floor,
-                capacity: selectedRoom.capacity,
-                room_type: selectedRoom.category,
-                building_name: `Gedung ${selectedRoom.buildingId}`,
-              }
-            : null,
+        room_summary: roomSummaries[0] ?? null,
+        room_summaries: roomSummaries.length > 0 ? roomSummaries : undefined,
       });
 
       toast.success(
@@ -1096,10 +1156,6 @@ export function OrganisasiRoomSelectionPage() {
                             </Badge>
                           </div>
 
-                          <p className="rmb-building-card__tagline">
-                            {building.description}
-                          </p>
-
                           <div className="rmb-building-card__stats">
                             <span>
                               <Layers
@@ -1199,91 +1255,47 @@ export function OrganisasiRoomSelectionPage() {
           roomSubStep === 'room' &&
           activeBuilding && (
             <div className="rmb-step-panel">
-              <div className="rmb-results-context">
-                <div className="rmb-results-context__info">
-                  <div className="rmb-selected-banner__badges">
-                    <Badge tone="primary">{activeBuilding.name}</Badge>
-                    <Badge tone="secondary">Lantai {selectedFloor}</Badge>
+              <div className="pj-occupancy-bar">
+                <div className="pj-occupancy-bar__left">
+                  <span className="pj-occupancy-bar__icon" aria-hidden="true">
+                    <Layers size={16} />
+                  </span>
+                  <div className="pj-occupancy-bar__text">
+                    <span className="pj-occupancy-bar__title">
+                      Okupansi {activeBuilding.name} — Lantai {selectedFloor}
+                    </span>
+                    <span className="pj-occupancy-bar__sub">
+                      {floorRooms.length} ruangan pada lantai ini • klik ruangan
+                      pada denah untuk cek jadwal
+                    </span>
                   </div>
-                  <h4 className="rmb-results-context__title">
-                    Pilih Ruangan, {activeBuilding.name}, Lantai {selectedFloor}
-                  </h4>
-                  <p className="rmb-results-context__desc">
-                    Klik ruangan pada denah lantai atau pilih tombol
-                    &ldquo;Lihat Jadwal &amp; Pilih&rdquo; pada kartu di bawah.
-                  </p>
                 </div>
-
-                <div className="rmb-results-context__actions">
+                <div className="rmb-occupancy-panel__badges">
+                  <Badge tone="accent">
+                    <Clock
+                      size={12}
+                      style={{ marginRight: '4px' }}
+                      aria-hidden="true"
+                    />
+                    {occupiedFloorRoomsCount} Terpakai
+                  </Badge>
+                  <Badge tone="success">
+                    <CheckCircle2
+                      size={12}
+                      style={{ marginRight: '4px' }}
+                      aria-hidden="true"
+                    />
+                    {Math.max(0, floorRooms.length - occupiedFloorRoomsCount)}{' '}
+                    Bebas
+                  </Badge>
                   <Button
                     variant="outline"
                     size="sm"
                     onClick={() => setRoomSubStep('building')}
                   >
-                    <ArrowLeft size={16} aria-hidden="true" />
+                    <ArrowLeft size={14} aria-hidden="true" />
                     <span>Ganti Gedung</span>
                   </Button>
-                </div>
-              </div>
-
-              <div className="rmb-floor-search-row">
-                <div className="rmb-search-wrap">
-                  <Search
-                    size={16}
-                    className="rmb-search-wrap__icon"
-                    aria-hidden="true"
-                  />
-                  <Input
-                    aria-label="Cari ruangan organisasi"
-                    placeholder="Cari kode, nama, atau jenis ruangan..."
-                    value={roomSearch}
-                    onChange={(e) => setRoomSearch(e.target.value)}
-                    className="rmb-search-input"
-                  />
-                  {roomSearch && (
-                    <button
-                      type="button"
-                      className="rmb-search-clear"
-                      aria-label="Hapus pencarian ruangan"
-                      onClick={() => setRoomSearch('')}
-                    >
-                      <X size={14} aria-hidden="true" />
-                    </button>
-                  )}
-                </div>
-
-                <div className="rmb-floor-switcher__pills" role="tablist">
-                  {activeBuilding.floors.map((f) => {
-                    const floorCount = allRooms.filter(
-                      (r) =>
-                        r.buildingId === activeBuilding.id &&
-                        r.floor === f.floorNumber,
-                    ).length;
-                    const isActive = selectedFloor === f.floorNumber;
-
-                    return (
-                      <button
-                        key={f.floorNumber}
-                        type="button"
-                        role="tab"
-                        aria-selected={isActive}
-                        className={clsx(
-                          'rmb-floor-tab',
-                          isActive && 'rmb-floor-tab--active',
-                        )}
-                        onClick={() => {
-                          setSelectedFloor(f.floorNumber);
-                          setSelectedRoom(null);
-                          setRoomSearch('');
-                        }}
-                      >
-                        <span>{f.label}</span>
-                        <span className="rmb-floor-tab__badge">
-                          {floorCount} Ruang
-                        </span>
-                      </button>
-                    );
-                  })}
                 </div>
               </div>
 
@@ -1300,101 +1312,105 @@ export function OrganisasiRoomSelectionPage() {
                   selectedRoomId={selectedRoom?.id ?? null}
                   hoveredRoomId={hoveredRoomId}
                   onHoverRoom={setHoveredRoomId}
-                  onSelectRoom={setSelectedRoom}
+                  onSelectRoom={handleSelectRoom}
                   onOpenBooking={handleSelectRoom}
-                />
-              )}
+                  hideSelectedBar={true}
+                  headerControls={
+                    <div className="rmb-floorplan-card__controls">
+                      <div className="rmb-floorplan-search-wrap">
+                        <Search
+                          size={15}
+                          className="rmb-search-wrap__icon"
+                          aria-hidden="true"
+                        />
+                        <Input
+                          aria-label="Cari ruangan organisasi"
+                          placeholder="Cari kode atau nama ruang"
+                          value={roomSearch}
+                          onChange={(e) => setRoomSearch(e.target.value)}
+                          className="rmb-search-input"
+                        />
+                        {roomSearch && (
+                          <button
+                            type="button"
+                            className="rmb-search-clear"
+                            aria-label="Hapus pencarian ruangan"
+                            onClick={() => setRoomSearch('')}
+                          >
+                            <X size={13} aria-hidden="true" />
+                          </button>
+                        )}
+                        {roomSearch.trim() !== '' && (
+                          <div
+                            className="rmb-floorplan-search-results"
+                            role="listbox"
+                            aria-label="Hasil pencarian ruangan"
+                          >
+                            {filteredFloorRooms.length === 0 ? (
+                              <div className="rmb-floorplan-search-empty">
+                                Ruangan tidak ditemukan
+                              </div>
+                            ) : (
+                              filteredFloorRooms.map((room) => (
+                                <button
+                                  key={room.id}
+                                  type="button"
+                                  disabled={Boolean(room.learningOnly)}
+                                  className="rmb-floorplan-search-result-btn"
+                                  onClick={() => handleSelectRoom(room)}
+                                >
+                                  <span>
+                                    <strong className="org-mono">
+                                      {room.shortCode ?? room.code}
+                                    </strong>{' '}
+                                    — {room.name}
+                                  </span>
+                                  <span className="rmb-floorplan-search-result-meta">
+                                    {room.learningOnly
+                                      ? 'Khusus Pembelajaran'
+                                      : `Lt. ${room.floor}`}
+                                  </span>
+                                </button>
+                              ))
+                            )}
+                          </div>
+                        )}
+                      </div>
 
-              {filteredFloorRooms.length === 0 ? (
-                <Card>
-                  <div className="org-empty-state">
-                    <Search size={28} aria-hidden="true" />
-                    <h4 className="org-empty-state__title">
-                      Ruangan Tidak Ditemukan
-                    </h4>
-                    <p className="org-empty-state__desc">
-                      Tidak ada ruangan di {activeBuilding.name} Lantai{' '}
-                      {selectedFloor} yang cocok dengan kata kunci pencarian
-                      Anda.
-                    </p>
-                    {roomSearch && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setRoomSearch('')}
+                      <Select
+                        items={floorLabelMap}
+                        value={String(selectedFloor)}
+                        onValueChange={(nextVal) => {
+                          if (!nextVal) return;
+                          setSelectedFloor(Number(nextVal));
+                          setRoomSearch('');
+                        }}
                       >
-                        Reset Pencarian
-                      </Button>
-                    )}
-                  </div>
-                </Card>
-              ) : (
-                <div className="rmb-room-grid">
-                  {filteredFloorRooms.map((room) => (
-                    <article
-                      key={room.id}
-                      className={clsx(
-                        'rmb-room-card',
-                        selectedRoom?.id === room.id &&
-                          'rmb-room-card--highlighted',
-                      )}
-                    >
-                      <div className="rmb-room-card__top">
-                        <div className="rmb-room-card__code-group">
-                          <span className="rmb-room-code">{room.code}</span>
-                          {room.shortCode && (
-                            <span className="rmb-room-short-code">
-                              {room.shortCode}
-                            </span>
-                          )}
-                        </div>
-                        <div
-                          style={{
-                            display: 'flex',
-                            gap: '4px',
-                            flexWrap: 'wrap',
-                          }}
+                        <SelectTrigger
+                          aria-label="Pilih lantai gedung"
+                          className="pj-select-trigger pj-select-trigger--floor"
                         >
-                          {room.learningOnly && (
-                            <Badge tone="accent">Khusus Pembelajaran</Badge>
-                          )}
-                          <Badge tone="secondary">{room.category}</Badge>
-                        </div>
-                      </div>
-
-                      <div className="rmb-room-card__title-row">
-                        <h5 className="rmb-room-card__name">{room.name}</h5>
-                      </div>
-
-                      <div className="rmb-room-card__meta">
-                        <span>
-                          <Users size={15} aria-hidden="true" />
-                          <span>Kapasitas {room.capacity} orang</span>
-                        </span>
-                        <span>
-                          <MapPin size={15} aria-hidden="true" />
-                          <span>Lantai {room.floor}</span>
-                        </span>
-                      </div>
-
-                      <div className="rmb-room-card__footer">
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          disabled={Boolean(room.learningOnly)}
-                          onClick={() => handleSelectRoom(room)}
-                        >
-                          <Clock size={14} aria-hidden="true" />
-                          <span>
-                            {room.learningOnly
-                              ? 'Khusus Pembelajaran'
-                              : 'Lihat Jadwal & Pilih'}
-                          </span>
-                        </Button>
-                      </div>
-                    </article>
-                  ))}
-                </div>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {activeBuilding.floors.map((f) => {
+                            const floorCount = buildingRooms.filter(
+                              (r) => r.floor === f.floorNumber,
+                            ).length;
+                            return (
+                              <SelectItem
+                                key={f.floorNumber}
+                                value={String(f.floorNumber)}
+                              >
+                                Lantai {f.floorNumber} ({floorCount} Ruang)
+                              </SelectItem>
+                            );
+                          })}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  }
+                />
               )}
             </div>
           )}
@@ -1406,24 +1422,57 @@ export function OrganisasiRoomSelectionPage() {
             <div className="rmb-step-panel">
               <Card>
                 <div className="org-room-summary-card">
-                  <div>
+                  <div className="org-room-summary-card__left">
+                    <span
+                      className="org-room-summary-card__icon"
+                      aria-hidden="true"
+                    >
+                      <Building2 size={20} />
+                    </span>
+                    <div>
                     <div className="org-room-summary-card__badges">
                       <Badge tone="primary">
-                        <span className="org-mono">
-                          {selectedRoom.shortCode ?? selectedRoom.code}
-                        </span>
+                        {selectedRooms.length > 1
+                          ? `${selectedRooms.length} Ruangan Terpilih`
+                          : selectedRoom.shortCode ?? selectedRoom.code}
                       </Badge>
-                      <Badge tone="secondary">{selectedRoom.category}</Badge>
                       <Badge tone="secondary">
-                        Kapasitas {selectedRoom.capacity} kursi
+                        Total kapasitas {totalSelectedCapacity} kursi
                       </Badge>
                     </div>
                     <h4 className="org-room-summary-card__title">
-                      {selectedRoom.name}
+                      {selectedRooms.length > 1
+                        ? selectedRooms
+                            .map((r) => r.shortCode ?? r.code)
+                            .join(', ')
+                        : selectedRoom.name}
                     </h4>
                     <span className="org-room-summary-card__sub">
                       {activeBuilding?.name} • Lantai {selectedRoom.floor}
                     </span>
+                    {selectedRooms.length > 0 && (
+                      <div className="org-multi-room-chips">
+                        {selectedRooms.map((r) => (
+                          <span key={r.id} className="org-multi-room-chip">
+                            <span className="org-mono">
+                              {r.shortCode ?? r.code}
+                            </span>{' '}
+                            — {r.name}
+                            {selectedRooms.length > 1 && (
+                              <button
+                                type="button"
+                                className="org-multi-room-chip__remove"
+                                aria-label={`Hapus ${r.name}`}
+                                onClick={() => handleRemoveRoom(r.id)}
+                              >
+                                <X size={11} aria-hidden="true" />
+                              </button>
+                            )}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    </div>
                   </div>
 
                   <div className="org-room-summary-card__controls">
@@ -1446,16 +1495,13 @@ export function OrganisasiRoomSelectionPage() {
                           <Calendar size={13} aria-hidden="true" />
                           <span>Tanggal Kegiatan</span>
                         </label>
-                        <Input
+                        <DatePicker
                           id="org-booking-date"
-                          type="date"
-                          min={getTodayIsoDate()}
+                          minDate={getTodayIsoDate()}
                           value={bookingDate}
-                          onChange={(e) => {
-                            setDateSelection(
-                              e.target.value ? [e.target.value] : [],
-                            );
-                            setSelectedSlotIds([]);
+                          className="pj-date-picker"
+                          onChange={(nextDate) => {
+                            setDateSelection(nextDate ? [nextDate] : []);
                           }}
                         />
                       </div>
@@ -1466,12 +1512,36 @@ export function OrganisasiRoomSelectionPage() {
                       size="sm"
                       onClick={() => setRoomSubStep('room')}
                     >
-                      <ArrowLeft size={14} aria-hidden="true" />
-                      <span>Ganti Ruangan</span>
+                      <Plus size={14} aria-hidden="true" />
+                      <span>Tambah / Ganti Ruangan</span>
                     </Button>
                   </div>
                 </div>
               </Card>
+
+              {isMultiDate && (
+                <div className="org-date-switcher">
+                  <span className="org-date-switcher__label">
+                    Jadwal Tanggal
+                  </span>
+                  <div className="org-date-switcher__pills">
+                    {bookingDates.map((d, idx) => (
+                      <button
+                        key={d}
+                        type="button"
+                        className={clsx(
+                          'org-date-switcher__pill',
+                          viewedScheduleDate === d &&
+                            'org-date-switcher__pill--active',
+                        )}
+                        onClick={() => setActiveScheduleDate(d)}
+                      >
+                        Hari {idx + 1}: {formatIsoDateId(d)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {availabilityQuery.isLoading ? (
                 <Card>
@@ -1487,16 +1557,234 @@ export function OrganisasiRoomSelectionPage() {
               ) : availabilityQuery.data ? (
                 <SharedRoomScheduleTimeline
                   availability={availabilityQuery.data}
-                  onSelectEmptySlot={
-                    isMultiDate
-                      ? (slot) => {
-                          setManualStartTime(slot.start_time.slice(0, 5));
-                          setManualEndTime(slot.end_time.slice(0, 5));
-                          setSelectionError(null);
-                        }
-                      : handleSelectEmptySlot
+                  legendTypes={[
+                    'permanent',
+                    'organization',
+                    'organization_pending',
+                    'empty',
+                  ]}
+                  onSelectEmptySlot={handleSelectEmptySlot}
+                  emptySlotHint="Klik untuk memilih rentang waktu kegiatan"
+                  leftSlot={
+                    <Card className="org-time-picker-card">
+                      <div className="org-time-picker-card__head">
+                        <div className="org-time-picker-card__title-group">
+                          <span
+                            className="org-time-picker-card__icon"
+                            aria-hidden="true"
+                          >
+                            <Clock size={18} />
+                          </span>
+                          <div>
+                            <h4 className="org-section-title">
+                              {isMultiDate
+                                ? `Pilih Waktu untuk ${bookingDates.length} Tanggal`
+                                : 'Pilih Waktu Peminjaman'}
+                            </h4>
+                            <p className="org-muted-text org-time-picker-card__sub">
+                              {isMultiDate
+                                ? 'Atur jam yang sama atau berbeda untuk setiap hari kegiatan.'
+                                : `${formatIsoDateId(bookingDate)} • Tentukan jam mulai & selesai.`}
+                            </p>
+                          </div>
+                        </div>
+                        <span
+                          className={clsx(
+                            'org-time-summary-pill',
+                            hasValidRange && 'org-time-summary-pill--ready',
+                          )}
+                        >
+                          <Clock size={14} aria-hidden="true" />
+                          <span>
+                            {hasValidRange
+                              ? isMultiDate && perDateCustomMode
+                                ? `${bookingDates.length} jadwal kustom`
+                                : `${effectiveTimeRange.start} – ${effectiveTimeRange.end} WIB`
+                              : 'Jam belum valid'}
+                          </span>
+                        </span>
+                      </div>
+
+                      {isMultiDate && (
+                        <div className="pj-type-toggle">
+                          <button
+                            type="button"
+                            className={clsx(
+                              'pj-type-toggle__btn',
+                              !perDateCustomMode &&
+                                'pj-type-toggle__btn--active',
+                            )}
+                            onClick={() => setPerDateCustomMode(false)}
+                          >
+                            Jam Sama Semua Tanggal
+                          </button>
+                          <button
+                            type="button"
+                            className={clsx(
+                              'pj-type-toggle__btn',
+                              perDateCustomMode &&
+                                'pj-type-toggle__btn--active',
+                            )}
+                            onClick={() => setPerDateCustomMode(true)}
+                          >
+                            Jam Berbeda Per Tanggal
+                          </button>
+                        </div>
+                      )}
+
+                      {isMultiDate && perDateCustomMode ? (
+                        <div className="org-per-date-times">
+                          {bookingDates.map((d, idx) => {
+                            const rowTime = perDateTimes[d] ?? {
+                              start: manualStartTime,
+                              end: manualEndTime,
+                            };
+                            return (
+                              <div key={d} className="org-per-date-row">
+                                <span className="org-per-date-row__date">
+                                  <Calendar size={14} aria-hidden="true" />
+                                  <span>
+                                    Hari {idx + 1} • {formatIsoDateId(d)}
+                                  </span>
+                                </span>
+                                <FormField
+                                  id={`org-start-${d}`}
+                                  label="Jam Mulai (HH:MM)"
+                                >
+                                  <TimePicker
+                                    id={`org-start-${d}`}
+                                    ariaLabel={`Jam Mulai ${d}`}
+                                    value={rowTime.start}
+                                    onChange={(nextStart) => {
+                                      setPerDateTimes((prev) => ({
+                                        ...prev,
+                                        [d]: { ...rowTime, start: nextStart },
+                                      }));
+                                      setSelectionError(null);
+                                    }}
+                                  />
+                                </FormField>
+                                <FormField
+                                  id={`org-end-${d}`}
+                                  label="Jam Selesai (HH:MM)"
+                                >
+                                  <TimePicker
+                                    id={`org-end-${d}`}
+                                    ariaLabel={`Jam Selesai ${d}`}
+                                    value={rowTime.end}
+                                    onChange={(nextEnd) => {
+                                      setPerDateTimes((prev) => ({
+                                        ...prev,
+                                        [d]: { ...rowTime, end: nextEnd },
+                                      }));
+                                      setSelectionError(null);
+                                    }}
+                                  />
+                                </FormField>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div className="org-time-picker-surface">
+                          <div className="org-form-grid">
+                            <FormField
+                              id="org-step2-start-time"
+                              label="Jam Mulai (HH:MM)"
+                            >
+                              <TimePicker
+                                id="org-step2-start-time"
+                                ariaLabel="Jam Mulai (HH:MM)"
+                                value={manualStartTime}
+                                onChange={(nextStart) => {
+                                  setManualStartTime(nextStart);
+                                  setSelectionError(null);
+                                }}
+                              />
+                            </FormField>
+
+                            <FormField
+                              id="org-step2-end-time"
+                              label="Jam Selesai (HH:MM)"
+                            >
+                              <TimePicker
+                                id="org-step2-end-time"
+                                ariaLabel="Jam Selesai (HH:MM)"
+                                value={manualEndTime}
+                                onChange={(nextEnd) => {
+                                  setManualEndTime(nextEnd);
+                                  setSelectionError(null);
+                                }}
+                              />
+                            </FormField>
+                          </div>
+                          <p className="org-time-picker-surface__hint">
+                            Bandingkan langsung dengan panel Timeline Jam Nyata di sebelah kanan agar tidak bentrok dengan jadwal terdaftar.
+                          </p>
+                        </div>
+                      )}
+
+                      {effectiveTimeRange.error &&
+                        !(isMultiDate && perDateCustomMode) && (
+                          <Alert tone="warning">
+                            {effectiveTimeRange.error}
+                          </Alert>
+                        )}
+
+                      {clientConflicts.length > 0 && (
+                        <Alert tone="warning">
+                          Rentang jam bertabrakan pada{' '}
+                          {formatIsoDateId(
+                            clientConflicts[0].target_date ?? bookingDate,
+                          )}{' '}
+                          dengan jadwal{' '}
+                          <strong>
+                            {clientConflicts[0].organization_booking
+                              ?.event_name ??
+                              clientConflicts[0].course?.name ??
+                              'terdaftar'}
+                          </strong>{' '}
+                          ({clientConflicts[0].start_time}–
+                          {clientConflicts[0].end_time}).
+                        </Alert>
+                      )}
+
+                      {!needsItems && (
+                        <>
+                          {selectionError && (
+                            <Alert tone="danger">{selectionError}</Alert>
+                          )}
+
+                          <div className="org-action-box__footer org-action-box__footer--split">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              onClick={() => setRoomSubStep('room')}
+                            >
+                              <ArrowLeft size={14} aria-hidden="true" />
+                              <span>Kembali ke Denah Ruangan</span>
+                            </Button>
+                            <div className="org-action-box__footer-right">
+                              {!canEnterStep3 && step3BlockerHint && (
+                                <span className="org-footer-hint">
+                                  {step3BlockerHint}
+                                </span>
+                              )}
+                              <Button
+                                type="button"
+                                variant="primary"
+                                disabled={!canEnterStep3}
+                                onClick={handleProceedToConfirmation}
+                              >
+                                <span>Lanjut Konfirmasi Pengajuan</span>
+                                <ArrowRight size={15} aria-hidden="true" />
+                              </Button>
+                            </div>
+                          </div>
+                        </>
+                      )}
+                    </Card>
                   }
-                  emptySlotHint="Klik untuk memilih slot waktu kegiatan"
                 />
               ) : null}
 
@@ -1514,222 +1802,54 @@ export function OrganisasiRoomSelectionPage() {
                 </Alert>
               )}
 
-              <Card>
-                <div className="org-step2-time-and-items">
-                  <div className="org-time-head">
-                    <div>
-                      <h4 className="org-section-title">
-                        {isMultiDate
-                          ? `Pilih waktu untuk ${bookingDates.length} tanggal`
-                          : `Pilih Waktu Kegiatan (${formatIsoDateId(bookingDate)})`}
-                      </h4>
-                    </div>
-                    <span
-                      className={clsx(
-                        'org-time-summary-pill',
-                        hasValidRange && 'org-time-summary-pill--ready',
-                      )}
-                    >
-                      <Clock size={14} aria-hidden="true" />
-                      <span>
-                        {hasValidRange
-                          ? `${effectiveTimeRange.start} – ${effectiveTimeRange.end}`
-                          : 'Jam belum dipilih'}
-                      </span>
-                    </span>
-                  </div>
-
-                  {isMultiDate ? (
-                    <p className="org-muted-text">
-                      Gunakan jam yang sama untuk semua tanggal. Denah jadwal di
-                      atas menampilkan {formatIsoDateId(bookingDate)}.
-                    </p>
-                  ) : (
-                    <div className="pj-type-toggle">
-                      <button
-                        type="button"
-                        className={clsx(
-                          'pj-type-toggle__btn',
-                          timeInputMode === 'slot' &&
-                            'pj-type-toggle__btn--active',
-                        )}
-                        onClick={() => {
-                          setTimeInputMode('slot');
-                          setSelectionError(null);
-                        }}
-                      >
-                        Pilih Blok Slot
-                      </button>
-                      <button
-                        type="button"
-                        className={clsx(
-                          'pj-type-toggle__btn',
-                          timeInputMode === 'manual' &&
-                            'pj-type-toggle__btn--active',
-                        )}
-                        onClick={() => {
-                          setTimeInputMode('manual');
-                          setSelectionError(null);
-                        }}
-                      >
-                        Input Jam Manual
-                      </button>
-                    </div>
-                  )}
-
-                  {effectiveTimeInputMode === 'slot' ? (
-                    selectableSlots.length === 0 ? (
-                      <Alert tone="info">
-                        Tidak ada blok waktu kuliah pada hari ini. Gunakan mode{' '}
-                        <strong>Input Jam Manual</strong> untuk memilih jam
-                        kegiatan.
-                      </Alert>
-                    ) : (
-                      <>
-                        <div className="org-slot-legend" aria-hidden="true">
-                          <span className="org-slot-legend__item">
-                            <span className="org-slot-legend__dot org-slot-legend__dot--free" />
-                            Tersedia
-                          </span>
-                          <span className="org-slot-legend__item">
-                            <span className="org-slot-legend__dot org-slot-legend__dot--selected" />
-                            Dipilih
-                          </span>
-                          <span className="org-slot-legend__item">
-                            <span className="org-slot-legend__dot org-slot-legend__dot--taken" />
-                            Terisi
-                          </span>
-                        </div>
-                        <div className="pj-slot-picker-grid">
-                          {selectableSlots.map((slot) => {
-                            const isTaken = occupiedSlotIds.has(slot.id);
-                            const isSelected = selectedSlotIds.includes(
-                              slot.id,
-                            );
-                            return (
-                              <button
-                                key={slot.id}
-                                type="button"
-                                disabled={isTaken}
-                                className={clsx(
-                                  'pj-slot-chip',
-                                  isSelected && 'pj-slot-chip--selected',
-                                  isTaken && 'pj-slot-chip--disabled',
-                                )}
-                                onClick={() => toggleSlotId(slot.id)}
-                              >
-                                {slot.start_time} – {slot.end_time}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </>
-                    )
-                  ) : (
-                    <div className="org-form-grid">
-                      <FormField
-                        id="org-step2-start-time"
-                        label="Jam Mulai (HH:MM)"
-                      >
-                        <Input
-                          id="org-step2-start-time"
-                          type="time"
-                          value={manualStartTime}
-                          onChange={(e) => {
-                            setManualStartTime(e.target.value);
-                            setSelectionError(null);
-                          }}
-                        />
-                      </FormField>
-
-                      <FormField
-                        id="org-step2-end-time"
-                        label="Jam Selesai (HH:MM)"
-                      >
-                        <Input
-                          id="org-step2-end-time"
-                          type="time"
-                          value={manualEndTime}
-                          onChange={(e) => {
-                            setManualEndTime(e.target.value);
-                            setSelectionError(null);
-                          }}
-                        />
-                      </FormField>
-                    </div>
-                  )}
-
-                  {effectiveTimeRange.error && selectedSlotIds.length > 0 && (
-                    <Alert tone="warning">{effectiveTimeRange.error}</Alert>
-                  )}
-
-                  {clientConflicts.length > 0 && (
-                    <Alert tone="warning">
-                      Rentang jam bertabrakan pada{' '}
-                      {formatIsoDateId(
-                        clientConflicts[0].target_date ?? bookingDate,
-                      )}{' '}
-                      dengan jadwal{' '}
-                      <strong>
-                        {clientConflicts[0].organization_booking?.event_name ??
-                          clientConflicts[0].course?.name ??
-                          'terdaftar'}
-                      </strong>{' '}
-                      ({clientConflicts[0].start_time}–
-                      {clientConflicts[0].end_time}).
-                    </Alert>
-                  )}
-
-                  {needsItems && (
-                    <ItemSelectionSection
-                      hasValidRange={hasValidRange}
-                      isLoading={itemAvailabilityQuery.isLoading}
-                      isError={itemAvailabilityQuery.isError}
-                      onRetry={() => void itemAvailabilityQuery.refetch()}
-                      itemSearch={itemSearch}
-                      onItemSearchChange={setItemSearch}
-                      filteredOptions={filteredItemOptions}
-                      itemAvailabilityMap={itemAvailabilityMap}
-                      selectedItems={selectedItems}
-                      onAddItem={handleAddItem}
-                      onUpdateQty={handleUpdateItemQty}
-                      onRemoveItem={handleRemoveItem}
-                      required={false}
-                    />
-                  )}
-
+              {needsItems && (
+                <>
                   {selectionError && (
                     <Alert tone="danger">{selectionError}</Alert>
                   )}
-
-                  <div className="org-action-box__footer org-action-box__footer--split">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => setRoomSubStep('room')}
-                    >
-                      <ArrowLeft size={14} aria-hidden="true" />
-                      <span>Kembali ke Denah Ruangan</span>
-                    </Button>
-                    <div className="org-action-box__footer-right">
-                      {!canEnterStep3 && step3BlockerHint && (
-                        <span className="org-footer-hint">
-                          {step3BlockerHint}
-                        </span>
-                      )}
-                      <Button
-                        type="button"
-                        variant="primary"
-                        disabled={!canEnterStep3}
-                        onClick={handleProceedToConfirmation}
-                      >
-                        <span>Lanjut Konfirmasi Pengajuan</span>
-                        <ArrowRight size={15} aria-hidden="true" />
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-              </Card>
+                  <ItemSelectionSection
+                    hasValidRange={hasValidRange}
+                    isLoading={itemAvailabilityQuery.isLoading}
+                    isError={itemAvailabilityQuery.isError}
+                    onRetry={() => void itemAvailabilityQuery.refetch()}
+                    itemSearch={itemSearch}
+                    onItemSearchChange={setItemSearch}
+                    filteredOptions={filteredItemOptions}
+                    itemAvailabilityMap={itemAvailabilityMap}
+                    selectedItems={selectedItems}
+                    onAddItem={handleAddItem}
+                    onUpdateQty={handleUpdateItemQty}
+                    onRemoveItem={handleRemoveItem}
+                    required={false}
+                    basketAction={
+                      <>
+                        <Button
+                          type="button"
+                          variant="primary"
+                          disabled={!canEnterStep3}
+                          onClick={handleProceedToConfirmation}
+                        >
+                          <span>Lanjut Konfirmasi Pengajuan</span>
+                          <ArrowRight size={15} aria-hidden="true" />
+                        </Button>
+                        {!canEnterStep3 && step3BlockerHint && (
+                          <span className="org-footer-hint">
+                            {step3BlockerHint}
+                          </span>
+                        )}
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => setRoomSubStep('room')}
+                        >
+                          <ArrowLeft size={14} aria-hidden="true" />
+                          <span>Kembali ke Denah Ruangan</span>
+                        </Button>
+                      </>
+                    }
+                  />
+                </>
+              )}
             </div>
           )}
 
@@ -1828,17 +1948,18 @@ export function OrganisasiRoomSelectionPage() {
                     <Building2 size={14} aria-hidden="true" />
                     <span className="org-meta-item__label">Ruangan</span>
                   </div>
-                  {needsRoom && selectedRoom ? (
+                  {needsRoom && selectedRooms.length > 0 ? (
                     <>
                       <span className="org-meta-item__value">
-                        <span className="org-mono">
-                          {selectedRoom.shortCode ?? selectedRoom.code}
-                        </span>{' '}
-                        • {selectedRoom.name}
+                        {selectedRooms.length > 1
+                          ? selectedRooms
+                              .map((r) => r.shortCode ?? r.code)
+                              .join(', ')
+                          : `${selectedRoom?.shortCode ?? selectedRoom?.code} • ${selectedRoom?.name}`}
                       </span>
                       <span className="org-muted-text">
-                        {activeBuilding?.name} • Kapasitas{' '}
-                        {selectedRoom.capacity} orang
+                        {activeBuilding?.name} • Total kapasitas{' '}
+                        {totalSelectedCapacity} orang
                       </span>
                     </>
                   ) : (

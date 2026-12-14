@@ -18,7 +18,12 @@ class UploadFinalRoomLoanDocumentRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'final_file' => RoomLoanDocumentService::fileValidationRules(required: true),
+            'final_file' => [
+                'required_without:final_files',
+                ...RoomLoanDocumentService::fileRulesOnly(),
+            ],
+            'final_files' => ['required_without:final_file', 'array', 'min:1', 'max:10'],
+            'final_files.*' => RoomLoanDocumentService::fileRulesOnly(),
         ];
     }
 }
