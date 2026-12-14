@@ -37,17 +37,26 @@ describe('PJ History Page', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders schedule changes, filters by status/type, and cancels upcoming temporary move with confirmation', async () => {
-    const futureTempItem: pjApi.ScheduleChangeItem = {
+  it('renders schedule changes, filters by status/type, and cancels only pending requests with confirmation', async () => {
+    const pendingTempItem: pjApi.ScheduleChangeItem = {
       ...pjApi.DEMO_MY_SCHEDULE_CHANGES[0],
       id: 301,
       change_type: 'temporary',
-      status: 'approved',
+      status: 'pending',
       target_date: '2099-12-18',
+      expires_at: '2099-12-16T14:00:00+07:00',
+    };
+    const approvedTempItem: pjApi.ScheduleChangeItem = {
+      ...pjApi.DEMO_MY_SCHEDULE_CHANGES[0],
+      id: 305,
+      change_type: 'temporary',
+      status: 'approved',
+      target_date: '2099-12-20',
       expires_at: null,
     };
     const mockItems: pjApi.ScheduleChangeItem[] = [
-      futureTempItem,
+      pendingTempItem,
+      approvedTempItem,
       ...pjApi.DEMO_MY_SCHEDULE_CHANGES.slice(1),
     ];
 
@@ -60,43 +69,49 @@ describe('PJ History Page', () => {
     const cancelSpy = vi
       .spyOn(pjApi, 'cancelScheduleChange')
       .mockResolvedValue({
-        ...futureTempItem,
+        ...pendingTempItem,
         status: 'cancelled',
       });
 
     renderWithQuery(<PjHistoryPage />);
 
-    // Approved upcoming temporary (301), Approved permanent (302), Cancelled (303), Expired (304) all visible
+    // Pending temporary (301), Approved temporary (305), Approved permanent (302), Cancelled (303) all visible
     await waitFor(() => {
       expect(screen.getByTestId('pj-history-card-301')).toBeTruthy();
     });
+    expect(screen.getByTestId('pj-history-card-305')).toBeTruthy();
     expect(screen.getByTestId('pj-history-card-302')).toBeTruthy();
     expect(screen.getByTestId('pj-history-card-303')).toBeTruthy();
 
-    // Batalkan Pindah button exists ONLY on upcoming approved temporary (301), NOT on permanent (302) or cancelled (303)
+    // Batalkan Pengajuan button exists ONLY on pending request (301), NOT on approved temporary (305), approved permanent (302), or cancelled (303)
     expect(
       within(screen.getByTestId('pj-history-card-301')).getByRole('button', {
-        name: /Batalkan Pindah/i,
+        name: /Batalkan Pengajuan/i,
       }),
     ).toBeTruthy();
     expect(
+      within(screen.getByTestId('pj-history-card-305')).queryByRole('button', {
+        name: /Batalkan/i,
+      }),
+    ).toBeNull();
+    expect(
       within(screen.getByTestId('pj-history-card-302')).queryByRole('button', {
-        name: /Batalkan Pindah/i,
+        name: /Batalkan/i,
       }),
     ).toBeNull();
     expect(
       within(screen.getByTestId('pj-history-card-303')).queryByRole('button', {
-        name: /Batalkan Pindah/i,
+        name: /Batalkan/i,
       }),
     ).toBeNull();
 
     // Trigger filter via Design System Select
-    await selectDropdownOption('Filter Status', /Aktif \/ Disetujui/i);
+    await selectDropdownOption('Filter Status', /^Menunggu ACC$/i);
     await selectDropdownOption('Filter Tipe Pengajuan', /Pindah Sementara/i);
 
     await waitFor(() => {
       expect(fetchSpy).toHaveBeenCalledWith({
-        status: 'approved',
+        status: 'pending',
         change_type: 'temporary',
       });
     });
@@ -105,16 +120,16 @@ describe('PJ History Page', () => {
       expect(screen.getByTestId('pj-history-card-301')).toBeTruthy();
     });
 
-    // Click Batalkan Pindah -> open confirmation dialog -> confirm cancel
+    // Click Batalkan Pengajuan -> open confirmation dialog -> confirm cancel
     fireEvent.click(
       within(screen.getByTestId('pj-history-card-301')).getByRole('button', {
-        name: /Batalkan Pindah/i,
+        name: /Batalkan Pengajuan/i,
       }),
     );
 
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(
-      within(dialog).getByRole('button', { name: /Ya, Batalkan Pindah/i }),
+      within(dialog).getByRole('button', { name: /Ya, Batalkan Pengajuan/i }),
     );
 
     await waitFor(() => {

@@ -29,7 +29,7 @@ const badgeVariants = cva(
       tone: {
         primary: 'ds-badge--primary bg-primary-soft text-primary',
         secondary: 'ds-badge--secondary bg-secondary-soft text-info',
-        accent: 'ds-badge--accent bg-accent-soft text-warning',
+        accent: 'ds-badge--accent bg-[color-mix(in_srgb,var(--color-accent)_42%,var(--color-accent-soft))] text-warning border border-[color-mix(in_srgb,var(--color-warning)_30%,transparent)]',
         success: 'ds-badge--success bg-success-soft text-success',
         warning: 'ds-badge--accent bg-warning-soft text-warning',
         danger: 'ds-badge--danger bg-danger-soft text-danger',
