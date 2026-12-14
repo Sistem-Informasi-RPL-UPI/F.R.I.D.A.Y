@@ -1,24 +1,24 @@
 import {
   ArrowLeft,
+  ArrowLeftRight,
   ArrowRight,
   Bell,
-  BookOpenText,
+  BookOpen,
+  Box,
   Building2,
+  Calendar,
   CalendarCheck2,
-  CalendarRange,
-  ClipboardCheck,
-  ChevronRight,
+  ChevronDown,
   ChevronsLeft,
   ChevronsRight,
   Clock,
   Cpu,
   Grid3x3,
   History,
-  IdCard,
   LayoutGrid,
   LogOut,
-  Package,
   Settings,
+  UserCog,
   Users,
   type LucideIcon,
 } from 'lucide-react';
@@ -26,6 +26,7 @@ import { useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useJadwalStore } from '../jadwal';
 import { Button } from './Button';
+import { useSidebarIndicator } from './useSidebarIndicator';
 
 interface WorkflowStep {
   stepNumber: number;
@@ -72,8 +73,7 @@ export function AdminLayout({
 }: AdminLayoutProps) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { pendingDosenCourses, parkedCourses, dosenList, readyCourses } =
-    useJadwalStore();
+  const { pendingDosenCourses, parkedCourses, readyCourses } = useJadwalStore();
 
   const isMatrixPage = location.pathname.startsWith('/admin/jadwal/matriks');
   const isWizardSchedulingRoute = WIZARD_SCHEDULING_PATHS.some((p) =>
@@ -86,6 +86,12 @@ export function AdminLayout({
 
   // Auto-collapse sidebar on /admin/jadwal/matriks so the 37-room matrix stays wide
   const collapsed = collapseOverrides[location.pathname] ?? isMatrixPage;
+
+  const { navRef, indicator } = useSidebarIndicator([
+    location.pathname,
+    collapsed,
+    userRole,
+  ]);
 
   function handleToggleCollapse() {
     setCollapseOverrides((prev) => ({
@@ -164,37 +170,33 @@ export function AdminLayout({
     {
       to: '/admin/integrator',
       label: 'Penjadwalan & Mind Mapping',
-      Icon: CalendarRange,
+      Icon: Calendar,
       forceActive: isWizardSchedulingRoute,
-      badge:
-        parkedCourses.length > 0 ? String(parkedCourses.length) : undefined,
       superAdminOnly: true,
     },
     {
       to: '/admin/dosen',
       label: 'Kelola Dosen',
-      Icon: IdCard,
+      Icon: Users,
       end: true,
-      badge: dosenList.length > 0 ? String(dosenList.length) : undefined,
       superAdminOnly: true,
     },
     {
       to: '/admin/daftar-mata-kuliah',
       label: 'Daftar Mata Kuliah',
-      Icon: BookOpenText,
+      Icon: BookOpen,
       end: true,
-      badge: readyCourses.length > 0 ? String(readyCourses.length) : undefined,
       superAdminOnly: true,
     },
     {
       to: '/admin/persetujuan-jadwal',
       label: 'Persetujuan Perubahan Jadwal',
-      Icon: ClipboardCheck,
+      Icon: ArrowLeftRight,
     },
     {
       to: '/admin/peminjaman-barang',
       label: 'Kelola Peminjaman Barang',
-      Icon: Package,
+      Icon: Box,
     },
     {
       to: '/admin/peminjaman-ruangan',
@@ -219,12 +221,12 @@ export function AdminLayout({
     {
       to: '/admin/users',
       label: 'Manajemen Akun',
-      Icon: Users,
+      Icon: UserCog,
       superAdminOnly: true,
     },
     {
       to: '/admin/pengaturan-akun',
-      label: 'Pengaturan akun',
+      label: 'Pengaturan Akun',
       Icon: Settings,
       arsipVisible: true,
     },
@@ -249,12 +251,12 @@ export function AdminLayout({
       ? 'Bagian Arsip Digital'
       : userRole === 'sarpras'
         ? 'Sarana & Prasarana'
-        : 'Admin Akademik RPL';
+        : 'Admin Akademik';
 
   const adminPageTitles: Record<string, string> = {
     '/admin/dashboard': dashboardPageTitle,
     '/admin/dosen': 'Master Data & Kelola Dosen',
-    '/admin/daftar-mata-kuliah': 'Rekap Daftar Mata Kuliah',
+    '/admin/daftar-mata-kuliah': 'Daftar Mata Kuliah',
     '/admin/persetujuan-jadwal': 'Persetujuan Perubahan Jadwal & Gabung Kelas',
     '/admin/peminjaman-barang': 'Kelola Peminjaman Barang',
     '/admin/peminjaman-ruangan':
@@ -273,28 +275,55 @@ export function AdminLayout({
 
   return (
     <div className="mhs-container ds-admin-layout">
-      {/* Left Sidebar matching MahasiswaSidebar visual style */}
+      {/* Left Sidebar matching FRIDAY Royal Blue Curved Design */}
       <aside
         aria-label="Sidebar Navigasi Admin"
         className={`mhs-sidebar ${collapsed ? 'ds-sidebar--collapsed' : ''}`.trim()}
       >
         <div className="mhs-sidebar__top">
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              marginBottom: '26px',
-              gap: '8px',
-            }}
-          >
-            <Link
-              to="/admin/dashboard"
-              className="mhs-sidebar__brand"
-              style={{ marginBottom: 0 }}
-            >
+          <div className="mhs-sidebar__brand-row">
+            <Link to="/admin/dashboard" className="mhs-sidebar__brand">
               <div className="mhs-sidebar__logo-box" aria-hidden="true">
-                R
+                <svg
+                  width="32"
+                  height="32"
+                  viewBox="0 0 32 32"
+                  fill="none"
+                  xmlns="http://www.w3.org/2000/svg"
+                >
+                  <rect
+                    x="3"
+                    y="3"
+                    width="11"
+                    height="11"
+                    rx="3.2"
+                    stroke="currentColor"
+                    strokeWidth="2.1"
+                  />
+                  <rect
+                    x="18"
+                    y="3"
+                    width="11"
+                    height="11"
+                    rx="3.2"
+                    stroke="currentColor"
+                    strokeWidth="2.1"
+                  />
+                  <rect
+                    x="3"
+                    y="18"
+                    width="11"
+                    height="11"
+                    rx="3.2"
+                    stroke="currentColor"
+                    strokeWidth="2.1"
+                  />
+                  <path
+                    d="M18 21.2C18 19.4327 19.4327 18 21.2 18H25.8C27.5673 18 29 19.4327 29 21.2V23.5C29 26.5376 26.5376 29 23.5 29H21.2C19.4327 29 18 27.5673 18 25.8V21.2Z"
+                    stroke="currentColor"
+                    strokeWidth="2.1"
+                  />
+                </svg>
               </div>
               {!collapsed && (
                 <div className="mhs-sidebar__brand-text">
@@ -308,24 +337,39 @@ export function AdminLayout({
 
             <button
               type="button"
-              className="mhs-header__icon-btn"
-              style={{ width: '34px', height: '34px', flexShrink: 0 }}
+              className="mhs-sidebar__collapse-btn"
               aria-label={collapsed ? 'Buka Sidebar' : 'Lipat Sidebar'}
               title={collapsed ? 'Buka Sidebar' : 'Lipat Sidebar'}
               onClick={handleToggleCollapse}
             >
               {collapsed ? (
-                <ChevronsRight size={16} strokeWidth={2} aria-hidden="true" />
+                <ChevronsRight size={15} strokeWidth={2} aria-hidden="true" />
               ) : (
-                <ChevronsLeft size={16} strokeWidth={2} aria-hidden="true" />
+                <ChevronsLeft size={15} strokeWidth={2} aria-hidden="true" />
               )}
             </button>
           </div>
 
-          {!collapsed && (
-            <div className="mhs-sidebar__menu-label">MENU UTAMA ADMIN</div>
-          )}
-          <nav className="mhs-sidebar__nav">
+          <nav
+            ref={navRef}
+            className="mhs-sidebar__nav mhs-sidebar__nav--animated"
+          >
+            <div
+              aria-hidden="true"
+              className={`mhs-sidebar__active-indicator ${
+                indicator.animated
+                  ? 'mhs-sidebar__active-indicator--animated'
+                  : ''
+              } ${
+                indicator.visible
+                  ? 'mhs-sidebar__active-indicator--visible'
+                  : ''
+              }`.trim()}
+              style={{
+                transform: `translate3d(0, ${indicator.top}px, 0)`,
+                height: `${indicator.height}px`,
+              }}
+            />
             {adminSidebarMenus.map((item) => (
               <NavLink
                 key={item.to}
@@ -341,33 +385,58 @@ export function AdminLayout({
                 }
               >
                 <span className="mhs-sidebar__nav-icon" aria-hidden="true">
-                  <item.Icon size={18} strokeWidth={1.9} />
+                  <item.Icon size={20} strokeWidth={1.85} />
                 </span>
                 {!collapsed && (
-                  <>
-                    <span className="mhs-sidebar__nav-label">{item.label}</span>
-                    {item.badge && (
-                      <span className="mhs-sidebar__badge">{item.badge}</span>
-                    )}
-                  </>
+                  <span className="mhs-sidebar__nav-label">{item.label}</span>
                 )}
               </NavLink>
             ))}
           </nav>
         </div>
 
-        {!collapsed && (
-          <div className="mhs-sidebar__bottom">
-            <button
-              type="button"
-              className="mhs-sidebar__logout-btn"
-              onClick={onLogout ?? (() => navigate('/'))}
+        <div className="mhs-sidebar__bottom">
+          <div className="mhs-sidebar__divider" aria-hidden="true" />
+
+          <button
+            type="button"
+            className="mhs-sidebar__logout-btn"
+            onClick={onLogout ?? (() => navigate('/'))}
+            title="Keluar"
+          >
+            <LogOut size={20} strokeWidth={1.85} aria-hidden="true" />
+            {!collapsed && <span>Keluar</span>}
+          </button>
+
+          {!collapsed && (
+            <div
+              className="mhs-sidebar__social-links"
+              aria-label="Tautan Media Sosial"
             >
-              <LogOut size={18} strokeWidth={1.9} aria-hidden="true" />
-              <span>Keluar</span>
-            </button>
-          </div>
-        )}
+              <a
+                href="#facebook"
+                onClick={(e) => e.preventDefault()}
+                className="mhs-sidebar__social-link"
+              >
+                Facebook
+              </a>
+              <a
+                href="#twitter"
+                onClick={(e) => e.preventDefault()}
+                className="mhs-sidebar__social-link"
+              >
+                Twitter
+              </a>
+              <a
+                href="#google"
+                onClick={(e) => e.preventDefault()}
+                className="mhs-sidebar__social-link"
+              >
+                Google
+              </a>
+            </div>
+          )}
+        </div>
       </aside>
 
       {/* Main Content Area matching MahasiswaLayout */}
@@ -375,9 +444,23 @@ export function AdminLayout({
         <header className="mhs-header">
           <div className="mhs-header__left">
             <span className="mhs-header__subtitle">
-              {isWizardSchedulingRoute
-                ? `Sistem Informasi RPL • Tahap ${activeStep.stepNumber} dari ${workflowSteps.length}`
-                : 'Sistem Informasi RPL • Panel Admin'}
+              {isWizardSchedulingRoute ? (
+                <>
+                  Sistem Informasi RPL{' '}
+                  <span className="mhs-header__subtitle-dot">•</span>{' '}
+                  <span className="mhs-header__subtitle-accent">
+                    Tahap {activeStep.stepNumber} dari {workflowSteps.length}
+                  </span>
+                </>
+              ) : (
+                <>
+                  Sistem Informasi RPL{' '}
+                  <span className="mhs-header__subtitle-dot">•</span>{' '}
+                  <span className="mhs-header__subtitle-accent">
+                    Panel Admin
+                  </span>
+                </>
+              )}
             </span>
             <div className="mhs-header__title">{headerTitle}</div>
           </div>
@@ -411,7 +494,7 @@ export function AdminLayout({
                 <span className="mhs-header__user-name">{displayName}</span>
                 <span className="mhs-header__user-meta">{roleLabel}</span>
               </div>
-              <ChevronRight
+              <ChevronDown
                 size={16}
                 strokeWidth={2}
                 className="mhs-header__chevron"
