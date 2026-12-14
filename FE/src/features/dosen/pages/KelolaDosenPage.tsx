@@ -1,3 +1,14 @@
+import {
+  Briefcase,
+  CalendarCheck2,
+  ChevronDown,
+  CloudUpload,
+  Plus,
+  Search,
+  SlidersHorizontal,
+  Star,
+  Users,
+} from 'lucide-react';
 import { useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   parseDosenFile,
@@ -5,14 +16,7 @@ import {
   type Dosen,
   type DosenStatus,
 } from '../../../shared/jadwal';
-import {
-  Alert,
-  Badge,
-  Button,
-  Card,
-  FormField,
-  Input,
-} from '../../../shared/ui';
+import { Alert, Button } from '../../../shared/ui';
 
 export function KelolaDosenPage() {
   const { dosenList, addDosen, updateDosen, deleteDosen, importDosenRows } =
@@ -165,34 +169,26 @@ export function KelolaDosenPage() {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-      <header
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: '1rem',
-        }}
-      >
-        <div>
-          <Badge tone="primary">Data Dosen • 6.1</Badge>
-          <h4 style={{ marginTop: '0.35rem', marginBottom: '0.25rem' }}>
-            Kelola Dosen
-          </h4>
-          <p style={{ color: 'var(--color-ink-secondary)', margin: 0 }}>
+    <div className="kd-page">
+      {/* Page Header Card */}
+      <header className="kd-card kd-header-card">
+        <div className="kd-header-card__info">
+          <span className="kd-eyebrow-pill">Data Dosen • 6.1</span>
+          <h4 className="kd-header-card__title">Kelola Dosen</h4>
+          <p className="kd-header-card__desc">
             Pendaftaran master kode dosen unik, status kepegawaian, dan impor
             berkas data dosen (.xlsx / .csv).
           </p>
         </div>
 
-        <label className="ds-btn ds-btn--secondary ds-btn--md">
-          Impor Dosen (.xlsx / .csv)
+        <label className="kd-import-btn">
+          <CloudUpload size={17} strokeWidth={2} aria-hidden="true" />
+          <span>Impor Dosen (.xlsx / .csv)</span>
           <input
             type="file"
             accept=".xlsx,.csv,.txt"
             onChange={handleFileImport}
-            style={{ display: 'none' }}
+            className="kd-sr-file"
           />
         </label>
       </header>
@@ -200,177 +196,187 @@ export function KelolaDosenPage() {
       {feedback && <Alert tone={feedback.tone}>{feedback.text}</Alert>}
 
       {/* FR-D5: 4 Kartu Statistik */}
-      <div className="ds-grid">
-        <div className="ds-col-3">
-          <Card>
-            <div
-              style={{
-                fontSize: 'var(--text-body-sm-size)',
-                color: 'var(--color-ink-muted)',
-                fontWeight: 600,
-              }}
-            >
-              Total Dosen
-            </div>
-            <h3
-              style={{ margin: '0.25rem 0 0', color: 'var(--color-primary)' }}
-            >
-              {stats.total}
-            </h3>
-          </Card>
+      <section className="kd-kpi-grid" aria-label="Statistik Data Dosen">
+        <div className="kd-kpi-card">
+          <div className="kd-kpi-card__icon" aria-hidden="true">
+            <Users size={22} strokeWidth={2} />
+          </div>
+          <div className="kd-kpi-card__body">
+            <span className="kd-kpi-card__label">Total Dosen</span>
+            <span className="kd-kpi-card__value">{stats.total}</span>
+          </div>
         </div>
-        <div className="ds-col-3">
-          <Card>
-            <div
-              style={{
-                fontSize: 'var(--text-body-sm-size)',
-                color: 'var(--color-ink-muted)',
-                fontWeight: 600,
-              }}
-            >
-              Dosen Tetap
-            </div>
-            <h3
-              style={{ margin: '0.25rem 0 0', color: 'var(--color-success)' }}
-            >
-              {stats.tetap}
-            </h3>
-          </Card>
+
+        <div className="kd-kpi-card">
+          <div className="kd-kpi-card__icon" aria-hidden="true">
+            <CalendarCheck2 size={22} strokeWidth={2} />
+          </div>
+          <div className="kd-kpi-card__body">
+            <span className="kd-kpi-card__label">Dosen Tetap</span>
+            <span className="kd-kpi-card__value">{stats.tetap}</span>
+          </div>
         </div>
-        <div className="ds-col-3">
-          <Card>
-            <div
-              style={{
-                fontSize: 'var(--text-body-sm-size)',
-                color: 'var(--color-ink-muted)',
-                fontWeight: 600,
-              }}
-            >
-              Dosen Luar
-            </div>
-            <h3 style={{ margin: '0.25rem 0 0', color: 'var(--color-info)' }}>
-              {stats.luar}
-            </h3>
-          </Card>
+
+        <div className="kd-kpi-card">
+          <div className="kd-kpi-card__icon" aria-hidden="true">
+            <Briefcase size={22} strokeWidth={2} />
+          </div>
+          <div className="kd-kpi-card__body">
+            <span className="kd-kpi-card__label">Dosen Luar</span>
+            <span className="kd-kpi-card__value">{stats.luar}</span>
+          </div>
         </div>
-        <div className="ds-col-3">
-          <Card>
-            <div
-              style={{
-                fontSize: 'var(--text-body-sm-size)',
-                color: 'var(--color-ink-muted)',
-                fontWeight: 600,
-              }}
-            >
-              Belum Mengampu MK
-            </div>
-            <h3
-              style={{ margin: '0.25rem 0 0', color: 'var(--color-warning)' }}
-            >
-              {stats.belumMengampu}
-            </h3>
-          </Card>
+
+        <div className="kd-kpi-card">
+          <div className="kd-kpi-card__icon" aria-hidden="true">
+            <Star size={22} strokeWidth={2} fill="currentColor" />
+          </div>
+          <div className="kd-kpi-card__body">
+            <span className="kd-kpi-card__label">Belum Mengampu MK</span>
+            <span className="kd-kpi-card__value">{stats.belumMengampu}</span>
+          </div>
         </div>
-      </div>
+      </section>
 
       {/* Form Tambah / Ubah Dosen */}
-      <Card>
-        <h6>
-          {editingKode ? `Ubah Dosen (${editingKode})` : 'Tambah Dosen Baru'}
-        </h6>
-        <form
-          onSubmit={handleSubmit}
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-            gap: '1rem',
-            alignItems: 'end',
-          }}
-        >
-          <FormField id="dosen-kode" label="Kode Dosen (Wajib, Unik)">
-            <Input
+      <section className="kd-card kd-form-card" aria-label="Form Data Dosen">
+        <div className="kd-section-heading">
+          <SlidersHorizontal
+            size={18}
+            strokeWidth={2.1}
+            className="kd-section-heading__icon"
+            aria-hidden="true"
+          />
+          <h6 className="kd-section-heading__title">
+            {editingKode ? `Ubah Dosen (${editingKode})` : 'Tambah Dosen Baru'}
+          </h6>
+        </div>
+
+        <form onSubmit={handleSubmit} className="kd-form-grid">
+          <div className="kd-field">
+            <label htmlFor="dosen-kode" className="kd-field__label">
+              Kode Dosen (Wajib, Unik)
+            </label>
+            <input
               id="dosen-kode"
+              type="text"
+              className="kd-input"
               placeholder="Contoh: DSN005"
               value={kodeInput}
               onChange={(e) => setKodeInput(e.target.value.toUpperCase())}
               required
             />
-          </FormField>
+          </div>
 
-          <FormField id="dosen-nama" label="Nama Lengkap & Gelar (Wajib)">
-            <Input
+          <div className="kd-field">
+            <label htmlFor="dosen-nama" className="kd-field__label">
+              Nama Lengkap &amp; Gelar (Wajib)
+            </label>
+            <input
               id="dosen-nama"
+              type="text"
+              className="kd-input"
               placeholder="Contoh: Dr. Ahmad Fauzi, M.Kom."
               value={namaInput}
               onChange={(e) => setNamaInput(e.target.value)}
               required
             />
-          </FormField>
+          </div>
 
-          <FormField id="dosen-status" label="Status Dosen">
-            <select
-              id="dosen-status"
-              className="ds-select"
-              value={statusInput}
-              onChange={(e) => setStatusInput(e.target.value as DosenStatus)}
-            >
-              <option value="Dosen Tetap">Dosen Tetap</option>
-              <option value="Dosen Luar">Dosen Luar</option>
-            </select>
-          </FormField>
+          <div className="kd-field">
+            <label htmlFor="dosen-status" className="kd-field__label">
+              Status Dosen
+            </label>
+            <div className="kd-select-wrap">
+              <select
+                id="dosen-status"
+                className="kd-select"
+                value={statusInput}
+                onChange={(e) => setStatusInput(e.target.value as DosenStatus)}
+              >
+                <option value="Dosen Tetap">Dosen Tetap</option>
+                <option value="Dosen Luar">Dosen Luar</option>
+              </select>
+              <ChevronDown
+                size={16}
+                strokeWidth={2}
+                className="kd-select-wrap__chevron"
+                aria-hidden="true"
+              />
+            </div>
+          </div>
 
-          <div style={{ display: 'flex', gap: '0.5rem' }}>
-            <Button type="submit" variant="primary">
-              {editingKode ? 'Simpan Perubahan' : 'Tambah Dosen'}
-            </Button>
+          <div className="kd-form-actions">
+            <button type="submit" className="kd-submit-btn">
+              {!editingKode && (
+                <Plus size={16} strokeWidth={2.4} aria-hidden="true" />
+              )}
+              <span>{editingKode ? 'Simpan Perubahan' : 'Tambah Dosen'}</span>
+            </button>
             {editingKode && (
-              <Button type="button" variant="outline" onClick={resetForm}>
+              <button
+                type="button"
+                className="kd-cancel-btn"
+                onClick={resetForm}
+              >
                 Batal
-              </Button>
+              </button>
             )}
           </div>
         </form>
-      </Card>
+      </section>
 
       {/* Tabel & Filter Dosen */}
-      <Card>
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-            gap: '1rem',
-            marginBottom: '1rem',
-          }}
-        >
-          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-            <Button
-              size="sm"
-              variant={statusFilter === 'ALL' ? 'primary' : 'outline'}
+      <section
+        className="kd-card kd-table-card"
+        aria-label="Daftar Master Dosen"
+      >
+        <div className="kd-toolbar">
+          <div
+            className="kd-filter-tabs"
+            role="group"
+            aria-label="Filter Status Dosen"
+          >
+            <button
+              type="button"
+              className={`kd-filter-tab ${
+                statusFilter === 'ALL' ? 'kd-filter-tab--active' : ''
+              }`}
               onClick={() => setStatusFilter('ALL')}
             >
               Semua ({stats.total})
-            </Button>
-            <Button
-              size="sm"
-              variant={statusFilter === 'Dosen Tetap' ? 'primary' : 'outline'}
+            </button>
+            <button
+              type="button"
+              className={`kd-filter-tab ${
+                statusFilter === 'Dosen Tetap' ? 'kd-filter-tab--active' : ''
+              }`}
               onClick={() => setStatusFilter('Dosen Tetap')}
             >
               Dosen Tetap ({stats.tetap})
-            </Button>
-            <Button
-              size="sm"
-              variant={statusFilter === 'Dosen Luar' ? 'primary' : 'outline'}
+            </button>
+            <button
+              type="button"
+              className={`kd-filter-tab ${
+                statusFilter === 'Dosen Luar' ? 'kd-filter-tab--active' : ''
+              }`}
               onClick={() => setStatusFilter('Dosen Luar')}
             >
               Dosen Luar ({stats.luar})
-            </Button>
+            </button>
           </div>
 
-          <div style={{ minWidth: '260px' }}>
-            <Input
+          <div className="kd-search-wrap">
+            <Search
+              size={16}
+              strokeWidth={2}
+              className="kd-search-wrap__icon"
+              aria-hidden="true"
+            />
+            <input
+              type="text"
               aria-label="Cari dosen"
+              className="kd-search-input"
               placeholder="Cari kode atau nama dosen..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -378,8 +384,8 @@ export function KelolaDosenPage() {
           </div>
         </div>
 
-        <div className="ds-table-wrap">
-          <table className="ds-table">
+        <div className="kd-table-wrap">
+          <table className="kd-table">
             <thead>
               <tr>
                 <th>Kode Dosen</th>
@@ -393,51 +399,44 @@ export function KelolaDosenPage() {
             <tbody>
               {filteredDosen.length === 0 ? (
                 <tr>
-                  <td
-                    colSpan={6}
-                    style={{
-                      textAlign: 'center',
-                      color: 'var(--color-ink-muted)',
-                      padding: '1.5rem',
-                    }}
-                  >
+                  <td colSpan={6} className="kd-table__empty">
                     Tidak ada data dosen yang sesuai filter.
                   </td>
                 </tr>
               ) : (
                 filteredDosen.map((d) => (
                   <tr key={d.kode}>
+                    <td className="kd-table__code">{d.kode}</td>
+                    <td className="kd-table__name">{d.nama}</td>
                     <td>
-                      <strong>{d.kode}</strong>
-                    </td>
-                    <td>{d.nama}</td>
-                    <td>
-                      <Badge
-                        tone={
-                          d.status === 'Dosen Tetap' ? 'primary' : 'secondary'
-                        }
+                      <span
+                        className={`kd-status-badge ${
+                          d.status === 'Dosen Tetap'
+                            ? 'kd-status-badge--tetap'
+                            : 'kd-status-badge--luar'
+                        }`}
                       >
                         {d.status}
-                      </Badge>
+                      </span>
                     </td>
-                    <td>{d.jumlahMk} MK</td>
-                    <td>{d.totalSks} SKS</td>
+                    <td className="kd-table__metric">{d.jumlahMk} MK</td>
+                    <td className="kd-table__metric">{d.totalSks} SKS</td>
                     <td>
-                      <div style={{ display: 'flex', gap: '0.5rem' }}>
-                        <Button
-                          size="sm"
-                          variant="outline"
+                      <div className="kd-row-actions">
+                        <button
+                          type="button"
+                          className="kd-action-btn kd-action-btn--edit"
                           onClick={() => handleStartEdit(d)}
                         >
                           Ubah
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="danger"
+                        </button>
+                        <button
+                          type="button"
+                          className="kd-action-btn kd-action-btn--delete"
                           onClick={() => handleRequestDelete(d)}
                         >
                           Hapus
-                        </Button>
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -446,7 +445,7 @@ export function KelolaDosenPage() {
             </tbody>
           </table>
         </div>
-      </Card>
+      </section>
 
       {/* FR-D3: Modal Konfirmasi Hapus Dosen yang Masih Mengampu MK */}
       {confirmDeleteTarget && (
@@ -467,14 +466,7 @@ export function KelolaDosenPage() {
               mata kuliah terdampak akan dikosongkan dan perlu dipetakan ulang
               sebelum generate jadwal.
             </Alert>
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'flex-end',
-                gap: '0.75rem',
-                marginTop: '1.25rem',
-              }}
-            >
+            <div className="kd-modal-actions">
               <Button
                 variant="outline"
                 onClick={() => setConfirmDeleteTarget(null)}
