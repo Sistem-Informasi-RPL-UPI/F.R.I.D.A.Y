@@ -121,6 +121,7 @@ export function LoginPage() {
       login(values.email, values.password),
     onSuccess: (user) => {
       queryClient.setQueryData(authQueryKey, user);
+      void queryClient.invalidateQueries({ queryKey: ['pj'] });
       const from =
         typeof routeState === 'object' &&
         routeState !== null &&

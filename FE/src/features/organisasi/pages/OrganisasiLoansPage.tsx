@@ -85,7 +85,9 @@ function UploadFinalDocumentBox({ loan }: { loan: RoomLoanItem }) {
   const uploadMutation = useMutation({
     mutationFn: () => {
       if (finalFiles.length === 0) {
-        throw new Error('Pilih minimal satu file dokumen final terlebih dahulu.');
+        throw new Error(
+          'Pilih minimal satu file dokumen final terlebih dahulu.',
+        );
       }
       return uploadFinalDocument(loan.id, finalFiles);
     },

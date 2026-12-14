@@ -50,6 +50,7 @@ import {
   type MataKuliah,
   type PengaturanWaktu,
   type Ruangan,
+  type TemporaryScheduleOverlay,
   type UploadedFileChip,
 } from './types';
 import type { ParsedCourseRow, ParsedDosenRow } from './xlsxHelper';
@@ -108,6 +109,14 @@ interface UndoEntry {
   coursesSnapshot: RawCourseRecord[];
 }
 
+interface BackendJadwalStateResponse {
+  data?: {
+    courses?: Array<Partial<MataKuliah> & { pjmkToken?: string }>;
+    pengaturanWaktu?: PengaturanWaktu;
+    temporaryChanges?: TemporaryScheduleOverlay[];
+  };
+}
+
 export interface JadwalStoreContextValue {
   rooms: readonly Ruangan[];
   dosenList: Dosen[];
@@ -116,6 +125,7 @@ export interface JadwalStoreContextValue {
   pendingDosenCourses: MataKuliah[];
   scheduledCourses: MataKuliah[];
   parkedCourses: MataKuliah[];
+  temporaryChanges: TemporaryScheduleOverlay[];
   pengaturanWaktu: PengaturanWaktu;
   lastAudit: AuditReport | null;
   uploadedFiles: UploadedFileChip[];
@@ -360,8 +370,11 @@ const INITIAL_COURSES: RawCourseRecord[] = [
 ];
 
 function shouldSyncWithBackend(): boolean {
-  // Only fire network requests to backend when VITE_API_ORIGIN is explicitly configured in environment.
-  // This guarantees Playwright E2E preview tests on port 4173 have 0 external HTTP requests.
+  // Only fire network requests to backend when VITE_API_ORIGIN is explicitly configured in environment,
+  // and keep Vitest unit/component tests deterministic even when local .env sets VITE_API_ORIGIN.
+  if (import.meta.env.MODE === 'test') {
+    return false;
+  }
   return Boolean(import.meta.env.VITE_API_ORIGIN);
 }
 
@@ -991,6 +1004,9 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
   );
 
   const [lastAudit, setLastAudit] = useState<AuditReport | null>(null);
+  const [temporaryChanges, setTemporaryChanges] = useState<
+    TemporaryScheduleOverlay[]
+  >([]);
   const [uploadedFiles, setUploadedFiles] = useState<UploadedFileChip[]>([]);
   const [strictConflictValidation, setStrictConflictValidation] =
     useState<boolean>(true);
@@ -1017,12 +1033,8 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
   const refreshFromBackend = useCallback(async () => {
     if (!shouldSyncWithBackend()) return;
     try {
-      const res = await apiRequest<{
-        data?: {
-          courses?: Array<Partial<MataKuliah> & { pjmkToken?: string }>;
-          pengaturanWaktu?: PengaturanWaktu;
-        };
-      }>('/api/v1/jadwal');
+      const res =
+        await apiRequest<BackendJadwalStateResponse>('/api/v1/jadwal');
 
       const remoteCourses = res.data?.courses;
       if (Array.isArray(remoteCourses) && remoteCourses.length > 0) {
@@ -1033,12 +1045,10 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
         const mapped: RawCourseRecord[] = remoteCourses.map((c, idx) => {
           const id = typeof c.id === 'number' ? c.id : idx + 1;
           const candidateToken = c.pjmkToken ?? existingTokensById.get(id);
-          let pjmkToken = '';
-          if (isValidPjmkToken(candidateToken) && !usedTokens.has(candidateToken!)) {
-            pjmkToken = candidateToken!;
-          } else {
-            pjmkToken = generatePjmkToken(usedTokens);
-          }
+          const pjmkToken =
+            isValidPjmkToken(candidateToken) && !usedTokens.has(candidateToken!)
+              ? candidateToken!
+              : generatePjmkToken(usedTokens);
           usedTokens.add(pjmkToken);
 
           return {
@@ -1079,13 +1089,20 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
           ...res.data.pengaturanWaktu,
         });
       }
+
+      if (Array.isArray(res.data?.temporaryChanges)) {
+        setTemporaryChanges(res.data.temporaryChanges);
+      }
     } catch {
       // Ignore network/auth errors when backend jadwal state is unavailable
     }
   }, [updatePengaturanWaktuState, updateRawCourses]);
 
   useEffect(() => {
-    void refreshFromBackend();
+    const timer = window.setTimeout(() => {
+      void refreshFromBackend();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [refreshFromBackend]);
 
   useEffect(() => {
@@ -3208,6 +3225,7 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
     pendingDosenCourses,
     scheduledCourses,
     parkedCourses,
+    temporaryChanges,
     pengaturanWaktu,
     lastAudit,
     uploadedFiles,

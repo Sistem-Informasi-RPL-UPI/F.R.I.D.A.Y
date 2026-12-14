@@ -783,7 +783,7 @@ class RoomAvailabilityService
      */
     public function getMyEffectiveSchedules(User $user, ?CarbonInterface $referenceDate = null): array
     {
-        $assignment = $user->approvedPjAssignment()
+        $assignments = $user->approvedPjAssignments()
             ->with([
                 'mataKuliah.segments',
                 'scheduleRequirement.academicPeriod',
@@ -791,9 +791,9 @@ class RoomAvailabilityService
                 'scheduleRequirement.lecturer',
                 'scheduleRequirement.studentClass',
             ])
-            ->first();
+            ->get();
 
-        if ($assignment === null) {
+        if ($assignments->isEmpty()) {
             throw new ScheduleChangeDomainException(
                 'Akun Anda belum memiliki penugasan PJ aktif.',
                 'pj_assignment_not_approved',
@@ -801,154 +801,170 @@ class RoomAvailabilityService
             );
         }
 
-        $requirement = $assignment->scheduleRequirement;
-        if ($requirement === null) {
-            if ($assignment->mataKuliah !== null) {
-                return $this->buildEffectiveSchedulesFromMataKuliah($assignment->mataKuliah);
-            }
-
-            return [];
-        }
-
-        $approvedRun = $this->resolveApprovedRun(null, $requirement->academic_period_id);
-        if ($approvedRun === null) {
-            return [];
-        }
-
         $refDateString = ($referenceDate ?? now())->copy()->toDateString();
         $timeSlotsByDay = $this->loadActiveTimeSlotsByDay();
+        $results = [];
+        $seenEntryIds = [];
 
-        $entries = ScheduleEntry::query()
-            ->with(['room.building', 'timeSlot'])
-            ->where('schedule_run_id', $approvedRun->id)
-            ->where('schedule_requirement_id', $requirement->id)
-            ->orderBy('day_of_week')
-            ->orderBy('time_slot_id')
-            ->get();
+        foreach ($assignments as $assignment) {
+            $requirement = $assignment->scheduleRequirement;
+            if ($requirement === null) {
+                if ($assignment->mataKuliah !== null) {
+                    foreach ($this->buildEffectiveSchedulesFromMataKuliah($assignment->mataKuliah) as $item) {
+                        $results[] = $item;
+                    }
+                }
 
-        if ($entries->isEmpty()) {
-            return [];
+                continue;
+            }
+
+            $approvedRun = $this->resolveApprovedRun(null, $requirement->academic_period_id);
+            if ($approvedRun === null) {
+                if ($assignment->mataKuliah !== null) {
+                    foreach ($this->buildEffectiveSchedulesFromMataKuliah($assignment->mataKuliah) as $item) {
+                        $results[] = $item;
+                    }
+                }
+
+                continue;
+            }
+
+            $entries = ScheduleEntry::query()
+                ->with(['room.building', 'timeSlot'])
+                ->where('schedule_run_id', $approvedRun->id)
+                ->where('schedule_requirement_id', $requirement->id)
+                ->orderBy('day_of_week')
+                ->orderBy('time_slot_id')
+                ->get();
+
+            if ($entries->isEmpty()) {
+                if ($assignment->mataKuliah !== null) {
+                    foreach ($this->buildEffectiveSchedulesFromMataKuliah($assignment->mataKuliah) as $item) {
+                        $results[] = $item;
+                    }
+                }
+
+                continue;
+            }
+
+            $changesByEntry = ScheduleChange::query()
+                ->with(['targetRoom.building'])
+                ->whereIn('schedule_entry_id', $entries->pluck('id'))
+                ->whereIn('status', [ScheduleChange::STATUS_PENDING, ScheduleChange::STATUS_APPROVED])
+                ->orderByDesc('id')
+                ->get()
+                ->groupBy('schedule_entry_id');
+
+            $course = $requirement->course;
+            $studyProgram = $course?->studyProgram;
+            $lecturer = $requirement->lecturer;
+            $studentClass = $requirement->studentClass;
+            $period = $requirement->academicPeriod;
+
+            foreach ($entries as $entry) {
+                if (isset($seenEntryIds[$entry->id])) {
+                    continue;
+                }
+                $seenEntryIds[$entry->id] = true;
+
+                $origRange = $this->resolveEntryTimeRange($entry, $timeSlotsByDay);
+                $entryChanges = $changesByEntry->get($entry->id, collect());
+
+                /** @var ScheduleChange|null $effectivePermanent */
+                $effectivePermanent = $entryChanges
+                    ->filter(fn (ScheduleChange $c): bool => $c->change_type === ScheduleChange::TYPE_PERMANENT
+                        && $c->status === ScheduleChange::STATUS_APPROVED
+                        && ($c->effective_from === null || $c->effective_from->toDateString() <= $refDateString)
+                        && ($c->effective_until === null || $c->effective_until->toDateString() >= $refDateString))
+                    ->sortByDesc(fn (ScheduleChange $c): string => sprintf('%s-%010d', $c->effective_from?->toDateString() ?? '', $c->id))
+                    ->first();
+
+                $originalSlot = [
+                    'room' => $this->formatRoomSummary($entry->room),
+                    'day_of_week' => $entry->day_of_week,
+                    'day_name' => self::DAY_NAMES[$entry->day_of_week] ?? (string) $entry->day_of_week,
+                    'start_time' => $this->formatShortTime($origRange['start_time']),
+                    'end_time' => $this->formatShortTime($origRange['end_time']),
+                    'duration_slots' => $entry->duration_slots,
+                ];
+
+                $effectiveSlot = $effectivePermanent !== null ? [
+                    'room' => $this->formatRoomSummary($effectivePermanent->targetRoom),
+                    'day_of_week' => $effectivePermanent->target_day_of_week,
+                    'day_name' => self::DAY_NAMES[$effectivePermanent->target_day_of_week] ?? (string) $effectivePermanent->target_day_of_week,
+                    'start_time' => $this->formatShortTime($effectivePermanent->target_start_time),
+                    'end_time' => $this->formatShortTime($effectivePermanent->target_end_time),
+                    'duration_slots' => $entry->duration_slots,
+                ] : $originalSlot;
+
+                $activeChanges = $entryChanges
+                    ->filter(function (ScheduleChange $c) use ($refDateString): bool {
+                        if ($c->status === ScheduleChange::STATUS_PENDING) {
+                            return true;
+                        }
+                        if ($c->change_type === ScheduleChange::TYPE_TEMPORARY) {
+                            return $c->target_date !== null && $c->target_date->toDateString() >= $refDateString;
+                        }
+
+                        return $c->effective_until === null || $c->effective_until->toDateString() >= $refDateString;
+                    })
+                    ->map(fn (ScheduleChange $c): array => [
+                        'id' => $c->id,
+                        'change_type' => $c->change_type,
+                        'status' => $c->status,
+                        'target_date' => $c->target_date?->toDateString(),
+                        'target_day_of_week' => $c->target_day_of_week,
+                        'target_day_name' => self::DAY_NAMES[$c->target_day_of_week] ?? (string) $c->target_day_of_week,
+                        'target_start_time' => $this->formatShortTime($c->target_start_time),
+                        'target_end_time' => $this->formatShortTime($c->target_end_time),
+                        'target_room' => $this->formatRoomSummary($c->targetRoom),
+                        'is_merge_request' => $c->is_merge_request,
+                        'host_pj_status' => $c->host_pj_status,
+                    ])
+                    ->values()
+                    ->all();
+
+                $results[] = [
+                    'schedule_entry_id' => $entry->id,
+                    'schedule_requirement_id' => $requirement->id,
+                    'mata_kuliah_id' => $assignment->mata_kuliah_id,
+                    'academic_period' => $period ? [
+                        'id' => $period->id,
+                        'code' => $period->code,
+                        'name' => $period->name,
+                        'start_date' => $period->start_date?->toDateString(),
+                        'end_date' => $period->end_date?->toDateString(),
+                    ] : null,
+                    'course' => $course ? [
+                        'id' => $course->id,
+                        'code' => $course->code,
+                        'name' => $course->name,
+                        'sks' => $course->sks,
+                        'study_program' => $studyProgram ? [
+                            'id' => $studyProgram->id,
+                            'code' => $studyProgram->code,
+                            'name' => $studyProgram->name,
+                        ] : null,
+                    ] : null,
+                    'lecturer' => $lecturer ? [
+                        'id' => $lecturer->id,
+                        'nip' => $lecturer->nip,
+                        'name' => $lecturer->name,
+                    ] : null,
+                    'student_class' => $studentClass ? [
+                        'id' => $studentClass->id,
+                        'name' => $studentClass->name,
+                        'student_count' => $studentClass->student_count,
+                    ] : null,
+                    'original_slot' => $originalSlot,
+                    'effective_slot' => $effectiveSlot,
+                    'has_active_permanent_move' => $effectivePermanent !== null,
+                    'active_changes' => $activeChanges,
+                ];
+            }
         }
 
-        $changesByEntry = ScheduleChange::query()
-            ->with(['targetRoom.building'])
-            ->whereIn('schedule_entry_id', $entries->pluck('id'))
-            ->whereIn('status', [ScheduleChange::STATUS_PENDING, ScheduleChange::STATUS_APPROVED])
-            ->orderByDesc('id')
-            ->get()
-            ->groupBy('schedule_entry_id');
-
-        $course = $requirement->course;
-        $studyProgram = $course?->studyProgram;
-        $lecturer = $requirement->lecturer;
-        $studentClass = $requirement->studentClass;
-        $period = $requirement->academicPeriod;
-
-        return $entries->map(function (ScheduleEntry $entry) use (
-            $requirement,
-            $period,
-            $course,
-            $studyProgram,
-            $lecturer,
-            $studentClass,
-            $timeSlotsByDay,
-            $changesByEntry,
-            $refDateString,
-        ): array {
-            $origRange = $this->resolveEntryTimeRange($entry, $timeSlotsByDay);
-            $entryChanges = $changesByEntry->get($entry->id, collect());
-
-            /** @var ScheduleChange|null $effectivePermanent */
-            $effectivePermanent = $entryChanges
-                ->filter(fn (ScheduleChange $c): bool => $c->change_type === ScheduleChange::TYPE_PERMANENT
-                    && $c->status === ScheduleChange::STATUS_APPROVED
-                    && ($c->effective_from === null || $c->effective_from->toDateString() <= $refDateString)
-                    && ($c->effective_until === null || $c->effective_until->toDateString() >= $refDateString))
-                ->sortByDesc(fn (ScheduleChange $c): string => sprintf('%s-%010d', $c->effective_from?->toDateString() ?? '', $c->id))
-                ->first();
-
-            $originalSlot = [
-                'room' => $this->formatRoomSummary($entry->room),
-                'day_of_week' => $entry->day_of_week,
-                'day_name' => self::DAY_NAMES[$entry->day_of_week] ?? (string) $entry->day_of_week,
-                'start_time' => $this->formatShortTime($origRange['start_time']),
-                'end_time' => $this->formatShortTime($origRange['end_time']),
-                'duration_slots' => $entry->duration_slots,
-            ];
-
-            $effectiveSlot = $effectivePermanent !== null ? [
-                'room' => $this->formatRoomSummary($effectivePermanent->targetRoom),
-                'day_of_week' => $effectivePermanent->target_day_of_week,
-                'day_name' => self::DAY_NAMES[$effectivePermanent->target_day_of_week] ?? (string) $effectivePermanent->target_day_of_week,
-                'start_time' => $this->formatShortTime($effectivePermanent->target_start_time),
-                'end_time' => $this->formatShortTime($effectivePermanent->target_end_time),
-                'duration_slots' => $entry->duration_slots,
-            ] : $originalSlot;
-
-            $activeChanges = $entryChanges
-                ->filter(function (ScheduleChange $c) use ($refDateString): bool {
-                    if ($c->status === ScheduleChange::STATUS_PENDING) {
-                        return true;
-                    }
-                    if ($c->change_type === ScheduleChange::TYPE_TEMPORARY) {
-                        return $c->target_date !== null && $c->target_date->toDateString() >= $refDateString;
-                    }
-
-                    return $c->effective_until === null || $c->effective_until->toDateString() >= $refDateString;
-                })
-                ->map(fn (ScheduleChange $c): array => [
-                    'id' => $c->id,
-                    'change_type' => $c->change_type,
-                    'status' => $c->status,
-                    'target_date' => $c->target_date?->toDateString(),
-                    'target_day_of_week' => $c->target_day_of_week,
-                    'target_day_name' => self::DAY_NAMES[$c->target_day_of_week] ?? (string) $c->target_day_of_week,
-                    'target_start_time' => $this->formatShortTime($c->target_start_time),
-                    'target_end_time' => $this->formatShortTime($c->target_end_time),
-                    'target_room' => $this->formatRoomSummary($c->targetRoom),
-                    'is_merge_request' => $c->is_merge_request,
-                    'host_pj_status' => $c->host_pj_status,
-                ])
-                ->values()
-                ->all();
-
-            return [
-                'schedule_entry_id' => $entry->id,
-                'schedule_requirement_id' => $requirement->id,
-                'academic_period' => $period ? [
-                    'id' => $period->id,
-                    'code' => $period->code,
-                    'name' => $period->name,
-                    'start_date' => $period->start_date?->toDateString(),
-                    'end_date' => $period->end_date?->toDateString(),
-                ] : null,
-                'course' => $course ? [
-                    'id' => $course->id,
-                    'code' => $course->code,
-                    'name' => $course->name,
-                    'sks' => $course->sks,
-                    'study_program' => $studyProgram ? [
-                        'id' => $studyProgram->id,
-                        'code' => $studyProgram->code,
-                        'name' => $studyProgram->name,
-                    ] : null,
-                ] : null,
-                'lecturer' => $lecturer ? [
-                    'id' => $lecturer->id,
-                    'nip' => $lecturer->nip,
-                    'name' => $lecturer->name,
-                ] : null,
-                'student_class' => $studentClass ? [
-                    'id' => $studentClass->id,
-                    'name' => $studentClass->name,
-                    'student_count' => $studentClass->student_count,
-                ] : null,
-                'original_slot' => $originalSlot,
-                'effective_slot' => $effectiveSlot,
-                'has_active_permanent_move' => $effectivePermanent !== null,
-                'active_changes' => $activeChanges,
-            ];
-        })->values()->all();
+        return $results;
     }
 
     /**

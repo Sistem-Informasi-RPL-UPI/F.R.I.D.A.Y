@@ -34,6 +34,7 @@ import {
 } from '../../../shared/ui';
 import type {
   AccountListResponse,
+  AuthActivePjAssignment,
   AuthUser,
   UniversityDomain,
 } from '../api/authApi';
@@ -59,6 +60,13 @@ const roleFilterOptions = [
 const PAGE_SIZE = 25;
 const accountKey = ['auth', 'accounts'] as const;
 const domainKey = ['auth', 'university-domains'] as const;
+
+function getUserPjCourses(user: AuthUser): AuthActivePjAssignment[] {
+  if (user.active_pj_assignments && user.active_pj_assignments.length > 0) {
+    return user.active_pj_assignments;
+  }
+  return user.active_pj_assignment ? [user.active_pj_assignment] : [];
+}
 
 function getAccountStatus(user: AuthUser): {
   label: string;
@@ -254,18 +262,27 @@ export function AccountManagementPage() {
       if (!query) {
         return true;
       }
+      const pjCoursesText = getUserPjCourses(user)
+        .map(
+          (c) =>
+            `${c.course_code ?? ''} ${c.course_name ?? ''} ${c.class_name ?? ''}`,
+        )
+        .join(' ');
       const haystack = [
         user.name,
         user.email,
         user.nim_nip ?? '',
         user.organization?.code ?? '',
         user.organization?.name ?? '',
+        pjCoursesText,
       ]
         .join(' ')
         .toLowerCase();
       return haystack.includes(query);
     });
   }, [allAccounts, roleFilter, searchQuery]);
+
+  const showPjCourseColumn = roleFilter === 'student';
 
   const pageCount = Math.max(1, Math.ceil(filteredAccounts.length / PAGE_SIZE));
   const safePage = Math.min(currentPage, pageCount);
@@ -476,6 +493,9 @@ export function AccountManagementPage() {
                     <tr>
                       <th scope="col">Pengguna</th>
                       <th scope="col">Jenis Akun</th>
+                      {showPjCourseColumn ? (
+                        <th scope="col">Mata Kuliah PJ</th>
+                      ) : null}
                       <th scope="col">Status</th>
                       <th scope="col">Aksi</th>
                     </tr>
@@ -485,6 +505,9 @@ export function AccountManagementPage() {
                       const roleMeta = getAccountRoleMeta(user.role);
                       const status = getAccountStatus(user);
                       const isSelf = auth.data?.id === user.id;
+                      const pjCourses = getUserPjCourses(user);
+                      const canToggleActiveStatus =
+                        !user.is_active || Boolean(user.activated_at);
 
                       return (
                         <tr key={user.id}>
@@ -519,6 +542,36 @@ export function AccountManagementPage() {
                               {roleMeta.shortLabel}
                             </Badge>
                           </td>
+                          {showPjCourseColumn ? (
+                            <td data-label="Mata Kuliah PJ">
+                              {pjCourses.length > 0 ? (
+                                <div className="acc-pj-course-list">
+                                  {pjCourses.map((course) => (
+                                    <div
+                                      key={course.id}
+                                      className="acc-pj-course-item"
+                                    >
+                                      {course.course_code ? (
+                                        <span className="acc-mono">
+                                          {course.course_code}
+                                        </span>
+                                      ) : null}
+                                      <span className="acc-pj-course-name">
+                                        {course.course_name ?? 'Mata Kuliah'}
+                                        {course.class_name
+                                          ? ` (${course.class_name})`
+                                          : ''}
+                                      </span>
+                                    </div>
+                                  ))}
+                                </div>
+                              ) : (
+                                <span className="acc-pj-course-empty">
+                                  Belum klaim MK
+                                </span>
+                              )}
+                            </td>
+                          ) : null}
                           <td data-label="Status">
                             <Badge tone={status.tone}>{status.label}</Badge>
                           </td>
@@ -541,22 +594,26 @@ export function AccountManagementPage() {
                                     Kirim Ulang Tautan
                                   </Button>
                                 ) : null}
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant={
-                                    user.is_active ? 'danger' : 'primary'
-                                  }
-                                  disabled={isAccountMutating}
-                                  onClick={() =>
-                                    statusMutation.mutate({
-                                      userId: user.id,
-                                      active: !user.is_active,
-                                    })
-                                  }
-                                >
-                                  {user.is_active ? 'Nonaktifkan' : 'Aktifkan'}
-                                </Button>
+                                {canToggleActiveStatus ? (
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant={
+                                      user.is_active ? 'danger' : 'primary'
+                                    }
+                                    disabled={isAccountMutating}
+                                    onClick={() =>
+                                      statusMutation.mutate({
+                                        userId: user.id,
+                                        active: !user.is_active,
+                                      })
+                                    }
+                                  >
+                                    {user.is_active
+                                      ? 'Nonaktifkan'
+                                      : 'Aktifkan'}
+                                  </Button>
+                                ) : null}
                                 <Button
                                   size="sm"
                                   variant="outline"

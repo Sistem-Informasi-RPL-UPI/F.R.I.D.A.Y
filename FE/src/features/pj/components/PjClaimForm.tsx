@@ -24,7 +24,17 @@ const claimTokenSchema = z.object({
 
 type ClaimTokenFormValues = z.infer<typeof claimTokenSchema>;
 
-export function PjClaimForm() {
+export interface PjClaimFormProps {
+  mode?: 'initial' | 'add';
+  onSuccess?: () => void;
+  onCancel?: () => void;
+}
+
+export function PjClaimForm({
+  mode = 'initial',
+  onSuccess,
+  onCancel,
+}: PjClaimFormProps = {}) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
 
@@ -46,8 +56,18 @@ export function PjClaimForm() {
           queryKey: ['pj', 'claimed-course-schedule'],
         }),
       ]);
-      toast.success('Penugasan PJ aktif berhasil diaktifkan.');
-      navigate('/pj/jadwal', { replace: true });
+      form.reset({ token: '' });
+      setTokenLength(0);
+      toast.success(
+        mode === 'add'
+          ? 'Mata kuliah PJ berhasil ditambahkan.'
+          : 'Penugasan PJ aktif berhasil diaktifkan.',
+      );
+      if (onSuccess) {
+        onSuccess();
+      } else {
+        navigate('/pj/jadwal', { replace: true });
+      }
     },
     onError: (error) => {
       if (error instanceof ApiError && error.errors?.token?.[0]) {
@@ -73,7 +93,9 @@ export function PjClaimForm() {
           </div>
           <div>
             <h2 className="pj-claim-card__title">
-              Aktifkan Penugasan PJ Mata Kuliah
+              {mode === 'add'
+                ? 'Tambah Mata Kuliah PJ'
+                : 'Aktifkan Penugasan PJ Mata Kuliah'}
             </h2>
             <p className="pj-claim-card__subtitle">
               Masukkan Token Mata Kuliah 8 karakter untuk langsung menjadi PJ
@@ -138,14 +160,38 @@ export function PjClaimForm() {
             </div>
           </FormField>
 
-          <Button
-            type="submit"
-            size="md"
-            className="pj-claim-submit"
-            isLoading={claim.isPending}
+          <div
+            style={{
+              display: 'flex',
+              gap: 'var(--space-2)',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+            }}
           >
-            {claim.isPending ? 'Memverifikasi token...' : 'Aktifkan PJ Kelas'}
-          </Button>
+            <Button
+              type="submit"
+              size="md"
+              className="pj-claim-submit"
+              isLoading={claim.isPending}
+            >
+              {claim.isPending
+                ? 'Memverifikasi token...'
+                : mode === 'add'
+                  ? 'Tambah Mata Kuliah'
+                  : 'Aktifkan PJ Kelas'}
+            </Button>
+            {onCancel ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="md"
+                onClick={onCancel}
+                disabled={claim.isPending}
+              >
+                Batal
+              </Button>
+            ) : null}
+          </div>
         </form>
       </div>
     </Card>

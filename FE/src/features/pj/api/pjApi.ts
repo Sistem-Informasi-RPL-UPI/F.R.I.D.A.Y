@@ -584,6 +584,11 @@ export async function claimPjWithToken(token: string): Promise<void> {
 
 export interface ClaimedCourseSegment {
   id: number;
+  scheduleEntryId?: number | null;
+  mataKuliahId?: number | null;
+  courseCode?: string | null;
+  courseName?: string | null;
+  className?: string | null;
   segmenKe?: number;
   badgeLabel?: string | null;
   day: string;

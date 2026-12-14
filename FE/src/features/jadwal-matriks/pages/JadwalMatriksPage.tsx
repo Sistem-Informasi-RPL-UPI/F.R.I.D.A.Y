@@ -29,6 +29,7 @@ import {
   type DayName,
   type JadwalSegmen,
   type MataKuliah,
+  type TemporaryScheduleOverlay,
 } from '../../../shared/jadwal';
 import {
   Alert,
@@ -59,6 +60,7 @@ export function JadwalMatriksPage() {
     dosenList,
     readyCourses,
     parkedCourses,
+    temporaryChanges,
     pengaturanWaktu,
     strictConflictValidation,
     dedicatedLabRouting,
@@ -74,7 +76,15 @@ export function JadwalMatriksPage() {
     swapCourses,
     undoLastScheduleAction,
     generateSchedule,
+    refreshFromBackend,
   } = useJadwalStore();
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void refreshFromBackend();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [refreshFromBackend]);
 
   const paramDay = useMemo<'ALL' | DayName>(() => {
     const param = (searchParams.get('hari') ?? '').toUpperCase();
@@ -268,6 +278,46 @@ export function JadwalMatriksPage() {
     }
     return map;
   }, [pengaturanWaktu, readyCourses]);
+
+  const tempOccupancy = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        startItems: TemporaryScheduleOverlay[];
+        maxSpanLen: number;
+        coveredByStart: boolean;
+      }
+    >();
+    for (const tc of temporaryChanges) {
+      const span = getSegmentVisualSpan(
+        tc.day,
+        tc.pos,
+        tc.len,
+        Boolean(tc.includeBreak),
+        pengaturanWaktu,
+      );
+      span.occupiedSlots.forEach((slotRow, idx) => {
+        const posKey = slotRow.isBreak ? 'BREAK' : String(slotRow.pos);
+        const key = `${tc.day}|${tc.room}|${posKey}`;
+        const existing = map.get(key) ?? {
+          startItems: [],
+          maxSpanLen: 1,
+          coveredByStart: false,
+        };
+        if (idx === 0) {
+          existing.startItems.push(tc);
+          existing.maxSpanLen = Math.max(
+            existing.maxSpanLen,
+            span.occupiedSlots.length,
+          );
+        } else {
+          existing.coveredByStart = true;
+        }
+        map.set(key, existing);
+      });
+    }
+    return map;
+  }, [pengaturanWaktu, temporaryChanges]);
 
   function handleDragStart(e: DragEvent, courseId: number) {
     setDraggedCourseId(courseId);
@@ -626,6 +676,28 @@ export function JadwalMatriksPage() {
         </div>
       </div>
     );
+  }
+
+  function renderTempMoveCards(items: TemporaryScheduleOverlay[]) {
+    return items.map((item) => (
+      <div
+        key={`temp-${item.id}`}
+        className="ds-course-card ds-temp-move-card"
+        title={`Pindah Sementara (${item.targetDate}) • ${item.courseCode} ${item.courseName} • PJ: ${item.requesterName}`}
+      >
+        <div className="ds-temp-move-card__badge">
+          Pindah Sementara • {item.targetDate}
+        </div>
+        <div className="ds-course-card__header">
+          {item.courseCode} • {formatSemesterKelas(item.semester, item.kelas)} (
+          {item.len} SKS)
+        </div>
+        <div className="ds-course-card__title">{item.courseName}</div>
+        <div className="ds-course-card__lecturer">
+          {item.lecturerName} • PJ: {item.requesterName}
+        </div>
+      </div>
+    ));
   }
 
   function handleDropToPark(e: DragEvent) {
@@ -1450,14 +1522,30 @@ export function JadwalMatriksPage() {
                         {visibleRooms.map((room) => {
                           const slotKey = `${day}|${room.id}|BREAK`;
                           const occ = slotOccupancy.get(slotKey);
+                          const tempOcc = tempOccupancy.get(slotKey);
                           if (occ && !occ.isStart) {
                             return null;
                           }
+                          if (
+                            !occ &&
+                            tempOcc &&
+                            tempOcc.startItems.length === 0 &&
+                            tempOcc.coveredByStart
+                          ) {
+                            return null;
+                          }
+                          const hasTempStart =
+                            (tempOcc?.startItems.length ?? 0) > 0;
+                          const cellRowSpan = occ
+                            ? occ.segment.len
+                            : hasTempStart
+                              ? tempOcc?.maxSpanLen
+                              : undefined;
                           const hoverClass = getHoverClass(slotKey, occ);
                           return (
                             <td
                               key={slotKey}
-                              rowSpan={occ ? occ.segment.len : undefined}
+                              rowSpan={cellRowSpan}
                               data-testid={`slot-${day}-${room.id}-BREAK`}
                               className={`ds-matrix-slot ds-matrix-break-cell ${hoverClass}`.trim()}
                               onDragOver={(e) =>
@@ -1467,13 +1555,15 @@ export function JadwalMatriksPage() {
                                 handleSlotDrop(e, day, room.id, 0, occ)
                               }
                             >
-                              {occ ? (
-                                renderMatrixCourseCard(occ)
-                              ) : (
+                              {occ ? renderMatrixCourseCard(occ) : null}
+                              {hasTempStart && tempOcc
+                                ? renderTempMoveCards(tempOcc.startItems)
+                                : null}
+                              {!occ && !hasTempStart ? (
                                 <span className="ds-matrix-break-label">
                                   ISTIRAHAT
                                 </span>
-                              )}
+                              ) : null}
                             </td>
                           );
                         })}
@@ -1511,15 +1601,31 @@ export function JadwalMatriksPage() {
                       {visibleRooms.map((room) => {
                         const slotKey = `${day}|${room.id}|${pos}`;
                         const occ = slotOccupancy.get(slotKey);
+                        const tempOcc = tempOccupancy.get(slotKey);
                         if (occ && !occ.isStart) {
                           return null;
                         }
+                        if (
+                          !occ &&
+                          tempOcc &&
+                          tempOcc.startItems.length === 0 &&
+                          tempOcc.coveredByStart
+                        ) {
+                          return null;
+                        }
+                        const hasTempStart =
+                          (tempOcc?.startItems.length ?? 0) > 0;
+                        const cellRowSpan = occ
+                          ? occ.segment.len
+                          : hasTempStart
+                            ? tempOcc?.maxSpanLen
+                            : undefined;
                         const hoverClass = getHoverClass(slotKey, occ);
 
                         return (
                           <td
                             key={slotKey}
-                            rowSpan={occ ? occ.segment.len : undefined}
+                            rowSpan={cellRowSpan}
                             data-testid={`slot-${day}-${room.id}-${pos}`}
                             className={`ds-matrix-slot ${hoverClass}`.trim()}
                             onDragOver={(e) =>
@@ -1530,6 +1636,9 @@ export function JadwalMatriksPage() {
                             }
                           >
                             {occ ? renderMatrixCourseCard(occ) : null}
+                            {hasTempStart && tempOcc
+                              ? renderTempMoveCards(tempOcc.startItems)
+                              : null}
                           </td>
                         );
                       })}

@@ -57,6 +57,7 @@ export interface AuthUser {
   profile_completed_at?: string | null;
   organization?: OrganizationProfile | null;
   active_pj_assignment?: AuthActivePjAssignment | null;
+  active_pj_assignments?: AuthActivePjAssignment[];
 }
 
 export const AUTH_ME_QUERY_KEY = ['auth', 'me'] as const;
@@ -204,15 +205,19 @@ export interface RegisterStudentResult {
 
 export async function registerStudent(input: {
   email: string;
-  token: string;
+  token?: string;
 }): Promise<RegisterStudentResult> {
   await ensureCsrfCookie();
+  const payload: { email: string; token?: string } = {
+    email: input.email.trim(),
+  };
+  const cleanToken = input.token?.trim().toUpperCase();
+  if (cleanToken) {
+    payload.token = cleanToken;
+  }
   return apiRequest<RegisterStudentResult>('/api/v1/auth/register', {
     method: 'POST',
-    body: JSON.stringify({
-      email: input.email.trim(),
-      token: input.token.trim().toUpperCase(),
-    }),
+    body: JSON.stringify(payload),
   });
 }
 

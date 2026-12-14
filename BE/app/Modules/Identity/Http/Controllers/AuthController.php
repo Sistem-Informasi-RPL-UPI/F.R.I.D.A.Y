@@ -29,15 +29,15 @@ class AuthController extends Controller
     {
         $data = $request->validate([
             'email' => ['required', 'email', 'max:255'],
-            'token' => ['required', 'string', 'regex:/^[A-HJ-NP-Z2-9]{8}$/i'],
+            'token' => ['nullable', 'string', 'regex:/^[A-HJ-NP-Z2-9]{8}$/i'],
         ], [
             'email.required' => 'Email universitas wajib diisi.',
             'email.email' => 'Masukkan alamat email universitas yang valid.',
-            'token.required' => 'Token mata kuliah wajib diisi.',
             'token.regex' => 'Token mata kuliah harus terdiri dari 8 karakter yang valid.',
         ]);
         $email = strtolower(trim($data['email']));
-        $token = strtoupper(trim($data['token']));
+        $rawToken = isset($data['token']) ? trim((string) $data['token']) : '';
+        $token = $rawToken !== '' ? strtoupper($rawToken) : '';
 
         if (! UniversityDomain::allows($email)) {
             return response()->json([
@@ -51,6 +51,56 @@ class AuthController extends Controller
 
         /** @var array{status: int, should_send_link: bool, body: array<string, mixed>} $result */
         $result = DB::transaction(function () use ($email, $token): array {
+            if ($token === '') {
+                $existingUser = User::withTrashed()->where('email', $email)->lockForUpdate()->first();
+                if ($existingUser !== null) {
+                    if (
+                        $existingUser->trashed()
+                        || ! $existingUser->is_active
+                        || $existingUser->role !== 'student'
+                        || $existingUser->activated_at !== null
+                    ) {
+                        return [
+                            'status' => 409,
+                            'should_send_link' => false,
+                            'body' => [
+                                'message' => 'Email ini sudah terdaftar. Silakan masuk dengan akun Anda.',
+                                'code' => 'email_already_registered',
+                                'errors' => [
+                                    'email' => ['Email ini sudah terdaftar. Silakan masuk dengan akun Anda.'],
+                                ],
+                            ],
+                        ];
+                    }
+
+                    return [
+                        'status' => 202,
+                        'should_send_link' => true,
+                        'body' => [
+                            'message' => 'Tautan aktivasi telah dikirim ke email universitas Anda.',
+                            'course' => null,
+                        ],
+                    ];
+                }
+
+                User::query()->create([
+                    'name' => strstr($email, '@', true) ?: 'Mahasiswa',
+                    'email' => $email,
+                    'password' => Hash::make(str()->random(64)),
+                    'role' => 'student',
+                    'is_active' => true,
+                ]);
+
+                return [
+                    'status' => 202,
+                    'should_send_link' => true,
+                    'body' => [
+                        'message' => 'Tautan aktivasi telah dikirim ke email universitas Anda.',
+                        'course' => null,
+                    ],
+                ];
+            }
+
             $course = MataKuliah::query()->where('pjmk_token', $token)->lockForUpdate()->first();
             if ($course === null) {
                 return [
@@ -303,8 +353,15 @@ class AuthController extends Controller
         $validationMessages = [
             'nim_nip.required' => 'NIM wajib diisi untuk akun PJ Mata Kuliah.',
             'nim_nip.unique' => 'NIM/NIP sudah terdaftar.',
-            'phone.required' => 'Nomor telepon/WhatsApp wajib diisi untuk akun Organisasi.',
+            'study_program_id.required' => 'Program studi wajib dipilih.',
+            'gender.required' => 'Jenis kelamin wajib dipilih.',
+            'birth_date.required' => 'Tanggal lahir wajib diisi.',
+            'phone.required' => $user->hasRole('organization')
+                ? 'Nomor telepon/WhatsApp wajib diisi untuk akun Organisasi.'
+                : 'Nomor telepon/WhatsApp wajib diisi.',
             'phone.min' => 'Nomor telepon/WhatsApp minimal 8 digit.',
+            'address.required' => 'Alamat domisili wajib diisi.',
+            'avatar.required' => 'Foto profil wajib diunggah.',
             'gender.in' => 'Jenis kelamin harus Laki-laki (L) atau Perempuan (P).',
             'birth_date.before_or_equal' => 'Tanggal lahir tidak boleh melebihi hari ini.',
             'avatar.max' => 'Ukuran foto profil maksimal 2 MB.',
@@ -365,7 +422,29 @@ class AuthController extends Controller
                 'remove_avatar' => ['sometimes', 'boolean'],
             ];
 
-            if ($user->hasRole('student')) {
+            $isCompletingStudentProfile = $isCompletingProfile && ($user->hasRole('student') || $user->hasRole('pj_mata_kuliah'));
+
+            if ($isCompletingStudentProfile) {
+                $rules['nim_nip'] = [
+                    'required',
+                    'string',
+                    'max:32',
+                    Rule::unique('users', 'nim_nip')->ignore($user->id),
+                ];
+                $rules['study_program_id'] = ['required', 'integer', 'exists:study_programs,id'];
+                $rules['gender'] = ['required', Rule::in(['L', 'P'])];
+                $rules['birth_date'] = ['required', 'date', 'before_or_equal:today'];
+                $rules['phone'] = ['required', 'string', 'min:8', 'max:24'];
+                $rules['address'] = ['required', 'string', 'max:500'];
+
+                if ($user->avatar_path === null || $request->boolean('remove_avatar')) {
+                    $avatarRules = array_values(array_filter(
+                        ProfileMediaService::imageValidationRules(),
+                        static fn (mixed $rule): bool => $rule !== 'nullable',
+                    ));
+                    $rules['avatar'] = array_merge(['required'], $avatarRules);
+                }
+            } elseif ($user->hasRole('student')) {
                 $rules['nim_nip'] = [
                     $isCompletingProfile ? 'required' : 'sometimes',
                     'nullable',
@@ -510,10 +589,14 @@ class AuthController extends Controller
         return $user->loadMissing([
             'organization',
             'studyProgram',
-            'activePjAssignment.scheduleRequirement.course',
+            'activePjAssignment.scheduleRequirement.course.studyProgram',
             'activePjAssignment.scheduleRequirement.studentClass',
             'activePjAssignment.scheduleRequirement.lecturer',
             'activePjAssignment.mataKuliah',
+            'approvedPjAssignments.scheduleRequirement.course.studyProgram',
+            'approvedPjAssignments.scheduleRequirement.studentClass',
+            'approvedPjAssignments.scheduleRequirement.lecturer',
+            'approvedPjAssignments.mataKuliah',
         ]);
     }
 }

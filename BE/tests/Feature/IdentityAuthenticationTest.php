@@ -124,11 +124,15 @@ it('registers only students with an unclaimed course token and creates their app
         'kelas' => '5B',
     ]);
 
-    // Missing token is rejected without creating a user
-    $this->postJson('/api/v1/auth/register', ['email' => 'student@student.example.edu'])
-        ->assertUnprocessable()
-        ->assertJsonValidationErrors(['token']);
-    expect(User::query()->where('email', 'student@student.example.edu')->exists())->toBeFalse();
+    // Email-only registration succeeds without requiring a course token
+    $this->postJson('/api/v1/auth/register', ['email' => 'emailonly@student.example.edu'])
+        ->assertAccepted()
+        ->assertJsonPath('course', null);
+    $emailOnlyStudent = User::query()->where('email', 'emailonly@student.example.edu')->sole();
+    expect($emailOnlyStudent->role)->toBe('student')
+        ->and($emailOnlyStudent->activated_at)->toBeNull()
+        ->and($emailOnlyStudent->pjAssignments()->count())->toBe(0);
+    Notification::assertSentToTimes($emailOnlyStudent, ResetPasswordNotification::class, 1);
 
     // Invalid token is rejected without creating a user
     $this->postJson('/api/v1/auth/register', [
@@ -235,7 +239,22 @@ it('assigns a verified student to the class token before a schedule exists', fun
         ->assertJsonPath('data.active_pj_assignment.mata_kuliah_id', $class->id)
         ->assertJsonPath('data.active_pj_assignment.prodi', 'RPL')
         ->assertJsonPath('data.active_pj_assignment.sks', $class->sks)
-        ->assertJsonPath('data.active_pj_assignment.semester', $class->semester);
+        ->assertJsonPath('data.active_pj_assignment.semester', $class->semester)
+        ->assertJsonCount(1, 'data.active_pj_assignments');
+
+    $secondClass = MataKuliah::query()->create([
+        'prodi' => 'RPL',
+        'kode' => 'TOKEN-TEST-2',
+        'nama' => 'Mata Kuliah Uji Multi PJ',
+        'sks' => 2,
+        'semester' => '5',
+        'kelas' => '3B',
+    ]);
+    $this->actingAs($student)->postJson($claimEndpoint, ['token' => $secondClass->pjmk_token])
+        ->assertCreated()
+        ->assertJsonPath('data.mata_kuliah.id', $secondClass->id);
+    $this->getJson('/api/v1/auth/me')->assertOk()
+        ->assertJsonCount(2, 'data.active_pj_assignments');
     $this->getJson($scheduleEndpoint)->assertExactJson(['data' => []]);
 
     $class->segments()->create(['hari' => 'SENIN', 'ruangan_id' => 1, 'pos_awal' => 1, 'panjang' => 2]);
@@ -349,25 +368,47 @@ it('activates invited PJ Mata Kuliah accounts via a single password setup email'
         ->assertJsonPath('data.role', 'student')
         ->assertJsonPath('data.profile_completed_at', null);
 
-    // Completing profile on first login requires NIM for student
+    // Completing profile on first login requires all biodata fields and avatar for student
+    Storage::fake('public');
+    $studyProgram = StudyProgram::query()->create([
+        'code' => 'RPL-INV',
+        'name' => 'Rekayasa Perangkat Lunak',
+        'degree' => 'S1',
+    ]);
+
     $this->actingAs($student)
         ->withHeaders(['Origin' => 'http://localhost:5173'])
         ->patchJson('/api/v1/auth/profile', [
             'name' => 'Alya Mahasiswa',
         ])
         ->assertStatus(422)
-        ->assertJsonPath('code', 'validation_failed');
+        ->assertJsonPath('code', 'validation_failed')
+        ->assertJsonValidationErrors([
+            'nim_nip',
+            'study_program_id',
+            'gender',
+            'birth_date',
+            'phone',
+            'address',
+            'avatar',
+        ]);
 
     $completed = $this->actingAs($student)
         ->withHeaders(['Origin' => 'http://localhost:5173'])
-        ->patchJson('/api/v1/auth/profile', [
+        ->post('/api/v1/auth/profile', [
             'name' => 'Alya Mahasiswa',
             'nim_nip' => '2301099',
+            'study_program_id' => $studyProgram->id,
+            'gender' => 'P',
+            'birth_date' => '2004-08-17',
             'phone' => '081234567890',
-        ])
+            'address' => 'Jl. Cibiru No. 10',
+            'avatar' => UploadedFile::fake()->image('alya-avatar.png', 200, 200),
+        ], ['Accept' => 'application/json'])
         ->assertOk()
         ->assertJsonPath('data.name', 'Alya Mahasiswa')
-        ->assertJsonPath('data.nim_nip', '2301099');
+        ->assertJsonPath('data.nim_nip', '2301099')
+        ->assertJsonPath('data.study_program.id', $studyProgram->id);
 
     expect($completed->json('data.profile_completed_at'))->not->toBeNull();
 });
