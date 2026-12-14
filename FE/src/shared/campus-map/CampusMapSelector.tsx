@@ -112,12 +112,12 @@ export function CampusMapSelector({
             strokeWidth="1.5"
           />
 
-          {/* Header Denah & Kompas Utara (Sisi Kanan Atas) */}
+          {/* Header Denah (Sisi Kanan Atas) */}
           <g aria-hidden="true">
             <rect
-              x="572"
+              x="636"
               y="30"
-              width="348"
+              width="284"
               height="74"
               rx="14"
               fill="var(--color-surface)"
@@ -125,7 +125,7 @@ export function CampusMapSelector({
               strokeWidth="1.5"
             />
             <text
-              x="592"
+              x="656"
               y="55"
               className="rmb-map-header-eyebrow"
               textAnchor="start"
@@ -133,37 +133,13 @@ export function CampusMapSelector({
               UNIVERSITAS PENDIDIKAN INDONESIA
             </text>
             <text
-              x="592"
+              x="656"
               y="81"
               className="rmb-map-header-title"
               textAnchor="start"
             >
               DENAH KAMPUS CIBIRU
             </text>
-
-            {/* North Compass */}
-            <g transform="translate(886, 67)">
-              <circle
-                cx="0"
-                cy="0"
-                r="19"
-                fill="var(--color-primary-tint)"
-                stroke="var(--color-border-strong)"
-                strokeWidth="1.5"
-              />
-              <polygon
-                points="0,-13 -5,1 0,-2 5,1"
-                fill="var(--color-primary)"
-              />
-              <text
-                x="0"
-                y="13"
-                textAnchor="middle"
-                className="rmb-map-compass-label"
-              >
-                U
-              </text>
-            </g>
           </g>
 
           {/* Jalan Utama Kampus & Plaza Tengah */}

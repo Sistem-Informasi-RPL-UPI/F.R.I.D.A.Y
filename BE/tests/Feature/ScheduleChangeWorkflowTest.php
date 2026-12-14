@@ -312,8 +312,9 @@ it('allows admin to configure approval deadline business days and applies it to 
                 'reason' => 'Kuliah pengganti',
             ])
             ->assertCreated()
-            ->assertJsonPath('data.status', 'approved')
-            ->assertJsonPath('data.expires_at', null);
+            ->assertJsonPath('data.status', 'pending');
+
+        expect($response->json('data.expires_at'))->not->toBeNull();
     } finally {
         Carbon::setTestNow();
     }
@@ -377,7 +378,7 @@ it('submits temporary moves in slot or manual mode, prevents race overlaps, and 
                 'reason' => 'Ujian pengganti di slot pagi',
             ])
             ->assertCreated()
-            ->assertJsonPath('data.status', 'approved')
+            ->assertJsonPath('data.status', 'pending')
             ->assertJsonPath('data.time_input_mode', 'slot')
             ->assertJsonPath('data.target_start_time', '07:00')
             ->assertJsonPath('data.target_end_time', '08:40');
@@ -461,14 +462,14 @@ it('allows owner PJ to cancel a pending request and immediately releases the slo
     }
 });
 
-it('auto-approves temporary and permanent moves immediately, keeping origin slot on temporary and releasing past/future boundaries on permanent', function (): void {
+it('requires admin approval for temporary and permanent moves, keeping origin slot on temporary and releasing past/future boundaries on permanent', function (): void {
     $fixture = createWorkflowFixture();
 
     try {
         Carbon::setTestNow('2026-11-30 09:00:00');
 
-        // 1. Instant temporary move occupies room2 and keeps room1 occupied on permanent day
-        $this->actingAs($fixture['pjA'])
+        // 1. Temporary move starts pending, then occupies room2 once admin approves
+        $tempId = (int) $this->actingAs($fixture['pjA'])
             ->postJson('/api/v1/pj/schedule-changes', [
                 'schedule_entry_id' => $fixture['entryA']->id,
                 'change_type' => 'temporary',
@@ -479,8 +480,15 @@ it('auto-approves temporary and permanent moves immediately, keeping origin slot
                 'reason' => 'UAS pengganti',
             ])
             ->assertCreated()
-            ->assertJsonPath('data.status', 'approved')
-            ->assertJsonPath('data.expires_at', null);
+            ->assertJsonPath('data.status', 'pending')
+            ->json('data.id');
+
+        $this->actingAs($fixture['admin'])
+            ->postJson("/api/v1/admin/schedule-changes/{$tempId}/review", [
+                'decision' => 'approved',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'approved');
 
         $this->actingAs($fixture['pjA'])
             ->getJson("/api/v1/rooms/{$fixture['room1']->id}/availability?date=2026-12-07")
@@ -492,7 +500,7 @@ it('auto-approves temporary and permanent moves immediately, keeping origin slot
             ->assertOk()
             ->assertJsonPath('data.blocks.0.slot_type', 'temporary');
 
-        // 2. Instant permanent move applies from submission date until period end_date without altering past weeks
+        // 2. Permanent move starts pending, then activates on admin approval from review date until period end_date
         $permResponse = $this->actingAs($fixture['pjA'])
             ->postJson('/api/v1/pj/schedule-changes', [
                 'schedule_entry_id' => $fixture['entryA']->id,
@@ -504,13 +512,22 @@ it('auto-approves temporary and permanent moves immediately, keeping origin slot
                 'reason' => 'Pindah jadwal tetap ke Kamis',
             ])
             ->assertCreated()
+            ->assertJsonPath('data.status', 'pending');
+
+        $permId = (int) $permResponse->json('data.id');
+
+        $this->actingAs($fixture['admin'])
+            ->postJson("/api/v1/admin/schedule-changes/{$permId}/review", [
+                'decision' => 'approved',
+            ])
+            ->assertOk()
             ->assertJsonPath('data.status', 'approved')
             ->assertJsonPath('data.effective_from', '2026-11-30')
             ->assertJsonPath('data.effective_until', '2027-01-31');
 
-        // Permanent move cannot be cancelled via PJ cancel endpoint
+        // Approved permanent move cannot be cancelled via PJ cancel endpoint
         $this->actingAs($fixture['pjA'])
-            ->postJson('/api/v1/pj/schedule-changes/'.$permResponse->json('data.id').'/cancel')
+            ->postJson("/api/v1/pj/schedule-changes/{$permId}/cancel")
             ->assertStatus(422)
             ->assertJsonPath('code', 'invalid_change_state');
 
@@ -643,6 +660,24 @@ it('orders admin monitoring schedule changes newest first by default, and suppor
             ->assertCreated()
             ->json('data.id');
 
+        // Pending queue prioritizes soonest deadline first; once reviewed, newest created_at comes first
+        $pendingIds = collect(
+            $this->actingAs($fixture['admin'])
+                ->getJson('/api/v1/admin/schedule-changes?is_merge_request=0')
+                ->assertOk()
+                ->json('data'),
+        )->pluck('id')->all();
+
+        expect($pendingIds)->toBe([$firstId, $secondId, $thirdId]);
+
+        foreach ([$firstId, $secondId, $thirdId] as $id) {
+            $this->actingAs($fixture['admin'])
+                ->postJson("/api/v1/admin/schedule-changes/{$id}/review", [
+                    'decision' => 'approved',
+                ])
+                ->assertOk();
+        }
+
         $defaultIds = collect(
             $this->actingAs($fixture['admin'])
                 ->getJson('/api/v1/admin/schedule-changes?is_merge_request=0')
@@ -715,7 +750,20 @@ it('enforces exact course SKS duration (1 SKS = 50 minutes) for temporary and pe
             ->assertStatus(422)
             ->assertJsonPath('code', 'invalid_sks_duration');
 
-        // 4. Permanent move with wrong duration -> 422 invalid_sks_duration
+        // 4. Permanent move without reason -> 422 validation error, and with wrong duration -> 422 invalid_sks_duration
+        $this->actingAs($fixture['pjA'])
+            ->postJson('/api/v1/pj/schedule-changes', [
+                'schedule_entry_id' => $fixture['entryA']->id,
+                'change_type' => 'permanent',
+                'target_room_id' => $fixture['room2']->id,
+                'target_day_of_week' => 4,
+                'time_input_mode' => 'manual',
+                'target_start_time' => '10:00',
+                'target_end_time' => '11:40',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['reason']);
+
         $this->actingAs($fixture['pjA'])
             ->postJson('/api/v1/pj/schedule-changes', [
                 'schedule_entry_id' => $fixture['entryA']->id,
@@ -725,6 +773,7 @@ it('enforces exact course SKS duration (1 SKS = 50 minutes) for temporary and pe
                 'time_input_mode' => 'manual',
                 'target_start_time' => '07:00',
                 'target_end_time' => '16:00',
+                'reason' => 'Durasi permanen melebihi SKS',
             ])
             ->assertStatus(422)
             ->assertJsonPath('code', 'invalid_sks_duration');
@@ -741,7 +790,7 @@ it('enforces exact course SKS duration (1 SKS = 50 minutes) for temporary and pe
                 'reason' => 'Durasi tepat 2 SKS',
             ])
             ->assertCreated()
-            ->assertJsonPath('data.status', 'approved');
+            ->assertJsonPath('data.status', 'pending');
 
         // 6. Exact 2 SKS (100 minutes) permanent move via manual mode succeeds (201)
         $this->actingAs($fixture['pjA'])
@@ -753,9 +802,10 @@ it('enforces exact course SKS duration (1 SKS = 50 minutes) for temporary and pe
                 'time_input_mode' => 'manual',
                 'target_start_time' => '10:00',
                 'target_end_time' => '11:40',
+                'reason' => 'Jadwal tetap baru di Kamis pagi',
             ])
             ->assertCreated()
-            ->assertJsonPath('data.status', 'approved');
+            ->assertJsonPath('data.status', 'pending');
     } finally {
         Carbon::setTestNow();
     }
@@ -839,7 +889,7 @@ it('allows cross-room class and lecturer conflicts, rejects identical active slo
                 'reason' => 'Koordinasi manual dengan kelas',
             ])
             ->assertCreated()
-            ->assertJsonPath('data.status', 'approved');
+            ->assertJsonPath('data.status', 'pending');
 
         // 2. Cross-room lecturer overlap is also allowed as long as target room is empty
         $building = \App\Modules\Facilities\Models\Building::query()->firstOrFail();
@@ -867,7 +917,7 @@ it('allows cross-room class and lecturer conflicts, rejects identical active slo
                 'reason' => 'Sudah konfirmasi langsung dengan dosen',
             ])
             ->assertCreated()
-            ->assertJsonPath('data.status', 'approved');
+            ->assertJsonPath('data.status', 'pending');
 
         // 3. Exact same active slot rejected with 422 same_as_current_schedule
         $this->actingAs($fixture['pjA'])
@@ -879,12 +929,13 @@ it('allows cross-room class and lecturer conflicts, rejects identical active slo
                 'time_input_mode' => 'manual',
                 'target_start_time' => '07:00',
                 'target_end_time' => '08:40',
+                'reason' => 'Slot sama persis dengan jadwal asal',
             ])
             ->assertStatus(422)
             ->assertJsonPath('code', 'same_as_current_schedule');
 
-        // 4. Permanent same-room partial time shift succeeds immediately (own entry excluded) and preserves duration_slots
-        $this->actingAs($fixture['pjA'])
+        // 4. Permanent same-room partial time shift succeeds on admin approval (own entry excluded) and preserves duration_slots
+        $permShiftId = (int) $this->actingAs($fixture['pjA'])
             ->postJson('/api/v1/pj/schedule-changes', [
                 'schedule_entry_id' => $fixture['entryA']->id,
                 'change_type' => 'permanent',
@@ -893,8 +944,17 @@ it('allows cross-room class and lecturer conflicts, rejects identical active slo
                 'time_input_mode' => 'manual',
                 'target_start_time' => '07:50',
                 'target_end_time' => '09:30',
+                'reason' => 'Geser jam kuliah tetap atas kesepakatan kelas',
             ])
             ->assertCreated()
+            ->assertJsonPath('data.status', 'pending')
+            ->json('data.id');
+
+        $this->actingAs($fixture['admin'])
+            ->postJson("/api/v1/admin/schedule-changes/{$permShiftId}/review", [
+                'decision' => 'approved',
+            ])
+            ->assertOk()
             ->assertJsonPath('data.status', 'approved');
 
         $this->actingAs($fixture['pjA'])
@@ -907,7 +967,7 @@ it('allows cross-room class and lecturer conflicts, rejects identical active slo
     }
 });
 
-it('enforces today past-time, single active temporary move per date, upcoming temporary cancellation, and skip_break SKS calculation', function (): void {
+it('enforces today past-time, single active temporary move per date, pending-only cancellation, and skip_break SKS calculation', function (): void {
     $fixture = createWorkflowFixture();
 
     try {
@@ -928,8 +988,8 @@ it('enforces today past-time, single active temporary move per date, upcoming te
             ->assertStatus(422)
             ->assertJsonPath('code', 'target_time_in_past');
 
-        // 2. Temporary move tomorrow is immediately approved with expires_at = null
-        $tomorrowId = (int) $this->actingAs($fixture['pjA'])
+        // 2. Temporary move tomorrow starts pending with expires_at, then admin approves it
+        $tomorrowResponse = $this->actingAs($fixture['pjA'])
             ->postJson('/api/v1/pj/schedule-changes', [
                 'schedule_entry_id' => $fixture['entryA']->id,
                 'change_type' => 'temporary',
@@ -941,11 +1001,12 @@ it('enforces today past-time, single active temporary move per date, upcoming te
                 'reason' => 'Kuliah besok pagi',
             ])
             ->assertCreated()
-            ->assertJsonPath('data.status', 'approved')
-            ->assertJsonPath('data.expires_at', null)
-            ->json('data.id');
+            ->assertJsonPath('data.status', 'pending');
 
-        // 3. Duplicate active temporary for same date rejected until cancelled
+        $tomorrowId = (int) $tomorrowResponse->json('data.id');
+        expect($tomorrowResponse->json('data.expires_at'))->not->toBeNull();
+
+        // 3. Duplicate pending temporary for same date rejected until cancelled
         $this->actingAs($fixture['pjA'])
             ->postJson('/api/v1/pj/schedule-changes', [
                 'schedule_entry_id' => $fixture['entryA']->id,
@@ -959,6 +1020,13 @@ it('enforces today past-time, single active temporary move per date, upcoming te
             ])
             ->assertStatus(422)
             ->assertJsonPath('code', 'active_temporary_date_exists');
+
+        $this->actingAs($fixture['admin'])
+            ->postJson("/api/v1/admin/schedule-changes/{$tomorrowId}/review", [
+                'decision' => 'approved',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'approved');
 
         // 4. Temporary moves on additional distinct dates succeed with skip_break across 12:00-13:00 (11:30-14:10 = 160m - 60m break = 100m = 2 SKS)
         $this->actingAs($fixture['pjA'])
@@ -974,7 +1042,7 @@ it('enforces today past-time, single active temporary move per date, upcoming te
                 'reason' => 'Lewati jam istirahat 12:00-13:00',
             ])
             ->assertCreated()
-            ->assertJsonPath('data.status', 'approved');
+            ->assertJsonPath('data.status', 'pending');
 
         $thirdTempId = (int) $this->actingAs($fixture['pjA'])
             ->postJson('/api/v1/pj/schedule-changes', [
@@ -988,17 +1056,30 @@ it('enforces today past-time, single active temporary move per date, upcoming te
                 'reason' => 'Tanggal berbeda ketiga tetap diperbolehkan',
             ])
             ->assertCreated()
-            ->assertJsonPath('data.status', 'approved')
+            ->assertJsonPath('data.status', 'pending')
             ->json('data.id');
 
-        // 5. Upcoming approved temporary move can be cancelled by owner PJ
+        // 5. Cancelling a temporary move immediately allows re-submitting on the exact same date
         $this->actingAs($fixture['pjA'])
             ->postJson("/api/v1/pj/schedule-changes/{$thirdTempId}/cancel")
             ->assertOk()
             ->assertJsonPath('data.status', 'cancelled');
 
-        // 6. Advancing past session start time locks cancellation of that past temporary move
-        Carbon::setTestNow('2026-12-01 09:35:00');
+        $this->actingAs($fixture['pjA'])
+            ->postJson('/api/v1/pj/schedule-changes', [
+                'schedule_entry_id' => $fixture['entryA']->id,
+                'change_type' => 'temporary',
+                'target_room_id' => $fixture['room2']->id,
+                'target_date' => '2026-12-10',
+                'time_input_mode' => 'manual',
+                'target_start_time' => '13:00',
+                'target_end_time' => '14:40',
+                'reason' => 'Ajukan ulang setelah dibatalkan',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.status', 'pending');
+
+        // 6. Already-approved temporary move cannot be cancelled by PJ (even before target date)
         $this->actingAs($fixture['pjA'])
             ->postJson("/api/v1/pj/schedule-changes/{$tomorrowId}/cancel")
             ->assertStatus(422)

@@ -17,7 +17,11 @@ import {
   it,
   vi,
 } from 'vitest';
-import { formatIsoDateId, getTodayIsoDate } from '../../shared/campus-map';
+import {
+  formatIsoDateId,
+  getIndonesianDayNameFromDate,
+  getTodayIsoDate,
+} from '../../shared/campus-map';
 import { JadwalProvider } from '../../shared/jadwal';
 import { MahasiswaSidebar } from '../../shared/ui';
 import {
@@ -197,6 +201,7 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
       expect(within(legend).getByText('Proses Ormawa')).toBeTruthy();
 
       expect(await screen.findByText('Timeline Jam Nyata')).toBeTruthy();
+      expect(screen.queryByText(/\b\d+\s*SKS\b/i)).toBeNull();
       expect(screen.queryByTestId('slot-empty-3')).toBeNull();
       expect(
         screen.queryByRole('button', { name: /Pilih Blok Slot/i }),
@@ -204,7 +209,34 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
       expect(screen.getByText(/Jam Mulai \(HH:MM\)/i)).toBeTruthy();
       expect(screen.getByText(/Jam Selesai \(HH:MM\)/i)).toBeTruthy();
 
+      // Default is 07:00-15:00 which overlaps demoClassBlock (07:00-08:40 on Mon-Fri);
+      // pick 09:00 and verify 1-minute increments (00, 01, 02, 03) are available
+      const startTimeBtn = screen.getByRole('button', {
+        name: 'Jam Mulai (HH:MM)',
+      });
+      fireEvent.click(startTimeBtn);
+      const timeDialog = await screen.findByRole('dialog', {
+        name: 'Pilih waktu',
+      });
+      const minuteGroup = within(timeDialog).getByRole('group', {
+        name: 'Pilih menit',
+      });
+      expect(within(minuteGroup).getByRole('button', { name: '01' })).toBeTruthy();
+      expect(within(minuteGroup).getByRole('button', { name: '02' })).toBeTruthy();
+      expect(within(minuteGroup).getByRole('button', { name: '03' })).toBeTruthy();
+      const hourGroup = within(timeDialog).getByRole('group', {
+        name: 'Pilih jam',
+      });
+      fireEvent.click(within(hourGroup).getByRole('button', { name: '09' }));
+      fireEvent.click(startTimeBtn);
+
       if (mode === 'Ruangan & Barang') {
+        expect(screen.getByText('Wajib')).toBeTruthy();
+        const nextBtnBeforeItem = screen.getByRole('button', {
+          name: /Lanjut Konfirmasi Pengajuan/i,
+        }) as HTMLButtonElement;
+        expect(nextBtnBeforeItem.disabled).toBe(true);
+
         fireEvent.click(
           await screen.findByRole('button', {
             name: 'Pilih Proyektor Epson LCD',
@@ -329,8 +361,8 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
       expect(store[0].room).toBeNull();
       expect(store[0].booking_date).toBe(bookingDate);
       expect(store[0].booking_dates).toEqual([bookingDate, secondDate]);
-      expect(store[0].start_time).toBe('09:00');
-      expect(store[0].end_time).toBe('11:00');
+      expect(store[0].start_time).toBe('07:00');
+      expect(store[0].end_time).toBe('15:00');
       expect(store[0].has_items).toBe(true);
       expect(store[0].organization_name).toBe('Himpunan Mahasiswa RPL');
       expect(store[0].pic_name).toBe('Alya Rahmadani');
@@ -523,7 +555,10 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
     await waitFor(() => {
       const updated = getDemoRoomLoansStore().find((l) => l.id === 901);
       expect(updated?.status).toBe('pending_archive_verification');
+      expect(updated?.documents).toHaveLength(2);
     });
+
+    expect(within(card901).getByText('Dokumen Final (2 file)')).toBeTruthy();
 
     // 902 displays revision note and allows re-uploading final doc
     const card902 = screen.getByTestId('org-loan-card-902');
@@ -681,5 +716,48 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
     expect(
       screen.queryByRole('link', { name: /Riwayat Peminjaman/i }),
     ).toBeNull();
+  });
+
+  it('omits OrgWorkflowBanner on OrganisasiLoansPage and filters loans when clicking KPI cards', async () => {
+    setDemoRoomLoansStore([
+      makeSampleLoan({
+        id: 960,
+        event_name: 'Menunggu Verifikasi Arsip',
+        status: 'pending_archive_verification',
+        status_label: 'Menunggu Verifikasi Arsip',
+      }),
+      makeSampleLoan({
+        id: 961,
+        event_name: 'Selesai Diarsipkan',
+        status: 'completed',
+        status_label: 'Selesai (Arsip Digital)',
+      }),
+    ]);
+
+    renderWithProviders(<OrganisasiLoansPage />, '/organisasi/pengajuan');
+    await screen.findByTestId('org-loan-card-960');
+    expect(screen.getByTestId('org-loan-card-961')).toBeTruthy();
+
+    expect(
+      screen.queryByRole('region', { name: 'Alur Peminjaman Ormawa' }),
+    ).toBeNull();
+
+    const kpiSection = screen.getByRole('region', {
+      name: 'Ringkasan Status Pengajuan',
+    });
+    fireEvent.click(
+      within(kpiSection).getByRole('button', {
+        name: /Selesai \(Arsip Digital\)/i,
+      }),
+    );
+
+    expect(screen.queryByTestId('org-loan-card-960')).toBeNull();
+    expect(screen.getByTestId('org-loan-card-961')).toBeTruthy();
+  });
+
+  it('formats Indonesian day names for all 7 days including weekends without returning null', () => {
+    expect(getIndonesianDayNameFromDate('2027-01-23')).toBe('Sabtu');
+    expect(getIndonesianDayNameFromDate('2027-01-24')).toBe('Minggu');
+    expect(getIndonesianDayNameFromDate('2027-01-25')).toBe('Senin');
   });
 });

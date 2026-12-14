@@ -23,6 +23,7 @@ class ScheduleChangeStatusNotification extends Notification
         private readonly string $targetEndTime,
         private readonly ?string $rejectionReason,
         private readonly string $title,
+        private readonly ?string $message = null,
     ) {}
 
     /** @return array<int, string> */
@@ -34,6 +35,15 @@ class ScheduleChangeStatusNotification extends Notification
     /** @return array<string, mixed> */
     public function toArray(object $notifiable): array
     {
+        $fallbackMessage = sprintf(
+            '%s (Kelas %s) • Ruang %s, %s–%s WIB',
+            $this->courseName,
+            $this->className,
+            $this->targetRoomCode,
+            $this->targetStartTime,
+            $this->targetEndTime,
+        );
+
         return [
             'type' => 'schedule_change_status',
             'schedule_change_id' => $this->scheduleChangeId,
@@ -49,6 +59,7 @@ class ScheduleChangeStatusNotification extends Notification
             'target_end_time' => $this->targetEndTime,
             'rejection_reason' => $this->rejectionReason,
             'title' => $this->title,
+            'message' => $this->message ?? $fallbackMessage,
         ];
     }
 }

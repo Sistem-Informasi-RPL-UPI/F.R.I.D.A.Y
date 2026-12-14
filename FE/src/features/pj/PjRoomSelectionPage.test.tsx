@@ -109,14 +109,14 @@ describe('PjRoomSelectionPage (CampusMapSelector -> FloorPlanViewer -> RoomSched
     );
     fireEvent.click(roomOnFloorPlan);
 
-    // Step 3: RoomScheduleTimeline & 3 markers legend (Permanen, Sementara, Kosong)
+    // Step 3: RoomScheduleTimeline & 4 markers legend (Permanen, Sementara, Menunggu, Kosong)
     const legend = await screen.findByRole('list', {
       name: /Legenda penanda slot ruangan/i,
     });
     expect(within(legend).getByText('Permanen')).toBeTruthy();
     expect(within(legend).getByText('Sementara')).toBeTruthy();
+    expect(within(legend).getByText('Menunggu')).toBeTruthy();
     expect(within(legend).getByText('Kosong')).toBeTruthy();
-    expect(within(legend).queryByText('Menunggu')).toBeNull();
     expect(within(legend).queryByText('Gabungan')).toBeNull();
     expect(within(legend).queryByText('Acara Ormawa')).toBeNull();
     expect(within(legend).queryByText('Proses Ormawa')).toBeNull();

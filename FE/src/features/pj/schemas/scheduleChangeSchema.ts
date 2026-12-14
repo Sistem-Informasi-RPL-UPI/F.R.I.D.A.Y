@@ -65,10 +65,7 @@ export const scheduleChangeFormSchema = z
       }
     }
 
-    if (
-      data.change_type === 'temporary' &&
-      (data.reason?.trim().length ?? 0) < 5
-    ) {
+    if ((data.reason?.trim().length ?? 0) < 5) {
       ctx.addIssue({
         code: 'custom',
         message: 'Alasan pengajuan wajib diisi minimal 5 karakter.',

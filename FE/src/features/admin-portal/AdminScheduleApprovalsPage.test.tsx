@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { JadwalProvider } from '../../shared/jadwal';
@@ -49,35 +55,65 @@ describe('AdminScheduleApprovalsPage', () => {
     vi.spyOn(adminApi, 'fetchAdminScheduleChanges').mockResolvedValue(
       adminApi.DEMO_ADMIN_SCHEDULE_CHANGES,
     );
+    vi.spyOn(adminApi, 'fetchScheduleChangeSettings').mockResolvedValue({
+      approval_deadline_business_days: 3,
+      updated_at: null,
+      updated_by: null,
+    });
   });
 
-  it('renders monitoring view without approval/merge/deadline tabs and supports sorting', async () => {
+  it('renders Admin ACC approval view, supports Setujui/Tolak and sorting', async () => {
+    const reviewSpy = vi
+      .spyOn(adminApi, 'reviewAdminScheduleChange')
+      .mockResolvedValue({
+        ...adminApi.DEMO_ADMIN_SCHEDULE_CHANGES[0],
+        status: 'approved',
+      });
+
     renderPage();
 
     expect(
       screen.getByRole('heading', {
-        name: /Monitoring Perubahan Jadwal Kelas/i,
+        name: /Persetujuan Perubahan Jadwal Kelas/i,
       }),
     ).toBeTruthy();
-
-    // Removed tabs & approval buttons must not be rendered
-    expect(screen.queryByRole('tab', { name: /Klaim PJ/i })).toBeNull();
-    expect(
-      screen.queryByRole('tab', { name: /Penggabungan Kelas/i }),
-    ).toBeNull();
-    expect(
-      screen.queryByRole('tab', { name: /Pengaturan Batas Hari/i }),
-    ).toBeNull();
-    expect(
-      screen.queryByRole('button', { name: /Setujui \(ACC\)/i }),
-    ).toBeNull();
-    expect(screen.queryByRole('button', { name: /^Tolak$/i })).toBeNull();
 
     const card501 = await screen.findByTestId('admin-change-card-501');
     expect(card501).toBeTruthy();
 
-    // Select Urutkan -> Perubahan Terlama
-    await selectDropdownOption(/Urutkan/i, /Perubahan Terlama/i);
+    // Pending card exposes Setujui and Tolak actions
+    const approveBtn = within(card501).getByRole('button', {
+      name: /Setujui/i,
+    });
+    const rejectBtn = within(card501).getByRole('button', { name: /^Tolak$/i });
+
+    fireEvent.click(approveBtn);
+    await waitFor(() => {
+      expect(reviewSpy).toHaveBeenCalledWith(501, 'approved', undefined);
+    });
+
+    // Reject flow via dialog with mandatory reason
+    fireEvent.click(rejectBtn);
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(
+      within(dialog).getByPlaceholderText(/Tuliskan alasan penolakan/i),
+      {
+        target: { value: 'Ruangan dipakai kegiatan jurusan.' },
+      },
+    );
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: /Kirim Penolakan/i }),
+    );
+    await waitFor(() => {
+      expect(reviewSpy).toHaveBeenCalledWith(
+        501,
+        'rejected',
+        'Ruangan dipakai kegiatan jurusan.',
+      );
+    });
+
+    // Select Urutkan -> Pengajuan Terlama
+    await selectDropdownOption(/Urutkan/i, /Pengajuan Terlama/i);
     await waitFor(() => {
       expect(adminApi.fetchAdminScheduleChanges).toHaveBeenCalledWith(
         expect.objectContaining({ is_merge_request: false, sort: 'oldest' }),
@@ -85,16 +121,20 @@ describe('AdminScheduleApprovalsPage', () => {
     });
   });
 
-  it('switches to Denah & Okupansi Ruangan tab cleanly', async () => {
+  it('switches to Denah & Okupansi Ruangan and Pengaturan Tenggat ACC tabs cleanly', async () => {
     renderPage();
 
     activateTab(/Denah & Okupansi Ruangan/i);
-
     await waitFor(() => {
       expect(
         screen.getByRole('tabpanel', { name: /Denah & Okupansi Ruangan/i }),
       ).toBeTruthy();
     });
+
+    activateTab(/Pengaturan Tenggat ACC/i);
+    expect(
+      await screen.findByLabelText(/Batas Hari Kerja Persetujuan/i),
+    ).toBeTruthy();
   });
 
   it('displays Monitoring Jadwal Ormawa for sarpras role instead of PJ class schedules', async () => {

@@ -244,13 +244,6 @@
   fill: var(--color-ink-primary);
 }
 
-.rmb-map-compass-label {
-  font-family: var(--font-heading);
-  font-size: 9px;
-  font-weight: 700;
-  fill: var(--color-primary);
-}
-
 .rmb-map-watermark {
   font-family: var(--font-body);
   font-size: 11px;

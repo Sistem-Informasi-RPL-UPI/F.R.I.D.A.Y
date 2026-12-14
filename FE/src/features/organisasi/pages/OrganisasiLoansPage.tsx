@@ -4,17 +4,19 @@ import {
   AlertTriangle,
   Archive,
   Calendar,
-  CalendarDays,
   CheckCircle2,
+  ClipboardList,
   Clock,
   Download,
   ExternalLink,
   FileCheck2,
   FileText,
+  FileUp,
   Info,
   Loader2,
   MapPin,
   Package,
+  Plus,
   Upload,
   Users,
   X,
@@ -503,22 +505,7 @@ export function OrganisasiLoansPage() {
   }
 
   return (
-    <div className="org-page org-booking">
-      {/* Header Page */}
-      <header className="org-booking-heading">
-        <div>
-          <h1>Status Pengajuan, Dokumen Final &amp; Arsip</h1>
-          <p>
-            Pantau progres pengajuan, unggah dokumen final, ceklis pengembalian
-            barang, dan arsip digital.
-          </p>
-        </div>
-        <Link className="org-workflow-nav-pill" to="/organisasi">
-          <CalendarDays size={16} aria-hidden="true" />
-          Ajukan peminjaman
-        </Link>
-      </header>
-
+    <div className="org-page org-loans-page">
       {highlightLoanId && (
         <Alert tone="success">
           Pengajuan baru tersimpan dan slot/stok telah ditahan. Selesaikan
@@ -527,24 +514,105 @@ export function OrganisasiLoansPage() {
         </Alert>
       )}
 
+      {/* Header Page */}
+      <header className="org-page-header org-page-header--loans">
+        <div className="org-page-header__copy">
+          <span className="org-page-header__eyebrow">
+            Portal Organisasi / Ormawa
+          </span>
+          <h1 className="org-page-header__title">
+            Status Pengajuan, Dokumen Final &amp; Arsip
+          </h1>
+          <p className="org-page-header__desc">
+            Pantau satu pengajuan terpadu untuk ruangan dan barang, selesaikan
+            dokumen manual dan unggah dokumen final, hingga tersimpan di arsip
+            digital.
+          </p>
+        </div>
+
+        <div className="org-page-header__actions">
+          <Link to="/organisasi">
+            <Button variant="primary" size="md">
+              <Plus size={16} aria-hidden="true" />
+              <span>Ajukan Peminjaman Baru</span>
+            </Button>
+          </Link>
+        </div>
+      </header>
+
       {/* Ringkasan KPI */}
       <section className="org-kpi-grid" aria-label="Ringkasan Status Pengajuan">
-        <div className="org-kpi-card">
-          <span className="org-kpi-card__label">Total Pengajuan</span>
+        <button
+          type="button"
+          className={clsx(
+            'org-kpi-card',
+            activeTab === 'all' && 'org-kpi-card--active',
+          )}
+          onClick={() => setActiveTab('all')}
+        >
+          <div className="org-kpi-card__top">
+            <span className="org-kpi-card__label">Total Pengajuan</span>
+            <span className="org-kpi-card__icon org-kpi-card__icon--primary">
+              <ClipboardList size={18} strokeWidth={1.9} aria-hidden="true" />
+            </span>
+          </div>
           <span className="org-kpi-card__value">{counts.all}</span>
-        </div>
-        <div className="org-kpi-card">
-          <span className="org-kpi-card__label">Butuh Dokumen / Revisi</span>
+          <span className="org-kpi-card__hint">Seluruh riwayat pengajuan</span>
+        </button>
+
+        <button
+          type="button"
+          className={clsx(
+            'org-kpi-card',
+            activeTab === 'needs_action' && 'org-kpi-card--active',
+          )}
+          onClick={() => setActiveTab('needs_action')}
+        >
+          <div className="org-kpi-card__top">
+            <span className="org-kpi-card__label">Butuh Dokumen / Revisi</span>
+            <span className="org-kpi-card__icon org-kpi-card__icon--warning">
+              <FileUp size={18} strokeWidth={1.9} aria-hidden="true" />
+            </span>
+          </div>
           <span className="org-kpi-card__value">{counts.needs_action}</span>
-        </div>
-        <div className="org-kpi-card">
-          <span className="org-kpi-card__label">Pengembalian Barang</span>
+          <span className="org-kpi-card__hint">Perlu unggah atau revisi</span>
+        </button>
+
+        <button
+          type="button"
+          className={clsx(
+            'org-kpi-card',
+            activeTab === 'awaiting_return' && 'org-kpi-card--active',
+          )}
+          onClick={() => setActiveTab('awaiting_return')}
+        >
+          <div className="org-kpi-card__top">
+            <span className="org-kpi-card__label">Pengembalian Barang</span>
+            <span className="org-kpi-card__icon org-kpi-card__icon--info">
+              <Package size={18} strokeWidth={1.9} aria-hidden="true" />
+            </span>
+          </div>
           <span className="org-kpi-card__value">{counts.awaiting_return}</span>
-        </div>
-        <div className="org-kpi-card">
-          <span className="org-kpi-card__label">Selesai (Arsip Digital)</span>
+          <span className="org-kpi-card__hint">Menunggu ceklis kembali</span>
+        </button>
+
+        <button
+          type="button"
+          className={clsx(
+            'org-kpi-card',
+            activeTab === 'completed' && 'org-kpi-card--active',
+          )}
+          onClick={() => setActiveTab('completed')}
+        >
+          <div className="org-kpi-card__top">
+            <span className="org-kpi-card__label">Selesai (Arsip Digital)</span>
+            <span className="org-kpi-card__icon org-kpi-card__icon--success">
+              <Archive size={18} strokeWidth={1.9} aria-hidden="true" />
+            </span>
+          </div>
           <span className="org-kpi-card__value">{counts.completed}</span>
-        </div>
+          <span className="org-kpi-card__hint">Terverifikasi &amp; terarsip</span>
+        </button>
       </section>
 
       {/* Filter Tabs */}
@@ -770,7 +838,9 @@ export function OrganisasiLoansPage() {
                 {/* Dokumen Final Terunggah */}
                 {loan.documents.length > 0 && (
                   <div>
-                    <h3 className="org-section-label">Dokumen Final</h3>
+                    <h3 className="org-section-label">
+                      Dokumen Final ({loan.documents.length} file)
+                    </h3>
                     <div className="org-doc-grid">
                       {loan.documents.map((doc) => (
                         <div

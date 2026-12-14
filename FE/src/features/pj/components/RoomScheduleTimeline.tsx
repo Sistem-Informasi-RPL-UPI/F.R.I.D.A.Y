@@ -31,7 +31,7 @@ export function RoomScheduleTimeline({
       availability={academicAvailability}
       onSelectEmptySlot={onSelectEmptySlot}
       allowBreakSelection={true}
-      legendTypes={['permanent', 'temporary', 'empty']}
+      legendTypes={['permanent', 'temporary', 'pending', 'empty']}
     />
   );
 }
