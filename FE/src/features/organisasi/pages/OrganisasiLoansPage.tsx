@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   Archive,
   Calendar,
+  CalendarDays,
   CheckCircle2,
   Clock,
   Download,
@@ -41,7 +42,6 @@ import {
 } from '../api/organisasiApi';
 import { LoanStatusStepper } from '../components/LoanStatusStepper';
 import { OrgNotificationPanel } from '../components/OrgNotificationPanel';
-import { OrgWorkflowBanner } from '../components/OrgWorkflowBanner';
 import {
   formatRoomLoanDates,
   formatFileSize,
@@ -83,7 +83,9 @@ function UploadFinalDocumentBox({ loan }: { loan: RoomLoanItem }) {
   const uploadMutation = useMutation({
     mutationFn: () => {
       if (finalFiles.length === 0) {
-        throw new Error('Pilih minimal satu file dokumen final terlebih dahulu.');
+        throw new Error(
+          'Pilih minimal satu file dokumen final terlebih dahulu.',
+        );
       }
       return uploadFinalDocument(loan.id, finalFiles);
     },
@@ -501,11 +503,21 @@ export function OrganisasiLoansPage() {
   }
 
   return (
-    <div className="org-page">
-      <OrgWorkflowBanner
-        activePhase="tracking"
-        pendingActionCount={counts.needs_action + counts.awaiting_return}
-      />
+    <div className="org-page org-booking">
+      {/* Header Page */}
+      <header className="org-booking-heading">
+        <div>
+          <h1>Status Pengajuan, Dokumen Final &amp; Arsip</h1>
+          <p>
+            Pantau progres pengajuan, unggah dokumen final, ceklis pengembalian
+            barang, dan arsip digital.
+          </p>
+        </div>
+        <Link className="org-workflow-nav-pill" to="/organisasi">
+          <CalendarDays size={16} aria-hidden="true" />
+          Ajukan peminjaman
+        </Link>
+      </header>
 
       {highlightLoanId && (
         <Alert tone="success">
@@ -514,32 +526,6 @@ export function OrganisasiLoansPage() {
           final pada kartu pengajuan yang ditandai di bawah ini.
         </Alert>
       )}
-
-      {/* Header Page */}
-      <div className="org-page-header">
-        <div>
-          <span className="org-page-header__eyebrow">
-            Portal Organisasi / Ormawa
-          </span>
-          <h1 className="org-page-header__title">
-            Status Pengajuan, Dokumen Final &amp; Arsip
-          </h1>
-          <p className="org-page-header__desc">
-            Pantau satu pengajuan terpadu untuk ruangan dan barang, selesaikan
-            dokumen manual dan unggah dokumen final, hingga tersimpan di arsip
-            digital.
-          </p>
-        </div>
-
-        <div className="org-page-header__actions">
-          <Link to="/organisasi">
-            <Button variant="primary" size="sm">
-              <MapPin size={15} aria-hidden="true" />
-              <span>Ajukan Peminjaman Baru</span>
-            </Button>
-          </Link>
-        </div>
-      </div>
 
       {/* Ringkasan KPI */}
       <section className="org-kpi-grid" aria-label="Ringkasan Status Pengajuan">
