@@ -330,6 +330,8 @@
 .org-tabs-bar {
   display: flex;
   flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: stretch;
   gap: var(--space-2);
   padding: var(--space-2);
   background: var(--color-surface);
@@ -340,7 +342,9 @@
 
 .org-tab-btn {
   display: inline-flex;
+  flex: 1 1 auto;
   align-items: center;
+  justify-content: center;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-4);
   border-radius: var(--radius-md);
@@ -350,6 +354,7 @@
   font-family: var(--font-body);
   font-size: var(--text-body-sm-size);
   font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
   transition:
     background-color var(--transition-fast),
