@@ -738,7 +738,7 @@ export function buildOfflineHtmlDocument(
     <option value="JUMAT">Jumat</option>
   </select>
   <select id="building-filter">
-    <option value="ALL">Semua 37 Ruangan</option>
+    <option value="ALL">Semua 48 Ruangan</option>
     <option value="Gedung B">Gedung B (1–18)</option>
     <option value="Gedung E">Gedung E (19–22)</option>
     <option value="Smart Class & Lab">Smart Class & Lab (23–37)</option>

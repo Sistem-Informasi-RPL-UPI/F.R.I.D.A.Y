@@ -218,4 +218,66 @@ describe('PJ Token Claim & Schedule Flow', () => {
     const dialog = await screen.findByRole('dialog');
     expect(dialog.textContent).toContain('Lengkapi Biodata Profil');
   });
+
+  it('supports multiple active PJ assignments and opens Tambah Mata Kuliah modal', async () => {
+    vi.spyOn(apiClientModule, 'shouldUseBackendApi').mockReturnValue(true);
+    vi.spyOn(pjApi, 'fetchClaimedCourseSchedule').mockResolvedValue([]);
+
+    const firstAssignment = {
+      id: 21,
+      schedule_requirement_id: null,
+      mata_kuliah_id: 55,
+      status: 'approved' as const,
+      rejection_reason: null,
+      course_code: 'RPL301',
+      course_name: 'Verifikasi dan Validasi Perangkat Lunak',
+      class_name: '3A',
+      prodi: 'RPL',
+      sks: 3,
+      semester: '5',
+      lecturer_name: null,
+      lecturer_nip: null,
+    };
+    const secondAssignment = {
+      id: 22,
+      schedule_requirement_id: null,
+      mata_kuliah_id: 56,
+      status: 'approved' as const,
+      rejection_reason: null,
+      course_code: 'RPL302',
+      course_name: 'Arsitektur Perangkat Lunak',
+      class_name: '3B',
+      prodi: 'RPL',
+      sks: 3,
+      semester: '5',
+      lecturer_name: null,
+      lecturer_nip: null,
+    };
+
+    const multiCourseStudent = makeStudent({
+      active_pj_assignment: firstAssignment,
+      active_pj_assignments: [firstAssignment, secondAssignment],
+    });
+
+    renderWithClient(<PjMySchedulesPage />, ['/pj/jadwal'], multiCourseStudent);
+
+    expect(
+      screen.getByRole('heading', {
+        name: 'Verifikasi dan Validasi Perangkat Lunak',
+      }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('heading', {
+        name: 'Arsitektur Perangkat Lunak',
+      }),
+    ).toBeTruthy();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /Tambah Mata Kuliah/i }),
+    );
+
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.textContent).toContain('Tambah Mata Kuliah');
+    expect(screen.getByLabelText('Token Mata Kuliah')).toBeTruthy();
+  });
 });

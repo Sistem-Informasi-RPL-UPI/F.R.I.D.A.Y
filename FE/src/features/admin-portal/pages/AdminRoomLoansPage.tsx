@@ -26,7 +26,26 @@ import {
   formatIsoDateTimeId,
 } from '../../../shared/campus-map';
 import { formatRoomLoanDates } from '../../organisasi/utils/roomLoanHelpers';
-import { Alert, Badge, Button, Card, Input } from '../../../shared/ui';
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  FormField,
+  Input,
+  Label,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Skeleton,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+  Textarea,
+} from '../../../shared/ui';
 import { useAuth } from '../../auth';
 import {
   ORGANISASI_QUERY_KEYS,
@@ -89,6 +108,13 @@ const TAB_CONFIG: ReadonlyArray<{
     label: 'Denah & Okupansi Ruangan',
   },
 ];
+
+type SortOrder = 'newest' | 'oldest';
+
+const SORT_ORDER_LABELS: Record<SortOrder, string> = {
+  newest: 'Terbaru',
+  oldest: 'Terlama',
+};
 
 function extractErrorMessage(err: unknown, fallback: string): string {
   if (err instanceof ApiError) {
@@ -250,20 +276,12 @@ function AdminLoanCard({
         <div className="admin-rl-meta-item">
           <span className="admin-rl-meta-item__label">Tanggal &amp; Jam</span>
           <span className="admin-rl-meta-item__value">
-            <Calendar
-              size={13}
-              style={{ display: 'inline', marginRight: '4px' }}
-              aria-hidden="true"
-            />
+            <Calendar className="admin-rl-meta-icon" aria-hidden="true" />
             {loan.day_name ? `${loan.day_name}, ` : ''}
             {formatRoomLoanDates(loan)}
           </span>
           <span className="admin-rl-meta-item__value">
-            <Clock
-              size={13}
-              style={{ display: 'inline', marginRight: '4px' }}
-              aria-hidden="true"
-            />
+            <Clock className="admin-rl-meta-icon" aria-hidden="true" />
             {loan.start_time ?? '-'} – {loan.end_time ?? '-'}
           </span>
         </div>
@@ -275,19 +293,11 @@ function AdminLoanCard({
           {loan.room ? (
             <>
               <span className="admin-rl-meta-item__value">
-                <MapPin
-                  size={13}
-                  style={{ display: 'inline', marginRight: '4px' }}
-                  aria-hidden="true"
-                />
+                <MapPin className="admin-rl-meta-icon" aria-hidden="true" />
                 {loan.room.name} ({loan.room.building_name ?? 'Kampus Cibiru'})
               </span>
               <span className="admin-rl-meta-item__value">
-                <Users
-                  size={13}
-                  style={{ display: 'inline', marginRight: '4px' }}
-                  aria-hidden="true"
-                />
+                <Users className="admin-rl-meta-icon" aria-hidden="true" />
                 {loan.attendee_count ?? '-'} peserta
               </span>
             </>
@@ -304,8 +314,7 @@ function AdminLoanCard({
             {loan.archived_at ? (
               <>
                 <ShieldCheck
-                  size={13}
-                  style={{ display: 'inline', marginRight: '4px' }}
+                  className="admin-rl-meta-icon"
                   aria-hidden="true"
                 />
                 {loan.archived_by?.name ?? 'Arsip'} •{' '}
@@ -327,15 +336,7 @@ function AdminLoanCard({
       {loan.items.length > 0 && (
         <div className="admin-rl-doc-section">
           <h4 className="admin-rl-doc-section__title">
-            <Package
-              size={14}
-              style={{
-                display: 'inline',
-                marginRight: '4px',
-                verticalAlign: '-2px',
-              }}
-              aria-hidden="true"
-            />
+            <Package className="admin-rl-inline-icon" aria-hidden="true" />
             Daftar Barang Dipinjam &amp; Status Pengembalian
           </h4>
           <div className="admin-rl-doc-grid">
@@ -351,15 +352,15 @@ function AdminLoanCard({
                       ? ` • ${item.return_condition_note}`
                       : ''}
                   </span>
-                </div>
+                  </div>
                 <Badge tone={item.is_returned_checked ? 'success' : 'accent'}>
                   {item.is_returned_checked
                     ? 'Sudah Dikembalikan'
                     : 'Belum Dikembalikan'}
                 </Badge>
-              </div>
+                </div>
             ))}
-          </div>
+            </div>
         </div>
       )}
 
@@ -377,20 +378,18 @@ function AdminLoanCard({
         )}
 
       <div className="admin-rl-doc-section">
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            gap: 'var(--space-2)',
-            flexWrap: 'wrap',
-          }}
-        >
-          <h4 className="admin-rl-doc-section__title">Dokumen Final</h4>
+        <div className="admin-rl-doc-section__header">
+          <h4 className="admin-rl-doc-section__title">
+            Dokumen Final
+            {loan.documents.length > 0
+              ? ` (${loan.documents.length} file)`
+              : ''}
+          </h4>
           <Button
             type="button"
             variant="ghost"
             size="sm"
+            aria-expanded={showVersions}
             onClick={() => setShowVersions((prev) => !prev)}
           >
             <FileText size={13} aria-hidden="true" />
@@ -409,13 +408,37 @@ function AdminLoanCard({
             {loan.documents.map((doc) => (
               <LoanDocumentRow key={doc.id} doc={doc} />
             ))}
-          </div>
+            </div>
         )}
 
         {showVersions && (
-          <div style={{ marginTop: 'var(--space-2)' }}>
+          <div className="admin-rl-version-history">
             {detailQuery.isLoading ? (
-              <p className="admin-rl-description">Memuat riwayat versi...</p>
+              <div
+                className="admin-rl-version-skeleton"
+                aria-label="Memuat riwayat versi"
+              >
+                <Skeleton className="admin-rl-skeleton-row" />
+                <Skeleton className="admin-rl-skeleton-row" />
+              </div>
+            ) : detailQuery.isError ? (
+              <Alert tone="danger">
+                <span>
+                  {extractErrorMessage(
+                    detailQuery.error,
+                    'Gagal memuat riwayat versi dokumen.',
+                  )}
+                </span>{' '}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => void detailQuery.refetch()}
+                >
+                  <RefreshCw size={13} aria-hidden="true" />
+                  <span>Coba Lagi</span>
+                </Button>
+              </Alert>
             ) : versionDocs.length === 0 ? (
               <p className="admin-rl-description">
                 Belum ada riwayat versi tambahan.
@@ -425,9 +448,9 @@ function AdminLoanCard({
                 {versionDocs.map((doc) => (
                   <LoanDocumentRow key={doc.id} doc={doc} />
                 ))}
-              </div>
+                </div>
             )}
-          </div>
+            </div>
         )}
       </div>
 
@@ -465,30 +488,29 @@ function AdminLoanCard({
               <RotateCcw size={14} aria-hidden="true" />
               <span>Minta Revisi</span>
             </Button>
-          </div>
+            </div>
 
           {showRevisionForm && (
             <div className="admin-rl-inline-panel admin-rl-inline-panel--warning">
               <h5 className="admin-rl-inline-panel__title">
                 Kembalikan Dokumen ke Ormawa untuk Revisi
               </h5>
-              <label
-                htmlFor={`archive-rev-${loan.id}`}
-                className="admin-rl-file-label"
-              >
-                Catatan Revisi (Wajib)
-              </label>
-              <textarea
+              <FormField
                 id={`archive-rev-${loan.id}`}
-                className={`admin-rl-textarea ${noteError ? 'admin-rl-textarea--error' : ''}`}
-                placeholder="Contoh: Cap Akademik atau tanda tangan basah Sapras belum jelas/terlampir."
-                value={revisionNote}
-                onChange={(e) => {
-                  setRevisionNote(e.target.value);
-                  setNoteError(null);
-                }}
-              />
-              {noteError && <p className="admin-rl-field-error">{noteError}</p>}
+                label="Catatan Revisi (Wajib)"
+                error={noteError ?? undefined}
+              >
+                <Textarea
+                  id={`archive-rev-${loan.id}`}
+                  placeholder="Contoh: Cap Akademik atau tanda tangan basah Sapras belum jelas/terlampir."
+                  value={revisionNote}
+                  hasError={Boolean(noteError)}
+                  onChange={(e) => {
+                    setRevisionNote(e.target.value);
+                    setNoteError(null);
+                  }}
+                />
+              </FormField>
               <div className="admin-rl-panel-actions">
                 <Button
                   type="button"
@@ -516,8 +538,8 @@ function AdminLoanCard({
                 >
                   Batal
                 </Button>
+                </div>
               </div>
-            </div>
           )}
         </>
       )}
@@ -529,6 +551,7 @@ export function AdminRoomLoansPage() {
   const auth = useAuth();
   const [activeTab, setActiveTab] = useState<AdminLoanTab>('pending_archive');
   const [searchInput, setSearchInput] = useState('');
+  const [sortOrder, setSortOrder] = useState<SortOrder>('newest');
 
   const role = auth.data?.role;
   const canVerifyArchive = role !== 'sarpras';
@@ -575,7 +598,7 @@ export function AdminRoomLoansPage() {
     const allowedStatuses = currentTab?.statuses ?? [];
     const term = searchInput.trim().toLowerCase();
 
-    return allLoans.filter((loan) => {
+    const filtered = allLoans.filter((loan) => {
       if (
         allowedStatuses.length > 0 &&
         !allowedStatuses.includes(loan.status)
@@ -596,7 +619,24 @@ export function AdminRoomLoansPage() {
         .toLowerCase()
         .includes(term);
     });
-  }, [allLoans, activeTab, searchInput]);
+
+    const getSortTime = (loan: RoomLoanItem) => {
+      const raw =
+        activeTab === 'archive'
+          ? (loan.archived_at ?? loan.created_at ?? loan.booking_date)
+          : (loan.created_at ?? loan.booking_date);
+      const ts = raw ? Date.parse(raw) : Number.NaN;
+      return Number.isNaN(ts) ? 0 : ts;
+    };
+
+    return filtered.sort((a, b) => {
+      const diff = getSortTime(a) - getSortTime(b);
+      if (diff !== 0) {
+        return sortOrder === 'newest' ? -diff : diff;
+      }
+      return sortOrder === 'newest' ? b.id - a.id : a.id - b.id;
+    });
+  }, [allLoans, activeTab, searchInput, sortOrder]);
 
   return (
     <div className="admin-rl-page">
@@ -627,15 +667,15 @@ export function AdminRoomLoansPage() {
       </header>
 
       {!canVerifyArchive && (
-        <Alert tone="info">
-          <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+        <Alert tone="info" className="admin-rl-alert-info">
+          <div className="admin-rl-alert-inline">
             <Info size={16} aria-hidden="true" />
             <span>
               Mode Petugas Sarpras: Anda dapat memantau seluruh pengajuan
               ruangan, daftar barang, dan status pengembalian. Verifikasi
               dokumen final dilakukan oleh Bagian Arsip atau Admin Utama.
             </span>
-          </div>
+            </div>
         </Alert>
       )}
 
@@ -672,117 +712,144 @@ export function AdminRoomLoansPage() {
       </section>
 
       {/* Tabs */}
-      <nav
-        className="admin-rl-tabs-list"
-        role="tablist"
-        aria-label="Kategori Peminjaman dan Arsip Ormawa"
+      <Tabs
+        value={activeTab}
+        onValueChange={(value) => setActiveTab(value as AdminLoanTab)}
+        className="admin-rl-tabs"
       >
-        {TAB_CONFIG.map((tab) => (
-          <button
-            key={tab.key}
-            type="button"
-            role="tab"
-            aria-selected={activeTab === tab.key}
-            className={`admin-rl-tab-btn ${
-              activeTab === tab.key ? 'admin-rl-tab-btn--active' : ''
-            }`}
-            onClick={() => setActiveTab(tab.key)}
-          >
-            {tab.key === 'archive' && <Archive size={14} aria-hidden="true" />}
-            <span>{tab.label}</span>
-            {tab.key !== 'mapping' && (
-              <span className="admin-rl-tab-count">{tabCounts[tab.key]}</span>
-            )}
-          </button>
-        ))}
-      </nav>
-
-      {activeTab === 'mapping' ? (
-        <Card>
-          <RoomMappingBoard />
-        </Card>
-      ) : (
-        <>
-          <div className="admin-rl-filter-bar">
-            <div className="admin-rl-search-box">
-              <label htmlFor="admin-rl-search" className="admin-rl-file-label">
-                Cari Kegiatan, Ormawa, PIC, Ruangan, atau Barang
-              </label>
-              <div
-                style={{
-                  position: 'relative',
-                  marginTop: 'var(--space-1)',
-                }}
-              >
-                <Search
-                  size={15}
-                  aria-hidden="true"
-                  style={{
-                    position: 'absolute',
-                    left: '12px',
-                    top: '50%',
-                    transform: 'translateY(-50%)',
-                    color: 'var(--color-ink-muted)',
-                  }}
-                />
-                <Input
-                  id="admin-rl-search"
-                  placeholder="Cari nama kegiatan, himpunan, ruangan, atau barang..."
-                  value={searchInput}
-                  onChange={(e) => setSearchInput(e.target.value)}
-                  style={{ paddingLeft: '36px' }}
-                />
-              </div>
-            </div>
-          </div>
-
-          {loansQuery.isLoading ? (
-            <Card>
-              <div className="admin-rl-panel-actions">
-                <Loader2
-                  size={18}
-                  className="admin-rl-spin"
-                  aria-hidden="true"
-                />
-                <span>Memuat antrean peminjaman &amp; arsip Ormawa...</span>
-              </div>
-            </Card>
-          ) : loansQuery.isError ? (
-            <Alert tone="danger">
-              {extractErrorMessage(
-                loansQuery.error,
-                'Gagal memuat data peminjaman & arsip Ormawa.',
+        <TabsList
+          className="admin-rl-tabs-list"
+          aria-label="Kategori Peminjaman dan Arsip Ormawa"
+        >
+          {TAB_CONFIG.map((tab) => (
+            <TabsTrigger
+              key={tab.key}
+              value={tab.key}
+              className="admin-rl-tab-btn"
+            >
+              {tab.key === 'archive' && (
+                <Archive size={14} aria-hidden="true" />
               )}
-            </Alert>
-          ) : filteredLoans.length === 0 ? (
-            <Card>
-              <div style={{ textAlign: 'center', padding: 'var(--space-6)' }}>
-                <FileCheck2
-                  size={28}
-                  style={{
-                    margin: '0 auto var(--space-2)',
-                    color: 'var(--color-ink-muted)',
-                  }}
-                  aria-hidden="true"
-                />
-                <p className="admin-rl-description">
-                  Tidak ada pengajuan pada tab ini.
-                </p>
+              <span>{tab.label}</span>
+              {tab.key !== 'mapping' && (
+                <span className="admin-rl-tab-count">{tabCounts[tab.key]}</span>
+              )}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+
+        <TabsContent value="mapping">
+          <Card>
+            <RoomMappingBoard />
+          </Card>
+        </TabsContent>
+
+        {TAB_CONFIG.filter((tab) => tab.key !== 'mapping').map((tab) => (
+          <TabsContent
+            key={tab.key}
+            value={tab.key}
+            className="admin-rl-tab-panel"
+          >
+            <div className="admin-rl-filter-bar">
+              <div className="admin-rl-search-box">
+                <Label
+                  htmlFor="admin-rl-search"
+                  className="admin-rl-file-label"
+                >
+                  Cari Kegiatan, Ormawa, PIC, Ruangan, atau Barang
+                </Label>
+                <div className="admin-rl-search-wrap">
+                  <Search
+                    size={15}
+                    aria-hidden="true"
+                    className="admin-rl-search-icon"
+                  />
+                  <Input
+                    id="admin-rl-search"
+                    className="admin-rl-search-input"
+                    placeholder="Cari nama kegiatan, himpunan, ruangan, atau barang..."
+                    value={searchInput}
+                    onChange={(e) => setSearchInput(e.target.value)}
+                  />
+                </div>
               </div>
-            </Card>
-          ) : (
-            <div className="admin-rl-queue-list">
-              {filteredLoans.map((loan) => (
-                <AdminLoanCard
-                  key={loan.id}
-                  loan={loan}
-                  canVerifyArchive={canVerifyArchive}
-                />
-              ))}
+
+              <div className="admin-rl-sort-box">
+                <Label htmlFor="admin-rl-sort" className="admin-rl-file-label">
+                  Urutkan
+                </Label>
+                <Select<SortOrder>
+                  items={SORT_ORDER_LABELS}
+                  value={sortOrder}
+                  onValueChange={(nextVal) => {
+                    if (nextVal) setSortOrder(nextVal);
+                  }}
+                >
+                  <SelectTrigger id="admin-rl-sort" aria-label="Urutkan daftar">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="newest">Terbaru</SelectItem>
+                    <SelectItem value="oldest">Terlama</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
-          )}
-        </>
-      )}
+
+            {loansQuery.isLoading ? (
+              <Card aria-label="Memuat antrean peminjaman dan arsip Ormawa">
+                <div className="admin-rl-skeleton-stack">
+                  <Skeleton className="admin-rl-skeleton-title" />
+                  <Skeleton className="admin-rl-skeleton-row" />
+                  <Skeleton className="admin-rl-skeleton-row" />
+                  <Skeleton className="admin-rl-skeleton-row" />
+                </div>
+              </Card>
+            ) : loansQuery.isError ? (
+              <Alert tone="danger" className="admin-rl-error-alert">
+                <span>
+                  {extractErrorMessage(
+                    loansQuery.error,
+                    'Gagal memuat data peminjaman & arsip Ormawa.',
+                  )}
+                </span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void loansQuery.refetch()}
+                >
+                  <RefreshCw size={13} aria-hidden="true" />
+                  <span>Coba Lagi</span>
+                </Button>
+              </Alert>
+            ) : filteredLoans.length === 0 ? (
+              <Card>
+                <div className="admin-rl-empty-state">
+                  <FileCheck2 size={28} aria-hidden="true" />
+                  <h3 className="admin-rl-empty-state__title">
+                    Tidak Ada Pengajuan
+                  </h3>
+                  <p className="admin-rl-empty-state__desc">
+                    Tidak ada pengajuan pada tab ini. Pilih tab lain atau ubah
+                    kata kunci pencarian.
+                  </p>
+                </div>
+              </Card>
+            ) : (
+              <div className="admin-rl-queue-list">
+                {filteredLoans.map((loan) => (
+                  <AdminLoanCard
+                    key={loan.id}
+                    loan={loan}
+                    canVerifyArchive={canVerifyArchive}
+                  />
+                ))}
+              </div>
+            )}
+          </TabsContent>
+        ))}
+      </Tabs>
     </div>
   );
 }

@@ -2,22 +2,27 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Archive,
   ArrowRight,
+  Calendar,
   CalendarClock,
   CheckCircle2,
+  Clock,
   FileText,
+  GraduationCap,
   Inbox,
   Loader2,
+  MapPin,
+  MessageSquareText,
   PlusCircle,
-  Repeat,
   RotateCcw,
-  UserCheck,
+  ShieldAlert,
+  StickyNote,
+  Users,
   XCircle,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
 import { ApiError } from '../../../shared/api/client';
-import { getTodayIsoDate } from '../../../shared/campus-map';
 import {
   Alert,
   Badge,
@@ -43,6 +48,7 @@ import {
 import { PjNotificationPanel } from '../components/PjNotificationPanel';
 import {
   formatIsoDateId,
+  formatIsoDateTimeId,
   getScheduleChangeStatusMeta,
 } from '../utils/scheduleSlotHelpers';
 
@@ -52,8 +58,11 @@ const ALL_FILTER_VALUE = '__all__';
 
 const STATUS_FILTER_OPTIONS = [
   { value: ALL_FILTER_VALUE, label: 'Semua Status' },
-  { value: 'approved', label: 'Aktif / Disetujui' },
+  { value: 'pending', label: 'Menunggu ACC' },
+  { value: 'approved', label: 'Disetujui' },
+  { value: 'rejected', label: 'Ditolak' },
   { value: 'cancelled', label: 'Dibatalkan' },
+  { value: 'expired', label: 'Kedaluwarsa' },
 ] as const;
 
 const STATUS_FILTER_LABELS: Record<string, string> = Object.fromEntries(
@@ -77,7 +86,6 @@ export function PjHistoryPage() {
   const [cancelTarget, setCancelTarget] = useState<ScheduleChangeItem | null>(
     null,
   );
-  const todayIso = getTodayIsoDate();
 
   const historyQuery = useQuery({
     queryKey: [...PJ_QUERY_KEYS.scheduleChanges, statusFilter, typeFilter],
@@ -91,28 +99,26 @@ export function PjHistoryPage() {
   const changes = useMemo(() => historyQuery.data ?? [], [historyQuery.data]);
 
   const kpiCounts = useMemo(() => {
+    let pending = 0;
     let approved = 0;
-    let permanent = 0;
-    let cancelled = 0;
+    let ended = 0;
     for (const item of changes) {
-      if (item.status === 'approved') approved += 1;
-      if (item.status === 'approved' && item.change_type === 'permanent') {
-        permanent += 1;
-      }
-      if (item.status === 'cancelled') cancelled += 1;
+      if (item.status === 'pending') pending += 1;
+      else if (item.status === 'approved') approved += 1;
+      else ended += 1;
     }
     return {
       total: changes.length,
+      pending,
       approved,
-      permanent,
-      cancelled,
+      ended,
     };
   }, [changes]);
 
   const cancelMutation = useMutation({
     mutationFn: (id: number) => cancelScheduleChange(id),
     onSuccess: () => {
-      toast.success('Pindah sementara berhasil dibatalkan dan slot dilepas.');
+      toast.success('Pengajuan perubahan jadwal berhasil dibatalkan dan slot dilepas.');
       setCancelTarget(null);
       void queryClient.invalidateQueries({
         queryKey: PJ_QUERY_KEYS.scheduleChanges,
@@ -120,12 +126,15 @@ export function PjHistoryPage() {
       void queryClient.invalidateQueries({
         queryKey: PJ_QUERY_KEYS.mySchedules,
       });
+      void queryClient.invalidateQueries({
+        queryKey: ['pj', 'room-availability'],
+      });
     },
     onError: (err) => {
       const msg =
         err instanceof ApiError
           ? err.message
-          : 'Gagal membatalkan perubahan jadwal.';
+          : 'Gagal membatalkan pengajuan perubahan jadwal.';
       toast.error(msg);
     },
   });
@@ -134,8 +143,8 @@ export function PjHistoryPage() {
     <div className="pj-page">
       <div className="pj-toolbar-row">
         <p className="pj-page-subtitle">
-          Pantau riwayat perpindahan jadwal permanen &amp; sementara yang
-          diterapkan untuk kelas Anda.
+          Pantau status pengajuan perpindahan jadwal permanen &amp; sementara yang
+          diajukan untuk kelas Anda.
         </p>
         <Link to="/pj/ruangan">
           <Button variant="primary" size="sm">
@@ -146,42 +155,42 @@ export function PjHistoryPage() {
       </div>
 
       {/* KPI Ringkas */}
-      <section className="pj-kpi-grid" aria-label="Ringkasan status perubahan">
+      <section className="pj-kpi-grid" aria-label="Ringkasan status pengajuan">
         <div className="pj-kpi-card pj-kpi-card--primary">
           <div className="pj-kpi-card__head">
-            <span className="pj-kpi-card__label">Total Ditampilkan</span>
+            <span className="pj-kpi-card__label">Total Pengajuan</span>
             <span className="pj-kpi-card__icon" aria-hidden="true">
               <FileText size={16} />
             </span>
           </div>
           <span className="pj-kpi-card__value">{kpiCounts.total}</span>
         </div>
+        <div className="pj-kpi-card pj-kpi-card--accent">
+          <div className="pj-kpi-card__head">
+            <span className="pj-kpi-card__label">Menunggu ACC</span>
+            <span className="pj-kpi-card__icon" aria-hidden="true">
+              <Clock size={16} />
+            </span>
+          </div>
+          <span className="pj-kpi-card__value">{kpiCounts.pending}</span>
+        </div>
         <div className="pj-kpi-card pj-kpi-card--success">
           <div className="pj-kpi-card__head">
-            <span className="pj-kpi-card__label">Aktif / Disetujui</span>
+            <span className="pj-kpi-card__label">Disetujui</span>
             <span className="pj-kpi-card__icon" aria-hidden="true">
               <CheckCircle2 size={16} />
             </span>
           </div>
           <span className="pj-kpi-card__value">{kpiCounts.approved}</span>
         </div>
-        <div className="pj-kpi-card pj-kpi-card--primary">
-          <div className="pj-kpi-card__head">
-            <span className="pj-kpi-card__label">Pindah Permanen</span>
-            <span className="pj-kpi-card__icon" aria-hidden="true">
-              <Repeat size={16} />
-            </span>
-          </div>
-          <span className="pj-kpi-card__value">{kpiCounts.permanent}</span>
-        </div>
         <div className="pj-kpi-card pj-kpi-card--muted">
           <div className="pj-kpi-card__head">
-            <span className="pj-kpi-card__label">Dibatalkan</span>
+            <span className="pj-kpi-card__label">Ditolak / Batal</span>
             <span className="pj-kpi-card__icon" aria-hidden="true">
               <Archive size={16} />
             </span>
           </div>
-          <span className="pj-kpi-card__value">{kpiCounts.cancelled}</span>
+          <span className="pj-kpi-card__value">{kpiCounts.ended}</span>
         </div>
       </section>
 
@@ -297,11 +306,7 @@ export function PjHistoryPage() {
         <div className="pj-history-list">
           {changes.map((item) => {
             const statusMeta = getScheduleChangeStatusMeta(item.status);
-            const canCancelTemporary =
-              item.status === 'pending' ||
-              (item.status === 'approved' &&
-                item.change_type === 'temporary' &&
-                (!item.target_date || item.target_date >= todayIso));
+            const canCancel = item.status === 'pending';
 
             return (
               <article
@@ -310,20 +315,44 @@ export function PjHistoryPage() {
                 data-testid={`pj-history-card-${item.id}`}
               >
                 <div className="pj-history-card__header">
-                  <div
-                    style={{
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 'var(--space-2)',
-                    }}
-                  >
+                  <div className="pj-history-card__identity">
+                    <div className="pj-history-card__title-row">
+                      <span className="pj-history-card__code pj-mono">
+                        {item.course?.code ?? '-'}
+                      </span>
+                      <h4 className="pj-history-card__title">
+                        {item.course?.name ?? '-'}
+                      </h4>
+                    </div>
+                    <div className="pj-history-card__meta-row">
+                      <span className="pj-history-card__meta-chip">
+                        <Users size={13} aria-hidden="true" />
+                        <span>Kelas {item.student_class?.name ?? '-'}</span>
+                      </span>
+                      <span className="pj-history-card__meta-sep" aria-hidden="true">
+                        •
+                      </span>
+                      <span className="pj-history-card__meta-chip">
+                        <GraduationCap size={13} aria-hidden="true" />
+                        <span>
+                          {item.lecturer?.name ?? '-'} (NIP:{' '}
+                          <span className="pj-mono">
+                            {item.lecturer?.nip ?? '-'}
+                          </span>
+                          )
+                        </span>
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="pj-history-card__right">
                     <div className="pj-history-card__badges">
                       <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
                       <Badge
                         tone={
                           item.change_type === 'permanent'
                             ? 'primary'
-                            : 'accent'
+                            : 'secondary'
                         }
                       >
                         {item.change_type === 'permanent'
@@ -345,64 +374,34 @@ export function PjHistoryPage() {
                         </Badge>
                       )}
                     </div>
-
-                    <h4 className="pj-history-card__title">
-                      <span className="pj-mono">
-                        {item.course?.code ?? '-'}
-                      </span>{' '}
-                      — {item.course?.name ?? '-'}
-                    </h4>
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 'var(--space-2)',
-                        flexWrap: 'wrap',
-                        fontSize: 'var(--text-body-sm-size)',
-                        color: 'var(--color-ink-secondary)',
-                      }}
-                    >
-                      <UserCheck size={14} aria-hidden="true" />
-                      <span>
-                        Kelas {item.student_class?.name ?? '-'} •{' '}
-                        {item.lecturer?.name ?? '-'} (NIP:{' '}
-                        <span className="pj-mono">
-                          {item.lecturer?.nip ?? '-'}
-                        </span>
-                        )
-                      </span>
-                    </div>
                   </div>
-
-                  {canCancelTemporary && (
-                    <Button
-                      variant="danger"
-                      size="sm"
-                      onClick={() => setCancelTarget(item)}
-                    >
-                      <XCircle size={14} aria-hidden="true" />
-                      <span>Batalkan Pindah</span>
-                    </Button>
-                  )}
                 </div>
 
                 {/* Slot Asal -> Slot Tujuan */}
                 <div className="pj-slot-compare">
                   <div className="pj-slot-compare__box">
                     <span className="pj-slot-compare__label">Jadwal Asal</span>
-                    <span className="pj-slot-compare__title">
-                      {item.original_slot?.day_name ?? '-'},{' '}
-                      <span className="pj-mono">
-                        {item.original_slot?.start_time ?? '-'}–
-                        {item.original_slot?.end_time ?? '-'}
+                    <div className="pj-slot-compare__row">
+                      <Clock size={14} aria-hidden="true" />
+                      <span className="pj-slot-compare__title">
+                        {item.original_slot?.day_name ?? '-'},{' '}
+                        <span className="pj-mono">
+                          {item.original_slot?.start_time ?? '-'}–
+                          {item.original_slot?.end_time ?? '-'}
+                        </span>
                       </span>
-                    </span>
-                    <span className="pj-slot-compare__meta">
-                      {item.original_slot?.room?.short_code ??
-                        item.original_slot?.room?.code ??
-                        '-'}{' '}
-                      • {item.original_slot?.room?.name ?? '-'}
-                    </span>
+                    </div>
+                    <div className="pj-slot-compare__row">
+                      <MapPin size={14} aria-hidden="true" />
+                      <span className="pj-slot-compare__meta">
+                        <strong className="pj-mono">
+                          {item.original_slot?.room?.short_code ??
+                            item.original_slot?.room?.code ??
+                            '-'}
+                        </strong>{' '}
+                        • {item.original_slot?.room?.name ?? '-'}
+                      </span>
+                    </div>
                   </div>
 
                   <div className="pj-slot-compare__arrow" aria-hidden="true">
@@ -413,76 +412,128 @@ export function PjHistoryPage() {
                     <span className="pj-slot-compare__label">
                       Jadwal Tujuan
                     </span>
-                    <span className="pj-slot-compare__title">
-                      {item.change_type === 'temporary' && item.target_date
-                        ? `${item.target_day_name}, ${formatIsoDateId(item.target_date)}`
-                        : `Setiap ${item.target_day_name}`}
-                      ,{' '}
-                      <span className="pj-mono">
-                        {item.target_start_time}–{item.target_end_time}
+                    <div className="pj-slot-compare__row">
+                      <Calendar size={14} aria-hidden="true" />
+                      <span className="pj-slot-compare__title">
+                        {item.change_type === 'temporary' && item.target_date
+                          ? `${item.target_day_name}, ${formatIsoDateId(item.target_date)}`
+                          : `Setiap ${item.target_day_name}`}
+                        ,{' '}
+                        <span className="pj-mono">
+                          {item.target_start_time}–{item.target_end_time}
+                        </span>
                       </span>
-                    </span>
-                    <span className="pj-slot-compare__meta">
-                      {item.target_room?.short_code ??
-                        item.target_room?.code ??
-                        '-'}{' '}
-                      • {item.target_room?.name ?? '-'}
-                    </span>
+                    </div>
+                    <div className="pj-slot-compare__row">
+                      <MapPin size={14} aria-hidden="true" />
+                      <span className="pj-slot-compare__meta">
+                        <strong className="pj-mono">
+                          {item.target_room?.short_code ??
+                            item.target_room?.code ??
+                            '-'}
+                        </strong>{' '}
+                        • {item.target_room?.name ?? '-'}
+                      </span>
+                    </div>
                   </div>
                 </div>
 
-                {/* Alasan & Catatan */}
-                <div
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 'var(--space-1)',
-                    fontSize: 'var(--text-body-sm-size)',
-                    color: 'var(--color-ink-secondary)',
-                  }}
-                >
-                  {item.reason && (
-                    <div>
-                      <strong style={{ color: 'var(--color-ink-primary)' }}>
-                        Alasan:
-                      </strong>{' '}
-                      {item.reason}
-                    </div>
-                  )}
-                  {item.notes && (
-                    <div>
-                      <strong style={{ color: 'var(--color-ink-primary)' }}>
-                        Catatan:
-                      </strong>{' '}
-                      {item.notes}
-                    </div>
-                  )}
-                  {item.change_type === 'permanent' &&
+                {/* Alasan, Catatan & Aksi */}
+                {(item.reason ||
+                  item.notes ||
+                  (item.change_type === 'permanent' &&
                     item.status === 'approved' &&
-                    item.effective_from && (
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 'var(--space-1)',
-                        }}
-                      >
-                        <CalendarClock size={14} aria-hidden="true" />
-                        <span>
-                          Berlaku efektif:{' '}
-                          {formatIsoDateId(item.effective_from)} s.d.{' '}
-                          {formatIsoDateId(item.effective_until)}
-                        </span>
+                    item.effective_from) ||
+                  canCancel) && (
+                  <div className="pj-history-card__footer">
+                    {(item.reason ||
+                      item.notes ||
+                      (item.change_type === 'permanent' &&
+                        item.status === 'approved' &&
+                        item.effective_from)) && (
+                      <div className="pj-history-card__notes">
+                        {item.reason && (
+                          <div className="pj-history-card__note-item">
+                            <MessageSquareText size={14} aria-hidden="true" />
+                            <span>
+                              <strong>Alasan:</strong> {item.reason}
+                            </span>
+                          </div>
+                        )}
+                        {item.notes && (
+                          <div className="pj-history-card__note-item">
+                            <StickyNote size={14} aria-hidden="true" />
+                            <span>
+                              <strong>Catatan:</strong> {item.notes}
+                            </span>
+                          </div>
+                        )}
+                        {item.change_type === 'permanent' &&
+                          item.status === 'approved' &&
+                          item.effective_from && (
+                            <div className="pj-history-card__note-item">
+                              <CalendarClock size={14} aria-hidden="true" />
+                              <span>
+                                <strong>Berlaku efektif:</strong>{' '}
+                                {formatIsoDateId(item.effective_from)} s.d.{' '}
+                                {formatIsoDateId(item.effective_until)}
+                              </span>
+                            </div>
+                          )}
                       </div>
                     )}
-                </div>
+
+                    {canCancel && (
+                      <div className="pj-history-card__actions">
+                        <Button
+                          variant="danger"
+                          size="sm"
+                          onClick={() => setCancelTarget(item)}
+                        >
+                          <XCircle size={14} aria-hidden="true" />
+                          <span>Batalkan Pengajuan</span>
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {item.status === 'pending' && item.expires_at && (
+                  <div
+                    className="pj-history-card__notice pj-history-card__notice--warning"
+                    role="status"
+                  >
+                    <Clock size={15} aria-hidden="true" />
+                    <span>
+                      Tenggat ACC hingga{' '}
+                      <strong>{formatIsoDateTimeId(item.expires_at)}</strong>{' '}
+                      (otomatis kedaluwarsa jika terlewat).
+                    </span>
+                  </div>
+                )}
+
+                {item.status === 'rejected' && item.rejection_reason && (
+                  <div
+                    className="pj-history-card__notice pj-history-card__notice--danger"
+                    role="status"
+                  >
+                    <ShieldAlert size={15} aria-hidden="true" />
+                    <span>Alasan penolakan: {item.rejection_reason}</span>
+                  </div>
+                )}
 
                 {item.is_from_archived_run && (
-                  <Alert tone="info">
-                    Perubahan ini berasal dari versi jadwal yang sudah
-                    diarsipkan karena ada pengesahan jadwal baru pada periode
-                    yang sama.
-                  </Alert>
+                  <div
+                    className="pj-history-card__notice pj-history-card__notice--info"
+                    role="status"
+                  >
+                    <Archive size={15} aria-hidden="true" />
+                    <span>
+                      Perubahan ini berasal dari versi jadwal yang sudah
+                      diarsipkan karena ada pengesahan jadwal baru pada periode
+                      yang sama.
+                    </span>
+                  </div>
                 )}
               </article>
             );
@@ -492,7 +543,7 @@ export function PjHistoryPage() {
 
       {/* Notifikasi Terbaru */}
       <PjNotificationPanel
-        title="Notifikasi Perubahan Jadwal"
+        title="Notifikasi Pengajuan & Jadwal"
         filterTypes={NOTIF_FILTER_TYPES}
       />
 
@@ -510,16 +561,20 @@ export function PjHistoryPage() {
           showCloseButton={!cancelMutation.isPending}
         >
           <DialogHeader>
-            <DialogTitle>Konfirmasi Pembatalan Pindah Sementara</DialogTitle>
+            <DialogTitle>Konfirmasi Pembatalan Pengajuan</DialogTitle>
             <DialogDescription>
-              Pembatalan akan langsung melepas penempatan ruangan tujuan pada
-              tanggal tersebut.
+              Pembatalan hanya dapat dilakukan selama pengajuan masih menunggu
+              persetujuan admin dan akan langsung melepas reservasi sementara slot
+              tujuan.
             </DialogDescription>
           </DialogHeader>
 
           {cancelTarget && (
             <Alert tone="warning">
-              Anda akan membatalkan pindah sementara{' '}
+              Anda akan membatalkan pengajuan{' '}
+              {cancelTarget.change_type === 'permanent'
+                ? 'pindah permanen'
+                : 'pindah sementara'}{' '}
               <strong>
                 {cancelTarget.course?.code} ({cancelTarget.course?.name})
               </strong>{' '}
@@ -558,7 +613,7 @@ export function PjHistoryPage() {
               {cancelMutation.isPending && (
                 <Loader2 size={15} className="pj-spin" aria-hidden="true" />
               )}
-              <span>Ya, Batalkan Pindah</span>
+              <span>Ya, Batalkan Pengajuan</span>
             </Button>
           </div>
         </DialogContent>

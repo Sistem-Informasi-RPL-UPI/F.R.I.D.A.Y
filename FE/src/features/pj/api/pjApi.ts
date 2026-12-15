@@ -584,6 +584,11 @@ export async function claimPjWithToken(token: string): Promise<void> {
 
 export interface ClaimedCourseSegment {
   id: number;
+  scheduleEntryId?: number | null;
+  mataKuliahId?: number | null;
+  courseCode?: string | null;
+  courseName?: string | null;
+  className?: string | null;
   segmenKe?: number;
   badgeLabel?: string | null;
   day: string;
@@ -645,7 +650,7 @@ export async function submitScheduleChange(
       schedule_entry_id: payload.schedule_entry_id,
       schedule_requirement_id: schedule.schedule_requirement_id,
       change_type: payload.change_type,
-      status: 'approved',
+      status: 'pending',
       target_date: payload.target_date ?? null,
       target_day_of_week:
         payload.change_type === 'permanent'
@@ -664,13 +669,10 @@ export async function submitScheduleChange(
       host_pj_status: 'not_required',
       host_pj_responded_at: null,
       host_pj_rejection_reason: null,
-      effective_from:
-        payload.change_type === 'permanent'
-          ? new Date().toISOString().slice(0, 10)
-          : null,
+      effective_from: null,
       effective_until: null,
       rejection_reason: null,
-      expires_at: null,
+      expires_at: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString(),
       midpoint_reminded_at: null,
       reviewed_at: null,
       created_at: new Date().toISOString(),

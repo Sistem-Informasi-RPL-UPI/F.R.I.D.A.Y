@@ -2,11 +2,13 @@ import clsx from 'clsx';
 import { Check, ClipboardList, CalendarDays } from 'lucide-react';
 import { Link } from 'react-router';
 import { Badge } from '../../../shared/ui';
+import type { RoomLoanStatus } from '../api/organisasiApi';
 
 export interface OrgWorkflowBannerProps {
   activePhase: 'booking' | 'tracking';
   bookingStep?: 1 | 2 | 3;
   pendingActionCount?: number;
+  currentLoanStatus?: RoomLoanStatus | null;
 }
 
 interface StageDef {
@@ -28,6 +30,7 @@ export function OrgWorkflowBanner({
   activePhase,
   bookingStep = 1,
   pendingActionCount = 0,
+  currentLoanStatus = null,
 }: OrgWorkflowBannerProps) {
   function getStageState(stageNum: number): 'done' | 'active' | 'upcoming' {
     if (activePhase === 'booking') {
@@ -44,9 +47,42 @@ export function OrgWorkflowBanner({
       return 'upcoming';
     }
 
+    if (currentLoanStatus === 'completed') {
+      return 'done';
+    }
+
+    if (currentLoanStatus === 'awaiting_item_return') {
+      if (stageNum <= 5) return 'done';
+      return 'active';
+    }
+
+    if (currentLoanStatus === 'pending_archive_verification') {
+      if (stageNum <= 4) return 'done';
+      if (stageNum === 5) return 'active';
+      return 'upcoming';
+    }
+
+    if (currentLoanStatus === 'cancelled' || currentLoanStatus === 'expired') {
+      if (stageNum <= 2) return 'done';
+      return 'upcoming';
+    }
+
     if (stageNum <= 2) return 'done';
     if (stageNum === 3 || stageNum === 4) return 'active';
     return 'upcoming';
+  }
+
+  function getTrackingTitle(): string {
+    switch (currentLoanStatus) {
+      case 'completed':
+        return 'Pengajuan Selesai & Tersimpan di Arsip Digital';
+      case 'awaiting_item_return':
+        return 'Selesaikan Ceklis Pengembalian Barang';
+      case 'pending_archive_verification':
+        return 'Menunggu Verifikasi Dokumen oleh Bagian Arsip';
+      default:
+        return 'Lanjutkan Proses Dokumen Manual hingga Arsip';
+    }
   }
 
   return (
@@ -62,7 +98,7 @@ export function OrgWorkflowBanner({
           <h2 className="org-workflow-banner__title">
             {activePhase === 'booking'
               ? 'Satu Alur Pengajuan Ruangan & Barang'
-              : 'Lanjutkan Proses Dokumen Manual hingga Arsip'}
+              : getTrackingTitle()}
           </h2>
         </div>
 

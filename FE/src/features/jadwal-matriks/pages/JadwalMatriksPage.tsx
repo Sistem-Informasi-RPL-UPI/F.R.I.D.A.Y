@@ -1,5 +1,23 @@
-import { Calendar, Moon, Sparkles } from 'lucide-react';
-import { useEffect, useMemo, useState, type DragEvent } from 'react';
+import {
+  AlertCircle,
+  BookOpen,
+  Calendar,
+  CheckCircle2,
+  ChevronDown,
+  Clock,
+  Download,
+  FileCode2,
+  FileSpreadsheet,
+  Info,
+  Moon,
+  MoreVertical,
+  RotateCcw,
+  SlidersHorizontal,
+  Sparkles,
+  X,
+} from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+
 import { useSearchParams } from 'react-router';
 import {
   ALL_DAYS,
@@ -22,6 +40,7 @@ import {
   KBK_ONLINE_ROOMS,
   KBK_POS_END,
   KBK_POS_START,
+  matchesProdiFilter,
   triggerBlobDownload,
   useJadwalStore,
   type ActiveDosenMode,
@@ -29,17 +48,28 @@ import {
   type DayName,
   type JadwalSegmen,
   type MataKuliah,
+  type RoomLoanOverlay,
+  type TemporaryScheduleOverlay,
 } from '../../../shared/jadwal';
-import {
-  Alert,
-  Badge,
-  Button,
-  Card,
-  FormField,
-  Input,
-} from '../../../shared/ui';
+import { Badge, Button, Card, FormField, Input } from '../../../shared/ui';
 
-type BuildingFilter = 'ALL' | 'Gedung B' | 'Gedung E' | 'Smart Class & Lab';
+function getLecturerInitials(name: string): string {
+  const cleaned = name
+    .replace(/^(Dr\.|Drs\.|Prof\.|Ir\.|H\.|Hj\.)\s*/gi, '')
+    .replace(/,.*$/, '')
+    .trim();
+  const parts = cleaned.split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'DS';
+  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
+  return `${parts[0]![0] ?? ''}${parts[1]![0] ?? ''}`.toUpperCase();
+}
+
+type BuildingFilter =
+  'ALL' | 'Gedung B' | 'Gedung E' | 'Smart Class & Lab' | 'Ruang Peminjaman';
+
+type MatrixOverlayItem =
+  | { kind: 'temp'; data: TemporaryScheduleOverlay }
+  | { kind: 'loan'; data: RoomLoanOverlay };
 
 interface PendingSplitConfirmation {
   course: MataKuliah;
@@ -59,6 +89,8 @@ export function JadwalMatriksPage() {
     dosenList,
     readyCourses,
     parkedCourses,
+    temporaryChanges,
+    roomLoans,
     pengaturanWaktu,
     strictConflictValidation,
     dedicatedLabRouting,
@@ -74,7 +106,15 @@ export function JadwalMatriksPage() {
     swapCourses,
     undoLastScheduleAction,
     generateSchedule,
+    refreshFromBackend,
   } = useJadwalStore();
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void refreshFromBackend();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [refreshFromBackend]);
 
   const paramDay = useMemo<'ALL' | DayName>(() => {
     const param = (searchParams.get('hari') ?? '').toUpperCase();
@@ -86,7 +126,8 @@ export function JadwalMatriksPage() {
     if (
       param === 'Gedung B' ||
       param === 'Gedung E' ||
-      param === 'Smart Class & Lab'
+      param === 'Smart Class & Lab' ||
+      param === 'Ruang Peminjaman'
     ) {
       return param;
     }
@@ -127,7 +168,36 @@ export function JadwalMatriksPage() {
   );
   const setDetailCourse = (mk: MataKuliah | null) =>
     setDetailCourseId(mk ? mk.id : null);
+  const [prodiFilter, setProdiFilter] = useState<string>('ALL');
+  const [detailOverlay, setDetailOverlay] =
+    useState<TemporaryScheduleOverlay | null>(null);
   const [matrixMessage, setMatrixMessage] = useState<string | null>(null);
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [showFilterOptions, setShowFilterOptions] = useState(false);
+  const exportMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!exportMenuOpen) return;
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        exportMenuRef.current &&
+        !exportMenuRef.current.contains(event.target as Node)
+      ) {
+        setExportMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setExportMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [exportMenuOpen]);
 
   // Quick placement inside detail modal (also enables keyboard/button placement)
   const [quickDay, setQuickDay] = useState<DayName>('SENIN');
@@ -170,16 +240,27 @@ export function JadwalMatriksPage() {
 
   const filteredParked = useMemo(() => {
     const q = parkSearch.trim().toLowerCase();
-    if (!q) return parkedCourses;
-    return parkedCourses.filter(
-      (c) =>
+    return parkedCourses.filter((c) => {
+      if (!matchesProdiFilter(c.prodi, prodiFilter)) return false;
+      if (!q) return true;
+      return (
         c.kode.toLowerCase().includes(q) ||
         c.nama.toLowerCase().includes(q) ||
         c.prodi.toLowerCase().includes(q) ||
         c.kelas.toLowerCase().includes(q) ||
-        (c.dosen1?.display.toLowerCase().includes(q) ?? false),
-    );
-  }, [parkSearch, parkedCourses]);
+        (c.dosen1?.display.toLowerCase().includes(q) ?? false)
+      );
+    });
+  }, [parkSearch, parkedCourses, prodiFilter]);
+
+  const prodiScheduledCount = useMemo(
+    () =>
+      readyCourses.filter(
+        (c) =>
+          c.segments.length > 0 && matchesProdiFilter(c.prodi, prodiFilter),
+      ).length,
+    [prodiFilter, readyCourses],
+  );
 
   const normalizedMatrixQuery = matrixSearch.trim().toLowerCase();
 
@@ -187,6 +268,7 @@ export function JadwalMatriksPage() {
     if (!normalizedMatrixQuery) return [];
     return readyCourses.filter((c) => {
       if (c.segments.length === 0) return false;
+      if (!matchesProdiFilter(c.prodi, prodiFilter)) return false;
       const semKelas = formatSemesterKelas(c.semester, c.kelas).toLowerCase();
       const haystack = [
         c.kode,
@@ -203,7 +285,7 @@ export function JadwalMatriksPage() {
         .toLowerCase();
       return haystack.includes(normalizedMatrixQuery);
     });
-  }, [normalizedMatrixQuery, readyCourses]);
+  }, [normalizedMatrixQuery, prodiFilter, readyCourses]);
 
   const matrixMatchedIds = useMemo(
     () => new Set(matrixMatchedCourses.map((c) => c.id)),
@@ -268,6 +350,63 @@ export function JadwalMatriksPage() {
     }
     return map;
   }, [pengaturanWaktu, readyCourses]);
+
+  const tempOccupancy = useMemo(() => {
+    const now = new Date();
+    const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const map = new Map<
+      string,
+      {
+        startItems: MatrixOverlayItem[];
+        maxSpanLen: number;
+        coveredByStart: boolean;
+      }
+    >();
+    const allOverlays: MatrixOverlayItem[] = [
+      ...temporaryChanges
+        .filter((tc) => !tc.targetDate || tc.targetDate >= todayIso)
+        .map((tc): MatrixOverlayItem => ({
+          kind: 'temp',
+          data: tc,
+        })),
+      ...roomLoans
+        .filter((loan) => !loan.bookingDate || loan.bookingDate >= todayIso)
+        .map((loan): MatrixOverlayItem => ({
+          kind: 'loan',
+          data: loan,
+        })),
+    ];
+    for (const item of allOverlays) {
+      const { day, room, pos, len, includeBreak } = item.data;
+      const span = getSegmentVisualSpan(
+        day,
+        pos,
+        len,
+        Boolean(includeBreak),
+        pengaturanWaktu,
+      );
+      span.occupiedSlots.forEach((slotRow, idx) => {
+        const posKey = slotRow.isBreak ? 'BREAK' : String(slotRow.pos);
+        const key = `${day}|${room}|${posKey}`;
+        const existing = map.get(key) ?? {
+          startItems: [],
+          maxSpanLen: 1,
+          coveredByStart: false,
+        };
+        if (idx === 0) {
+          existing.startItems.push(item);
+          existing.maxSpanLen = Math.max(
+            existing.maxSpanLen,
+            span.occupiedSlots.length,
+          );
+        } else {
+          existing.coveredByStart = true;
+        }
+        map.set(key, existing);
+      });
+    }
+    return map;
+  }, [pengaturanWaktu, roomLoans, temporaryChanges]);
 
   function handleDragStart(e: DragEvent, courseId: number) {
     setDraggedCourseId(courseId);
@@ -567,6 +706,39 @@ export function JadwalMatriksPage() {
     segment: JadwalSegmen;
     isStart: boolean;
   }) {
+    const timeRangeLabel = getSegmentTimeRange(
+      occ.segment.day,
+      occ.segment.pos,
+      occ.segment.len,
+      pengaturanWaktu,
+      Boolean(occ.segment.includeBreak),
+    ).label;
+    const dosen1Label =
+      occ.course.dosen1?.nama ??
+      occ.course.dosen1?.display ??
+      occ.course.kodeDosen1 ??
+      '-';
+    const dosen2Label = occ.course.dosen2
+      ? occ.course.dosen2.nama || occ.course.dosen2.display
+      : null;
+    const activeDosenSuffix =
+      occ.course.kodeDosen2 &&
+      occ.course.activeDosenMode &&
+      occ.course.activeDosenMode !== 'both'
+        ? ` • ${
+            occ.course.activeDosenMode === 'dosen1'
+              ? occ.course.kodeDosen1
+              : occ.course.kodeDosen2
+          }`
+        : '';
+
+    const matchesProdi = matchesProdiFilter(occ.course.prodi, prodiFilter);
+    const isHighlighted =
+      highlightedCourseId === occ.course.id ||
+      (normalizedMatrixQuery && matrixMatchedIds.has(occ.course.id));
+    const isDimmed =
+      !matchesProdi || (Boolean(normalizedMatrixQuery) && !isHighlighted);
+
     return (
       <div
         draggable
@@ -574,25 +746,30 @@ export function JadwalMatriksPage() {
         onDragEnd={handleDragEnd}
         onClick={() => openCourseDetailModal(occ.course)}
         className={`ds-course-card ${getProdiCardClass(occ.course.prodi)} ${
-          highlightedCourseId === occ.course.id ||
-          (normalizedMatrixQuery && matrixMatchedIds.has(occ.course.id))
+          isHighlighted
             ? 'ds-course-card--highlight'
-            : normalizedMatrixQuery
+            : isDimmed
               ? 'ds-course-card--dimmed'
               : ''
         }`}
         style={{
           height: '100%',
-          minHeight: `${occ.segment.len * 58 - 5}px`,
+          minHeight: `${occ.segment.len * 58 - 8}px`,
         }}
       >
-        <div className="ds-course-card__header">
-          {occ.course.kode} •{' '}
-          {formatSemesterKelas(occ.course.semester, occ.course.kelas)} (
-          {occ.segment.len} SKS)
-          {occ.segment.badgeLabel ? ` ${occ.segment.badgeLabel} Terpisah` : ''}
-          {occ.segment.includeBreak ? ' • Tabrak Istirahat' : ''}
+        <div className="ds-course-card__top-row">
+          <span className="ds-course-card__icon-circle" aria-hidden="true">
+            <BookOpen size={12} strokeWidth={2.2} />
+          </span>
+          <span className="ds-course-card__prodi-tag">{occ.course.prodi}</span>
+          <MoreVertical
+            size={13}
+            strokeWidth={2}
+            className="ds-course-card__more-icon"
+            aria-hidden="true"
+          />
         </div>
+
         <div
           className="ds-course-card__title"
           style={{
@@ -601,31 +778,229 @@ export function JadwalMatriksPage() {
         >
           {occ.course.nama}
         </div>
-        <div
-          className="ds-course-card__lecturer"
-          style={{
-            WebkitLineClamp: occ.segment.len >= 3 ? 3 : 2,
-          }}
-        >
-          {occ.course.dosen1?.nama ??
-            occ.course.dosen1?.display ??
-            occ.course.kodeDosen1 ??
-            '-'}
-          {occ.course.dosen2
-            ? ` / ${occ.course.dosen2.nama || occ.course.dosen2.display}`
-            : ''}
-          {occ.course.kodeDosen2 &&
-          occ.course.activeDosenMode &&
-          occ.course.activeDosenMode !== 'both'
-            ? ` • Jadwal: ${
-                occ.course.activeDosenMode === 'dosen1'
-                  ? occ.course.kodeDosen1
-                  : occ.course.kodeDosen2
-              }`
-            : ''}
+
+        <div className="ds-course-card__meta">
+          {occ.course.kode} •{' '}
+          {formatSemesterKelas(occ.course.semester, occ.course.kelas)} (
+          {occ.segment.len} SKS)
+        </div>
+
+        <div className="ds-course-card__time">
+          <Clock
+            size={11}
+            strokeWidth={2}
+            className="ds-course-card__time-icon"
+            aria-hidden="true"
+          />
+          <span>{timeRangeLabel}</span>
+        </div>
+
+        {(occ.segment.badgeLabel || occ.segment.includeBreak) && (
+          <div className="ds-course-card__flags">
+            {occ.segment.badgeLabel && (
+              <span className="ds-course-card__flag">
+                {occ.segment.badgeLabel} Terpisah
+              </span>
+            )}
+            {occ.segment.includeBreak && (
+              <span className="ds-course-card__flag ds-course-card__flag--warn">
+                Tabrak Istirahat
+              </span>
+            )}
+          </div>
+        )}
+
+        <div className="ds-course-card__footer">
+          <div className="ds-course-card__avatars" aria-hidden="true">
+            <span className="ds-course-card__avatar ds-course-card__avatar--1">
+              {getLecturerInitials(dosen1Label)}
+            </span>
+            {dosen2Label && (
+              <span className="ds-course-card__avatar ds-course-card__avatar--2">
+                {getLecturerInitials(dosen2Label)}
+              </span>
+            )}
+          </div>
+          <span className="ds-course-card__lecturer">
+            {dosen1Label}
+            {dosen2Label ? ` / ${dosen2Label}` : ''}
+            {activeDosenSuffix}
+          </span>
         </div>
       </div>
     );
+  }
+
+  function renderTempMoveCards(items: MatrixOverlayItem[]) {
+    return items.map((entry) => {
+      if (entry.kind === 'loan') {
+        const loan = entry.data;
+        const isLoanApproved =
+          loan.status === 'completed' || loan.status === 'awaiting_item_return';
+        const isPending = !isLoanApproved;
+        const shortBadge = isPending ? 'Menunggu ACC' : 'Acara Ormawa';
+        const overlayDetail: TemporaryScheduleOverlay = {
+          id: loan.loanId,
+          day: loan.day,
+          room: loan.room,
+          pos: loan.pos,
+          len: loan.len,
+          includeBreak: loan.includeBreak,
+          targetDate: loan.bookingDate,
+          courseCode: 'ORMAWA',
+          courseName: loan.eventName,
+          prodi: 'ORMAWA',
+          semester: '',
+          kelas: '',
+          lecturerName: loan.picName,
+          requesterName: loan.organizationName,
+          timeDisplay: loan.timeDisplay,
+          roomKode: loan.roomKode,
+          reason: null,
+          bookingKind: isPending ? 'org_pending' : 'org_approved',
+          bookedBy: loan.organizationName,
+          statusLabel: isPending ? 'Menunggu ACC Ormawa' : 'Acara Ormawa',
+          eventName: loan.eventName,
+        };
+
+        return (
+          <div
+            key={`loan-${loan.id}`}
+            role="button"
+            tabIndex={0}
+            data-testid={`room-loan-card-${loan.loanId}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              setDetailOverlay(overlayDetail);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                e.stopPropagation();
+                setDetailOverlay(overlayDetail);
+              }
+            }}
+            className={`ds-course-card ds-temp-move-card ${isPending ? 'ds-temp-move-card--pending' : 'ds-temp-move-card--org'}`}
+            title={`${shortBadge} (${loan.bookingDate} • ${loan.timeDisplay}) • ${loan.eventName} • ${loan.organizationName} (Klik untuk detail)`}
+          >
+            <div
+              className={`ds-temp-move-card__badge ${isPending ? 'ds-temp-move-card__badge--pending' : 'ds-temp-move-card__badge--org'}`}
+            >
+              {isPending ? (
+                <AlertCircle
+                  size={11}
+                  strokeWidth={2.5}
+                  style={{ flexShrink: 0 }}
+                  aria-hidden="true"
+                />
+              ) : null}
+              <span className="ds-temp-move-card__badge-text">
+                {shortBadge}
+              </span>
+            </div>
+            <div className="ds-course-card__header">
+              {loan.organizationName}
+            </div>
+            <div className="ds-course-card__title">{loan.eventName}</div>
+            <div className="ds-course-card__lecturer">
+              {isPending
+                ? `Booking: ${loan.organizationName}`
+                : loan.bookingDate || loan.timeDisplay}
+            </div>
+          </div>
+        );
+      }
+
+      const item = entry.data;
+      const kind = item.bookingKind ?? 'temporary_approved';
+      const isPending =
+        kind === 'pj_pending' ||
+        kind === 'pj_permanent_pending' ||
+        kind === 'org_pending';
+      const isOrg = kind === 'org_pending' || kind === 'org_approved';
+      const bookerLabel = item.bookedBy ?? item.requesterName;
+
+      const shortBadge =
+        kind === 'pj_permanent_pending'
+          ? 'Menunggu ACC'
+          : kind === 'pj_pending'
+            ? 'Menunggu ACC'
+            : kind === 'org_pending'
+              ? 'Menunggu ACC'
+              : kind === 'org_approved'
+                ? 'Acara Ormawa'
+                : 'Pindah Sementara';
+
+      const cardVariantClass = isPending
+        ? 'ds-temp-move-card--pending'
+        : isOrg
+          ? 'ds-temp-move-card--org'
+          : '';
+      const badgeVariantClass = isPending
+        ? 'ds-temp-move-card__badge--pending'
+        : isOrg
+          ? 'ds-temp-move-card__badge--org'
+          : '';
+
+      return (
+        <div
+          key={`temp-${kind}-${item.id}`}
+          role="button"
+          tabIndex={0}
+          onClick={(e) => {
+            e.stopPropagation();
+            setDetailOverlay(item);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              e.stopPropagation();
+              setDetailOverlay(item);
+            }
+          }}
+          className={`ds-course-card ds-temp-move-card ${cardVariantClass}`.trim()}
+          title={`${shortBadge}${item.targetDate ? ` (${item.targetDate})` : ''} • ${item.eventName ?? item.courseName} • ${isPending ? `Sedang dibooking oleh ${bookerLabel}` : bookerLabel} (Klik untuk detail)`}
+        >
+          <div
+            className={`ds-temp-move-card__badge ${badgeVariantClass}`.trim()}
+          >
+            {isPending ? (
+              <AlertCircle
+                size={11}
+                strokeWidth={2.5}
+                style={{ flexShrink: 0 }}
+                aria-hidden="true"
+              />
+            ) : null}
+            <span className="ds-temp-move-card__badge-text">{shortBadge}</span>
+          </div>
+          {isOrg ? (
+            <>
+              <div className="ds-course-card__header">{item.requesterName}</div>
+              <div className="ds-course-card__title">
+                {item.eventName ?? item.courseName}
+              </div>
+              <div className="ds-course-card__lecturer">
+                {item.targetDate || item.timeDisplay}
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="ds-course-card__header">
+                {item.courseCode} •{' '}
+                {formatSemesterKelas(item.semester, item.kelas)}
+              </div>
+              <div className="ds-course-card__title">{item.courseName}</div>
+              <div className="ds-course-card__lecturer">
+                {isPending
+                  ? `Booking: ${item.requesterName}`
+                  : item.targetDate || item.requesterName}
+              </div>
+            </>
+          )}
+        </div>
+      );
+    });
   }
 
   function handleDropToPark(e: DragEvent) {
@@ -939,107 +1314,282 @@ export function JadwalMatriksPage() {
   }, [detailCourse, pengaturanWaktu, rooms, slotOccupancy, validatePlacement]);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-      <header
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: '1rem',
-        }}
-      >
-        <div>
-          <Badge tone="primary">Penjadwalan • 6.5, 6.6 &amp; 6.9</Badge>
-          <h4 style={{ marginTop: '0.35rem', marginBottom: '0.25rem' }}>
-            Matriks Mind Mapping (37 Ruangan)
-          </h4>
-          <p style={{ color: 'var(--color-ink-secondary)', margin: 0 }}>
-            Drag &amp; drop ke slot kosong, swap antar kartu, parkir, undo
-            (Ctrl+Z), pemecahan di jam istirahat, dan ekspor offline.
-          </p>
+    <div className="mx-page">
+      <header className="mx-card mx-header-card">
+        <div className="mx-header-card__top">
+          <div className="mx-header-card__info">
+            <span className="mx-eyebrow-pill">
+              Penjadwalan • 6.5, 6.6 &amp; 6.9
+            </span>
+            <h4 className="mx-header-card__title">
+              Matriks Mind Mapping (48 Ruangan)
+            </h4>
+            <p className="mx-header-card__desc">
+              Drag &amp; drop ke slot kosong, swap antar kartu, parkir, undo
+              (Ctrl+Z), pemecahan di jam istirahat, dan ekspor offline.
+            </p>
+          </div>
+
+          <div className="mx-header-card__primary-actions">
+            <button
+              type="button"
+              className="mx-btn mx-btn--outline"
+              onClick={undoLastScheduleAction}
+              disabled={!canUndo}
+            >
+              <RotateCcw size={14} strokeWidth={2} aria-hidden="true" />
+              <span>Undo (Ctrl+Z)</span>
+            </button>
+
+            <button
+              type="button"
+              className="mx-chip-btn mx-chip-btn--kbk"
+              onClick={() =>
+                document
+                  .getElementById('kbk-malam-section')
+                  ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+              }
+            >
+              <Moon size={14} strokeWidth={2} aria-hidden="true" />
+              <span>KBK Malam ({kbkScheduledCount})</span>
+            </button>
+
+            {/* FR-E1..FR-E3: Dropdown Ekspor Ringkas */}
+            <div className="mx-export-dropdown" ref={exportMenuRef}>
+              <button
+                type="button"
+                className={`mx-btn mx-btn--outline ${
+                  exportMenuOpen ? 'mx-btn--active' : ''
+                }`}
+                aria-haspopup="menu"
+                aria-expanded={exportMenuOpen}
+                onClick={() => setExportMenuOpen((prev) => !prev)}
+              >
+                <Download size={14} strokeWidth={2} aria-hidden="true" />
+                <span>Ekspor</span>
+                <ChevronDown size={14} strokeWidth={2} aria-hidden="true" />
+              </button>
+
+              {exportMenuOpen && (
+                <div
+                  className="mx-export-menu"
+                  role="menu"
+                  aria-label="Pilihan format ekspor matriks"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="mx-export-menu__item"
+                    onClick={() => {
+                      handleExportXlsx();
+                      setExportMenuOpen(false);
+                    }}
+                  >
+                    <FileSpreadsheet
+                      size={15}
+                      strokeWidth={2}
+                      aria-hidden="true"
+                    />
+                    <span>Excel (.xlsx)</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="mx-export-menu__item"
+                    onClick={() => {
+                      handleExportCsv();
+                      setExportMenuOpen(false);
+                    }}
+                  >
+                    <Download size={15} strokeWidth={2} aria-hidden="true" />
+                    <span>CSV (.csv)</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="mx-export-menu__item"
+                    onClick={() => {
+                      exportMatrixImage(
+                        'png',
+                        visibleRooms,
+                        visibleDays,
+                        readyCourses,
+                        pengaturanWaktu,
+                      );
+                      setExportMenuOpen(false);
+                    }}
+                  >
+                    <Download size={15} strokeWidth={2} aria-hidden="true" />
+                    <span>Gambar PNG HD</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="mx-export-menu__item"
+                    onClick={() => {
+                      exportMatrixImage(
+                        'jpeg',
+                        visibleRooms,
+                        visibleDays,
+                        readyCourses,
+                        pengaturanWaktu,
+                      );
+                      setExportMenuOpen(false);
+                    }}
+                  >
+                    <Download size={15} strokeWidth={2} aria-hidden="true" />
+                    <span>Gambar JPG HD</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="mx-export-menu__item"
+                    onClick={() => {
+                      handleExportOfflineHtml();
+                      setExportMenuOpen(false);
+                    }}
+                  >
+                    <FileCode2 size={15} strokeWidth={2} aria-hidden="true" />
+                    <span>HTML Offline</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              className="mx-btn mx-btn--primary"
+              onClick={() => {
+                const audit = generateSchedule();
+                setMatrixMessage(
+                  `Generate jadwal selesai: ${audit.scheduled_count} MK terjadwal otomatis di Ruang 1–22, ${audit.parked_count} MK diparkir, ${audit.conflicts_count} bentrok.`,
+                );
+              }}
+              disabled={readyCourses.length === 0}
+            >
+              <Sparkles size={15} strokeWidth={2} aria-hidden="true" />
+              <span>Generate Jadwal Otomatis</span>
+            </button>
+          </div>
         </div>
 
-        {/* FR-E1..FR-E3: Tombol Generate & Ekspor */}
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
-          <Button
-            size="sm"
-            variant="primary"
-            onClick={() => {
-              const audit = generateSchedule();
-              setMatrixMessage(
-                `Generate jadwal selesai: ${audit.scheduled_count} MK terjadwal otomatis di Ruang 1–22, ${audit.parked_count} MK diparkir, ${audit.conflicts_count} bentrok.`,
-              );
-            }}
-            disabled={readyCourses.length === 0}
-          >
-            <Sparkles size={15} strokeWidth={2} aria-hidden="true" /> Generate
-            Jadwal Otomatis
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={undoLastScheduleAction}
-            disabled={!canUndo}
-          >
-            ↶ Undo (Ctrl+Z)
-          </Button>
-          <Button size="sm" variant="secondary" onClick={handleExportXlsx}>
-            Ekspor Excel (.xlsx)
-          </Button>
-          <Button size="sm" variant="outline" onClick={handleExportCsv}>
-            Ekspor CSV
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() =>
-              exportMatrixImage(
-                'png',
-                visibleRooms,
-                visibleDays,
-                readyCourses,
-                pengaturanWaktu,
-              )
-            }
-          >
-            Ekspor PNG HD
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() =>
-              exportMatrixImage(
-                'jpeg',
-                visibleRooms,
-                visibleDays,
-                readyCourses,
-                pengaturanWaktu,
-              )
-            }
-          >
-            Ekspor JPG HD
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
+        {/* FR-E1..FR-E3: Bar Ekspor & Akses KBK */}
+        <div className="mx-header-card__toolbar">
+          <div className="mx-export-group">
+            <span className="mx-export-group__label">
+              <Download size={13} strokeWidth={2.2} aria-hidden="true" />
+              <span>Ekspor:</span>
+            </span>
+
+            <button
+              type="button"
+              className="mx-chip-btn mx-chip-btn--soft"
+              onClick={handleExportXlsx}
+            >
+              <FileSpreadsheet size={14} strokeWidth={2} aria-hidden="true" />
+              <span>Excel (.xlsx)</span>
+            </button>
+
+            <button
+              type="button"
+              className="mx-chip-btn"
+              onClick={handleExportCsv}
+            >
+              <span>CSV</span>
+            </button>
+
+            <button
+              type="button"
+              className="mx-chip-btn"
+              onClick={() =>
+                exportMatrixImage(
+                  'png',
+                  visibleRooms,
+                  visibleDays,
+                  readyCourses,
+                  pengaturanWaktu,
+                )
+              }
+            >
+              <span>PNG HD</span>
+            </button>
+
+            <button
+              type="button"
+              className="mx-chip-btn"
+              onClick={() =>
+                exportMatrixImage(
+                  'jpeg',
+                  visibleRooms,
+                  visibleDays,
+                  readyCourses,
+                  pengaturanWaktu,
+                )
+              }
+            >
+              <span>JPG HD</span>
+            </button>
+
+            <button
+              type="button"
+              className="mx-chip-btn"
+              onClick={handleExportOfflineHtml}
+            >
+              <FileCode2 size={14} strokeWidth={2} aria-hidden="true" />
+              <span>HTML Offline</span>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            className="mx-chip-btn mx-chip-btn--kbk"
             onClick={() =>
               document
                 .getElementById('kbk-malam-section')
                 ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
             }
           >
-            <Moon size={14} strokeWidth={2} aria-hidden="true" /> KBK Malam
-            Online ({kbkScheduledCount})
-          </Button>
-          <Button size="sm" variant="accent" onClick={handleExportOfflineHtml}>
-            Ekspor HTML Offline
-          </Button>
+            <Moon size={14} strokeWidth={2} aria-hidden="true" />
+            <span>KBK Malam Online ({kbkScheduledCount})</span>
+          </button>
         </div>
       </header>
 
-      {matrixMessage && <Alert tone="success">{matrixMessage}</Alert>}
-      {lastUndoMessage && <Alert tone="info">{lastUndoMessage}</Alert>}
+      {matrixMessage && (
+        <div
+          className="mx-status-strip mx-status-strip--success"
+          role="status"
+          aria-live="polite"
+        >
+          <span
+            className="mx-status-strip__icon mx-status-strip__icon--success"
+            aria-hidden="true"
+          >
+            <CheckCircle2 size={14} strokeWidth={2.4} />
+          </span>
+          <span className="mx-status-strip__text">{matrixMessage}</span>
+          <button
+            type="button"
+            className="mx-status-strip__close"
+            aria-label="Tutup notifikasi"
+            onClick={() => setMatrixMessage(null)}
+          >
+            <X size={14} strokeWidth={2.2} aria-hidden="true" />
+          </button>
+        </div>
+      )}
+      {lastUndoMessage && (
+        <div className="mx-status-strip" role="status" aria-live="polite">
+          <span className="mx-status-strip__icon" aria-hidden="true">
+            <Info size={14} strokeWidth={2.2} />
+          </span>
+          <span className="mx-status-strip__text">{lastUndoMessage}</span>
+        </div>
+      )}
 
       {/* FR-X4: Panel Parkir di Atas Matriks */}
       <Card
@@ -1211,10 +1761,11 @@ export function JadwalMatriksPage() {
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
             {(
               [
-                ['ALL', 'Semua 37'],
+                ['ALL', 'Semua 48'],
                 ['Gedung B', 'Gedung B (1–18)'],
                 ['Gedung E', 'Gedung E (19–22)'],
                 ['Smart Class & Lab', 'Smart Class & Lab (23–37)'],
+                ['Ruang Peminjaman', 'Ruang Peminjaman (38–48)'],
               ] as const
             ).map(([val, label]) => (
               <Button
@@ -1228,50 +1779,74 @@ export function JadwalMatriksPage() {
             ))}
           </div>
 
-          <div
-            style={{
-              display: 'flex',
-              flexWrap: 'wrap',
-              gap: '1rem',
-              alignItems: 'center',
-            }}
+          <button
+            type="button"
+            className={`mx-filter-options-toggle ${
+              showFilterOptions ? 'mx-filter-options-toggle--open' : ''
+            }`}
+            aria-expanded={showFilterOptions}
+            onClick={() => setShowFilterOptions((prev) => !prev)}
           >
-            <label
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.45rem',
-                fontSize: 'var(--text-body-sm-size)',
-                fontWeight: 600,
-                cursor: 'pointer',
-              }}
-            >
+            <SlidersHorizontal size={14} strokeWidth={2} aria-hidden="true" />
+            <span>Opsi Validasi</span>
+            {(strictConflictValidation || dedicatedLabRouting) && (
+              <span className="int-toggle-dot" aria-hidden="true" />
+            )}
+          </button>
+        </div>
+
+        {showFilterOptions && (
+          <div className="mx-filter-options-panel">
+            <label className="mx-filter-option-item">
               <input
                 type="checkbox"
                 checked={strictConflictValidation}
                 onChange={(e) => setStrictConflictValidation(e.target.checked)}
               />
-              Validasi Konflik Ketat (Dosen &amp; Semester+Kelas)
+              <span>Validasi Konflik Ketat (Dosen &amp; Semester+Kelas)</span>
             </label>
 
-            <label
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.45rem',
-                fontSize: 'var(--text-body-sm-size)',
-                fontWeight: 600,
-                cursor: 'pointer',
-              }}
-            >
+            <label className="mx-filter-option-item">
               <input
                 type="checkbox"
                 checked={dedicatedLabRouting}
                 onChange={(e) => setDedicatedLabRouting(e.target.checked)}
               />
-              Generate Lab Khusus (RPL → LABKOM RPL, TEKKOM → LAB ROBOTIKA)
+              <span>
+                Generate Lab Khusus (RPL → LABKOM RPL, TEKKOM → LAB ROBOTIKA)
+              </span>
             </label>
           </div>
+        )}
+
+        {/* Filter Prodi */}
+        <div className="mx-prodi-filter-row">
+          <div
+            className="mx-prodi-tabs"
+            role="group"
+            aria-label="Filter Program Studi di Matriks"
+          >
+            {['ALL', 'PGSD', 'PGPAUD', 'TEKKOM', 'RPL', 'PMM', 'MKDU'].map(
+              (p) => (
+                <button
+                  key={p}
+                  type="button"
+                  className={`mx-prodi-tab ${
+                    prodiFilter === p ? 'mx-prodi-tab--active' : ''
+                  }`}
+                  onClick={() => setProdiFilter(p)}
+                >
+                  {p === 'ALL' ? 'Semua Prodi' : p}
+                </button>
+              ),
+            )}
+          </div>
+
+          {prodiFilter !== 'ALL' && (
+            <span className="mx-prodi-count-pill">
+              {prodiScheduledCount} MK {prodiFilter} terjadwal
+            </span>
+          )}
         </div>
 
         <div
@@ -1450,14 +2025,30 @@ export function JadwalMatriksPage() {
                         {visibleRooms.map((room) => {
                           const slotKey = `${day}|${room.id}|BREAK`;
                           const occ = slotOccupancy.get(slotKey);
+                          const tempOcc = tempOccupancy.get(slotKey);
                           if (occ && !occ.isStart) {
                             return null;
                           }
+                          if (
+                            !occ &&
+                            tempOcc &&
+                            tempOcc.startItems.length === 0 &&
+                            tempOcc.coveredByStart
+                          ) {
+                            return null;
+                          }
+                          const hasTempStart =
+                            (tempOcc?.startItems.length ?? 0) > 0;
+                          const cellRowSpan = occ
+                            ? occ.segment.len
+                            : hasTempStart
+                              ? tempOcc?.maxSpanLen
+                              : undefined;
                           const hoverClass = getHoverClass(slotKey, occ);
                           return (
                             <td
                               key={slotKey}
-                              rowSpan={occ ? occ.segment.len : undefined}
+                              rowSpan={cellRowSpan}
                               data-testid={`slot-${day}-${room.id}-BREAK`}
                               className={`ds-matrix-slot ds-matrix-break-cell ${hoverClass}`.trim()}
                               onDragOver={(e) =>
@@ -1467,13 +2058,15 @@ export function JadwalMatriksPage() {
                                 handleSlotDrop(e, day, room.id, 0, occ)
                               }
                             >
-                              {occ ? (
-                                renderMatrixCourseCard(occ)
-                              ) : (
+                              {occ ? renderMatrixCourseCard(occ) : null}
+                              {hasTempStart && tempOcc
+                                ? renderTempMoveCards(tempOcc.startItems)
+                                : null}
+                              {!occ && !hasTempStart ? (
                                 <span className="ds-matrix-break-label">
                                   ISTIRAHAT
                                 </span>
-                              )}
+                              ) : null}
                             </td>
                           );
                         })}
@@ -1511,15 +2104,31 @@ export function JadwalMatriksPage() {
                       {visibleRooms.map((room) => {
                         const slotKey = `${day}|${room.id}|${pos}`;
                         const occ = slotOccupancy.get(slotKey);
+                        const tempOcc = tempOccupancy.get(slotKey);
                         if (occ && !occ.isStart) {
                           return null;
                         }
+                        if (
+                          !occ &&
+                          tempOcc &&
+                          tempOcc.startItems.length === 0 &&
+                          tempOcc.coveredByStart
+                        ) {
+                          return null;
+                        }
+                        const hasTempStart =
+                          (tempOcc?.startItems.length ?? 0) > 0;
+                        const cellRowSpan = occ
+                          ? occ.segment.len
+                          : hasTempStart
+                            ? tempOcc?.maxSpanLen
+                            : undefined;
                         const hoverClass = getHoverClass(slotKey, occ);
 
                         return (
                           <td
                             key={slotKey}
-                            rowSpan={occ ? occ.segment.len : undefined}
+                            rowSpan={cellRowSpan}
                             data-testid={`slot-${day}-${room.id}-${pos}`}
                             className={`ds-matrix-slot ${hoverClass}`.trim()}
                             onDragOver={(e) =>
@@ -1530,6 +2139,9 @@ export function JadwalMatriksPage() {
                             }
                           >
                             {occ ? renderMatrixCourseCard(occ) : null}
+                            {hasTempStart && tempOcc
+                              ? renderTempMoveCards(tempOcc.startItems)
+                              : null}
                           </td>
                         );
                       })}
@@ -1621,7 +2233,7 @@ export function JadwalMatriksPage() {
               </tr>
               <tr className="ds-matrix-sticky-top-3">
                 {KBK_ONLINE_ROOMS.map((r) => (
-                  <th key={`kbk-u-${r.id}`}>Online #{r.urutan - 37}</th>
+                  <th key={`kbk-u-${r.id}`}>Online #{r.urutan - 48}</th>
                 ))}
               </tr>
             </thead>
@@ -2092,7 +2704,7 @@ export function JadwalMatriksPage() {
                 </div>
                 {placementHints.length === 0 ? (
                   <div style={{ fontSize: '0.78rem', color: '#475569' }}>
-                    Tidak ditemukan slot bebas bentrok di seluruh 37 ruangan
+                    Tidak ditemukan slot bebas bentrok di seluruh 48 ruangan
                     (Senin–Jumat). Kemungkinan jadwal dosen dan kelas mahasiswa
                     tidak memiliki irisan waktu kosong sebesar{' '}
                     {detailCourse.sks} Pos berurutan — coba pecah di jam
@@ -2276,7 +2888,7 @@ export function JadwalMatriksPage() {
                 </FormField>
               </div>
               <div className="ds-col-4">
-                <FormField id="q-room" label="Ruangan (1–37) / KBK Online">
+                <FormField id="q-room" label="Ruangan (1–48) / KBK Online">
                   <select
                     id="q-room"
                     className="ds-select"
@@ -2297,7 +2909,7 @@ export function JadwalMatriksPage() {
                       }
                     }}
                   >
-                    <optgroup label="Ruang Fisik (1–37)">
+                    <optgroup label="Ruang Fisik (1–48)">
                       {rooms.map((r) => (
                         <option key={r.id} value={r.id}>
                           #{r.urutan} {r.kode} ({r.label})
@@ -2412,6 +3024,170 @@ export function JadwalMatriksPage() {
                 </Button>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Detail Booking / Pindah Sementara / Acara Ormawa */}
+      {detailOverlay && (
+        <div
+          className="ds-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setDetailOverlay(null)}
+        >
+          <div className="ds-modal" onClick={(e) => e.stopPropagation()}>
+            {(() => {
+              const kind = detailOverlay.bookingKind ?? 'temporary_approved';
+              const isPending =
+                kind === 'pj_pending' ||
+                kind === 'pj_permanent_pending' ||
+                kind === 'org_pending';
+              const isOrg = kind === 'org_pending' || kind === 'org_approved';
+              const bookerLabel =
+                detailOverlay.bookedBy ?? detailOverlay.requesterName;
+
+              return (
+                <>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      flexWrap: 'wrap',
+                      gap: '0.5rem',
+                    }}
+                  >
+                    <Badge
+                      tone={
+                        isPending ? 'accent' : isOrg ? 'secondary' : 'primary'
+                      }
+                    >
+                      {detailOverlay.statusLabel ??
+                        (isPending
+                          ? 'Menunggu ACC'
+                          : isOrg
+                            ? 'Acara Ormawa'
+                            : 'Pindah Sementara')}
+                    </Badge>
+                    {detailOverlay.targetDate ? (
+                      <Badge tone="secondary">
+                        Tanggal: {detailOverlay.targetDate}
+                      </Badge>
+                    ) : null}
+                  </div>
+
+                  {isPending ? (
+                    <div
+                      style={{
+                        marginTop: '0.75rem',
+                        padding: '0.6rem 0.75rem',
+                        borderRadius: 'var(--radius-sm)',
+                        backgroundColor: '#f5f3ff',
+                        border: '1px solid #c4b5fd',
+                        color: '#5b21b6',
+                        fontSize: 'var(--text-body-sm-size)',
+                        fontWeight: 700,
+                      }}
+                    >
+                      Sedang dibooking oleh {bookerLabel}
+                    </div>
+                  ) : null}
+
+                  <h5 style={{ marginTop: '0.75rem', marginBottom: '0.25rem' }}>
+                    {isOrg
+                      ? (detailOverlay.eventName ?? detailOverlay.courseName)
+                      : `${detailOverlay.courseCode} — ${detailOverlay.courseName}`}
+                  </h5>
+
+                  {!isOrg ? (
+                    <p
+                      style={{
+                        fontSize: 'var(--text-body-sm-size)',
+                        margin: 0,
+                        color: 'var(--color-ink-secondary)',
+                      }}
+                    >
+                      {detailOverlay.prodi} • Kelas{' '}
+                      <strong>
+                        {formatSemesterKelas(
+                          detailOverlay.semester,
+                          detailOverlay.kelas,
+                        )}
+                      </strong>{' '}
+                      • <strong>{detailOverlay.len} SKS</strong>
+                    </p>
+                  ) : (
+                    <p
+                      style={{
+                        fontSize: 'var(--text-body-sm-size)',
+                        margin: 0,
+                        color: 'var(--color-ink-secondary)',
+                      }}
+                    >
+                      Organisasi: <strong>{detailOverlay.requesterName}</strong>
+                    </p>
+                  )}
+
+                  <div
+                    style={{
+                      marginTop: '1rem',
+                      padding: '0.75rem',
+                      borderRadius: 'var(--radius-sm)',
+                      backgroundColor: 'var(--color-surface-muted)',
+                      border: '1px solid var(--color-border)',
+                      fontSize: 'var(--text-body-sm-size)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '0.35rem',
+                    }}
+                  >
+                    <div>
+                      <strong>Hari &amp; Jam:</strong> {detailOverlay.day},{' '}
+                      {detailOverlay.timeDisplay}
+                    </div>
+                    {detailOverlay.targetDate ? (
+                      <div>
+                        <strong>Tanggal Berlaku:</strong>{' '}
+                        {detailOverlay.targetDate}
+                      </div>
+                    ) : null}
+                    <div>
+                      <strong>Ruangan:</strong> {detailOverlay.roomKode}
+                    </div>
+                    <div>
+                      <strong>{isOrg ? 'PIC Kegiatan' : 'Dosen'}:</strong>{' '}
+                      {detailOverlay.lecturerName}
+                    </div>
+                    <div>
+                      <strong>{isOrg ? 'Organisasi' : 'Pemohon PJ'}:</strong>{' '}
+                      {detailOverlay.requesterName}
+                    </div>
+                    {detailOverlay.reason ? (
+                      <div>
+                        <strong>{isOrg ? 'Keperluan' : 'Alasan'}:</strong>{' '}
+                        {detailOverlay.reason}
+                      </div>
+                    ) : null}
+                  </div>
+
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'flex-end',
+                      marginTop: '1rem',
+                    }}
+                  >
+                    <Button
+                      variant="primary"
+                      onClick={() => setDetailOverlay(null)}
+                    >
+                      Tutup
+                    </Button>
+                  </div>
+                </>
+              );
+            })()}
           </div>
         </div>
       )}

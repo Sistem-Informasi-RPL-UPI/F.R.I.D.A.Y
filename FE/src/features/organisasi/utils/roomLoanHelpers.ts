@@ -31,13 +31,13 @@ export function getRoomLoanStatusMeta(status: RoomLoanStatus): {
 } {
   switch (status) {
     case 'awaiting_final_document':
-      return { label: 'Menunggu Dokumen Final', tone: 'accent' };
+      return { label: 'Menunggu Dokumen Final', tone: 'warning' };
     case 'pending_archive_verification':
-      return { label: 'Menunggu Verifikasi Arsip', tone: 'primary' };
+      return { label: 'Menunggu Verifikasi Arsip', tone: 'warning' };
     case 'needs_revision':
       return { label: 'Perlu Revisi', tone: 'warning' };
     case 'awaiting_item_return':
-      return { label: 'Menunggu Pengembalian Barang', tone: 'info' };
+      return { label: 'Menunggu Pengembalian Barang', tone: 'warning' };
     case 'completed':
       return { label: 'Selesai (Arsip Digital)', tone: 'success' };
     case 'cancelled':

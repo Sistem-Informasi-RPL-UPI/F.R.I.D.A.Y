@@ -13,6 +13,7 @@ import { ApiError } from '../../shared/api/client';
 import { JadwalProvider } from '../../shared/jadwal';
 import { authQueryKey, type AuthUser } from './api/authApi';
 import { AdminWorkspaceLayout } from './components/AdminWorkspaceLayout';
+import { ProfileBiodataForm } from './components/ProfileBiodataForm';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { StudentWorkspaceLayout } from './components/StudentWorkspaceLayout';
 import { AccountManagementPage } from './pages/AccountManagementPage';
@@ -561,6 +562,13 @@ describe('Identity authentication, route guards, and auth pages', () => {
   });
 
   it('opens in-app biodata modal for first-login user with incomplete profile and dismisses it after save', async () => {
+    const createObjectUrlSpy = vi
+      .spyOn(URL, 'createObjectURL')
+      .mockReturnValue('blob:preview-avatar');
+    const revokeObjectUrlSpy = vi
+      .spyOn(URL, 'revokeObjectURL')
+      .mockImplementation(() => {});
+
     const incompleteStudent = makeUser({
       role: 'student',
       name: 'alya.pj',
@@ -593,10 +601,7 @@ describe('Identity authentication, route guards, and auth pages', () => {
             },
           };
         }
-        if (
-          config.url === '/api/v1/auth/profile' &&
-          config.method === 'PATCH'
-        ) {
+        if (config.url === '/api/v1/auth/profile' && config.method === 'POST') {
           return {
             status: 200,
             data: {
@@ -605,10 +610,20 @@ describe('Identity authentication, route guards, and auth pages', () => {
                 name: 'Alya Mahasiswa',
                 email: 'alya.pj@upi.edu',
                 nim_nip: '2301099',
+                study_program_id: 1,
+                study_program: {
+                  id: 1,
+                  code: 'RPL',
+                  name: 'Rekayasa Perangkat Lunak',
+                  degree: 'S1',
+                },
+                semester: 5,
                 gender: 'P',
                 birth_date: '2004-08-17',
                 phone: '081234567890',
                 address: 'Jl. Cibiru No. 10',
+                avatar_url:
+                  'http://localhost:8000/api/v1/auth/media/avatars/avatar.png',
                 profile_completed_at: '2026-12-11T09:00:00.000Z',
               }),
             },
@@ -646,9 +661,36 @@ describe('Identity authentication, route guards, and auth pages', () => {
 
     await waitFor(() => {
       expect(
+        within(dialog).getByText('Foto profil wajib diunggah.'),
+      ).toBeTruthy();
+      expect(
         within(dialog).getByText('NIM wajib diisi untuk akun PJ Mata Kuliah.'),
       ).toBeTruthy();
+      expect(
+        within(dialog).getByText('Program studi wajib dipilih.'),
+      ).toBeTruthy();
+      expect(within(dialog).getByText('Semester wajib dipilih.')).toBeTruthy();
+      expect(
+        within(dialog).getByText('Jenis kelamin wajib dipilih.'),
+      ).toBeTruthy();
+      expect(
+        within(dialog).getByText('Tanggal lahir wajib diisi.'),
+      ).toBeTruthy();
+      expect(
+        within(dialog).getByText('Nomor telepon/WhatsApp wajib diisi.'),
+      ).toBeTruthy();
+      expect(
+        within(dialog).getByText('Alamat domisili wajib diisi.'),
+      ).toBeTruthy();
     });
+
+    const avatarFile = new File(['fake-avatar-bytes'], 'avatar.png', {
+      type: 'image/png',
+    });
+    const avatarInput = within(dialog).getByLabelText(
+      /Foto Profil/i,
+    ) as HTMLInputElement;
+    fireEvent.change(avatarInput, { target: { files: [avatarFile] } });
 
     const today = new Date();
     const firstOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
@@ -662,6 +704,20 @@ describe('Identity authentication, route guards, and auth pages', () => {
     fireEvent.change(within(dialog).getByLabelText(/NIM/i), {
       target: { value: '2301099' },
     });
+    fireEvent.click(within(dialog).getByLabelText(/Program Studi/i));
+    const prodiOption = await screen.findByRole('option', {
+      name: /Rekayasa Perangkat Lunak/i,
+    });
+    fireEvent.pointerDown(prodiOption, { pointerType: 'mouse' });
+    fireEvent.click(prodiOption);
+
+    fireEvent.click(within(dialog).getByLabelText(/^Semester/i));
+    const semesterOption = await screen.findByRole('option', {
+      name: 'Semester 5',
+    });
+    fireEvent.pointerDown(semesterOption, { pointerType: 'mouse' });
+    fireEvent.click(semesterOption);
+
     fireEvent.click(within(dialog).getByRole('radio', { name: 'Perempuan' }));
     fireEvent.click(within(dialog).getByLabelText(/Tanggal Lahir/i));
 
@@ -689,22 +745,32 @@ describe('Identity authentication, route guards, and auth pages', () => {
       expect(reqSpy).toHaveBeenCalledWith(
         expect.objectContaining({
           url: '/api/v1/auth/profile',
-          method: 'PATCH',
-          data: expect.objectContaining({
-            name: 'Alya Mahasiswa',
-            nim_nip: '2301099',
-            gender: 'P',
-            birth_date: expectedBirthDate,
-            phone: '081234567890',
-            address: 'Jl. Cibiru No. 10',
-          }),
+          method: 'POST',
         }),
       );
     });
 
+    const profileCall = reqSpy.mock.calls.find(
+      ([cfg]) => cfg.url === '/api/v1/auth/profile',
+    )?.[0];
+    expect(profileCall?.data).toBeInstanceOf(FormData);
+    const submittedForm = profileCall?.data as FormData;
+    expect(submittedForm.get('name')).toBe('Alya Mahasiswa');
+    expect(submittedForm.get('nim_nip')).toBe('2301099');
+    expect(submittedForm.get('study_program_id')).toBe('1');
+    expect(submittedForm.get('semester')).toBe('5');
+    expect(submittedForm.get('gender')).toBe('P');
+    expect(submittedForm.get('birth_date')).toBe(expectedBirthDate);
+    expect(submittedForm.get('phone')).toBe('081234567890');
+    expect(submittedForm.get('address')).toBe('Jl. Cibiru No. 10');
+    expect(submittedForm.get('avatar')).toBe(avatarFile);
+
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).toBeNull();
     });
+
+    createObjectUrlSpy.mockRestore();
+    revokeObjectUrlSpy.mockRestore();
   });
 
   it('uploads organization logo as direct image file without URL input inside the in-app biodata modal', async () => {
@@ -947,6 +1013,7 @@ describe('Identity authentication, route guards, and auth pages', () => {
     renderAuthRoutes('/admin/users', superAdmin);
 
     await screen.findByText('raden@upi.edu');
+    expect(screen.queryByRole('button', { name: 'Nonaktifkan' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Kirim Ulang Tautan' }));
 
     await waitFor(() => {
@@ -959,7 +1026,138 @@ describe('Identity authentication, route guards, and auth pages', () => {
     });
   });
 
-  it('validates email and course token, shows confirmation with course, and handles 422/409 errors on /register', async () => {
+  it('shows Mata Kuliah PJ column only when filtered to PJ Matkul and hides Nonaktifkan for Menunggu Aktivasi', async () => {
+    const superAdmin = makeUser({ role: 'super_admin', name: 'Super Admin' });
+    const activePjWithCourses = makeUser({
+      id: 101,
+      name: 'Alya Rahmadani',
+      email: 'alya.pj@upi.edu',
+      role: 'student',
+      nim_nip: '2201024',
+      is_active: true,
+      activated_at: '2026-12-01T00:00:00.000Z',
+      profile_completed_at: '2026-12-01T01:00:00.000Z',
+      active_pj_assignments: [
+        {
+          id: 1,
+          schedule_requirement_id: null,
+          mata_kuliah_id: 55,
+          status: 'approved',
+          rejection_reason: null,
+          course_code: 'RPL301',
+          course_name: 'Verifikasi dan Validasi Perangkat Lunak',
+          class_name: '3A',
+          lecturer_name: null,
+          lecturer_nip: null,
+        },
+        {
+          id: 2,
+          schedule_requirement_id: null,
+          mata_kuliah_id: 56,
+          status: 'approved',
+          rejection_reason: null,
+          course_code: 'RPL302',
+          course_name: 'Arsitektur Perangkat Lunak',
+          class_name: '3B',
+          lecturer_name: null,
+          lecturer_nip: null,
+        },
+      ],
+    });
+    const pendingActivationPj = makeUser({
+      id: 102,
+      name: 'Ilyasa Putra',
+      email: 'ilyasa@upi.edu',
+      role: 'student',
+      nim_nip: '2409871',
+      is_active: true,
+      activated_at: null,
+      profile_completed_at: null,
+      active_pj_assignments: [],
+    });
+    const inactivePj = makeUser({
+      id: 103,
+      name: 'Bima Nonaktif',
+      email: 'bima@upi.edu',
+      role: 'student',
+      nim_nip: '2209999',
+      is_active: false,
+      activated_at: '2026-11-01T00:00:00.000Z',
+      profile_completed_at: '2026-11-01T01:00:00.000Z',
+      active_pj_assignments: [],
+    });
+
+    vi.spyOn(apiClient, 'get').mockResolvedValue({
+      status: 204,
+      data: undefined,
+    });
+    vi.spyOn(apiClient, 'request').mockImplementation(async (config) => {
+      if (config.url === '/api/v1/auth/users' && config.method === 'GET') {
+        return {
+          status: 200,
+          data: {
+            data: [
+              superAdmin,
+              activePjWithCourses,
+              pendingActivationPj,
+              inactivePj,
+            ],
+          },
+        };
+      }
+      if (
+        config.url === '/api/v1/auth/university-domains' &&
+        config.method === 'GET'
+      ) {
+        return { status: 200, data: { data: [] } };
+      }
+      return { status: 200, data: { data: {} } };
+    });
+
+    renderAuthRoutes('/admin/users', superAdmin);
+
+    await screen.findByText('alya.pj@upi.edu');
+    expect(
+      screen.queryByRole('columnheader', { name: 'Mata Kuliah PJ' }),
+    ).toBeNull();
+
+    fireEvent.click(screen.getByLabelText('Filter jenis akun'));
+    const pjOption = await screen.findByRole('option', { name: 'PJ Matkul' });
+    fireEvent.pointerDown(pjOption, { pointerType: 'mouse' });
+    fireEvent.click(pjOption);
+
+    expect(
+      await screen.findByRole('columnheader', { name: 'Mata Kuliah PJ' }),
+    ).toBeTruthy();
+    expect(screen.getByText('RPL301')).toBeTruthy();
+    expect(
+      screen.getByText(/Verifikasi dan Validasi Perangkat Lunak \(3A\)/i),
+    ).toBeTruthy();
+    expect(screen.getByText('RPL302')).toBeTruthy();
+
+    const activeRow = screen.getByText('alya.pj@upi.edu').closest('tr')!;
+    const pendingRow = screen.getByText('ilyasa@upi.edu').closest('tr')!;
+    const inactiveRow = screen.getByText('bima@upi.edu').closest('tr')!;
+
+    expect(
+      within(activeRow).getByRole('button', { name: 'Nonaktifkan' }),
+    ).toBeTruthy();
+    expect(
+      within(pendingRow).queryByRole('button', { name: 'Nonaktifkan' }),
+    ).toBeNull();
+    expect(
+      within(pendingRow).getByRole('button', { name: 'Kirim Ulang Tautan' }),
+    ).toBeTruthy();
+    expect(within(pendingRow).getByText('Belum klaim MK')).toBeTruthy();
+    expect(
+      within(inactiveRow).queryByRole('button', { name: 'Nonaktifkan' }),
+    ).toBeNull();
+    expect(
+      within(inactiveRow).getByRole('button', { name: 'Aktifkan' }),
+    ).toBeTruthy();
+  });
+
+  it('validates university email only, shows confirmation guiding PJ claim, and handles 422/409 errors on /register', async () => {
     vi.spyOn(apiClient, 'get').mockResolvedValue({
       status: 204,
       data: undefined,
@@ -970,12 +1168,7 @@ describe('Identity authentication, route guards, and auth pages', () => {
         status: 202,
         data: {
           message: 'Tautan aktivasi telah dikirim ke email universitas Anda.',
-          course: {
-            id: 55,
-            code: 'RPL301',
-            name: 'Verifikasi dan Validasi Perangkat Lunak',
-            class_name: '3A',
-          },
+          course: null,
         },
       })
       .mockRejectedValueOnce(
@@ -987,13 +1180,15 @@ describe('Identity authentication, route guards, and auth pages', () => {
       )
       .mockRejectedValueOnce(
         new ApiError(
-          'Kelas ini sudah memiliki PJ.',
+          'Email ini sudah terdaftar. Silakan masuk dengan akun Anda.',
           409,
-          'requirement_already_assigned',
+          'email_already_registered',
         ),
       );
 
     renderAuthRoutes('/register');
+
+    expect(screen.queryByLabelText('Token mata kuliah')).toBeNull();
 
     fireEvent.click(
       screen.getByRole('button', { name: /Kirim tautan aktivasi/i }),
@@ -1001,16 +1196,9 @@ describe('Identity authentication, route guards, and auth pages', () => {
     expect(
       await screen.findByText('Email universitas wajib diisi.'),
     ).toBeTruthy();
-    expect(screen.getByText('Token mata kuliah wajib diisi.')).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText('Email universitas'), {
       target: { value: 'invalid-email' },
-    });
-    const tokenInput = screen.getByLabelText(
-      'Token mata kuliah',
-    ) as HTMLInputElement;
-    fireEvent.change(tokenInput, {
-      target: { value: 'abc' },
     });
     fireEvent.click(
       screen.getByRole('button', { name: /Kirim tautan aktivasi/i }),
@@ -1018,20 +1206,10 @@ describe('Identity authentication, route guards, and auth pages', () => {
     expect(
       await screen.findByText('Masukkan alamat email universitas yang valid.'),
     ).toBeTruthy();
-    expect(
-      screen.getByText(
-        'Token harus 8 karakter huruf kapital atau angka (tanpa I, O, 0, 1).',
-      ),
-    ).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText('Email universitas'), {
       target: { value: 'mahasiswa@upi.edu' },
     });
-    fireEvent.change(tokenInput, {
-      target: { value: ' a7k9m2p4 ' },
-    });
-    expect(tokenInput.value).toBe('A7K9M2P4');
-    expect(screen.getByText('8/8')).toBeTruthy();
 
     fireEvent.click(
       screen.getByRole('button', { name: /Kirim tautan aktivasi/i }),
@@ -1042,28 +1220,22 @@ describe('Identity authentication, route guards, and auth pages', () => {
         expect.objectContaining({
           url: '/api/v1/auth/register',
           method: 'POST',
-          data: { email: 'mahasiswa@upi.edu', token: 'A7K9M2P4' },
+          data: { email: 'mahasiswa@upi.edu' },
         }),
       );
     });
 
     expect(await screen.findByText('mahasiswa@upi.edu')).toBeTruthy();
-    expect(screen.getByText('PJ Langsung Aktif')).toBeTruthy();
-    expect(screen.getByText('RPL301')).toBeTruthy();
+    expect(screen.getByText(/Jadwal Kelas Saya/i)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Ke Halaman Masuk' })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Gunakan email lain' }));
     const emailInput = (await screen.findByLabelText(
       'Email universitas',
     )) as HTMLInputElement;
-    const resetTokenInput = screen.getByLabelText(
-      'Token mata kuliah',
-    ) as HTMLInputElement;
     expect(emailInput.value).toBe('');
-    expect(resetTokenInput.value).toBe('');
 
     fireEvent.change(emailInput, { target: { value: 'user@gmail.com' } });
-    fireEvent.change(resetTokenInput, { target: { value: 'A7K9M2P4' } });
     fireEvent.click(
       screen.getByRole('button', { name: /Kirim tautan aktivasi/i }),
     );
@@ -1079,7 +1251,112 @@ describe('Identity authentication, route guards, and auth pages', () => {
       screen.getByRole('button', { name: /Kirim tautan aktivasi/i }),
     );
     expect(
-      await screen.findByText('Kelas ini sudah memiliki PJ.'),
+      await screen.findByText(
+        'Email ini sudah terdaftar. Silakan masuk dengan akun Anda.',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('allows editing program studi and semester before PJ claim and locks both once approved', () => {
+    const studyPrograms = [
+      {
+        id: 1,
+        code: 'RPL',
+        name: 'Rekayasa Perangkat Lunak',
+        degree: 'S1',
+      },
+      {
+        id: 2,
+        code: 'PGPAUD',
+        name: 'Pendidikan Guru PAUD',
+        degree: 'S1',
+      },
+    ];
+    const queryClient = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+        mutations: { retry: false },
+      },
+    });
+
+    const studentWithoutClaim = makeUser({
+      role: 'student',
+      nim_nip: '2301099',
+      study_program_id: 1,
+      study_program: studyPrograms[0],
+      semester: 5,
+      phone: '081234567890',
+    });
+
+    const { rerender } = render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <ProfileBiodataForm
+            user={studentWithoutClaim}
+            mode="edit"
+            studyPrograms={studyPrograms}
+            isLive={false}
+            onSaved={() => {}}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    const editableProdi = screen.getByLabelText(/Program Studi/i);
+    const editableSemester = screen.getByLabelText(/^Semester/i);
+    expect(editableProdi.hasAttribute('disabled')).toBe(false);
+    expect(editableSemester.hasAttribute('disabled')).toBe(false);
+
+    const studentWithClaim = makeUser({
+      role: 'student',
+      nim_nip: '2301099',
+      study_program_id: 1,
+      study_program: studyPrograms[0],
+      semester: 5,
+      phone: '081234567890',
+      active_pj_assignment: {
+        id: 10,
+        schedule_requirement_id: null,
+        mata_kuliah_id: 42,
+        status: 'approved',
+        rejection_reason: null,
+        course_code: 'RPL501',
+        course_name: 'Verifikasi Perangkat Lunak',
+        class_name: '5A',
+        prodi: 'RPL',
+        semester: '5',
+        lecturer_name: null,
+        lecturer_nip: null,
+      },
+    });
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <ProfileBiodataForm
+            user={studentWithClaim}
+            mode="edit"
+            studyPrograms={studyPrograms}
+            isLive={false}
+            onSaved={() => {}}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    const lockedProdi = screen.getByLabelText(/Program Studi/i);
+    const lockedSemester = screen.getByLabelText(/^Semester/i);
+    expect(lockedProdi.hasAttribute('disabled')).toBe(true);
+    expect(lockedSemester.hasAttribute('disabled')).toBe(true);
+    expect(
+      screen.getByText(
+        'Program studi terkunci karena Anda sudah terdaftar sebagai PJ Mata Kuliah aktif.',
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Semester terkunci karena Anda sudah terdaftar sebagai PJ Mata Kuliah aktif.',
+      ),
     ).toBeTruthy();
   });
 });

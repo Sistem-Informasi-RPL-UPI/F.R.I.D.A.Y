@@ -4,9 +4,6 @@ import { useEffect, useRef, useState } from 'react';
 const HOURS = Array.from({ length: 24 }, (_, index) =>
   String(index).padStart(2, '0'),
 );
-const MINUTES = Array.from({ length: 12 }, (_, index) =>
-  String(index * 5).padStart(2, '0'),
-);
 
 function parseTimeParts(value: string): { hour: string; minute: string } {
   const match = /^(\d{2}):(\d{2})$/.exec(value);
@@ -17,6 +14,18 @@ function parseTimeParts(value: string): { hour: string; minute: string } {
   return { hour: match[1], minute: match[2] };
 }
 
+function parseOptionalHhmm(
+  value?: string,
+): { hour: number; minute: number; hhmm: string } | null {
+  if (!value) return null;
+  const match = /^(\d{2}):(\d{2})$/.exec(value);
+  if (!match) return null;
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
+  return { hour, minute, hhmm: value };
+}
+
 export interface TimePickerProps {
   id: string;
   value: string;
@@ -24,6 +33,9 @@ export interface TimePickerProps {
   ariaLabel?: string;
   minHour?: number;
   maxHour?: number;
+  minuteStep?: number;
+  minTime?: string;
+  maxTime?: string;
   hasError?: boolean;
   disabled?: boolean;
   className?: string;
@@ -37,6 +49,9 @@ export function TimePicker({
   ariaLabel,
   minHour = 0,
   maxHour = 23,
+  minuteStep = 5,
+  minTime,
+  maxTime,
   hasError = false,
   disabled = false,
   className = '',
@@ -44,10 +59,54 @@ export function TimePicker({
   const [isOpen, setIsOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const { hour: selectedHour, minute: selectedMinute } = parseTimeParts(value);
+  const parsedMinTime = parseOptionalHhmm(minTime);
+  const parsedMaxTime = parseOptionalHhmm(maxTime);
+  const effectiveMinHour = parsedMinTime
+    ? Math.max(minHour, parsedMinTime.hour)
+    : minHour;
+  const effectiveMaxHour = parsedMaxTime
+    ? Math.min(maxHour, parsedMaxTime.hour)
+    : maxHour;
+  const safeStep = Math.min(60, Math.max(1, Math.floor(minuteStep)));
+
   const hourOptions = HOURS.filter((hour) => {
     const num = Number(hour);
-    return num >= minHour && num <= maxHour;
+    return num >= effectiveMinHour && num <= effectiveMaxHour;
   });
+
+  const selectedHourNum = Number(selectedHour);
+  const minuteOptions = Array.from(
+    { length: Math.ceil(60 / safeStep) },
+    (_, index) => String(index * safeStep).padStart(2, '0'),
+  ).filter((minute) => {
+    const minuteNum = Number(minute);
+    if (minuteNum >= 60) return false;
+    if (
+      parsedMinTime &&
+      selectedHourNum === parsedMinTime.hour &&
+      minuteNum < parsedMinTime.minute
+    ) {
+      return false;
+    }
+    if (
+      parsedMaxTime &&
+      selectedHourNum === parsedMaxTime.hour &&
+      minuteNum > parsedMaxTime.minute
+    ) {
+      return false;
+    }
+    return true;
+  });
+
+  function clampTime(nextHhmm: string): string {
+    if (parsedMinTime && nextHhmm < parsedMinTime.hhmm) {
+      return parsedMinTime.hhmm;
+    }
+    if (parsedMaxTime && nextHhmm > parsedMaxTime.hhmm) {
+      return parsedMaxTime.hhmm;
+    }
+    return nextHhmm;
+  }
 
   useEffect(() => {
     if (!isOpen) {
@@ -138,7 +197,9 @@ export function TimePicker({
                         isActive ? 'ds-time-picker__option--active' : ''
                       }`.trim()}
                       aria-pressed={isActive}
-                      onClick={() => onChange(`${hour}:${selectedMinute}`)}
+                      onClick={() =>
+                        onChange(clampTime(`${hour}:${selectedMinute}`))
+                      }
                     >
                       {hour}
                     </button>
@@ -154,7 +215,7 @@ export function TimePicker({
                 role="group"
                 aria-label="Pilih menit"
               >
-                {MINUTES.map((minute) => {
+                {minuteOptions.map((minute) => {
                   const isActive = minute === selectedMinute;
                   return (
                     <button
@@ -164,7 +225,9 @@ export function TimePicker({
                         isActive ? 'ds-time-picker__option--active' : ''
                       }`.trim()}
                       aria-pressed={isActive}
-                      onClick={() => onChange(`${selectedHour}:${minute}`)}
+                      onClick={() =>
+                        onChange(clampTime(`${selectedHour}:${minute}`))
+                      }
                     >
                       {minute}
                     </button>

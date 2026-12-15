@@ -665,21 +665,22 @@ export function loadLoanState(): PersistedLoanState {
     }
 
     const persistedItems = parsed.items as LoanItem[];
-    const hydratedItems = INITIAL_LOAN_ITEMS.map((canonical) => {
-      const stored = persistedItems.find((item) => item.id === canonical.id);
-      return stored
-        ? {
-            ...canonical,
-            maxPerLoan: { ...canonical.maxPerLoan },
-            availableStock: Math.min(
-              canonical.totalStock,
-              Math.max(0, stored.availableStock),
-            ),
-          }
-        : {
-            ...canonical,
-            maxPerLoan: { ...canonical.maxPerLoan },
-          };
+    const hydratedItems: LoanItem[] = persistedItems.map((stored) => {
+      const canonical = INITIAL_LOAN_ITEMS.find(
+        (item) => item.id === stored.id,
+      );
+      const merged: LoanItem = canonical
+        ? { ...canonical, ...stored, maxPerLoan: { ...stored.maxPerLoan } }
+        : { ...stored, maxPerLoan: { ...stored.maxPerLoan } };
+
+      return {
+        ...merged,
+        totalStock: Math.max(0, merged.totalStock),
+        availableStock: Math.min(
+          Math.max(0, merged.totalStock),
+          Math.max(0, merged.availableStock),
+        ),
+      };
     });
 
     return {
@@ -707,4 +708,102 @@ export function saveLoanState(
   } catch {
     // Abaikan kegagalan storage (mis. quota penuh atau mode privat)
   }
+}
+
+/* ---------------------------------------------------------------------------
+   Admin item catalog (CRUD)
+   --------------------------------------------------------------------------- */
+
+export type AdminItemFormData = Omit<LoanItem, 'id' | 'totalStock'> & {
+  totalStock: number | string;
+};
+
+export interface AdminItemFormErrors {
+  name?: string;
+  code?: string;
+  totalStock?: string;
+  subtitle?: string;
+}
+
+export function createNewLoanItem(
+  formData: AdminItemFormData,
+  existingCodes: readonly string[],
+): LoanItem | null {
+  const trimmedName = formData.name.trim();
+  const trimmedCode = formData.code.trim();
+  const trimmedSubtitle = formData.subtitle.trim();
+  const parsedStock = Number(formData.totalStock);
+
+  if (!trimmedName) return null;
+  if (!trimmedCode) return null;
+  if (existingCodes.includes(trimmedCode)) return null;
+  if (!Number.isInteger(parsedStock) || parsedStock <= 0) return null;
+
+  const newId = `${trimmedName
+    .toLowerCase()
+    .replace(/\s+/g, '_')
+    .replace(/[^a-z0-9_]/g, '')}-${Date.now()}` as LoanItemId;
+
+  return {
+    ...formData,
+    id: newId,
+    name: trimmedName,
+    code: trimmedCode,
+    subtitle: trimmedSubtitle,
+    totalStock: parsedStock,
+    availableStock: parsedStock,
+    maxPerLoan: { ...formData.maxPerLoan },
+  };
+}
+
+export function updateExistingLoanItem(
+  item: LoanItem,
+  formData: AdminItemFormData,
+): LoanItem {
+  const parsedStock = Number(formData.totalStock);
+  const delta = parsedStock - item.totalStock;
+
+  return {
+    ...item,
+    ...formData,
+    name: formData.name.trim(),
+    code: formData.code.trim(),
+    subtitle: formData.subtitle.trim(),
+    totalStock: parsedStock,
+    // availableStock grows/shrinks with totalStock
+    availableStock: Math.max(0, item.availableStock + delta),
+    maxPerLoan: { ...formData.maxPerLoan },
+  };
+}
+
+export function validateAdminItemForm(
+  formData: AdminItemFormData,
+  existingCodes: readonly string[],
+  currentItemCode?: string,
+): AdminItemFormErrors {
+  const errors: AdminItemFormErrors = {};
+
+  if (!formData.name.trim()) {
+    errors.name = 'Nama barang wajib diisi.';
+  }
+
+  if (!formData.code.trim()) {
+    errors.code = 'Kode inventaris wajib diisi.';
+  } else if (
+    existingCodes.includes(formData.code.trim()) &&
+    formData.code.trim() !== currentItemCode
+  ) {
+    errors.code = 'Kode inventaris sudah digunakan. Gunakan kode lain.';
+  }
+
+  const parsedStock = Number(formData.totalStock);
+  if (
+    !formData.totalStock.toString().trim() ||
+    !Number.isInteger(parsedStock) ||
+    parsedStock <= 0
+  ) {
+    errors.totalStock = 'Stok total harus angka bulat positif.';
+  }
+
+  return errors;
 }

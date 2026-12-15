@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   INITIAL_LOAN_ITEMS,
   STORAGE_KEY,
@@ -186,5 +186,137 @@ describe('AdminPeminjamanBarangPage', () => {
     );
     expect(screen.getByText('Menampilkan 1–1 dari 1 pengajuan')).toBeTruthy();
     expect(within(orgTable).getByText('surat-6.pdf')).toBeTruthy();
+  });
+
+  it('shows item catalog card for sarpras with add button and item management', () => {
+    render(<AdminPeminjamanBarangPage />);
+
+    // Check the item catalog card is visible
+    expect(
+      screen.getByRole('heading', { name: /barang peminjaman & alat lab/i }),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(/kelola barang yang dapat dipinjamkan/i),
+    ).toBeTruthy();
+
+    // Check "Tambah Barang" button exists
+    const addButton = screen.getByRole('button', { name: /tambah barang/i });
+    expect(addButton).toBeTruthy();
+
+    // Check inventory KPIs are displayed
+    expect(screen.getByText('Jenis Barang')).toBeTruthy();
+    expect(screen.getByText('Tersedia untuk Dipinjam')).toBeTruthy();
+  });
+
+  it('allows adding a new item through the catalog dialog', async () => {
+    render(<AdminPeminjamanBarangPage />);
+
+    const addButton = screen.getByRole('button', { name: /tambah barang/i });
+    fireEvent.click(addButton);
+
+    // Form fields in the dialog
+    await screen.findByLabelText(/nama barang/i);
+    const nameInput = screen.getByLabelText(/nama barang/i);
+    const codeInput = screen.getByLabelText(/kode inventaris/i);
+    const stockInput = screen.getByLabelText(/total stok/i);
+
+    fireEvent.change(nameInput, { target: { value: 'Kabel VGA' } });
+    fireEvent.change(codeInput, { target: { value: 'INV-VGA-99' } });
+    fireEvent.change(stockInput, { target: { value: '3' } });
+
+    const saveButton = screen.getByRole('button', {
+      name: /simpan barang baru/i,
+    });
+    fireEvent.click(saveButton);
+
+    // The new item should appear in the catalog table
+    expect(screen.getByText('Kabel VGA')).toBeTruthy();
+    expect(screen.getByText(/INV-VGA-99/)).toBeTruthy();
+  });
+
+  it('prevents duplicate item codes when adding', async () => {
+    render(<AdminPeminjamanBarangPage />);
+
+    const addButton = screen.getByRole('button', { name: /tambah barang/i });
+    fireEvent.click(addButton);
+
+    const nameInput = screen.getByLabelText(/nama barang/i);
+    fireEvent.change(nameInput, { target: { value: 'Test Item' } });
+
+    const codeInput = screen.getByLabelText(/kode inventaris/i);
+    fireEvent.change(codeInput, { target: { value: 'INV-HDMI-01' } }); // existing code
+
+    fireEvent.change(screen.getByLabelText(/total stok/i), {
+      target: { value: '2' },
+    });
+
+    const saveButton = screen.getByRole('button', {
+      name: /simpan barang baru/i,
+    });
+    fireEvent.click(saveButton);
+
+    // Should show validation error for duplicate code
+    expect(screen.getByText(/kode inventaris sudah digunakan/i)).toBeTruthy();
+  });
+
+  it('allows editing an existing item', async () => {
+    render(<AdminPeminjamanBarangPage />);
+
+    // Find edit button for the first item (HDMI)
+    const editButtons = screen.getAllByRole('button', {
+      name: /^ubah /i,
+    });
+    fireEvent.click(editButtons[0]);
+
+    // Form should show item name
+    expect(screen.getByText(/ubah barang:/i)).toBeTruthy();
+
+    const nameInput = screen.getByLabelText(/nama barang/i);
+    fireEvent.change(nameInput, { target: { value: 'Kabel HDMI 4K Baru' } });
+
+    const saveButton = screen.getByRole('button', {
+      name: /simpan perubahan/i,
+    });
+    fireEvent.click(saveButton);
+
+    expect(screen.getByText('Kabel HDMI 4K Baru')).toBeTruthy();
+  });
+
+  it('allows deleting an item with confirmation', async () => {
+    const confirmSpy = vi
+      .spyOn(window, 'confirm')
+      .mockImplementation(() => true);
+
+    render(<AdminPeminjamanBarangPage />);
+
+    const deleteButtons = screen.getAllByRole('button', {
+      name: /^hapus /i,
+    });
+    fireEvent.click(deleteButtons[0]);
+
+    expect(confirmSpy).toHaveBeenCalled();
+
+    // Item should be removed from inventory
+    expect(screen.queryByText('Kabel HDMI')).toBeNull();
+
+    confirmSpy.mockRestore();
+  });
+
+  it('shows out-of-stock status badge', () => {
+    // Create state with one item out of stock
+    const itemsWithZeroStock = [
+      { ...INITIAL_LOAN_ITEMS[0], availableStock: 0 },
+      ...INITIAL_LOAN_ITEMS.slice(1),
+    ];
+
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ items: itemsWithZeroStock, records: [] }),
+    );
+
+    render(<AdminPeminjamanBarangPage />);
+
+    // Should show "Stok Habis" for the HDMI item
+    expect(screen.getByText('Stok Habis')).toBeTruthy();
   });
 });

@@ -10,6 +10,12 @@ import {
   AdminScheduleApprovalsPage,
 } from '../features/admin-portal';
 import {
+  ArsipDashboardPage,
+  ArsipNotificationsPage,
+  ArsipRecapPage,
+  ArsipWorkspaceLayout,
+} from '../features/arsip-portal';
+import {
   AdminWorkspaceLayout,
   AccountManagementPage,
   CompleteProfilePage,
@@ -18,7 +24,6 @@ import {
   ProtectedRoute,
   RegisterPage,
   ResetPasswordPage,
-  RoleGuard,
   StudentWorkspaceLayout,
   UnauthorizedPage,
 } from '../features/auth';
@@ -49,8 +54,8 @@ import {
   SettingWaktuPage,
 } from '../features/pengaturan-waktu';
 import {
+  PjAssignmentGate,
   PjHistoryPage,
-  PjLayout,
   PjMySchedulesPage,
   PjRoomSelectionPage,
   PjScheduleChangeFormPage,
@@ -143,6 +148,7 @@ export function App() {
     location.pathname === '/log-aktivitas' ||
     location.pathname === '/pengaturan-akun' ||
     location.pathname === '/ubah-kata-sandi' ||
+    location.pathname.startsWith('/arsip') ||
     location.pathname.startsWith('/admin');
 
   return (
@@ -262,25 +268,22 @@ export function App() {
                 <Navigate to="/pj/pengaturan-akun?tab=keamanan" replace />
               }
             />
-          </Route>
-        </Route>
-
-        {/* Portal PJ Mata Kuliah */}
-        <Route
-          path="/pj"
-          element={
-            <RoleGuard
-              allowedRoles={['pj_mata_kuliah', 'student']}
-              demoRole="pj_mata_kuliah"
+            <Route
+              element={
+                <ProtectedRoute allowedRoles={['student', 'pj_mata_kuliah']} />
+              }
             >
-              <PjLayout />
-            </RoleGuard>
-          }
-        >
-          <Route path="jadwal" element={<PjMySchedulesPage />} />
-          <Route path="ruangan" element={<PjRoomSelectionPage />} />
-          <Route path="ruangan/ajukan" element={<PjScheduleChangeFormPage />} />
-          <Route path="riwayat" element={<PjHistoryPage />} />
+              <Route element={<PjAssignmentGate />}>
+                <Route path="pj/jadwal" element={<PjMySchedulesPage />} />
+                <Route path="pj/ruangan" element={<PjRoomSelectionPage />} />
+                <Route
+                  path="pj/ruangan/ajukan"
+                  element={<PjScheduleChangeFormPage />}
+                />
+                <Route path="pj/riwayat" element={<PjHistoryPage />} />
+              </Route>
+            </Route>
+          </Route>
         </Route>
 
         {/* Portal Organisasi Terpadu */}
@@ -331,7 +334,30 @@ export function App() {
         <Route
           element={
             <ProtectedRoute
-              allowedRoles={['super_admin', 'sarpras', 'arsip', 'admin']}
+              allowedRoles={['arsip', 'super_admin', 'admin']}
+            />
+          }
+        >
+          <Route path="/arsip" element={<ArsipWorkspaceLayout />}>
+            <Route index element={<Navigate to="/arsip/dashboard" replace />} />
+            <Route path="dashboard" element={<ArsipDashboardPage />} />
+            <Route
+              path="peminjaman-ruangan"
+              element={<AdminRoomLoansPage />}
+            />
+            <Route path="rekap-arsip" element={<ArsipRecapPage />} />
+            <Route path="notifikasi" element={<ArsipNotificationsPage />} />
+            <Route
+              path="pengaturan-akun"
+              element={<AdminPengaturanAkunPage />}
+            />
+          </Route>
+        </Route>
+
+        <Route
+          element={
+            <ProtectedRoute
+              allowedRoles={['super_admin', 'sarpras', 'admin']}
             />
           }
         >

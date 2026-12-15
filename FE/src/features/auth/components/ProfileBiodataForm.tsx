@@ -45,6 +45,7 @@ import {
 import { ProfilePhotoUpload } from './ProfilePhotoUpload';
 
 const NONE_SELECT_VALUE = '__none__';
+const SEMESTER_OPTIONS = ['1', '2', '3', '4', '5', '6', '7', '8'] as const;
 
 export interface ProfileBiodataFormProps {
   user: AuthUser;
@@ -62,6 +63,7 @@ interface ProfileBiodataValues {
   name: string;
   nim_nip: string;
   study_program_id: string;
+  semester: string;
   gender: string;
   birth_date: string;
   phone: string;
@@ -77,6 +79,7 @@ const SERVER_FIELD_MAP: Record<string, keyof ProfileBiodataValues> = {
   name: 'name',
   nim_nip: 'nim_nip',
   study_program_id: 'study_program_id',
+  semester: 'semester',
   gender: 'gender',
   birth_date: 'birth_date',
   phone: 'phone',
@@ -111,6 +114,7 @@ function getInitialName(user: AuthUser, mode: 'complete' | 'edit'): string {
 function createBiodataSchema(
   role: ManagedAccountRole,
   requireNim: boolean,
+  requireFullStudentBiodata: boolean,
   todayIso: string,
 ) {
   return z.object({
@@ -126,23 +130,51 @@ function createBiodataSchema(
           .min(1, 'NIM wajib diisi untuk akun PJ Mata Kuliah.')
           .max(32, 'NIM maksimal 32 karakter.')
       : z.string().trim().max(32, 'NIM/NIP maksimal 32 karakter.'),
-    study_program_id: z.string(),
-    gender: z.string(),
-    birth_date: z
-      .string()
-      .trim()
-      .refine((val) => val === '' || val <= todayIso, {
-        message: 'Tanggal lahir tidak boleh melebihi hari ini.',
-      }),
+    study_program_id: requireFullStudentBiodata
+      ? z.string().refine((val) => val !== '' && val !== NONE_SELECT_VALUE, {
+          message: 'Program studi wajib dipilih.',
+        })
+      : z.string(),
+    semester: requireFullStudentBiodata
+      ? z.string().refine((val) => val !== '' && val !== NONE_SELECT_VALUE, {
+          message: 'Semester wajib dipilih.',
+        })
+      : z.string(),
+    gender: requireFullStudentBiodata
+      ? z.string().refine((val) => val === 'L' || val === 'P', {
+          message: 'Jenis kelamin wajib dipilih.',
+        })
+      : z.string(),
+    birth_date: requireFullStudentBiodata
+      ? z
+          .string()
+          .trim()
+          .min(1, 'Tanggal lahir wajib diisi.')
+          .refine((val) => val <= todayIso, {
+            message: 'Tanggal lahir tidak boleh melebihi hari ini.',
+          })
+      : z
+          .string()
+          .trim()
+          .refine((val) => val === '' || val <= todayIso, {
+            message: 'Tanggal lahir tidak boleh melebihi hari ini.',
+          }),
     phone:
-      role === 'organization'
+      role === 'organization' || requireFullStudentBiodata
         ? z
             .string()
             .trim()
+            .min(1, 'Nomor telepon/WhatsApp wajib diisi.')
             .min(8, 'Nomor telepon/WhatsApp minimal 8 digit.')
             .max(24, 'Nomor telepon maksimal 24 karakter.')
         : z.string().trim().max(24, 'Nomor telepon maksimal 24 karakter.'),
-    address: z.string().trim().max(500, 'Alamat maksimal 500 karakter.'),
+    address: requireFullStudentBiodata
+      ? z
+          .string()
+          .trim()
+          .min(1, 'Alamat domisili wajib diisi.')
+          .max(500, 'Alamat maksimal 500 karakter.')
+      : z.string().trim().max(500, 'Alamat maksimal 500 karakter.'),
     organization_code:
       role === 'organization'
         ? z
@@ -186,6 +218,10 @@ function buildFormDefaults(
     nim_nip: user.nim_nip ?? '',
     study_program_id:
       studyProgramId !== null ? String(studyProgramId) : NONE_SELECT_VALUE,
+    semester:
+      user.semester !== null && user.semester !== undefined
+        ? String(user.semester)
+        : NONE_SELECT_VALUE,
     gender: user.gender ?? '',
     birth_date: user.birth_date ?? '',
     phone: user.phone ?? '',
@@ -213,7 +249,15 @@ export function ProfileBiodataForm({
   const normalizedRole = roleMeta.role;
   const isLockedAcademicIdentity =
     mode === 'edit' && user.role === 'pj_mata_kuliah';
+  const hasApprovedPjAssignment =
+    (user.active_pj_assignments?.some((item) => item.status === 'approved') ??
+      false) ||
+    user.active_pj_assignment?.status === 'approved';
+  const isLockedStudentAcademicProfile =
+    mode === 'edit' && normalizedRole === 'student' && hasApprovedPjAssignment;
   const requireNim = normalizedRole === 'student' && !isLockedAcademicIdentity;
+  const requireFullStudentBiodata =
+    mode === 'complete' && normalizedRole === 'student';
   const todayIso = useMemo(() => getTodayIsoDate(), []);
 
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -225,8 +269,14 @@ export function ProfileBiodataForm({
   const [removeOrgLogo, setRemoveOrgLogo] = useState(false);
 
   const schema = useMemo(
-    () => createBiodataSchema(normalizedRole, requireNim, todayIso),
-    [normalizedRole, requireNim, todayIso],
+    () =>
+      createBiodataSchema(
+        normalizedRole,
+        requireNim,
+        requireFullStudentBiodata,
+        todayIso,
+      ),
+    [normalizedRole, requireFullStudentBiodata, requireNim, todayIso],
   );
 
   const form = useForm<ProfileBiodataValues>({
@@ -287,16 +337,33 @@ export function ProfileBiodataForm({
   });
 
   const isSubmitting = profileMutation.isPending;
+  const hasEffectiveAvatar =
+    Boolean(avatarFile) || (Boolean(user.avatar_url) && !removeAvatar);
   const hasMediaChanges = Boolean(
     avatarFile || removeAvatar || orgLogoFile || removeOrgLogo,
   );
   const idPrefix = `biodata-${mode}`;
   const isAccountSettings = variant === 'account-settings';
 
+  function handleInvalid(): void {
+    setSubmitError(null);
+    setOrgLogoError(null);
+    if (requireFullStudentBiodata && !hasEffectiveAvatar) {
+      setAvatarError('Foto profil wajib diunggah.');
+    } else {
+      setAvatarError(null);
+    }
+  }
+
   function handleSubmit(values: ProfileBiodataValues): void {
     setSubmitError(null);
     setAvatarError(null);
     setOrgLogoError(null);
+
+    if (requireFullStudentBiodata && !hasEffectiveAvatar) {
+      setAvatarError('Foto profil wajib diunggah.');
+      return;
+    }
 
     const payload: ProfileCompletionInput = {
       phone: values.phone.trim() || null,
@@ -317,10 +384,16 @@ export function ProfileBiodataForm({
           payload.nim_nip = trimmedNim;
         }
       }
-      payload.study_program_id =
-        values.study_program_id !== NONE_SELECT_VALUE
-          ? Number(values.study_program_id)
-          : null;
+      if (!isLockedStudentAcademicProfile) {
+        payload.study_program_id =
+          values.study_program_id !== NONE_SELECT_VALUE
+            ? Number(values.study_program_id)
+            : null;
+        payload.semester =
+          values.semester !== NONE_SELECT_VALUE
+            ? Number(values.semester)
+            : null;
+      }
     } else if (normalizedRole !== 'organization') {
       payload.nim_nip = values.nim_nip.trim() || null;
     }
@@ -430,12 +503,12 @@ export function ProfileBiodataForm({
 
       <form
         className="flex flex-col gap-4"
-        onSubmit={form.handleSubmit(handleSubmit)}
+        onSubmit={form.handleSubmit(handleSubmit, handleInvalid)}
         noValidate
       >
         <ProfilePhotoUpload
           id={`${idPrefix}-avatar`}
-          label="Foto Profil"
+          label={requireFullStudentBiodata ? 'Foto Profil *' : 'Foto Profil'}
           currentUrl={user.avatar_url}
           selectedFile={avatarFile}
           removed={removeAvatar}
@@ -539,60 +612,122 @@ export function ProfileBiodataForm({
           ) : null}
 
           {normalizedRole === 'student' ? (
-            <FormField
-              id={`${idPrefix}-study-program`}
-              label="Program Studi"
-              error={form.formState.errors.study_program_id?.message}
-            >
-              <Controller
-                control={form.control}
-                name="study_program_id"
-                render={({ field }) => (
-                  <Select
-                    value={field.value}
-                    onValueChange={(value) => {
-                      field.onChange(value ?? NONE_SELECT_VALUE);
-                    }}
-                    disabled={isSubmitting}
-                  >
-                    <SelectTrigger
-                      id={`${idPrefix}-study-program`}
-                      aria-label="Program Studi"
+            <>
+              <FormField
+                id={`${idPrefix}-study-program`}
+                label={
+                  requireFullStudentBiodata
+                    ? 'Program Studi *'
+                    : 'Program Studi'
+                }
+                hint={
+                  isLockedStudentAcademicProfile
+                    ? 'Program studi terkunci karena Anda sudah terdaftar sebagai PJ Mata Kuliah aktif.'
+                    : undefined
+                }
+                error={form.formState.errors.study_program_id?.message}
+              >
+                <Controller
+                  control={form.control}
+                  name="study_program_id"
+                  render={({ field }) => (
+                    <Select
+                      value={field.value}
+                      onValueChange={(value) => {
+                        field.onChange(value ?? NONE_SELECT_VALUE);
+                      }}
+                      disabled={isSubmitting || isLockedStudentAcademicProfile}
                     >
-                      <SelectValue placeholder="Pilih program studi">
-                        {(value: string | null) => {
-                          if (!value || value === NONE_SELECT_VALUE) {
-                            return 'Belum dipilih';
-                          }
-                          const matched = availableStudyPrograms.find(
-                            (item) => String(item.id) === value,
-                          );
-                          return matched
-                            ? `${matched.name}${matched.degree ? ` (${matched.degree})` : ''}`
-                            : 'Pilih program studi';
-                        }}
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={NONE_SELECT_VALUE}>
-                        Belum dipilih
-                      </SelectItem>
-                      {availableStudyPrograms.map((prodi) => (
-                        <SelectItem key={prodi.id} value={String(prodi.id)}>
-                          {prodi.name}
-                          {prodi.degree ? ` (${prodi.degree})` : ''}
+                      <SelectTrigger
+                        id={`${idPrefix}-study-program`}
+                        aria-label="Program Studi"
+                      >
+                        <SelectValue placeholder="Pilih program studi">
+                          {(value: string | null) => {
+                            if (!value || value === NONE_SELECT_VALUE) {
+                              return 'Belum dipilih';
+                            }
+                            const matched = availableStudyPrograms.find(
+                              (item) => String(item.id) === value,
+                            );
+                            return matched
+                              ? `${matched.name}${matched.degree ? ` (${matched.degree})` : ''}`
+                              : 'Pilih program studi';
+                          }}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={NONE_SELECT_VALUE}>
+                          Belum dipilih
                         </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              />
-            </FormField>
+                        {availableStudyPrograms.map((prodi) => (
+                          <SelectItem key={prodi.id} value={String(prodi.id)}>
+                            {prodi.name}
+                            {prodi.degree ? ` (${prodi.degree})` : ''}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
+              </FormField>
+
+              <FormField
+                id={`${idPrefix}-semester`}
+                label={requireFullStudentBiodata ? 'Semester *' : 'Semester'}
+                hint={
+                  isLockedStudentAcademicProfile
+                    ? 'Semester terkunci karena Anda sudah terdaftar sebagai PJ Mata Kuliah aktif.'
+                    : undefined
+                }
+                error={form.formState.errors.semester?.message}
+              >
+                <Controller
+                  control={form.control}
+                  name="semester"
+                  render={({ field }) => (
+                    <Select
+                      value={field.value}
+                      onValueChange={(value) => {
+                        field.onChange(value ?? NONE_SELECT_VALUE);
+                      }}
+                      disabled={isSubmitting || isLockedStudentAcademicProfile}
+                    >
+                      <SelectTrigger
+                        id={`${idPrefix}-semester`}
+                        aria-label="Semester"
+                      >
+                        <SelectValue placeholder="Pilih semester">
+                          {(value: string | null) => {
+                            if (!value || value === NONE_SELECT_VALUE) {
+                              return 'Belum dipilih';
+                            }
+                            return `Semester ${value}`;
+                          }}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={NONE_SELECT_VALUE}>
+                          Belum dipilih
+                        </SelectItem>
+                        {SEMESTER_OPTIONS.map((sem) => (
+                          <SelectItem key={sem} value={sem}>
+                            Semester {sem}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
+              </FormField>
+            </>
           ) : null}
 
           <FormField
             id={`${idPrefix}-gender`}
-            label="Jenis Kelamin"
+            label={
+              requireFullStudentBiodata ? 'Jenis Kelamin *' : 'Jenis Kelamin'
+            }
             error={form.formState.errors.gender?.message}
           >
             <Controller
@@ -634,7 +769,9 @@ export function ProfileBiodataForm({
 
           <FormField
             id={`${idPrefix}-birth-date`}
-            label="Tanggal Lahir"
+            label={
+              requireFullStudentBiodata ? 'Tanggal Lahir *' : 'Tanggal Lahir'
+            }
             error={form.formState.errors.birth_date?.message}
           >
             <Controller
@@ -649,7 +786,7 @@ export function ProfileBiodataForm({
                   captionLayout="dropdown"
                   fromYear={1950}
                   toYear={Number(todayIso.slice(0, 4))}
-                  clearable
+                  clearable={!requireFullStudentBiodata}
                   placeholder="Pilih tanggal lahir"
                   hasError={Boolean(form.formState.errors.birth_date)}
                   disabled={isSubmitting}
@@ -661,7 +798,7 @@ export function ProfileBiodataForm({
           <FormField
             id={`${idPrefix}-phone`}
             label={
-              normalizedRole === 'organization'
+              normalizedRole === 'organization' || requireFullStudentBiodata
                 ? 'Nomor Telepon / WhatsApp *'
                 : 'Nomor Telepon / WhatsApp'
             }
@@ -680,13 +817,21 @@ export function ProfileBiodataForm({
           <div className="sm:col-span-2">
             <FormField
               id={`${idPrefix}-address`}
-              label="Alamat Domisili"
+              label={
+                requireFullStudentBiodata
+                  ? 'Alamat Domisili *'
+                  : 'Alamat Domisili'
+              }
               error={form.formState.errors.address?.message}
             >
               <Textarea
                 id={`${idPrefix}-address`}
                 rows={2}
-                placeholder="Alamat domisili saat ini (opsional)"
+                placeholder={
+                  requireFullStudentBiodata
+                    ? 'Masukkan alamat domisili saat ini'
+                    : 'Alamat domisili saat ini (opsional)'
+                }
                 hasError={Boolean(form.formState.errors.address)}
                 disabled={isSubmitting}
                 {...form.register('address')}

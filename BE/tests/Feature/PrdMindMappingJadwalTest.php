@@ -14,12 +14,12 @@ use Illuminate\Foundation\Testing\DatabaseTransactions;
 
 uses(DatabaseTransactions::class);
 
-it('returns 37 reference rooms matching PRD Lampiran A', function (): void {
+it('returns 48 reference rooms including 11 student-booking rooms', function (): void {
     $user = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
     $response = $this->actingAs($user)->getJson('/api/v1/ruangan')->assertOk();
 
     $rooms = $response->json('data');
-    expect($rooms)->toHaveCount(37);
+    expect($rooms)->toHaveCount(48);
     expect($rooms[0]['kode'])->toBe('B2.002');
     expect($rooms[0]['gedung'])->toBe('Gedung B');
     expect($rooms[18]['kode'])->toBe('E3.000');
@@ -27,6 +27,10 @@ it('returns 37 reference rooms matching PRD Lampiran A', function (): void {
     expect($rooms[22]['kode'])->toBe('F1.001');
     expect($rooms[22]['label'])->toBe('SMART CLASS');
     expect($rooms[36]['kode'])->toBe('A3.010');
+    expect($rooms[37]['kode'])->toBe('Lobby B');
+    expect($rooms[37]['gedung'])->toBe('Ruang Peminjaman');
+    expect($rooms[47]['kode'])->toBe('20.4E.02.006');
+    expect($rooms[47]['gedung'])->toBe('Ruang Peminjaman');
 });
 
 it('manages dosen CRUD, duplicate code rejection, duplicate name warning, and delete confirmation', function (): void {
@@ -998,4 +1002,165 @@ it('reflects approved permanent move to non-penjadwalan room in /api/v1/pj/claim
         ->firstWhere('schedule_change_id', $tempId);
     expect($pendingBlock)->not->toBeNull();
     expect($pendingBlock['origin_label'])->toBe('Pindahan dari Jumat 07:00–09:30 (B.04.000)');
+});
+
+it('includes active organization room loans in /api/v1/jadwal roomLoans overlays', function (): void {
+    $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
+    $orgUser = User::factory()->create(['role' => 'organization', 'is_active' => true, 'name' => 'HIMARPL']);
+
+    $building = Building::query()->create(['code' => 'GD-E-LOAN', 'name' => 'Gedung E']);
+    $roomAula = Room::query()->create([
+        'building_id' => $building->id,
+        'code' => '20.4E.01.000',
+        'short_code' => '20.4E.01.000',
+        'name' => 'Ruang Aula Pertemuan',
+        'floor' => 1,
+        'capacity' => 120,
+        'room_type' => 'aula',
+        'is_bookable' => true,
+        'is_schedulable' => false,
+    ]);
+
+    $nextWednesday = now()->next('Wednesday')->toDateString();
+    $loan = \App\Modules\Loans\Models\RoomLoan::query()->create([
+        'approval_code' => 'LN-MINDMAP-01',
+        'user_id' => $orgUser->id,
+        'room_id' => $roomAula->id,
+        'event_name' => 'Seminar Nasional RPL',
+        'organization_name' => 'HIMARPL UPI Cibiru',
+        'pic_name' => 'Budi Santoso',
+        'pic_phone' => '081234567890',
+        'purpose' => 'Seminar Mahasiswa',
+        'booking_date' => $nextWednesday,
+        'start_time' => '09:30:00',
+        'end_time' => '12:00:00',
+        'start_at' => "{$nextWednesday} 09:30:00",
+        'end_at' => "{$nextWednesday} 12:00:00",
+        'time_input_mode' => 'slot',
+        'attendee_count' => 80,
+        'status' => \App\Modules\Loans\Enums\RoomLoanStatus::AwaitingFinalDocument->value,
+    ]);
+
+    $jadwalRes = $this->actingAs($admin)->getJson('/api/v1/jadwal')->assertOk();
+    $loanOverlay = collect($jadwalRes->json('data.roomLoans'))
+        ->firstWhere('loanId', $loan->id);
+
+    expect($loanOverlay)->not->toBeNull();
+    expect($loanOverlay['room'])->toBe(45);
+    expect($loanOverlay['roomKode'])->toBe('20.4E.01.000');
+    expect($loanOverlay['day'])->toBe('RABU');
+    expect($loanOverlay['pos'])->toBe(4);
+    expect($loanOverlay['len'])->toBe(3);
+    expect($loanOverlay['eventName'])->toBe('Seminar Nasional RPL');
+    expect($loanOverlay['organizationName'])->toBe('HIMARPL UPI Cibiru');
+    expect($loanOverlay['bookingDate'])->toBe($nextWednesday);
+});
+
+it('updates PJ effective schedule when admin drags a course back to another room after an approved permanent move', function (): void {
+    $admin = User::factory()->create(['role' => 'super_admin', 'is_active' => true]);
+    $pj = User::factory()->create(['role' => 'student', 'is_active' => true]);
+
+    $buildingB = Building::query()->create(['code' => 'GD-B-DRAG', 'name' => 'Gedung B']);
+    $roomB2006 = Room::query()->create([
+        'building_id' => $buildingB->id,
+        'code' => 'B.02.006',
+        'short_code' => 'B2.006',
+        'name' => 'Ruang Perkuliahan B2.006',
+        'floor' => 2,
+        'capacity' => 45,
+        'room_type' => 'classroom',
+        'is_bookable' => true,
+        'is_schedulable' => true,
+    ]);
+    $roomB3007 = Room::query()->create([
+        'building_id' => $buildingB->id,
+        'code' => 'B.03.007',
+        'short_code' => 'B3.007',
+        'name' => 'Ruang Perkuliahan B3.007',
+        'floor' => 3,
+        'capacity' => 45,
+        'room_type' => 'classroom',
+        'is_bookable' => true,
+        'is_schedulable' => true,
+    ]);
+
+    \App\Modules\Ruangan\Models\Ruangan::ensureSeeded();
+    $ruanganB3007 = \App\Modules\Ruangan\Models\Ruangan::query()->where('kode', 'B3.007')->firstOrFail();
+
+    $mk = \App\Modules\MataKuliah\Models\MataKuliah::query()->create([
+        'prodi' => 'PGPAUD',
+        'kode' => 'DK300',
+        'nama' => 'LANDASAN PENDIDIKAN',
+        'sks' => 2,
+        'semester' => '1',
+        'kelas' => 'A',
+        'kebutuhan_ruang' => 'Ruang Kelas Biasa',
+        'status_antrean' => 'ready',
+    ]);
+    $mk->segments()->create([
+        'segmen_ke' => 1,
+        'hari' => 'SENIN',
+        'ruangan_id' => $ruanganB3007->id,
+        'pos_awal' => 5,
+        'panjang' => 2,
+        'include_break' => false,
+    ]);
+
+    \App\Modules\ScheduleChanges\Models\PjAssignment::query()->create([
+        'user_id' => $pj->id,
+        'mata_kuliah_id' => $mk->id,
+        'status' => \App\Modules\ScheduleChanges\Models\PjAssignment::STATUS_APPROVED,
+    ]);
+
+    $bridge = app(\App\Modules\Penjadwalan\Services\PenjadwalanSchedulingBridge::class);
+    $bridge->syncFromPenjadwalan($admin);
+
+    $entry = \App\Modules\Scheduling\Models\ScheduleEntry::query()->latest('id')->firstOrFail();
+
+    // PJ moves permanently from B3.007 (10:20-12:00) to B2.006 (07:00-08:40) and Admin approves
+    $change = \App\Modules\ScheduleChanges\Models\ScheduleChange::query()->create([
+        'schedule_entry_id' => $entry->id,
+        'schedule_requirement_id' => $entry->schedule_requirement_id,
+        'requested_by' => $pj->id,
+        'change_type' => \App\Modules\ScheduleChanges\Models\ScheduleChange::TYPE_PERMANENT,
+        'target_room_id' => $roomB2006->id,
+        'target_day_of_week' => 1,
+        'target_start_time' => '07:00:00',
+        'target_end_time' => '08:40:00',
+        'effective_from' => now('Asia/Jakarta')->toDateString(),
+        'effective_until' => now('Asia/Jakarta')->addMonths(4)->toDateString(),
+        'reason' => 'Pindah ruang',
+        'status' => \App\Modules\ScheduleChanges\Models\ScheduleChange::STATUS_APPROVED,
+        'reviewed_by' => $admin->id,
+        'reviewed_at' => now(),
+    ]);
+    $bridge->applyApprovedPermanentChange($change);
+
+    // Before admin drag back, PJ sees B2.006 07:00-08:40
+    $beforeDrag = $this->actingAs($pj)->getJson('/api/v1/pj/my-schedules')->assertOk();
+    expect($beforeDrag->json('data.0.effective_slot.room.short_code'))->toBe('B2.006');
+    expect($beforeDrag->json('data.0.effective_slot.start_time'))->toBe('07:00');
+
+    // Admin drags the course back to B3.007 (10:20-12:00) via Penjadwalan sync
+    $mk->segments()->delete();
+    $mk->segments()->create([
+        'segmen_ke' => 1,
+        'hari' => 'SENIN',
+        'ruangan_id' => $ruanganB3007->id,
+        'pos_awal' => 5,
+        'panjang' => 2,
+        'include_break' => false,
+    ]);
+    $bridge->syncFromPenjadwalan($admin);
+
+    // User-side effective schedule now reflects B3.007 10:20-12:00 immediately
+    $afterDrag = $this->actingAs($pj)->getJson('/api/v1/pj/my-schedules')->assertOk();
+    expect($afterDrag->json('data.0.effective_slot.room.short_code'))->toBe('B3.007');
+    expect($afterDrag->json('data.0.effective_slot.start_time'))->toBe('10:20');
+    expect($afterDrag->json('data.0.effective_slot.end_time'))->toBe('12:00');
+
+    // Historical approved ScheduleChange record is preserved with effective_until closed
+    $change->refresh();
+    expect($change->status)->toBe(\App\Modules\ScheduleChanges\Models\ScheduleChange::STATUS_APPROVED);
+    expect($change->effective_until?->toDateString())->toBe(now('Asia/Jakarta')->subDay()->toDateString());
 });

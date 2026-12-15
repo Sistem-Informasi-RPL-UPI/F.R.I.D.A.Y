@@ -18,7 +18,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
-#[Fillable(['name', 'email', 'password', 'role', 'nim_nip', 'study_program_id', 'phone', 'avatar_path', 'gender', 'birth_date', 'address', 'is_active', 'activated_at', 'profile_completed_at'])]
+#[Fillable(['name', 'email', 'password', 'role', 'nim_nip', 'study_program_id', 'semester', 'phone', 'avatar_path', 'gender', 'birth_date', 'address', 'is_active', 'activated_at', 'profile_completed_at'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable implements MustVerifyEmail
 {
@@ -124,6 +124,18 @@ class User extends Authenticatable implements MustVerifyEmail
             ->latestOfMany();
     }
 
+    public function approvedPjAssignments(): HasMany
+    {
+        return $this->hasMany(PjAssignment::class)
+            ->where('status', PjAssignment::STATUS_APPROVED)
+            ->orderBy('id');
+    }
+
+    public function hasApprovedPjAssignment(): bool
+    {
+        return $this->approvedPjAssignments()->exists();
+    }
+
     /**
      * Get the attributes that should be cast.
      *
@@ -134,6 +146,7 @@ class User extends Authenticatable implements MustVerifyEmail
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'semester' => 'integer',
             'is_active' => 'boolean',
             'activated_at' => 'datetime',
             'profile_completed_at' => 'datetime',

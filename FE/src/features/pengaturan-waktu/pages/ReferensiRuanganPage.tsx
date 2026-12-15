@@ -38,7 +38,7 @@ export function ReferensiRuanganPage() {
         <div>
           <Badge tone="primary">Pengaturan • Lampiran A</Badge>
           <h4 style={{ marginTop: '0.35rem', marginBottom: '0.25rem' }}>
-            Pemetaan Visual &amp; Referensi 37 Ruangan Perkuliahan
+            Pemetaan Visual &amp; Referensi 48 Ruangan Perkuliahan
           </h4>
           <p style={{ color: 'var(--color-ink-secondary)', margin: 0 }}>
             Lihat pemetaan denah interaktif Gedung A, B, dan E beserta ruangan
@@ -101,10 +101,11 @@ export function ReferensiRuanganPage() {
                   style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}
                 >
                   {[
-                    ['ALL', 'Semua 37 Ruangan'],
+                    ['ALL', 'Semua 48 Ruangan'],
                     ['Gedung B', 'Gedung B (1–18)'],
                     ['Gedung E', 'Gedung E (19–22)'],
                     ['Smart Class & Lab', 'Smart Class & Lab (23–37)'],
+                    ['Ruang Peminjaman', 'Ruang Peminjaman (38–48)'],
                   ].map(([val, label]) => (
                     <Button
                       key={val}

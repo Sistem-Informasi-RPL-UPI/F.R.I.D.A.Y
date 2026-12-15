@@ -29,9 +29,9 @@ class TimeSlotCalculator
 
     public const FRIDAY_TOTAL_POS = 11;
 
-    public const KBK_ROOM_MIN = 38;
+    public const KBK_ROOM_MIN = 49;
 
-    public const KBK_ROOM_MAX = 42;
+    public const KBK_ROOM_MAX = 53;
 
     public const KBK_START_TIME = '19:00';
 

@@ -1,5 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { buildBookableRooms } from '../campus-map';
 import {
   buildDayTimeSlots,
   buildFilteredCoursesCsv,
@@ -741,10 +742,10 @@ describe('PRD Mind Mapping Jadwal 2023/2024 (v1.3) shared utilities', () => {
       (c) => c.kode === 'KBK02',
     )!.id;
 
-    // Placing Online course into KBK Online 1 (room 38, Pos 13/M1) succeeds even though DSN001 daytime availability is 07:00-18:00
+    // Placing Online course into KBK Online 1 (room 49, Pos 13/M1) succeeds even though DSN001 daytime availability is 07:00-18:00
     act(() => {
       const res = result.current.placeCourse(kbk1Id, [
-        { day: 'SENIN', room: 38, pos: KBK_POS_START, len: 2 },
+        { day: 'SENIN', room: 49, pos: KBK_POS_START, len: 2 },
       ]);
       expect(res.valid).toBe(true);
     });
@@ -756,9 +757,9 @@ describe('PRD Mind Mapping Jadwal 2023/2024 (v1.3) shared utilities', () => {
     expect(placedKbk1.timeDisplay).toBe('19:00 - 20:40');
     expect(placedKbk1.status).toBe('Terjadwal');
 
-    // Same lecturer (DSN001) at same night slot in KBK Online 2 (room 39) is rejected as lecturer conflict
+    // Same lecturer (DSN001) at same night slot in KBK Online 2 (room 50) is rejected as lecturer conflict
     const lecturerConflict = result.current.validatePlacement(kbk2Id, [
-      { day: 'SENIN', room: 39, pos: KBK_POS_START, len: 2 },
+      { day: 'SENIN', room: 50, pos: KBK_POS_START, len: 2 },
     ]);
     expect(lecturerConflict.valid).toBe(false);
     expect(lecturerConflict.reason).toContain('Bentrok dosen');
@@ -766,14 +767,14 @@ describe('PRD Mind Mapping Jadwal 2023/2024 (v1.3) shared utilities', () => {
     // Same lecturer on a different night (SELASA) in KBK Online 2 succeeds
     expect(
       result.current.validatePlacement(kbk2Id, [
-        { day: 'SELASA', room: 39, pos: KBK_POS_START, len: 2 },
+        { day: 'SELASA', room: 50, pos: KBK_POS_START, len: 2 },
       ]).valid,
     ).toBe(true);
 
     // Mixing KBK room with daytime Pos or daytime room with KBK Pos is rejected
     expect(
       result.current.validatePlacement(kbk2Id, [
-        { day: 'SELASA', room: 38, pos: 1, len: 2 },
+        { day: 'SELASA', room: 49, pos: 1, len: 2 },
       ]).valid,
     ).toBe(false);
     expect(
@@ -966,5 +967,30 @@ describe('PRD Mind Mapping Jadwal 2023/2024 (v1.3) shared utilities', () => {
     expect(idxRow2).toBeLessThan(idxRow3);
     expect(idxRow3).toBeLessThan(idxRow4);
     expect(idxRow4).toBeLessThan(idxRow5);
+  });
+
+  it('maps all 40 bookable student rooms into DEFAULT_RUANGAN (48 rooms) and keeps 38..48 empty on generateSchedule()', () => {
+    const bookableRooms = buildBookableRooms(DEFAULT_RUANGAN).filter(
+      (r) => !r.learningOnly,
+    );
+    expect(DEFAULT_RUANGAN).toHaveLength(48);
+    expect(bookableRooms).toHaveLength(40);
+    for (const room of bookableRooms) {
+      expect(room.jadwalRoomId).toBeDefined();
+    }
+
+    const { result } = renderHook(() => useJadwalStore(), {
+      wrapper: ({ children }) => <JadwalProvider>{children}</JadwalProvider>,
+    });
+
+    act(() => {
+      result.current.generateSchedule();
+    });
+
+    for (const course of result.current.scheduledCourses) {
+      for (const seg of course.segments) {
+        expect(seg.room).toBeLessThanOrEqual(37);
+      }
+    }
   });
 });

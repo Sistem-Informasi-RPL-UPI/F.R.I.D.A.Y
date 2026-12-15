@@ -9,10 +9,12 @@ import {
   LayoutGrid,
   LogOut,
   Settings,
+  X,
   type LucideIcon,
 } from 'lucide-react';
 import { type ReactNode } from 'react';
-import { Link, NavLink } from 'react-router';
+import { Link, NavLink, useLocation } from 'react-router';
+import { useSidebarIndicator } from './useSidebarIndicator';
 
 export interface MahasiswaSidebarProps {
   onLogout?: () => void;
@@ -21,6 +23,8 @@ export interface MahasiswaSidebarProps {
   visibleGroups?: ReadonlyArray<'pj' | 'organisasi'>;
   statusCard?: ReactNode;
   logoutSlot?: ReactNode;
+  mobileOpen?: boolean;
+  onCloseMobile?: () => void;
 }
 
 interface SidebarNavItem {
@@ -57,11 +61,18 @@ export function MahasiswaSidebar({
   visibleGroups,
   statusCard,
   logoutSlot,
+  mobileOpen = false,
+  onCloseMobile,
 }: MahasiswaSidebarProps) {
   const resolvedGroups = visibleGroups ?? (rolePrefix ? [rolePrefix] : ['pj']);
   const isOrganisasiOnly =
     rolePrefix === 'organisasi' ||
     (resolvedGroups.length === 1 && resolvedGroups[0] === 'organisasi');
+  const location = useLocation();
+  const { navRef, indicatorRef } = useSidebarIndicator([
+    location.pathname,
+    isOrganisasiOnly,
+  ]);
   const basePrefix = rolePrefix ? `/${rolePrefix}` : '';
 
   const navItems: readonly SidebarNavItem[] = isOrganisasiOnly
@@ -101,6 +112,7 @@ export function MahasiswaSidebar({
         key={to}
         to={to}
         end={end}
+        onClick={onCloseMobile}
         className={({ isActive }) =>
           clsx(
             'mhs-sidebar__nav-item',
@@ -118,25 +130,89 @@ export function MahasiswaSidebar({
   }
 
   return (
-    <aside className="mhs-sidebar" aria-label="Sidebar Navigasi Mahasiswa">
+    <aside
+      className={clsx('mhs-sidebar', mobileOpen && 'mhs-sidebar--mobile-open')}
+      aria-label="Sidebar Navigasi Mahasiswa"
+    >
       <div className="mhs-sidebar__top">
         {/* Brand Header */}
-        <Link
-          to={isOrganisasiOnly ? '/organisasi' : '/'}
-          className="mhs-sidebar__brand"
-        >
-          <div className="mhs-sidebar__logo-box" aria-hidden="true">
-            F
-          </div>
-          <div className="mhs-sidebar__brand-text">
-            <h1 className="mhs-sidebar__brand-title">FRIDAY</h1>
-            <p className="mhs-sidebar__brand-subtitle">{portalSubtitle}</p>
-          </div>
-        </Link>
+        <div className="mhs-sidebar__brand-row">
+          <Link
+            to={isOrganisasiOnly ? '/organisasi' : '/'}
+            className="mhs-sidebar__brand"
+            onClick={onCloseMobile}
+          >
+            <div className="mhs-sidebar__logo-box" aria-hidden="true">
+              <svg
+                width="32"
+                height="32"
+                viewBox="0 0 32 32"
+                fill="none"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <rect
+                  x="3"
+                  y="3"
+                  width="11"
+                  height="11"
+                  rx="3.2"
+                  stroke="currentColor"
+                  strokeWidth="2.1"
+                />
+                <rect
+                  x="18"
+                  y="3"
+                  width="11"
+                  height="11"
+                  rx="3.2"
+                  stroke="currentColor"
+                  strokeWidth="2.1"
+                />
+                <rect
+                  x="3"
+                  y="18"
+                  width="11"
+                  height="11"
+                  rx="3.2"
+                  stroke="currentColor"
+                  strokeWidth="2.1"
+                />
+                <path
+                  d="M18 21.2C18 19.4327 19.4327 18 21.2 18H25.8C27.5673 18 29 19.4327 29 21.2V23.5C29 26.5376 26.5376 29 23.5 29H21.2C19.4327 29 18 27.5673 18 25.8V21.2Z"
+                  stroke="currentColor"
+                  strokeWidth="2.1"
+                />
+              </svg>
+            </div>
+            <div className="mhs-sidebar__brand-text">
+              <h1 className="mhs-sidebar__brand-title">FRIDAY</h1>
+              <p className="mhs-sidebar__brand-subtitle">{portalSubtitle}</p>
+            </div>
+          </Link>
+          {onCloseMobile && (
+            <button
+              type="button"
+              className="mhs-sidebar__collapse-btn mhs-sidebar__close-btn--mobile"
+              aria-label="Tutup Menu Navigasi"
+              onClick={onCloseMobile}
+            >
+              <X size={16} strokeWidth={2.2} aria-hidden="true" />
+            </button>
+          )}
+        </div>
 
         {/* Menu Section */}
-        <div className="mhs-sidebar__menu-label">MENU UTAMA</div>
-        <nav className="mhs-sidebar__nav">{navItems.map(renderNavItem)}</nav>
+        <nav
+          ref={navRef}
+          className="mhs-sidebar__nav mhs-sidebar__nav--animated"
+        >
+          <div
+            ref={indicatorRef}
+            aria-hidden="true"
+            className="mhs-sidebar__active-indicator"
+          />
+          {navItems.map(renderNavItem)}
+        </nav>
       </div>
 
       <div className="mhs-sidebar__bottom">

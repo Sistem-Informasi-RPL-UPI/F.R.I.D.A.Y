@@ -244,13 +244,6 @@
   fill: var(--color-ink-primary);
 }
 
-.rmb-map-compass-label {
-  font-family: var(--font-heading);
-  font-size: 9px;
-  font-weight: 700;
-  fill: var(--color-primary);
-}
-
 .rmb-map-watermark {
   font-family: var(--font-body);
   font-size: 11px;
@@ -2201,17 +2194,21 @@
 }
 
 .pj-slot--empty-clickable:hover {
-  border-color: var(--color-primary);
-  border-left-color: var(--color-primary);
-  background: var(--color-primary-tint);
+  border-color: var(--color-success);
+  border-left-color: var(--color-success);
+  background: color-mix(
+    in srgb,
+    var(--color-success) 10%,
+    var(--color-surface)
+  );
   box-shadow: var(--shadow-sm);
   transform: translateY(-1px);
 }
 
 .pj-slot--empty-clickable:hover .pj-slot-cta {
-  background: var(--color-primary);
-  border-color: var(--color-primary);
-  color: var(--color-ink-inverse);
+  background: var(--color-success);
+  border-color: var(--color-success);
+  color: #ffffff;
 }
 
 .pj-slot-cta {
@@ -2231,38 +2228,82 @@
 }
 
 .pj-slot--permanent {
-  background: color-mix(in srgb, var(--color-primary-soft) 45%, var(--color-surface));
-  border-color: color-mix(in srgb, var(--color-primary) 24%, var(--color-border));
+  background: color-mix(
+    in srgb,
+    var(--color-primary-soft) 45%,
+    var(--color-surface)
+  );
+  border-color: color-mix(
+    in srgb,
+    var(--color-primary) 24%,
+    var(--color-border)
+  );
   border-left: 3.5px solid var(--color-primary);
 }
 
 .pj-slot--temporary {
-  background: color-mix(in srgb, var(--color-info-soft) 55%, var(--color-surface));
+  background: color-mix(
+    in srgb,
+    var(--color-info-soft) 55%,
+    var(--color-surface)
+  );
   border-color: color-mix(in srgb, var(--color-info) 24%, var(--color-border));
   border-left: 3.5px solid var(--color-info);
 }
 
 .pj-slot--pending {
-  background: color-mix(in srgb, var(--color-accent-soft) 65%, var(--color-surface));
-  border-color: color-mix(in srgb, var(--color-warning) 28%, var(--color-border));
+  background: color-mix(
+    in srgb,
+    var(--color-accent-soft) 65%,
+    var(--color-surface)
+  );
+  border-color: color-mix(
+    in srgb,
+    var(--color-warning) 28%,
+    var(--color-border)
+  );
   border-left: 3.5px solid var(--color-warning);
 }
 
 .pj-slot--merged {
-  background: color-mix(in srgb, var(--color-prodi-pmm-soft) 55%, var(--color-surface));
-  border-color: color-mix(in srgb, var(--color-prodi-pmm) 25%, var(--color-border));
+  background: color-mix(
+    in srgb,
+    var(--color-prodi-pmm-soft) 55%,
+    var(--color-surface)
+  );
+  border-color: color-mix(
+    in srgb,
+    var(--color-prodi-pmm) 25%,
+    var(--color-border)
+  );
   border-left: 3.5px solid var(--color-prodi-pmm);
 }
 
 .pj-slot--organization {
-  background: color-mix(in srgb, var(--color-online-teal-soft) 55%, var(--color-surface));
-  border-color: color-mix(in srgb, var(--color-online-teal) 26%, var(--color-border));
+  background: color-mix(
+    in srgb,
+    var(--color-online-teal-soft) 55%,
+    var(--color-surface)
+  );
+  border-color: color-mix(
+    in srgb,
+    var(--color-online-teal) 26%,
+    var(--color-border)
+  );
   border-left: 3.5px solid var(--color-online-teal);
 }
 
 .pj-slot--organization-pending {
-  background: color-mix(in srgb, var(--color-warning-soft) 60%, var(--color-surface));
-  border-color: color-mix(in srgb, var(--color-warning) 26%, var(--color-border));
+  background: color-mix(
+    in srgb,
+    var(--color-warning-soft) 60%,
+    var(--color-surface)
+  );
+  border-color: color-mix(
+    in srgb,
+    var(--color-warning) 26%,
+    var(--color-border)
+  );
   border-left: 3.5px solid var(--color-warning);
 }
 
@@ -2929,4 +2970,27 @@ input[type='time'].ds-input:focus {
   outline: none;
   border-color: var(--color-primary);
   box-shadow: 0 0 0 3px var(--color-primary-soft);
+}
+
+/* Pending booking banner on user timeline & session cards */
+.pj-slot-booking-banner {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.25rem;
+  padding: 0.2rem 0.5rem;
+  border-radius: var(--radius-sm);
+  background-color: #ede9fe;
+  border: 1px solid #c4b5fd;
+  color: #5b21b6;
+  font-size: 0.74rem;
+  font-weight: 700;
+  line-height: 1.3;
+  width: fit-content;
+}
+
+.pj-slot-booking-banner--compact {
+  margin-top: 0.15rem;
+  padding: 0.1rem 0.35rem;
+  font-size: 0.68rem;
 }

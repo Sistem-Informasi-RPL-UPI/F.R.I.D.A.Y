@@ -111,13 +111,11 @@ export function SettingWaktuPage() {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-      <header>
+    <div className="sw-page">
+      <header className="sw-header">
         <Badge tone="primary">Pengaturan • 6.8</Badge>
-        <h4 style={{ marginTop: '0.35rem', marginBottom: '0.25rem' }}>
-          Setting Waktu Perkuliahan
-        </h4>
-        <p style={{ color: 'var(--color-ink-secondary)', margin: 0 }}>
+        <h4 className="sw-header__title">Setting Waktu Perkuliahan</h4>
+        <p className="sw-header__desc">
           Konfigurasi jam mulai perkuliahan, lama waktu tiap SKS (15–120m), dan
           rentang jam istirahat (mulai sampai selesai).
         </p>
@@ -125,285 +123,197 @@ export function SettingWaktuPage() {
 
       {feedback && <Alert tone={feedback.tone}>{feedback.text}</Alert>}
 
-      <div className="ds-grid">
-        <div className="ds-col-6">
-          <Card>
-            <h6>Parameter Waktu &amp; Preset</h6>
-            <form
-              onSubmit={handleApply}
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '1rem',
-              }}
-            >
-              <div>
-                <div
-                  className="ds-field__label"
-                  style={{ marginBottom: '0.4rem' }}
-                >
-                  Preset Lama Waktu Tiap SKS (FR-T1)
-                </div>
-                <div
-                  style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}
-                >
-                  {[50, 45, 40, 60].map((preset) => (
-                    <Button
-                      key={preset}
-                      type="button"
-                      size="sm"
-                      variant={durasiSks === preset ? 'primary' : 'outline'}
-                      onClick={() => setDurasiSks(preset)}
-                    >
-                      {preset}m / SKS
-                    </Button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="ds-grid">
-                <div className="ds-col-6">
-                  <FormField
-                    id="sw-mulai-pagi"
-                    label="1. Jam Mulai (Senin–Kamis)"
-                  >
-                    <Input
-                      id="sw-mulai-pagi"
-                      type="time"
-                      value={mulaiPagi}
-                      onChange={(e) => setMulaiPagi(e.target.value)}
-                      required
-                    />
-                  </FormField>
-                </div>
-                <div className="ds-col-6">
-                  <FormField
-                    id="sw-durasi"
-                    label="2. Lama Waktu Tiap SKS (menit)"
-                  >
-                    <Input
-                      id="sw-durasi"
-                      type="number"
-                      min={15}
-                      max={120}
-                      value={durasiSks}
-                      onChange={(e) => setDurasiSks(Number(e.target.value))}
-                      required
-                    />
-                  </FormField>
-                </div>
-              </div>
-
+      <div className="sw-layout">
+        <Card className="sw-card">
+          <h6 className="sw-card__title">Parameter Waktu &amp; Preset</h6>
+          <form onSubmit={handleApply} className="sw-form">
+            <div>
               <div
-                style={{
-                  padding: '0.85rem',
-                  borderRadius: 'var(--radius-sm)',
-                  backgroundColor: 'var(--color-surface-muted)',
-                  border: '1px solid var(--color-border)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '0.75rem',
-                }}
+                className="ds-field__label"
+                style={{ marginBottom: '0.45rem' }}
               >
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    flexWrap: 'wrap',
-                    gap: '0.5rem',
-                  }}
-                >
-                  <strong style={{ fontSize: 'var(--text-body-sm-size)' }}>
-                    3. Jam Istirahat (Senin–Kamis)
-                  </strong>
-                  <Badge tone="accent">{regularBreakDuration} menit</Badge>
-                </div>
-                <div className="ds-grid">
-                  <div className="ds-col-6">
-                    <FormField id="sw-istirahat-mulai" label="Mulai Istirahat">
-                      <Input
-                        id="sw-istirahat-mulai"
-                        type="time"
-                        value={istirahatMulai}
-                        onChange={(e) => setIstirahatMulai(e.target.value)}
-                        required
-                      />
-                    </FormField>
-                  </div>
-                  <div className="ds-col-6">
-                    <FormField
-                      id="sw-istirahat-selesai"
-                      label="Selesai Istirahat"
-                    >
-                      <Input
-                        id="sw-istirahat-selesai"
-                        type="time"
-                        value={istirahatSelesai}
-                        onChange={(e) => setIstirahatSelesai(e.target.value)}
-                        required
-                      />
-                    </FormField>
-                  </div>
-                </div>
+                Preset Lama Waktu Tiap SKS (FR-T1)
               </div>
+              <div className="sw-presets">
+                {[50, 45, 40, 60].map((preset) => (
+                  <Button
+                    key={preset}
+                    type="button"
+                    size="sm"
+                    variant={durasiSks === preset ? 'primary' : 'outline'}
+                    onClick={() => setDurasiSks(preset)}
+                  >
+                    {preset}m / SKS
+                  </Button>
+                ))}
+              </div>
+            </div>
 
-              <div
-                style={{
-                  padding: '0.85rem',
-                  borderRadius: 'var(--radius-sm)',
-                  backgroundColor: 'var(--color-surface-muted)',
-                  border: '1px solid var(--color-border)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '0.75rem',
-                }}
-              >
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    flexWrap: 'wrap',
-                    gap: '0.5rem',
-                  }}
-                >
-                  <strong style={{ fontSize: 'var(--text-body-sm-size)' }}>
-                    Pengaturan Khusus Hari Jumat (Sholat Jumat)
-                  </strong>
-                  <Badge tone="accent">{fridayBreakDuration} menit</Badge>
-                </div>
-                <FormField id="sw-pagi-jumat" label="Jam Mulai Pagi Jumat">
+            <div className="sw-field-grid">
+              <FormField id="sw-mulai-pagi" label="1. Jam Mulai (Senin–Kamis)">
+                <Input
+                  id="sw-mulai-pagi"
+                  type="time"
+                  value={mulaiPagi}
+                  onChange={(e) => setMulaiPagi(e.target.value)}
+                  required
+                />
+              </FormField>
+              <FormField id="sw-durasi" label="2. Lama Waktu Tiap SKS (menit)">
+                <Input
+                  id="sw-durasi"
+                  type="number"
+                  min={15}
+                  max={120}
+                  value={durasiSks}
+                  onChange={(e) => setDurasiSks(Number(e.target.value))}
+                  required
+                />
+              </FormField>
+            </div>
+
+            <div className="sw-section-box">
+              <div className="sw-section-box__header">
+                <strong className="sw-section-box__title">
+                  3. Jam Istirahat (Senin–Kamis)
+                </strong>
+                <Badge tone="accent">{regularBreakDuration} menit</Badge>
+              </div>
+              <div className="sw-field-grid">
+                <FormField id="sw-istirahat-mulai" label="Mulai Istirahat">
                   <Input
-                    id="sw-pagi-jumat"
+                    id="sw-istirahat-mulai"
                     type="time"
-                    value={mulaiPagiJumat}
-                    onChange={(e) => setMulaiPagiJumat(e.target.value)}
+                    value={istirahatMulai}
+                    onChange={(e) => setIstirahatMulai(e.target.value)}
                     required
                   />
                 </FormField>
-                <div className="ds-grid">
-                  <div className="ds-col-6">
-                    <FormField
-                      id="sw-istirahat-mulai-jumat"
-                      label="Mulai Istirahat Jumat"
-                    >
-                      <Input
-                        id="sw-istirahat-mulai-jumat"
-                        type="time"
-                        value={istirahatMulaiJumat}
-                        onChange={(e) => setIstirahatMulaiJumat(e.target.value)}
-                        required
-                      />
-                    </FormField>
-                  </div>
-                  <div className="ds-col-6">
-                    <FormField
-                      id="sw-siang-jumat"
-                      label="Selesai Istirahat Jumat"
-                    >
-                      <Input
-                        id="sw-siang-jumat"
-                        type="time"
-                        value={mulaiSiangJumat}
-                        onChange={(e) => setMulaiSiangJumat(e.target.value)}
-                        required
-                      />
-                    </FormField>
-                  </div>
-                </div>
+                <FormField id="sw-istirahat-selesai" label="Selesai Istirahat">
+                  <Input
+                    id="sw-istirahat-selesai"
+                    type="time"
+                    value={istirahatSelesai}
+                    onChange={(e) => setIstirahatSelesai(e.target.value)}
+                    required
+                  />
+                </FormField>
               </div>
+            </div>
 
-              <div
-                style={{
-                  fontSize: 'var(--text-body-sm-size)',
-                  color: 'var(--color-ink-secondary)',
-                }}
+            <div className="sw-section-box">
+              <div className="sw-section-box__header">
+                <strong className="sw-section-box__title">
+                  Pengaturan Khusus Hari Jumat (Sholat Jumat)
+                </strong>
+                <Badge tone="accent">{fridayBreakDuration} menit</Badge>
+              </div>
+              <FormField id="sw-pagi-jumat" label="Jam Mulai Pagi Jumat">
+                <Input
+                  id="sw-pagi-jumat"
+                  type="time"
+                  value={mulaiPagiJumat}
+                  onChange={(e) => setMulaiPagiJumat(e.target.value)}
+                  required
+                />
+              </FormField>
+              <div className="sw-field-grid">
+                <FormField
+                  id="sw-istirahat-mulai-jumat"
+                  label="Mulai Istirahat Jumat"
+                >
+                  <Input
+                    id="sw-istirahat-mulai-jumat"
+                    type="time"
+                    value={istirahatMulaiJumat}
+                    onChange={(e) => setIstirahatMulaiJumat(e.target.value)}
+                    required
+                  />
+                </FormField>
+                <FormField id="sw-siang-jumat" label="Selesai Istirahat Jumat">
+                  <Input
+                    id="sw-siang-jumat"
+                    type="time"
+                    value={mulaiSiangJumat}
+                    onChange={(e) => setMulaiSiangJumat(e.target.value)}
+                    required
+                  />
+                </FormField>
+              </div>
+            </div>
+
+            <div className="sw-summary-note">
+              Total <strong>{previewTotalPos} Pos</strong>: sesi pagi Pos 1–
+              {morningPosCount} dan sesi siang Pos {morningPosCount + 1}–
+              {previewTotalPos} pada pratinjau hari{' '}
+              <strong>{previewDay}</strong>.
+            </div>
+
+            <Button type="submit" variant="primary" className="sw-submit-btn">
+              Terapkan &amp; Hitung Ulang Semua Slot Waktu
+            </Button>
+          </form>
+        </Card>
+
+        <Card className="sw-card">
+          <div className="sw-preview-header">
+            <h6 className="sw-card__title" style={{ margin: 0 }}>
+              Pratinjau Kalkulasi Pos Waktu
+            </h6>
+            <div className="sw-preview-tabs">
+              <Button
+                size="sm"
+                variant={previewDay === 'SENIN' ? 'primary' : 'outline'}
+                onClick={() => setPreviewDay('SENIN')}
               >
-                Total <strong>{previewTotalPos} Pos</strong>: sesi pagi Pos 1–
-                {morningPosCount} dan sesi siang Pos {morningPosCount + 1}–
-                {previewTotalPos} pada pratinjau hari{' '}
-                <strong>{previewDay}</strong>.
-              </div>
-
-              <Button type="submit" variant="primary">
-                Terapkan &amp; Hitung Ulang Semua Slot Waktu
+                Senin–Kamis
               </Button>
-            </form>
-          </Card>
-        </div>
-
-        <div className="ds-col-6">
-          <Card>
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                marginBottom: '0.75rem',
-              }}
-            >
-              <h6 style={{ margin: 0 }}>Pratinjau Kalkulasi Pos Waktu</h6>
-              <div style={{ display: 'flex', gap: '0.35rem' }}>
-                <Button
-                  size="sm"
-                  variant={previewDay === 'SENIN' ? 'primary' : 'outline'}
-                  onClick={() => setPreviewDay('SENIN')}
-                >
-                  Senin–Kamis
-                </Button>
-                <Button
-                  size="sm"
-                  variant={previewDay === 'JUMAT' ? 'primary' : 'outline'}
-                  onClick={() => setPreviewDay('JUMAT')}
-                >
-                  Khusus Jumat
-                </Button>
-              </div>
+              <Button
+                size="sm"
+                variant={previewDay === 'JUMAT' ? 'primary' : 'outline'}
+                onClick={() => setPreviewDay('JUMAT')}
+              >
+                Khusus Jumat
+              </Button>
             </div>
+          </div>
 
-            <div className="ds-table-wrap">
-              <table className="ds-table">
-                <thead>
-                  <tr>
-                    <th>Pos</th>
-                    <th>Sesi</th>
-                    <th>Rentang Jam</th>
+          <div className="ds-table-wrap sw-preview-table-wrap">
+            <table className="ds-table sw-preview-table">
+              <thead>
+                <tr>
+                  <th>Pos</th>
+                  <th>Sesi</th>
+                  <th>Rentang Jam</th>
+                </tr>
+              </thead>
+              <tbody>
+                {previewSlots.map((s, idx) => (
+                  <tr
+                    key={idx}
+                    className={s.isBreak ? 'sw-preview-row--break' : undefined}
+                  >
+                    <td className="sw-preview-cell--pos">
+                      {s.isBreak ? '-' : `Pos ${s.pos}`}
+                    </td>
+                    <td>
+                      {s.isBreak ? (
+                        <Badge tone="accent">ISTIRAHAT</Badge>
+                      ) : s.session === 'pagi' ? (
+                        <Badge tone="primary">Sesi Pagi</Badge>
+                      ) : (
+                        <Badge tone="secondary">Sesi Siang/Sore</Badge>
+                      )}
+                    </td>
+                    <td className="sw-preview-cell--time">
+                      <strong>{s.label}</strong>
+                    </td>
                   </tr>
-                </thead>
-                <tbody>
-                  {previewSlots.map((s, idx) => (
-                    <tr
-                      key={idx}
-                      style={
-                        s.isBreak
-                          ? {
-                              backgroundColor: 'var(--color-accent-soft)',
-                              fontWeight: 700,
-                            }
-                          : undefined
-                      }
-                    >
-                      <td>{s.isBreak ? '-' : `Pos ${s.pos}`}</td>
-                      <td>
-                        {s.isBreak ? (
-                          <Badge tone="accent">ISTIRAHAT</Badge>
-                        ) : s.session === 'pagi' ? (
-                          <Badge tone="primary">Sesi Pagi</Badge>
-                        ) : (
-                          <Badge tone="secondary">Sesi Siang/Sore</Badge>
-                        )}
-                      </td>
-                      <td>
-                        <strong>{s.label}</strong>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </Card>
-        </div>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
       </div>
     </div>
   );

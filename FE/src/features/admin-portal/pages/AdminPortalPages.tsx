@@ -2,16 +2,22 @@ import { useQuery } from '@tanstack/react-query';
 import {
   Archive,
   ArrowRight,
+  BarChart2,
   Building2,
-  CalendarRange,
+  Calendar,
   CheckCircle2,
+  ChevronDown,
   ClipboardCheck,
   Clock,
+  Download,
   FileCheck2,
-  Grid3x3,
-  IdCard,
+  FileText,
+  Filter,
+  Folder,
+  Link2,
+  Megaphone,
+  MoreHorizontal,
   Package,
-  ShieldCheck,
   Users,
   type LucideIcon,
 } from 'lucide-react';
@@ -77,9 +83,130 @@ function AdminStatGrid({
   );
 }
 
-function SuperAdminDashboard({ displayName }: { displayName: string }) {
+interface AnalyticsMonthDatum {
+  month: string;
+  published: number;
+  secondary: number;
+  tertiary: number;
+}
+
+const ACADEMIC_ANALYTICS_BY_SEMESTER: Record<
+  string,
+  readonly AnalyticsMonthDatum[]
+> = {
+  'Semester Genap 2024/2025': [
+    { month: 'Jan', published: 4800, secondary: 4250, tertiary: 3950 },
+    { month: 'Feb', published: 5150, secondary: 4750, tertiary: 3850 },
+    { month: 'Mar', published: 4650, secondary: 3950, tertiary: 3000 },
+    { month: 'Apr', published: 6300, secondary: 3950, tertiary: 4350 },
+    { month: 'May', published: 5150, secondary: 3850, tertiary: 2550 },
+    { month: 'Jun', published: 4350, secondary: 2600, tertiary: 3250 },
+    { month: 'Jul', published: 6950, secondary: 4550, tertiary: 5650 },
+    { month: 'Aug', published: 4700, secondary: 3050, tertiary: 3150 },
+    { month: 'Sep', published: 5750, secondary: 4300, tertiary: 4100 },
+    { month: 'Okt', published: 7200, secondary: 4450, tertiary: 5450 },
+    { month: 'Nov', published: 5150, secondary: 4950, tertiary: 4200 },
+    { month: 'Des', published: 5050, secondary: 4650, tertiary: 3900 },
+  ],
+  'Semester Ganjil 2024/2025': [
+    { month: 'Jan', published: 4100, secondary: 3600, tertiary: 3200 },
+    { month: 'Feb', published: 4850, secondary: 4100, tertiary: 3500 },
+    { month: 'Mar', published: 5300, secondary: 4400, tertiary: 3800 },
+    { month: 'Apr', published: 5900, secondary: 4200, tertiary: 3950 },
+    { month: 'May', published: 4700, secondary: 3500, tertiary: 2900 },
+    { month: 'Jun', published: 3900, secondary: 2800, tertiary: 2400 },
+    { month: 'Jul', published: 6200, secondary: 4700, tertiary: 4950 },
+    { month: 'Aug', published: 5400, secondary: 3900, tertiary: 3600 },
+    { month: 'Sep', published: 6100, secondary: 4600, tertiary: 4300 },
+    { month: 'Okt', published: 6800, secondary: 4900, tertiary: 5100 },
+    { month: 'Nov', published: 5600, secondary: 4500, tertiary: 4100 },
+    { month: 'Des', published: 4800, secondary: 4000, tertiary: 3550 },
+  ],
+};
+
+interface PendingApprovalPreview {
+  id: string;
+  title: string;
+  meta: string;
+  statusLabel: string;
+  to: string;
+  Icon: LucideIcon;
+}
+
+const DEFAULT_PENDING_APPROVALS: readonly PendingApprovalPreview[] = [
+  {
+    id: 'pa-1',
+    title: 'Perubahan Jadwal Kuliah',
+    meta: 'Diajukan oleh BAAK • 2 jam yang lalu',
+    statusLabel: 'Menunggu',
+    to: '/admin/persetujuan-jadwal',
+    Icon: Calendar,
+  },
+  {
+    id: 'pa-2',
+    title: 'Pengajuan Peminjaman Ruangan',
+    meta: 'Diajukan oleh HIMA Informatika • 3 jam yang lalu',
+    statusLabel: 'Menunggu',
+    to: '/admin/peminjaman-ruangan',
+    Icon: Users,
+  },
+  {
+    id: 'pa-3',
+    title: 'Pengajuan Kegiatan Ormawa',
+    meta: 'Diajukan oleh BEM FT • 5 jam yang lalu',
+    statusLabel: 'Menunggu',
+    to: '/admin/peminjaman-ruangan',
+    Icon: FileText,
+  },
+];
+
+interface DataManagementRow {
+  id: string;
+  title: string;
+  category: 'Akademik' | 'Sarana' | 'Ormawa';
+  proposer: string;
+  date: string;
+  status: 'Menunggu' | 'Diproses' | 'Disetujui';
+  to: string;
+}
+
+const DEFAULT_MANAGEMENT_ROWS: readonly DataManagementRow[] = [
+  {
+    id: 'dm-1',
+    title: 'Perubahan Jadwal Kuliah',
+    category: 'Akademik',
+    proposer: 'Prodi Informatika',
+    date: '10 Jun 2025, 09:30',
+    status: 'Menunggu',
+    to: '/admin/persetujuan-jadwal',
+  },
+  {
+    id: 'dm-2',
+    title: 'Peminjaman Ruangan Seminar',
+    category: 'Sarana',
+    proposer: 'HIMA Sistem Informasi',
+    date: '09 Jun 2025, 14:20',
+    status: 'Diproses',
+    to: '/admin/peminjaman-ruangan',
+  },
+  {
+    id: 'dm-3',
+    title: 'Kegiatan Dies Natalis',
+    category: 'Ormawa',
+    proposer: 'BEM FT',
+    date: '08 Jun 2025, 11:15',
+    status: 'Disetujui',
+    to: '/admin/peminjaman-ruangan',
+  },
+];
+
+function SuperAdminDashboard() {
   const { dosenList, readyCourses, scheduledCourses, parkedCourses, rooms } =
     useJadwalStore();
+  const [selectedSemester, setSelectedSemester] = useState<string>(
+    'Semester Genap 2024/2025',
+  );
+  const [categoryFilter, setCategoryFilter] = useState<string>('Semua Data');
 
   const roomLoansQuery = useQuery({
     queryKey: ADMIN_ROOM_LOANS_QUERY_KEYS.list(),
@@ -108,324 +235,438 @@ function SuperAdminDashboard({ displayName }: { displayName: string }) {
     (l) => l.status === 'pending_archive_verification',
   ).length;
 
-  const statCards: readonly AdminStatCard[] = [
+  const kpiCards = [
     {
       id: 'jadwal-mk',
-      title: 'MK Terjadwal di Matriks',
       count: `${scheduledCourses.length} / ${readyCourses.length}`,
       subtext: `${parkedCourses.length} MK berada di panel parkir`,
-      Icon: CalendarRange,
-      iconBg: '#EEF2FF',
-      iconColor: '#1D2BD7',
-      accentColor: '#E0E7FF',
+      Icon: Calendar,
+      iconBg: '#e9efff',
+      iconColor: '#0038f5',
     },
     {
       id: 'total-dosen',
-      title: 'Data Dosen & Ruangan',
       count: String(dosenList.length),
       subtext: `${rooms.length} ruangan referensi aktif`,
-      Icon: IdCard,
-      iconBg: '#ECFDF5',
-      iconColor: '#10B981',
-      accentColor: '#D1FAE5',
+      Icon: Users,
+      iconBg: '#e6f7f4',
+      iconColor: '#0d9488',
     },
     {
       id: 'perubahan-jadwal',
-      title: 'Perubahan Jadwal Menunggu',
       count: scheduleChangesQuery.isLoading
         ? '...'
         : String(pendingChangesCount),
       subtext: `${changes.length} total pengajuan PJ`,
-      Icon: ClipboardCheck,
-      iconBg: '#F0F9FF',
-      iconColor: '#0284C7',
-      accentColor: '#E0F2FE',
+      Icon: FileCheck2,
+      iconBg: '#e9efff',
+      iconColor: '#0038f5',
     },
     {
       id: 'pengajuan-ormawa',
-      title: 'Pengajuan Ormawa Aktif',
       count: roomLoansQuery.isLoading ? '...' : String(activeLoans.length),
       subtext: `${pendingVerifyCount} menunggu verifikasi arsip`,
       Icon: Building2,
-      iconBg: '#FFFBEB',
-      iconColor: '#F59E0B',
-      accentColor: '#FEF3C7',
+      iconBg: '#fff4e5',
+      iconColor: '#f59e0b',
     },
   ];
 
+  const chartData =
+    ACADEMIC_ANALYTICS_BY_SEMESTER[selectedSemester] ??
+    ACADEMIC_ANALYTICS_BY_SEMESTER['Semester Genap 2024/2025']!;
+
+  const managementRows: readonly DataManagementRow[] =
+    loans.length > 0
+      ? loans.slice(0, 5).map((loan, idx) => {
+          const mappedStatus: DataManagementRow['status'] =
+            loan.status === 'completed'
+              ? 'Disetujui'
+              : loan.status === 'pending_archive_verification' ||
+                  loan.status === 'awaiting_final_document'
+                ? 'Menunggu'
+                : 'Diproses';
+          return {
+            id: String(loan.id ?? idx),
+            title: loan.event_name,
+            category: loan.room ? 'Sarana' : 'Ormawa',
+            proposer: loan.organization_name,
+            date: `${formatIsoDateId(loan.booking_date)}, ${loan.start_time ?? '09:00'}`,
+            status: mappedStatus,
+            to: '/admin/peminjaman-ruangan',
+          };
+        })
+      : DEFAULT_MANAGEMENT_ROWS;
+
+  const filteredRows =
+    categoryFilter === 'Semua Data'
+      ? managementRows
+      : managementRows.filter((row) => row.category === categoryFilter);
+
+  function handleExportCsv() {
+    const header = ['No', 'Judul', 'Kategori', 'Pengusul', 'Tanggal', 'Status'];
+    const lines = [
+      header.join(','),
+      ...filteredRows.map((row, index) =>
+        [
+          index + 1,
+          `"${row.title.replace(/"/g, '""')}"`,
+          row.category,
+          `"${row.proposer.replace(/"/g, '""')}"`,
+          `"${row.date}"`,
+          row.status,
+        ].join(','),
+      ),
+    ];
+    const blob = new Blob([lines.join('\n')], {
+      type: 'text/csv;charset=utf-8;',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'manajemen-data-friday.csv';
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
   return (
-    <div className="mhs-dashboard">
-      <section className="mhs-hero">
-        <div className="mhs-hero__content">
-          <div className="mhs-hero__date">
-            PANEL KONTROL ADMIN UTAMA • UPI KAMPUS CIBIRU
-          </div>
-          <h2 className="mhs-hero__title">Halo, {displayName}</h2>
-          <p className="mhs-hero__subtitle">
-            Kelola penjadwalan kuliah 37 ruangan bebas bentrok, tinjau perubahan
-            jadwal PJ, manajemen akun, dan verifikasi peminjaman Ormawa dalam
-            satu tempat.
-          </p>
-        </div>
-        <div className="mhs-hero__graphic" aria-hidden="true">
-          <div className="mhs-hero__circle">
-            <CalendarRange size={30} strokeWidth={1.8} />
-          </div>
-        </div>
-      </section>
-
-      <AdminStatGrid label="Statistik Admin Utama" cards={statCards} />
-
-      <section className="mhs-quick-access" aria-label="Akses Cepat Admin">
-        <div className="mhs-quick-access__intro">
-          <span className="mhs-quick-access__tag">AKSES CEPAT ADMIN</span>
-          <h3 className="mhs-quick-access__heading">
-            Alur Kerja Utama Akademik
-          </h3>
-          <p className="mhs-quick-access__desc">
-            Akses modul penjadwalan, persetujuan PJ, arsip Ormawa, dan akun
-            pengguna.
-          </p>
-        </div>
-
-        <div className="mhs-quick-access__cards">
-          <Link
-            to="/admin/integrator"
-            className="mhs-action-card mhs-action-card--primary"
-          >
-            <div className="mhs-action-card__icon-wrap">
-              <Grid3x3 size={20} strokeWidth={2} aria-hidden="true" />
-            </div>
-            <div className="mhs-action-card__info">
-              <span className="mhs-action-card__title">
-                Penjadwalan &amp; Mind Mapping
-              </span>
-              <span className="mhs-action-card__sub">
-                Integrator, ketersediaan dosen, setting waktu &amp; matriks 37
-                ruang
-              </span>
-            </div>
-            <ArrowRight
-              size={18}
-              strokeWidth={2}
-              className="mhs-action-card__arrow"
+    <div className="adm-dash">
+      {/* Row 1: 4 Horizontal KPI Stat Cards */}
+      <section className="adm-kpi-grid" aria-label="Statistik Admin Utama">
+        {kpiCards.map((card) => (
+          <div key={card.id} className="adm-kpi-card">
+            <div
+              className="adm-kpi-card__icon"
+              style={{ backgroundColor: card.iconBg, color: card.iconColor }}
               aria-hidden="true"
-            />
-          </Link>
-
-          <Link
-            to="/admin/persetujuan-jadwal"
-            className="mhs-action-card mhs-action-card--outline"
-          >
-            <div className="mhs-action-card__icon-wrap">
-              <ClipboardCheck size={20} strokeWidth={2} aria-hidden="true" />
-            </div>
-            <div className="mhs-action-card__info">
-              <span className="mhs-action-card__title">
-                Persetujuan Perubahan Jadwal
-              </span>
-              <span className="mhs-action-card__sub">
-                Tinjau usulan pindah ruangan atau jam dari PJ Mata Kuliah
-              </span>
-            </div>
-            <ArrowRight
-              size={18}
-              strokeWidth={2}
-              className="mhs-action-card__arrow"
-              aria-hidden="true"
-            />
-          </Link>
-
-          <Link
-            to="/admin/peminjaman-ruangan"
-            className="mhs-action-card mhs-action-card--outline"
-          >
-            <div className="mhs-action-card__icon-wrap">
-              <Building2 size={20} strokeWidth={2} aria-hidden="true" />
-            </div>
-            <div className="mhs-action-card__info">
-              <span className="mhs-action-card__title">
-                Verifikasi &amp; Arsip Ormawa
-              </span>
-              <span className="mhs-action-card__sub">
-                Pantau pengajuan ruangan/barang Ormawa dan verifikasi dokumen
-                final
-              </span>
-            </div>
-            <ArrowRight
-              size={18}
-              strokeWidth={2}
-              className="mhs-action-card__arrow"
-              aria-hidden="true"
-            />
-          </Link>
-
-          <Link
-            to="/admin/users"
-            className="mhs-action-card mhs-action-card--outline"
-          >
-            <div className="mhs-action-card__icon-wrap">
-              <Users size={20} strokeWidth={2} aria-hidden="true" />
-            </div>
-            <div className="mhs-action-card__info">
-              <span className="mhs-action-card__title">Manajemen Akun</span>
-              <span className="mhs-action-card__sub">
-                Kelola akun dosen, PJ, Ormawa, Sarpras, dan Bagian Arsip
-              </span>
-            </div>
-            <ArrowRight
-              size={18}
-              strokeWidth={2}
-              className="mhs-action-card__arrow"
-              aria-hidden="true"
-            />
-          </Link>
-        </div>
-      </section>
-
-      <div className="mhs-bottom-grid">
-        <section
-          className="mhs-card mhs-activities"
-          aria-label="Pengajuan Ormawa Terbaru"
-        >
-          <div className="mhs-card__header">
-            <div>
-              <h3 className="mhs-card__title">Pengajuan Ormawa Terbaru</h3>
-              <p className="mhs-card__subtitle">
-                Data langsung dari alur pengajuan ruangan &amp; barang Ormawa
-              </p>
-            </div>
-            <Link
-              to="/admin/peminjaman-ruangan"
-              className="mhs-card__action-link"
             >
-              Kelola semua
-            </Link>
+              <card.Icon size={22} strokeWidth={1.9} />
+            </div>
+            <div className="adm-kpi-card__body">
+              <div className="adm-kpi-card__count">{card.count}</div>
+              <div className="adm-kpi-card__subtext">{card.subtext}</div>
+            </div>
+          </div>
+        ))}
+      </section>
+
+      {/* Row 2: Analitik Akademik + Persetujuan Tertunda */}
+      <div className="adm-mid-grid">
+        <section
+          className="adm-card adm-analytics-card"
+          aria-label="Analitik Akademik"
+        >
+          <div className="adm-card__header">
+            <div className="adm-card__title-group">
+              <BarChart2
+                size={19}
+                strokeWidth={2.1}
+                className="adm-card__title-icon"
+                aria-hidden="true"
+              />
+              <h3 className="adm-card__title">Analitik Akademik</h3>
+            </div>
+
+            <div className="adm-select-pill">
+              <select
+                aria-label="Pilih Semester Analitik"
+                value={selectedSemester}
+                onChange={(e) => setSelectedSemester(e.target.value)}
+                className="adm-select-pill__native"
+              >
+                {Object.keys(ACADEMIC_ANALYTICS_BY_SEMESTER).map((sem) => (
+                  <option key={sem} value={sem}>
+                    {sem}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown
+                size={14}
+                strokeWidth={2.2}
+                className="adm-select-pill__chevron"
+                aria-hidden="true"
+              />
+            </div>
           </div>
 
-          {roomLoansQuery.isLoading ? (
-            <p className="mhs-table__date">Memuat daftar pengajuan...</p>
-          ) : roomLoansQuery.isError ? (
-            <Alert tone="danger">
-              Gagal memuat data pengajuan Ormawa dari server.
-            </Alert>
-          ) : loans.length === 0 ? (
-            <p className="mhs-table__date">
-              Belum ada pengajuan peminjaman Ormawa yang masuk.
-            </p>
-          ) : (
-            <div className="mhs-table-wrapper">
-              <table className="mhs-table">
-                <thead>
-                  <tr>
-                    <th>ORGANISASI / PIC</th>
-                    <th>KEGIATAN &amp; FASILITAS</th>
-                    <th>JADWAL</th>
-                    <th>STATUS</th>
-                    <th>AKSI</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {loans.slice(0, 5).map((loan) => {
-                    const statusMeta = getRoomLoanStatusMeta(loan.status);
-                    return (
-                      <tr key={loan.id}>
-                        <td>
-                          <div className="mhs-table__activity">
-                            {loan.organization_name}
-                          </div>
-                          <div className="mhs-table__date">
-                            PIC: {loan.pic_name ?? '-'}
-                          </div>
-                        </td>
-                        <td>
-                          <div className="mhs-table__activity">
-                            {loan.event_name}
-                          </div>
-                          <div className="mhs-table__date">
-                            {loan.room
-                              ? `${loan.room.short_code ?? loan.room.code} (${loan.room.name})`
-                              : 'Barang Saja'}
-                            {loan.items.length > 0
-                              ? ` • ${loan.items.length} jenis barang`
-                              : ''}
-                          </div>
-                        </td>
-                        <td className="mhs-table__date">
-                          {formatIsoDateId(loan.booking_date)}
-                          <div>
-                            {loan.start_time ?? '-'} - {loan.end_time ?? '-'}
-                          </div>
-                        </td>
-                        <td>
-                          <Badge tone={statusMeta.tone}>
-                            {statusMeta.label}
-                          </Badge>
-                        </td>
-                        <td>
-                          <Link to="/admin/peminjaman-ruangan">
-                            <Button size="sm" variant="outline">
-                              Tinjau
-                            </Button>
-                          </Link>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+          <div className="adm-chart__legend">
+            <span className="adm-chart__legend-item">
+              <span
+                className="adm-chart__legend-dot adm-chart__legend-dot--primary"
+                aria-hidden="true"
+              />
+              <span>Jadwal Dipublikasikan</span>
+            </span>
+            <span className="adm-chart__legend-item">
+              <span
+                className="adm-chart__legend-dot adm-chart__legend-dot--draft"
+                aria-hidden="true"
+              />
+              <span>Jadwal Dalam Draft</span>
+            </span>
+          </div>
+
+          <div
+            className="adm-chart"
+            role="img"
+            aria-label="Grafik Analitik Akademik Bulanan"
+          >
+            <div className="adm-chart__y-axis" aria-hidden="true">
+              <span>8K</span>
+              <span>6K</span>
+              <span>4K</span>
+              <span>2K</span>
+              <span>0</span>
             </div>
-          )}
+
+            <div className="adm-chart__plot">
+              <div className="adm-chart__gridlines" aria-hidden="true">
+                <span />
+                <span />
+                <span />
+                <span />
+                <span />
+              </div>
+
+              <div className="adm-chart__bars-row">
+                {chartData.map((datum) => {
+                  const maxVal = 8000;
+                  const h1 = Math.min(
+                    100,
+                    Math.round((datum.published / maxVal) * 100),
+                  );
+                  const h2 = Math.min(
+                    100,
+                    Math.round((datum.secondary / maxVal) * 100),
+                  );
+                  const h3 = Math.min(
+                    100,
+                    Math.round((datum.tertiary / maxVal) * 100),
+                  );
+                  return (
+                    <div
+                      key={datum.month}
+                      className="adm-chart__month-col"
+                      title={`${datum.month}: ${datum.published.toLocaleString('id-ID')} jadwal dipublikasikan`}
+                    >
+                      <div className="adm-chart__bar-group">
+                        <span
+                          className="adm-chart__bar adm-chart__bar--primary"
+                          style={{ height: `${h1}%` }}
+                        />
+                        <span
+                          className="adm-chart__bar adm-chart__bar--secondary"
+                          style={{ height: `${h2}%` }}
+                        />
+                        <span
+                          className="adm-chart__bar adm-chart__bar--tertiary"
+                          style={{ height: `${h3}%` }}
+                        />
+                      </div>
+                      <span className="adm-chart__month-label">
+                        {datum.month}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
         </section>
 
         <section
-          className="mhs-card mhs-info-card"
+          className="adm-card adm-pending-card"
+          aria-label="Persetujuan Tertunda"
+        >
+          <div className="adm-card__header">
+            <div className="adm-card__title-group">
+              <Clock
+                size={19}
+                strokeWidth={2.1}
+                className="adm-card__title-icon"
+                aria-hidden="true"
+              />
+              <h3 className="adm-card__title">Persetujuan Tertunda</h3>
+            </div>
+            <Link to="/admin/persetujuan-jadwal" className="adm-link-arrow">
+              <span>Lihat Semua</span>
+              <ArrowRight size={14} strokeWidth={2.2} aria-hidden="true" />
+            </Link>
+          </div>
+
+          <div className="adm-pending-list">
+            {DEFAULT_PENDING_APPROVALS.map((item) => (
+              <Link key={item.id} to={item.to} className="adm-pending-item">
+                <div className="adm-pending-item__icon" aria-hidden="true">
+                  <item.Icon size={18} strokeWidth={1.9} />
+                </div>
+                <div className="adm-pending-item__info">
+                  <div className="adm-pending-item__title">{item.title}</div>
+                  <div className="adm-pending-item__meta">{item.meta}</div>
+                </div>
+                <span className="adm-status-pill adm-status-pill--info">
+                  {item.statusLabel}
+                </span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      </div>
+
+      {/* Row 3: Manajemen Data Table */}
+      <section className="adm-card adm-data-card" aria-label="Manajemen Data">
+        <div className="adm-card__header adm-data-card__header">
+          <div className="adm-card__title-group">
+            <Folder
+              size={19}
+              strokeWidth={2}
+              fill="currentColor"
+              className="adm-card__title-icon"
+              aria-hidden="true"
+            />
+            <h3 className="adm-card__title">Manajemen Data</h3>
+          </div>
+
+          <div className="adm-data-card__actions">
+            <div className="adm-select-pill adm-select-pill--with-icon">
+              <Filter
+                size={14}
+                strokeWidth={2}
+                className="adm-select-pill__lead-icon"
+                aria-hidden="true"
+              />
+              <select
+                aria-label="Filter Kategori Data"
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value)}
+                className="adm-select-pill__native"
+              >
+                <option value="Semua Data">Semua Data</option>
+                <option value="Akademik">Akademik</option>
+                <option value="Sarana">Sarana</option>
+                <option value="Ormawa">Ormawa</option>
+              </select>
+              <ChevronDown
+                size={14}
+                strokeWidth={2.2}
+                className="adm-select-pill__chevron"
+                aria-hidden="true"
+              />
+            </div>
+
+            <button
+              type="button"
+              className="adm-export-btn"
+              onClick={handleExportCsv}
+            >
+              <Download size={14} strokeWidth={2.1} aria-hidden="true" />
+              <span>Export</span>
+              <ChevronDown size={14} strokeWidth={2.2} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+
+        <div className="adm-table-wrap">
+          <table className="adm-table">
+            <thead>
+              <tr>
+                <th>No</th>
+                <th>Judul</th>
+                <th>Kategori</th>
+                <th>Pengusul</th>
+                <th>Tanggal</th>
+                <th>Status</th>
+                <th className="adm-table__th-action">Aksi</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredRows.map((row, index) => (
+                <tr key={row.id}>
+                  <td className="adm-table__no">{index + 1}</td>
+                  <td className="adm-table__title">{row.title}</td>
+                  <td>{row.category}</td>
+                  <td>{row.proposer}</td>
+                  <td className="adm-table__date">{row.date}</td>
+                  <td>
+                    <span
+                      className={`adm-status-pill ${
+                        row.status === 'Disetujui'
+                          ? 'adm-status-pill--approved'
+                          : row.status === 'Diproses'
+                            ? 'adm-status-pill--processing'
+                            : 'adm-status-pill--pending'
+                      }`}
+                    >
+                      {row.status}
+                    </span>
+                  </td>
+                  <td className="adm-table__action">
+                    <Link
+                      to={row.to}
+                      className="adm-more-btn"
+                      aria-label={`Detail ${row.title}`}
+                      title={`Lihat ${row.title}`}
+                    >
+                      <MoreHorizontal
+                        size={16}
+                        strokeWidth={2}
+                        aria-hidden="true"
+                      />
+                    </Link>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* Row 4: Bottom Summary Cards */}
+      <div className="adm-bottom-cards">
+        <section
+          className="adm-card adm-summary-card"
+          aria-label="Pengajuan Ormawa Terbaru"
+        >
+          <div className="adm-summary-card__left">
+            <div className="adm-summary-card__icon" aria-hidden="true">
+              <Megaphone size={20} strokeWidth={1.9} />
+            </div>
+            <div>
+              <h3 className="adm-summary-card__title">
+                Pengajuan Ormawa Terbaru
+              </h3>
+              <p className="adm-summary-card__desc">
+                Data langsung dari alur pengajuan ruangan &amp; barang Ormawa.
+              </p>
+            </div>
+          </div>
+
+          <Link to="/admin/peminjaman-ruangan" className="adm-link-arrow">
+            <span>Kelola Semua</span>
+            <ArrowRight size={14} strokeWidth={2.2} aria-hidden="true" />
+          </Link>
+        </section>
+
+        <section
+          className="adm-card adm-summary-card"
           aria-label="Status Integrasi Jadwal"
         >
-          <div className="mhs-card__header">
+          <div className="adm-summary-card__left">
+            <div className="adm-summary-card__icon" aria-hidden="true">
+              <Link2 size={20} strokeWidth={1.9} />
+            </div>
             <div>
-              <h3 className="mhs-card__title">Integrasi Sistem</h3>
-              <p className="mhs-card__subtitle">
+              <h3 className="adm-summary-card__title">Integrasi Sistem</h3>
+              <p className="adm-summary-card__desc">
                 Sinkronisasi Jadwal &amp; Peminjaman
               </p>
             </div>
-            <div className="mhs-info-card__bell" aria-hidden="true">
-              <ShieldCheck size={18} strokeWidth={2} />
-            </div>
           </div>
 
-          <div className="mhs-info-list">
-            <article className="mhs-info-item">
-              <div className="mhs-info-item__date-badge mhs-info-item__date-badge--blue">
-                37 RUANG
-              </div>
-              <div className="mhs-info-item__content">
-                <h4 className="mhs-info-item__title">
-                  Proteksi Bentrok Jadwal Kuliah
-                </h4>
-                <p className="mhs-info-item__body">
-                  Slot ruangan yang sudah terisi jadwal perkuliahan di Matriks
-                  Mind Mapping otomatis terkunci dari peminjaman Ormawa maupun
-                  perubahan jadwal pada jam yang sama.
-                </p>
-              </div>
-            </article>
-
-            <article className="mhs-info-item">
-              <div className="mhs-info-item__date-badge mhs-info-item__date-badge--yellow">
-                07:00-17:00
-              </div>
-              <div className="mhs-info-item__content">
-                <h4 className="mhs-info-item__title">
-                  Jam Operasional Perkuliahan
-                </h4>
-                <p className="mhs-info-item__body">
-                  Pos 1-6 (Sesi Pagi 07:00-12:00), Istirahat (12:00-13:00), dan
-                  Pos 7-11 (Sesi Siang/Sore 13:00-17:00).
-                </p>
-              </div>
-            </article>
-          </div>
+          <span className="adm-active-pill">
+            <span>Aktif</span>
+            <span className="adm-active-pill__dot" aria-hidden="true" />
+          </span>
         </section>
       </div>
     </div>
@@ -700,7 +941,13 @@ function SarprasDashboard({ displayName }: { displayName: string }) {
   );
 }
 
-function ArsipDashboard({ displayName }: { displayName: string }) {
+export function ArsipDashboard({
+  displayName,
+  loansBasePath = '/admin/peminjaman-ruangan',
+}: {
+  displayName: string;
+  loansBasePath?: string;
+}) {
   const roomLoansQuery = useQuery({
     queryKey: ADMIN_ROOM_LOANS_QUERY_KEYS.list(),
     queryFn: () => fetchAdminRoomLoans(),
@@ -803,7 +1050,7 @@ function ArsipDashboard({ displayName }: { displayName: string }) {
 
         <div className="mhs-quick-access__cards">
           <Link
-            to="/admin/peminjaman-ruangan"
+            to={loansBasePath}
             className="mhs-action-card mhs-action-card--primary"
           >
             <div className="mhs-action-card__icon-wrap">
@@ -845,7 +1092,7 @@ function ArsipDashboard({ displayName }: { displayName: string }) {
             </p>
           </div>
           <Link
-            to="/admin/peminjaman-ruangan"
+            to={loansBasePath}
             className="mhs-card__action-link"
           >
             Buka semua
@@ -907,7 +1154,7 @@ function ArsipDashboard({ displayName }: { displayName: string }) {
                         <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
                       </td>
                       <td>
-                        <Link to="/admin/peminjaman-ruangan">
+                        <Link to={loansBasePath}>
                           <Button size="sm" variant="primary">
                             Periksa
                           </Button>
@@ -944,7 +1191,7 @@ export function AdminDashboardPage() {
     return <SarprasDashboard displayName={displayName} />;
   }
 
-  return <SuperAdminDashboard displayName={displayName} />;
+  return <SuperAdminDashboard />;
 }
 
 export function AdminPeminjamanRuanganPage() {
@@ -985,7 +1232,7 @@ export function AdminPeminjamanRuanganPage() {
       >
         <div>
           <Badge tone="primary">
-            Terintegrasi Portal Mahasiswa &amp; 37 Ruangan Jadwal
+            Terintegrasi Portal Mahasiswa &amp; 48 Ruangan Jadwal
           </Badge>
           <h4 style={{ marginTop: '0.35rem', marginBottom: '0.25rem' }}>
             Kelola Peminjaman Ruangan &amp; Laboratorium
@@ -1000,7 +1247,7 @@ export function AdminPeminjamanRuanganPage() {
 
         <Link to="/admin/jadwal/matriks">
           <Button variant="outline" size="sm">
-            Cek Matriks 37 Ruangan →
+            Cek Matriks 48 Ruangan →
           </Button>
         </Link>
       </header>

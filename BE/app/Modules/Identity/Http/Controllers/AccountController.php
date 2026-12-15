@@ -29,7 +29,20 @@ class AccountController extends Controller
             'search' => ['sometimes', 'nullable', 'string', 'max:120'],
         ]);
         $perPage = (int) ($filters['per_page'] ?? 25);
-        $query = User::query()->with('organization')->orderBy('id');
+        $query = User::query()
+            ->with([
+                'organization',
+                'studyProgram',
+                'activePjAssignment.scheduleRequirement.course',
+                'activePjAssignment.scheduleRequirement.studentClass',
+                'activePjAssignment.scheduleRequirement.lecturer',
+                'activePjAssignment.mataKuliah',
+                'approvedPjAssignments.scheduleRequirement.course',
+                'approvedPjAssignments.scheduleRequirement.studentClass',
+                'approvedPjAssignments.scheduleRequirement.lecturer',
+                'approvedPjAssignments.mataKuliah',
+            ])
+            ->orderBy('id');
 
         if (! empty($filters['role'])) {
             $query->where('role', $filters['role']);
@@ -44,6 +57,15 @@ class AccountController extends Controller
                     ->orWhere('nim_nip', 'like', $like)
                     ->orWhereHas('organization', function (Builder $org) use ($like): void {
                         $org->where('code', 'like', $like)
+                            ->orWhere('name', 'like', $like);
+                    })
+                    ->orWhereHas('approvedPjAssignments.mataKuliah', function (Builder $mk) use ($like): void {
+                        $mk->where('kode', 'like', $like)
+                            ->orWhere('nama', 'like', $like)
+                            ->orWhere('kelas', 'like', $like);
+                    })
+                    ->orWhereHas('approvedPjAssignments.scheduleRequirement.course', function (Builder $course) use ($like): void {
+                        $course->where('code', 'like', $like)
                             ->orWhere('name', 'like', $like);
                     });
             });

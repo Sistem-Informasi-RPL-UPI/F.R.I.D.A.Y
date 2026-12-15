@@ -11,6 +11,7 @@ export {
   getDayNameFromDate,
   getDefaultFloorForBuilding,
   getFloorPlan,
+  getIndonesianDayNameFromDate,
   getTodayIsoDate,
   type BookableBuildingId,
   type BookableRoom,

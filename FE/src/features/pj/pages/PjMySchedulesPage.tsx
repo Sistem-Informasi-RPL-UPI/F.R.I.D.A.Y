@@ -9,13 +9,25 @@ import {
   Loader2,
   Mail,
   MapPin,
+  Plus,
   RefreshCw,
   ShieldAlert,
   UserCheck,
 } from 'lucide-react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { ApiError, shouldUseBackendApi } from '../../../shared/api/client';
-import { Alert, Badge, Button, Card, Skeleton } from '../../../shared/ui';
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  Skeleton,
+} from '../../../shared/ui';
 import { useCurrentUser } from '../../auth';
 import {
   DEMO_PJ_USER,
@@ -45,14 +57,25 @@ export function PjMySchedulesPage() {
   const navigate = useNavigate();
   const useBackend = shouldUseBackendApi();
   const userQuery = useCurrentUser(useBackend);
+  const [addCourseOpen, setAddCourseOpen] = useState(false);
+
   const user = useBackend ? (userQuery.data ?? DEMO_PJ_USER) : DEMO_PJ_USER;
-  const assignment = user.active_pj_assignment;
-  const hasClaimedCourse = assignment?.mata_kuliah_id != null;
+  const assignments =
+    user.active_pj_assignments && user.active_pj_assignments.length > 0
+      ? user.active_pj_assignments
+      : user.active_pj_assignment
+        ? [user.active_pj_assignment]
+        : [];
+  const assignment = assignments[assignments.length - 1] ?? null;
+  const claimedAssignments = assignments.filter(
+    (a) => a.mata_kuliah_id != null,
+  );
+  const hasClaimedCourse = claimedAssignments.length > 0;
   const needsToken =
     useBackend &&
     (userQuery.data?.role === 'student' ||
       userQuery.data?.role === 'pj_mata_kuliah') &&
-    !assignment;
+    assignments.length === 0;
 
   const schedulesQuery = useQuery({
     queryKey: PJ_QUERY_KEYS.mySchedules,
@@ -65,7 +88,7 @@ export function PjMySchedulesPage() {
       'pj',
       'claimed-course-schedule',
       user.id,
-      assignment?.mata_kuliah_id,
+      claimedAssignments.map((a) => a.mata_kuliah_id).join(','),
     ],
     queryFn: fetchClaimedCourseSchedule,
     enabled: useBackend && hasClaimedCourse,
@@ -91,13 +114,7 @@ export function PjMySchedulesPage() {
     );
   }
 
-  if (hasClaimedCourse && assignment) {
-    const metadataItems = [
-      assignment.prodi ? `Prodi ${assignment.prodi}` : null,
-      assignment.semester ? `Semester ${assignment.semester}` : null,
-      assignment.sks ? `${assignment.sks} SKS` : null,
-    ].filter((value): value is string => value !== null);
-
+  if (hasClaimedCourse) {
     const initials = user.name
       .split(/\s+/)
       .filter(Boolean)
@@ -129,65 +146,114 @@ export function PjMySchedulesPage() {
             </div>
           </div>
 
-          <Badge tone="success">
-            <CheckCircle2 size={14} aria-hidden="true" />
-            <span>PJ Aktif</span>
-          </Badge>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 'var(--space-2)',
+              flexWrap: 'wrap',
+            }}
+          >
+            <Badge tone="success">
+              <CheckCircle2 size={14} aria-hidden="true" />
+              <span>PJ Aktif ({claimedAssignments.length} MK)</span>
+            </Badge>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              onClick={() => setAddCourseOpen(true)}
+            >
+              <Plus size={15} aria-hidden="true" />
+              <span>Tambah Mata Kuliah</span>
+            </Button>
+          </div>
         </section>
 
-        <Card className="pj-active-course-card">
-          <div className="pj-active-course-card__top">
-            <div className="pj-active-course-card__badges">
-              <Badge tone="success">
-                <CheckCircle2 size={14} aria-hidden="true" />
-                <span>PJ Aktif</span>
-              </Badge>
-              {assignment.course_code ? (
-                <Badge tone="primary">
-                  <span className="pj-mono">{assignment.course_code}</span>
-                </Badge>
-              ) : null}
-              {assignment.class_name ? (
-                <Badge tone="secondary">Kelas {assignment.class_name}</Badge>
-              ) : null}
-            </div>
-            {assignment.sks ? (
-              <span className="pj-active-course-card__sks pj-mono">
-                {assignment.sks} SKS • {assignment.sks * 50} mnt
-              </span>
-            ) : null}
-          </div>
+        <div className="pj-cards-grid">
+          {claimedAssignments.map((item) => {
+            const metadataItems = [
+              item.prodi ? `Prodi ${item.prodi}` : null,
+              item.semester ? `Semester ${item.semester}` : null,
+              item.sks ? `${item.sks} SKS` : null,
+            ].filter((value): value is string => value !== null);
 
-          <div className="pj-active-course-card__main">
-            <span className="pj-active-course-card__icon" aria-hidden="true">
-              <BookOpen size={22} />
-            </span>
-            <div className="pj-active-course-card__text">
-              <h2 className="pj-active-course-card__title">
-                {assignment.course_name ?? 'Mata Kuliah'}
-              </h2>
-
-              {metadataItems.length > 0 ? (
-                <div className="pj-active-course-card__meta-chips">
-                  {metadataItems.map((meta) => (
-                    <span key={meta} className="pj-active-course-card__meta-pill">
-                      {meta}
+            return (
+              <Card key={item.id} className="pj-active-course-card">
+                <div className="pj-active-course-card__top">
+                  <div className="pj-active-course-card__badges">
+                    <Badge tone="success">
+                      <CheckCircle2 size={14} aria-hidden="true" />
+                      <span>PJ Aktif</span>
+                    </Badge>
+                    {item.course_code ? (
+                      <Badge tone="primary">
+                        <span className="pj-mono">{item.course_code}</span>
+                      </Badge>
+                    ) : null}
+                    {item.class_name ? (
+                      <Badge tone="secondary">Kelas {item.class_name}</Badge>
+                    ) : null}
+                  </div>
+                  {item.sks ? (
+                    <span className="pj-active-course-card__sks pj-mono">
+                      {item.sks} SKS • {item.sks * 50} mnt
                     </span>
-                  ))}
+                  ) : null}
                 </div>
-              ) : null}
-            </div>
-          </div>
 
-          <div className="pj-active-course-card__note-box">
-            <Info size={15} aria-hidden="true" />
-            <p className="pj-active-course-card__note">
-              Status PJ Anda aktif tanpa perlu persetujuan admin. Hari, jam,
-              dan ruangan tampil otomatis begitu jadwal tersedia di Data Mata
-              Kuliah.
-            </p>
-          </div>
-        </Card>
+                <div className="pj-active-course-card__main">
+                  <span
+                    className="pj-active-course-card__icon"
+                    aria-hidden="true"
+                  >
+                    <BookOpen size={22} />
+                  </span>
+                  <div className="pj-active-course-card__text">
+                    <h2 className="pj-active-course-card__title">
+                      {item.course_name ?? 'Mata Kuliah'}
+                    </h2>
+
+                    {metadataItems.length > 0 ? (
+                      <div className="pj-active-course-card__meta-chips">
+                        {metadataItems.map((meta) => (
+                          <span
+                            key={meta}
+                            className="pj-active-course-card__meta-pill"
+                          >
+                            {meta}
+                          </span>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+
+                <div className="pj-active-course-card__note-box">
+                  <Info size={15} aria-hidden="true" />
+                  <p className="pj-active-course-card__note">
+                    Status PJ Anda aktif tanpa perlu persetujuan admin. Hari,
+                    jam, dan ruangan tampil otomatis begitu jadwal tersedia di
+                    Data Mata Kuliah.
+                  </p>
+                </div>
+              </Card>
+            );
+          })}
+        </div>
+
+        <Dialog open={addCourseOpen} onOpenChange={setAddCourseOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Tambah Mata Kuliah PJ</DialogTitle>
+            </DialogHeader>
+            <PjClaimForm
+              mode="add"
+              onSuccess={() => setAddCourseOpen(false)}
+              onCancel={() => setAddCourseOpen(false)}
+            />
+          </DialogContent>
+        </Dialog>
 
         <section
           className="pj-claimed-section"
@@ -266,18 +332,52 @@ export function PjMySchedulesPage() {
               aria-label="Jadwal kelas"
             >
               {claimedSchedule.data.map((segment) => (
-                <li key={segment.id}>
+                <li key={`${segment.mataKuliahId ?? 'mk'}-${segment.id}`}>
                   <article className="pj-schedule-card">
                     <div className="pj-schedule-card__top">
-                      <h4 className="pj-schedule-card__course">
-                        {formatDayName(segment.day)}
-                      </h4>
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 'var(--space-2)',
+                          flexWrap: 'wrap',
+                        }}
+                      >
+                        <h4 className="pj-schedule-card__course">
+                          {formatDayName(segment.day)}
+                        </h4>
+                        {segment.courseCode ? (
+                          <Badge tone="primary">
+                            <span className="pj-mono">
+                              {segment.courseCode}
+                            </span>
+                          </Badge>
+                        ) : null}
+                        {segment.className ? (
+                          <Badge tone="secondary">
+                            Kelas {segment.className}
+                          </Badge>
+                        ) : null}
+                      </div>
                       {segment.badgeLabel ? (
                         <Badge tone="secondary">
                           Sesi {segment.badgeLabel}
                         </Badge>
                       ) : null}
                     </div>
+
+                    {segment.courseName ? (
+                      <p
+                        style={{
+                          margin: '0 0 var(--space-2) 0',
+                          fontSize: 'var(--text-body-sm-size)',
+                          fontWeight: 600,
+                          color: 'var(--color-ink-primary)',
+                        }}
+                      >
+                        {segment.courseName}
+                      </p>
+                    ) : null}
 
                     <div className="pj-schedule-card__details">
                       <div className="pj-schedule-card__detail-row">
@@ -319,6 +419,24 @@ export function PjMySchedulesPage() {
                         </div>
                       </div>
                     </div>
+
+                    <div className="pj-schedule-card__actions">
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        onClick={() =>
+                          navigate('/pj/ruangan', {
+                            state:
+                              segment.scheduleEntryId != null
+                                ? { scheduleEntryId: segment.scheduleEntryId }
+                                : undefined,
+                          })
+                        }
+                      >
+                        <ArrowRightLeft size={15} aria-hidden="true" />
+                        <span>Ajukan Pemindahan Kelas</span>
+                      </Button>
+                    </div>
                   </article>
                 </li>
               ))}
@@ -352,11 +470,44 @@ export function PjMySchedulesPage() {
           </div>
         </div>
 
-        <Badge tone="primary">
-          {user.study_program?.code ?? 'PJ'} • Kelas{' '}
-          {user.active_pj_assignment?.class_name ?? '-'}
-        </Badge>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 'var(--space-2)',
+            flexWrap: 'wrap',
+          }}
+        >
+          <Badge tone="primary">
+            {user.study_program?.code ?? 'PJ'} • Kelas{' '}
+            {assignment?.class_name ?? '-'}
+          </Badge>
+          {useBackend ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setAddCourseOpen(true)}
+            >
+              <Plus size={15} aria-hidden="true" />
+              <span>Tambah Mata Kuliah</span>
+            </Button>
+          ) : null}
+        </div>
       </section>
+
+      <Dialog open={addCourseOpen} onOpenChange={setAddCourseOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Tambah Mata Kuliah PJ</DialogTitle>
+          </DialogHeader>
+          <PjClaimForm
+            mode="add"
+            onSuccess={() => setAddCourseOpen(false)}
+            onCancel={() => setAddCourseOpen(false)}
+          />
+        </DialogContent>
+      </Dialog>
 
       {schedulesQuery.isLoading ? (
         <Card>

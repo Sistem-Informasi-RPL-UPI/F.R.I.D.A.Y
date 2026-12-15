@@ -1,3 +1,4 @@
+import { ChevronDown, Info, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import {
@@ -8,14 +9,38 @@ import {
   useJadwalStore,
   type MataKuliah,
 } from '../../../shared/jadwal';
-import {
-  Alert,
-  Badge,
-  Button,
-  Card,
-  FormField,
-  Input,
-} from '../../../shared/ui';
+import { Alert } from '../../../shared/ui';
+
+function renderDosenCell(
+  display: string | null | undefined,
+  fallbackKode: string | null | undefined,
+  isActiveBadge: boolean,
+) {
+  const raw = display ?? fallbackKode;
+  if (!raw || raw === '-') {
+    return <span className="dmk-muted">-</span>;
+  }
+  const parts = raw.split(/\s*[—–-]\s*/);
+  const hasSplit = parts.length >= 2 && /^[A-Z0-9]+$/.test(parts[0]!.trim());
+
+  return (
+    <div className="dmk-dosen-cell">
+      {hasSplit ? (
+        <>
+          <span className="dmk-dosen-cell__code">{parts[0]!.trim()}</span>
+          <span className="dmk-dosen-cell__name">
+            {parts.slice(1).join(' - ').trim()}
+          </span>
+        </>
+      ) : (
+        <span className="dmk-dosen-cell__name">{raw}</span>
+      )}
+      {isActiveBadge && (
+        <span className="dmk-dosen-cell__active">(Jadwal Aktif)</span>
+      )}
+    </div>
+  );
+}
 
 export function DaftarMataKuliahPage() {
   const navigate = useNavigate();
@@ -106,51 +131,33 @@ export function DaftarMataKuliahPage() {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-      <header
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: '1rem',
-        }}
-      >
-        <div>
-          <Badge tone="primary">Menu Mandiri • 6.7</Badge>
-          <h4 style={{ marginTop: '0.35rem', marginBottom: '0.25rem' }}>
-            Daftar Mata Kuliah
-          </h4>
-          <p style={{ color: 'var(--color-ink-secondary)', margin: 0 }}>
-            Rekap seluruh mata kuliah lintas semester, prodi, dan ruangan yang
-            selalu sinkron dengan Matriks Mind Mapping.
-          </p>
-        </div>
+    <div className="dmk-page">
+      {/* Subheader & Export Actions */}
+      <div className="dmk-header">
+        <p className="dmk-header__desc">
+          Kelola seluruh mata kuliah lintas semester, prodi, dan ruangan yang
+          selalu sinkron dengan Matriks Mind Mapping.
+        </p>
 
-        <div
-          style={{
-            display: 'flex',
-            gap: '0.5rem',
-            flexWrap: 'wrap',
-            alignItems: 'center',
-          }}
-        >
-          <Button
-            variant="secondary"
+        <div className="dmk-header__actions">
+          <button
+            type="button"
+            className="dmk-btn dmk-btn--excel"
             onClick={handleDownloadFilteredXlsx}
             disabled={filteredCourses.length === 0}
           >
             Unduh Excel (.xlsx)
-          </Button>
-          <Button
-            variant="outline"
+          </button>
+          <button
+            type="button"
+            className="dmk-btn dmk-btn--csv"
             onClick={handleDownloadFilteredCsv}
             disabled={filteredCourses.length === 0}
           >
             Unduh CSV
-          </Button>
+          </button>
         </div>
-      </header>
+      </div>
 
       {/* FR-L5: Empty state guidance */}
       {readyCourses.length === 0 ? (
@@ -165,35 +172,40 @@ export function DaftarMataKuliahPage() {
       ) : null}
 
       {/* FR-L1 & FR-L2: Panel Filter AND & Pengelompokan */}
-      <Card>
+      <section
+        className="dmk-card dmk-filter-card"
+        aria-label="Filter Mata Kuliah"
+      >
         <div
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            gap: '0.4rem',
-            marginBottom: '1rem',
-          }}
+          className="dmk-prodi-tabs"
+          role="group"
+          aria-label="Filter Program Studi"
         >
           {['ALL', 'PGSD', 'PGPAUD', 'TEKKOM', 'RPL', 'PMM', 'MKDU'].map(
             (p) => (
-              <Button
+              <button
                 key={p}
-                size="sm"
-                variant={prodiFilter === p ? 'primary' : 'outline'}
+                type="button"
+                className={`dmk-prodi-tab ${
+                  prodiFilter === p ? 'dmk-prodi-tab--active' : ''
+                }`}
                 onClick={() => setProdiFilter(p)}
               >
                 {p === 'ALL' ? 'Semua Prodi' : p}
-              </Button>
+              </button>
             ),
           )}
         </div>
 
-        <div className="ds-grid">
-          <div className="ds-col-4">
-            <FormField id="f-semester" label="Filter Semester">
+        <div className="dmk-filter-grid">
+          <div className="dmk-field">
+            <label htmlFor="f-semester" className="dmk-field__label">
+              Filter Semester
+            </label>
+            <div className="dmk-select-wrap">
               <select
                 id="f-semester"
-                className="ds-select"
+                className="dmk-select"
                 value={semesterFilter}
                 onChange={(e) => setSemesterFilter(e.target.value)}
               >
@@ -204,14 +216,23 @@ export function DaftarMataKuliahPage() {
                   </option>
                 ))}
               </select>
-            </FormField>
+              <ChevronDown
+                size={16}
+                strokeWidth={2}
+                className="dmk-select-wrap__chevron"
+                aria-hidden="true"
+              />
+            </div>
           </div>
 
-          <div className="ds-col-4">
-            <FormField id="f-ruangan" label="Filter Ruangan">
+          <div className="dmk-field">
+            <label htmlFor="f-ruangan" className="dmk-field__label">
+              Filter Ruangan
+            </label>
+            <div className="dmk-select-wrap">
               <select
                 id="f-ruangan"
-                className="ds-select"
+                className="dmk-select"
                 value={roomFilter}
                 onChange={(e) => setRoomFilter(e.target.value)}
               >
@@ -246,50 +267,61 @@ export function DaftarMataKuliahPage() {
                     ))}
                 </optgroup>
               </select>
-            </FormField>
+              <ChevronDown
+                size={16}
+                strokeWidth={2}
+                className="dmk-select-wrap__chevron"
+                aria-hidden="true"
+              />
+            </div>
           </div>
 
-          <div className="ds-col-4">
-            <FormField id="f-search" label="Pencarian">
-              <Input
+          <div className="dmk-field">
+            <label htmlFor="f-search" className="dmk-field__label">
+              Pencarian
+            </label>
+            <div className="dmk-search-wrap">
+              <input
                 id="f-search"
+                type="text"
+                className="dmk-search-input"
                 placeholder="Cari MK, kode, dosen, kelas..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
-            </FormField>
+              <Search
+                size={16}
+                strokeWidth={2}
+                className="dmk-search-wrap__icon"
+                aria-hidden="true"
+              />
+            </div>
           </div>
         </div>
-      </Card>
+      </section>
 
       {/* FR-L4: Strip Ringkasan Hasil Filter */}
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: '0.75rem',
-          padding: '0.75rem 1rem',
-          borderRadius: 'var(--radius-md)',
-          backgroundColor: 'var(--color-primary-soft)',
-          border: '1px solid var(--color-border-strong)',
-        }}
-      >
-        <div>
+      <div className="dmk-summary-strip" role="status" aria-live="polite">
+        <span className="dmk-summary-strip__icon" aria-hidden="true">
+          <Info size={16} strokeWidth={2.2} />
+        </span>
+        <span className="dmk-summary-strip__text">
           Menampilkan <strong>{filteredCourses.length} Mata Kuliah</strong> •
           Total Beban: <strong>{totalFilteredSks} SKS</strong>
-        </div>
+        </span>
       </div>
 
       {/* FR-L3: Tabel Daftar Mata Kuliah */}
-      <Card>
-        <div className="ds-table-wrap">
-          <table className="ds-table">
+      <section
+        className="dmk-card dmk-table-card"
+        aria-label="Tabel Daftar Mata Kuliah"
+      >
+        <div className="dmk-table-wrap">
+          <table className="dmk-table">
             <thead>
               <tr>
                 <th>Kode</th>
-                <th>Nama</th>
+                <th>Nama Mata Kuliah</th>
                 <th>Prodi</th>
                 <th>Semester</th>
                 <th>Kelas</th>
@@ -307,97 +339,70 @@ export function DaftarMataKuliahPage() {
             <tbody>
               {filteredCourses.length === 0 ? (
                 <tr>
-                  <td
-                    colSpan={14}
-                    style={{
-                      textAlign: 'center',
-                      color: 'var(--color-ink-muted)',
-                      padding: '1.5rem',
-                    }}
-                  >
+                  <td colSpan={14} className="dmk-table__empty">
                     Tidak ada mata kuliah yang sesuai dengan filter.
                   </td>
                 </tr>
               ) : (
                 filteredCourses.map((mk) => (
                   <tr key={mk.id}>
-                    <td>
-                      <strong>{mk.kode}</strong>
-                    </td>
-                    <td>{mk.nama}</td>
+                    <td className="dmk-table__code">{mk.kode}</td>
+                    <td className="dmk-table__name">{mk.nama}</td>
                     <td>{mk.prodi}</td>
                     <td>{mk.semester}</td>
                     <td>{mk.kelas}</td>
+                    <td className="dmk-table__sks">{mk.sksDisplay}</td>
                     <td>
-                      <strong>{mk.sksDisplay}</strong>
-                    </td>
-                    <td>
-                      {mk.dosen1?.display ?? mk.kodeDosen1 ?? '-'}
-                      {mk.kodeDosen2 && mk.activeDosenMode === 'dosen1' && (
-                        <span
-                          style={{
-                            marginLeft: '6px',
-                            fontSize: '0.72rem',
-                            fontWeight: 700,
-                            color: 'var(--color-primary)',
-                          }}
-                        >
-                          (Jadwal Aktif)
-                        </span>
+                      {renderDosenCell(
+                        mk.dosen1?.display,
+                        mk.kodeDosen1,
+                        Boolean(
+                          mk.kodeDosen2 && mk.activeDosenMode === 'dosen1',
+                        ),
                       )}
                     </td>
                     <td>
-                      {mk.dosen2?.display ?? mk.kodeDosen2 ?? '-'}
-                      {mk.kodeDosen2 && mk.activeDosenMode === 'dosen2' && (
-                        <span
-                          style={{
-                            marginLeft: '6px',
-                            fontSize: '0.72rem',
-                            fontWeight: 700,
-                            color: 'var(--color-primary)',
-                          }}
-                        >
-                          (Jadwal Aktif)
-                        </span>
+                      {renderDosenCell(
+                        mk.dosen2?.display,
+                        mk.kodeDosen2,
+                        Boolean(
+                          mk.kodeDosen2 && mk.activeDosenMode === 'dosen2',
+                        ),
                       )}
                     </td>
-                    <td>{mk.hariDisplay}</td>
-                    <td>{mk.timeDisplay}</td>
-                    <td>{mk.ruangDisplay}</td>
+                    <td className="dmk-table__day">{mk.hariDisplay}</td>
+                    <td className="dmk-table__time">{mk.timeDisplay}</td>
+                    <td className="dmk-table__room">{mk.ruangDisplay}</td>
                     <td>
-                      {mk.status === 'Online' ? (
-                        <span className="ds-badge ds-badge--teal">Online</span>
-                      ) : mk.status === 'Terpisah' ? (
-                        <Badge tone="accent">Terpisah</Badge>
-                      ) : mk.status === 'Terjadwal' ? (
-                        <Badge tone="success">Terjadwal</Badge>
-                      ) : (
-                        <Badge tone="secondary">Diparkir</Badge>
-                      )}
-                    </td>
-                    <td>
-                      <code
-                        style={{
-                          fontFamily: 'monospace',
-                          fontWeight: 700,
-                          letterSpacing: '0.04em',
-                          padding: '0.15rem 0.45rem',
-                          borderRadius: 'var(--radius-sm)',
-                          backgroundColor: 'var(--color-surface-muted)',
-                          border: '1px solid var(--color-border)',
-                        }}
+                      <span
+                        className={`dmk-status-pill ${
+                          mk.status === 'Online'
+                            ? 'dmk-status-pill--online'
+                            : mk.status === 'Terpisah'
+                              ? 'dmk-status-pill--split'
+                              : mk.status === 'Terjadwal'
+                                ? 'dmk-status-pill--scheduled'
+                                : 'dmk-status-pill--parked'
+                        }`}
                       >
-                        {mk.pjmkToken}
-                      </code>
+                        <span
+                          className="dmk-status-pill__dot"
+                          aria-hidden="true"
+                        />
+                        <span>{mk.status}</span>
+                      </span>
                     </td>
                     <td>
-                      <Button
-                        size="sm"
-                        variant="outline"
+                      <code className="dmk-token-pill">{mk.pjmkToken}</code>
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="dmk-matrix-btn"
                         onClick={() => handleViewInMatrix(mk)}
                       >
                         Lihat di Matriks
-                      </Button>
+                      </button>
                     </td>
                   </tr>
                 ))
@@ -405,7 +410,7 @@ export function DaftarMataKuliahPage() {
             </tbody>
           </table>
         </div>
-      </Card>
+      </section>
     </div>
   );
 }

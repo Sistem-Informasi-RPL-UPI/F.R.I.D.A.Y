@@ -5,15 +5,20 @@ import {
   Archive,
   Calendar,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  ClipboardList,
   Clock,
   Download,
   ExternalLink,
   FileCheck2,
   FileText,
+  FileUp,
   Info,
   Loader2,
   MapPin,
   Package,
+  Plus,
   Upload,
   Users,
   X,
@@ -41,7 +46,6 @@ import {
 } from '../api/organisasiApi';
 import { LoanStatusStepper } from '../components/LoanStatusStepper';
 import { OrgNotificationPanel } from '../components/OrgNotificationPanel';
-import { OrgWorkflowBanner } from '../components/OrgWorkflowBanner';
 import {
   formatRoomLoanDates,
   formatFileSize,
@@ -83,7 +87,9 @@ function UploadFinalDocumentBox({ loan }: { loan: RoomLoanItem }) {
   const uploadMutation = useMutation({
     mutationFn: () => {
       if (finalFiles.length === 0) {
-        throw new Error('Pilih minimal satu file dokumen final terlebih dahulu.');
+        throw new Error(
+          'Pilih minimal satu file dokumen final terlebih dahulu.',
+        );
       }
       return uploadFinalDocument(loan.id, finalFiles);
     },
@@ -411,6 +417,11 @@ export function OrganisasiLoansPage() {
   const [activeTab, setActiveTab] = useState<FilterTab>(
     tabParam && FILTER_TABS.some((t) => t.key === tabParam) ? tabParam : 'all',
   );
+  const [collapsedIds, setCollapsedIds] = useState<Record<number, boolean>>({});
+
+  function toggleCardCollapsed(loanId: number) {
+    setCollapsedIds((prev) => ({ ...prev, [loanId]: !prev[loanId] }));
+  }
 
   if (tabParam !== prevTabParam) {
     setPrevTabParam(tabParam);
@@ -501,12 +512,7 @@ export function OrganisasiLoansPage() {
   }
 
   return (
-    <div className="org-page">
-      <OrgWorkflowBanner
-        activePhase="tracking"
-        pendingActionCount={counts.needs_action + counts.awaiting_return}
-      />
-
+    <div className="org-page org-loans-page">
       {highlightLoanId && (
         <Alert tone="success">
           Pengajuan baru tersimpan dan slot/stok telah ditahan. Selesaikan
@@ -516,8 +522,8 @@ export function OrganisasiLoansPage() {
       )}
 
       {/* Header Page */}
-      <div className="org-page-header">
-        <div>
+      <header className="org-page-header org-page-header--loans">
+        <div className="org-page-header__copy">
           <span className="org-page-header__eyebrow">
             Portal Organisasi / Ormawa
           </span>
@@ -533,32 +539,89 @@ export function OrganisasiLoansPage() {
 
         <div className="org-page-header__actions">
           <Link to="/organisasi">
-            <Button variant="primary" size="sm">
-              <MapPin size={15} aria-hidden="true" />
+            <Button variant="primary" size="md">
+              <Plus size={16} aria-hidden="true" />
               <span>Ajukan Peminjaman Baru</span>
             </Button>
           </Link>
         </div>
-      </div>
+      </header>
 
       {/* Ringkasan KPI */}
       <section className="org-kpi-grid" aria-label="Ringkasan Status Pengajuan">
-        <div className="org-kpi-card">
-          <span className="org-kpi-card__label">Total Pengajuan</span>
+        <button
+          type="button"
+          className={clsx(
+            'org-kpi-card',
+            activeTab === 'all' && 'org-kpi-card--active',
+          )}
+          onClick={() => setActiveTab('all')}
+        >
+          <div className="org-kpi-card__top">
+            <span className="org-kpi-card__label">Total Pengajuan</span>
+            <span className="org-kpi-card__icon org-kpi-card__icon--primary">
+              <ClipboardList size={18} strokeWidth={1.9} aria-hidden="true" />
+            </span>
+          </div>
           <span className="org-kpi-card__value">{counts.all}</span>
-        </div>
-        <div className="org-kpi-card">
-          <span className="org-kpi-card__label">Butuh Dokumen / Revisi</span>
+          <span className="org-kpi-card__hint">Seluruh riwayat pengajuan</span>
+        </button>
+
+        <button
+          type="button"
+          className={clsx(
+            'org-kpi-card',
+            activeTab === 'needs_action' && 'org-kpi-card--active',
+          )}
+          onClick={() => setActiveTab('needs_action')}
+        >
+          <div className="org-kpi-card__top">
+            <span className="org-kpi-card__label">Butuh Dokumen / Revisi</span>
+            <span className="org-kpi-card__icon org-kpi-card__icon--warning">
+              <FileUp size={18} strokeWidth={1.9} aria-hidden="true" />
+            </span>
+          </div>
           <span className="org-kpi-card__value">{counts.needs_action}</span>
-        </div>
-        <div className="org-kpi-card">
-          <span className="org-kpi-card__label">Pengembalian Barang</span>
+          <span className="org-kpi-card__hint">Perlu unggah atau revisi</span>
+        </button>
+
+        <button
+          type="button"
+          className={clsx(
+            'org-kpi-card',
+            activeTab === 'awaiting_return' && 'org-kpi-card--active',
+          )}
+          onClick={() => setActiveTab('awaiting_return')}
+        >
+          <div className="org-kpi-card__top">
+            <span className="org-kpi-card__label">Pengembalian Barang</span>
+            <span className="org-kpi-card__icon org-kpi-card__icon--info">
+              <Package size={18} strokeWidth={1.9} aria-hidden="true" />
+            </span>
+          </div>
           <span className="org-kpi-card__value">{counts.awaiting_return}</span>
-        </div>
-        <div className="org-kpi-card">
-          <span className="org-kpi-card__label">Selesai (Arsip Digital)</span>
+          <span className="org-kpi-card__hint">Menunggu ceklis kembali</span>
+        </button>
+
+        <button
+          type="button"
+          className={clsx(
+            'org-kpi-card',
+            activeTab === 'completed' && 'org-kpi-card--active',
+          )}
+          onClick={() => setActiveTab('completed')}
+        >
+          <div className="org-kpi-card__top">
+            <span className="org-kpi-card__label">Selesai (Arsip Digital)</span>
+            <span className="org-kpi-card__icon org-kpi-card__icon--success">
+              <Archive size={18} strokeWidth={1.9} aria-hidden="true" />
+            </span>
+          </div>
           <span className="org-kpi-card__value">{counts.completed}</span>
-        </div>
+          <span className="org-kpi-card__hint">
+            Terverifikasi &amp; terarsip
+          </span>
+        </button>
       </section>
 
       {/* Filter Tabs */}
@@ -616,15 +679,16 @@ export function OrganisasiLoansPage() {
             const statusMeta = getRoomLoanStatusMeta(loan.status);
             const execMeta = getExecutionStatusMeta(loan.execution_status);
             const canCancel = CANCELLABLE_STATUSES.includes(loan.status);
+            const isCollapsed = Boolean(collapsedIds[loan.id]);
 
             return (
               <article
                 key={loan.id}
-                className={`org-loan-card ${
-                  highlightLoanId === loan.id
-                    ? 'org-loan-card--highlighted'
-                    : ''
-                }`}
+                className={clsx(
+                  'org-loan-card',
+                  highlightLoanId === loan.id && 'org-loan-card--highlighted',
+                  isCollapsed && 'org-loan-card--collapsed',
+                )}
                 data-testid={`org-loan-card-${loan.id}`}
               >
                 <div className="org-loan-card__head">
@@ -677,210 +741,246 @@ export function OrganisasiLoansPage() {
                         <span>Batalkan</span>
                       </Button>
                     )}
+
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      aria-expanded={!isCollapsed}
+                      onClick={() => toggleCardCollapsed(loan.id)}
+                    >
+                      {isCollapsed ? (
+                        <>
+                          <ChevronDown size={14} aria-hidden="true" />
+                          <span>Lihat Selengkapnya</span>
+                        </>
+                      ) : (
+                        <>
+                          <ChevronUp size={14} aria-hidden="true" />
+                          <span>Tutup</span>
+                        </>
+                      )}
+                    </Button>
                   </div>
                 </div>
 
-                {/* Progress Stepper */}
-                <LoanStatusStepper loan={loan} />
+                {!isCollapsed && (
+                  <>
+                    {/* Progress Stepper */}
+                    <LoanStatusStepper loan={loan} />
 
-                {/* Metadata Grid */}
-                <div className="org-meta-grid">
-                  <div className="org-meta-item">
-                    <span className="org-meta-item__label">
-                      Tanggal &amp; Jam
-                    </span>
-                    <span className="org-meta-item__value">
-                      <Calendar size={14} aria-hidden="true" />
-                      <span>
-                        {loan.day_name ?? ''} {formatRoomLoanDates(loan)}
-                      </span>
-                    </span>
-                    <span className="org-meta-item__value">
-                      <Clock size={14} aria-hidden="true" />
-                      <span>
-                        {loan.start_time ?? '-'} – {loan.end_time ?? '-'}
-                      </span>
-                    </span>
-                  </div>
-
-                  <div className="org-meta-item">
-                    <span className="org-meta-item__label">
-                      Ruangan &amp; Peserta
-                    </span>
-                    {loan.room ? (
-                      <>
+                    {/* Metadata Grid */}
+                    <div className="org-meta-grid">
+                      <div className="org-meta-item">
+                        <span className="org-meta-item__label">
+                          Tanggal &amp; Jam
+                        </span>
                         <span className="org-meta-item__value">
-                          <MapPin size={14} aria-hidden="true" />
+                          <Calendar size={14} aria-hidden="true" />
                           <span>
-                            {loan.room.name} ({loan.room.building_name ?? ''})
+                            {loan.day_name ?? ''} {formatRoomLoanDates(loan)}
                           </span>
                         </span>
                         <span className="org-meta-item__value">
-                          <Users size={14} aria-hidden="true" />
-                          <span>{loan.attendee_count ?? '-'} peserta</span>
-                        </span>
-                      </>
-                    ) : (
-                      <span className="org-meta-item__value">
-                        Tidak meminjam ruangan
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="org-meta-item">
-                    <span className="org-meta-item__label">
-                      Status Slot / Arsip
-                    </span>
-                    <span className="org-meta-item__value">
-                      {loan.archived_at
-                        ? `Diarsipkan ${formatIsoDateTimeId(loan.archived_at)}`
-                        : loan.is_holding_slot
-                          ? 'Slot & stok sedang ditahan'
-                          : 'Slot & stok telah dilepaskan'}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Daftar Barang Dipinjam */}
-                {loan.items.length > 0 && (
-                  <div>
-                    <h3 className="org-section-label">Barang yang Dipinjam</h3>
-                    <div className="org-items-summary-list">
-                      {loan.items.map((item) => (
-                        <div key={item.id} className="org-items-summary-row">
+                          <Clock size={14} aria-hidden="true" />
                           <span>
-                            <strong>{item.item_name ?? 'Barang'}</strong>
-                            {(loan.booking_dates?.length ?? 0) > 1 &&
-                            item.booking_date
-                              ? ' · ' + formatIsoDateId(item.booking_date)
-                              : ''}{' '}
-                            (
-                            <span className="org-mono">
-                              {item.item_code ?? '-'}
-                            </span>
-                            ) — <strong>{item.quantity} unit</strong>
-                            {item.return_condition_note && (
-                              <span className="org-muted-text">
-                                {' '}
-                                • Catatan: {item.return_condition_note}
+                            {loan.start_time ?? '-'} – {loan.end_time ?? '-'}
+                          </span>
+                        </span>
+                      </div>
+
+                      <div className="org-meta-item">
+                        <span className="org-meta-item__label">
+                          Ruangan &amp; Peserta
+                        </span>
+                        {loan.room ? (
+                          <>
+                            <span className="org-meta-item__value">
+                              <MapPin size={14} aria-hidden="true" />
+                              <span>
+                                {loan.room.name} (
+                                {loan.room.building_name ?? ''})
                               </span>
-                            )}
+                            </span>
+                            <span className="org-meta-item__value">
+                              <Users size={14} aria-hidden="true" />
+                              <span>{loan.attendee_count ?? '-'} peserta</span>
+                            </span>
+                          </>
+                        ) : (
+                          <span className="org-meta-item__value">
+                            Tidak meminjam ruangan
                           </span>
-                          <Badge
-                            tone={
-                              item.is_returned_checked ? 'success' : 'accent'
-                            }
-                          >
-                            {item.is_returned_checked
-                              ? 'Sudah Dikembalikan'
-                              : 'Belum Dikembalikan'}
-                          </Badge>
+                        )}
+                      </div>
+
+                      <div className="org-meta-item">
+                        <span className="org-meta-item__label">
+                          Status Slot / Arsip
+                        </span>
+                        <span className="org-meta-item__value">
+                          {loan.archived_at
+                            ? `Diarsipkan ${formatIsoDateTimeId(loan.archived_at)}`
+                            : loan.is_holding_slot
+                              ? 'Slot & stok sedang ditahan'
+                              : 'Slot & stok telah dilepaskan'}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Daftar Barang Dipinjam */}
+                    {loan.items.length > 0 && (
+                      <div>
+                        <h3 className="org-section-label">
+                          Barang yang Dipinjam
+                        </h3>
+                        <div className="org-items-summary-list">
+                          {loan.items.map((item) => (
+                            <div
+                              key={item.id}
+                              className="org-items-summary-row"
+                            >
+                              <span>
+                                <strong>{item.item_name ?? 'Barang'}</strong>
+                                {(loan.booking_dates?.length ?? 0) > 1 &&
+                                item.booking_date
+                                  ? ' · ' + formatIsoDateId(item.booking_date)
+                                  : ''}{' '}
+                                (
+                                <span className="org-mono">
+                                  {item.item_code ?? '-'}
+                                </span>
+                                ) — <strong>{item.quantity} unit</strong>
+                                {item.return_condition_note && (
+                                  <span className="org-muted-text">
+                                    {' '}
+                                    • Catatan: {item.return_condition_note}
+                                  </span>
+                                )}
+                              </span>
+                              <Badge
+                                tone={
+                                  item.is_returned_checked
+                                    ? 'success'
+                                    : 'accent'
+                                }
+                              >
+                                {item.is_returned_checked
+                                  ? 'Sudah Dikembalikan'
+                                  : 'Belum Dikembalikan'}
+                              </Badge>
+                            </div>
+                          ))}
                         </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
+                      </div>
+                    )}
 
-                {/* Dokumen Final Terunggah */}
-                {loan.documents.length > 0 && (
-                  <div>
-                    <h3 className="org-section-label">Dokumen Final</h3>
-                    <div className="org-doc-grid">
-                      {loan.documents.map((doc) => (
-                        <div
-                          key={doc.id}
-                          className="org-doc-item org-doc-item--highlight"
-                        >
-                          <div className="org-doc-item__info">
-                            <span className="org-doc-item__type">
-                              <FileText
-                                size={13}
-                                style={{
-                                  display: 'inline',
-                                  verticalAlign: '-2px',
-                                  marginRight: '4px',
-                                }}
-                                aria-hidden="true"
-                              />
-                              {doc.document_type_label}
-                            </span>
-                            <span
-                              className="org-doc-item__name"
-                              title={doc.original_filename}
+                    {/* Dokumen Final Terunggah */}
+                    {loan.documents.length > 0 && (
+                      <div>
+                        <h3 className="org-section-label">
+                          Dokumen Final ({loan.documents.length} file)
+                        </h3>
+                        <div className="org-doc-grid">
+                          {loan.documents.map((doc) => (
+                            <div
+                              key={doc.id}
+                              className="org-doc-item org-doc-item--highlight"
                             >
-                              {doc.original_filename}
-                            </span>
-                            <span className="org-doc-item__meta">
-                              v{doc.version} • {formatFileSize(doc.size_bytes)}
-                            </span>
-                          </div>
-                          <div className="org-doc-actions">
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              aria-label={`Lihat ${doc.original_filename}`}
-                              onClick={() => void handleOpenDoc(doc, true)}
-                            >
-                              <ExternalLink size={13} aria-hidden="true" />
-                            </Button>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              aria-label={`Unduh ${doc.original_filename}`}
-                              onClick={() => void handleOpenDoc(doc, false)}
-                            >
-                              <Download size={13} aria-hidden="true" />
-                            </Button>
-                          </div>
+                              <div className="org-doc-item__info">
+                                <span className="org-doc-item__type">
+                                  <FileText
+                                    size={13}
+                                    style={{
+                                      display: 'inline',
+                                      verticalAlign: '-2px',
+                                      marginRight: '4px',
+                                    }}
+                                    aria-hidden="true"
+                                  />
+                                  {doc.document_type_label}
+                                </span>
+                                <span
+                                  className="org-doc-item__name"
+                                  title={doc.original_filename}
+                                >
+                                  {doc.original_filename}
+                                </span>
+                                <span className="org-doc-item__meta">
+                                  v{doc.version} •{' '}
+                                  {formatFileSize(doc.size_bytes)}
+                                </span>
+                              </div>
+                              <div className="org-doc-actions">
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  aria-label={`Lihat ${doc.original_filename}`}
+                                  onClick={() => void handleOpenDoc(doc, true)}
+                                >
+                                  <ExternalLink size={13} aria-hidden="true" />
+                                </Button>
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  aria-label={`Unduh ${doc.original_filename}`}
+                                  onClick={() => void handleOpenDoc(doc, false)}
+                                >
+                                  <Download size={13} aria-hidden="true" />
+                                </Button>
+                              </div>
+                            </div>
+                          ))}
                         </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
+                      </div>
+                    )}
 
-                {/* Panel Aksi Sesuai Status */}
-                {(loan.status === 'awaiting_final_document' ||
-                  loan.status === 'needs_revision') && (
-                  <UploadFinalDocumentBox loan={loan} />
-                )}
+                    {/* Panel Aksi Sesuai Status */}
+                    {(loan.status === 'awaiting_final_document' ||
+                      loan.status === 'needs_revision') && (
+                      <UploadFinalDocumentBox loan={loan} />
+                    )}
 
-                {loan.status === 'pending_archive_verification' && (
-                  <Alert tone="info">
-                    Dokumen final telah diunggah pada{' '}
-                    <strong>
-                      {formatIsoDateTimeId(loan.final_document_submitted_at)}
-                    </strong>{' '}
-                    dan sedang diperiksa oleh Bagian Arsip.
-                  </Alert>
-                )}
+                    {loan.status === 'pending_archive_verification' && (
+                      <Alert tone="info">
+                        Dokumen final telah diunggah pada{' '}
+                        <strong>
+                          {formatIsoDateTimeId(
+                            loan.final_document_submitted_at,
+                          )}
+                        </strong>{' '}
+                        dan sedang diperiksa oleh Bagian Arsip.
+                      </Alert>
+                    )}
 
-                {loan.status === 'awaiting_item_return' && (
-                  <ReturnItemsChecklistBox loan={loan} />
-                )}
+                    {loan.status === 'awaiting_item_return' && (
+                      <ReturnItemsChecklistBox loan={loan} />
+                    )}
 
-                {loan.status === 'completed' && (
-                  <Alert tone="success">
-                    <div className="org-inline-banner-row">
-                      <span>
-                        Pengajuan selesai dan resmi tersimpan dalam arsip
-                        digital.
-                      </span>
-                      <Link to={`/organisasi/pengajuan/${loan.id}/bukti`}>
-                        <Button variant="primary" size="sm">
-                          <Archive size={14} aria-hidden="true" />
-                          <span>Lihat Bukti Arsip</span>
-                        </Button>
-                      </Link>
-                    </div>
-                  </Alert>
-                )}
+                    {loan.status === 'completed' && (
+                      <Alert tone="success">
+                        <div className="org-inline-banner-row">
+                          <span>
+                            Pengajuan selesai dan resmi tersimpan dalam arsip
+                            digital.
+                          </span>
+                          <Link to={`/organisasi/pengajuan/${loan.id}/bukti`}>
+                            <Button variant="primary" size="sm">
+                              <Archive size={14} aria-hidden="true" />
+                              <span>Lihat Bukti Arsip</span>
+                            </Button>
+                          </Link>
+                        </div>
+                      </Alert>
+                    )}
 
-                {loan.status === 'expired' && (
-                  <Alert tone="danger">
-                    Pengajuan kedaluwarsa karena dokumen final belum lengkap
-                    diunggah sebelum waktu kegiatan dimulai. Slot ruangan dan
-                    stok barang telah dilepaskan.
-                  </Alert>
+                    {loan.status === 'expired' && (
+                      <Alert tone="danger">
+                        Pengajuan kedaluwarsa karena dokumen final belum lengkap
+                        diunggah sebelum waktu kegiatan dimulai. Slot ruangan
+                        dan stok barang telah dilepaskan.
+                      </Alert>
+                    )}
+                  </>
                 )}
               </article>
             );

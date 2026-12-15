@@ -82,10 +82,14 @@ export function ItemSelectionSection({
                 Stok mengikuti jadwal pemakaian.
               </p>
             </div>
-            {!required && <Badge tone="secondary">Opsional</Badge>}
-            {hasValidRange && !isLoading && !isError && (
-              <Badge tone="outline">{itemAvailabilityMap.size} barang</Badge>
-            )}
+            <div className="org-item-picker-box__badges">
+              <Badge tone={required ? 'primary' : 'secondary'}>
+                {required ? 'Wajib' : 'Opsional'}
+              </Badge>
+              {hasValidRange && !isLoading && !isError && (
+                <Badge tone="outline">{itemAvailabilityMap.size} barang</Badge>
+              )}
+            </div>
           </div>
 
           {!hasValidRange ? (

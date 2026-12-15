@@ -46,6 +46,7 @@ export interface AuthUser {
   nim_nip: string | null;
   study_program_id?: number | null;
   study_program?: AuthStudyProgram | null;
+  semester?: number | null;
   phone: string | null;
   avatar_url?: string | null;
   gender?: 'L' | 'P' | null;
@@ -57,6 +58,7 @@ export interface AuthUser {
   profile_completed_at?: string | null;
   organization?: OrganizationProfile | null;
   active_pj_assignment?: AuthActivePjAssignment | null;
+  active_pj_assignments?: AuthActivePjAssignment[];
 }
 
 export const AUTH_ME_QUERY_KEY = ['auth', 'me'] as const;
@@ -68,7 +70,7 @@ export function getDefaultHomeRoute(role: UserRole): string {
     case 'sarpras':
       return '/admin/dashboard';
     case 'arsip':
-      return '/admin/peminjaman-ruangan';
+      return '/arsip/dashboard';
     case 'pj_mata_kuliah':
       return '/pj/jadwal';
     case 'student':
@@ -119,6 +121,7 @@ export interface ProfileCompletionInput {
   phone?: string | null;
   nim_nip?: string | null;
   study_program_id?: number | null;
+  semester?: number | null;
   gender?: 'L' | 'P' | null;
   birth_date?: string | null;
   address?: string | null;
@@ -204,15 +207,19 @@ export interface RegisterStudentResult {
 
 export async function registerStudent(input: {
   email: string;
-  token: string;
+  token?: string;
 }): Promise<RegisterStudentResult> {
   await ensureCsrfCookie();
+  const payload: { email: string; token?: string } = {
+    email: input.email.trim(),
+  };
+  const cleanToken = input.token?.trim().toUpperCase();
+  if (cleanToken) {
+    payload.token = cleanToken;
+  }
   return apiRequest<RegisterStudentResult>('/api/v1/auth/register', {
     method: 'POST',
-    body: JSON.stringify({
-      email: input.email.trim(),
-      token: input.token.trim().toUpperCase(),
-    }),
+    body: JSON.stringify(payload),
   });
 }
 
@@ -284,6 +291,7 @@ export async function updateProfile(
     appendFormValue(formData, 'phone', input.phone);
     appendFormValue(formData, 'nim_nip', input.nim_nip);
     appendFormValue(formData, 'study_program_id', input.study_program_id);
+    appendFormValue(formData, 'semester', input.semester);
     appendFormValue(formData, 'gender', input.gender);
     appendFormValue(formData, 'birth_date', input.birth_date);
     appendFormValue(formData, 'address', input.address);
