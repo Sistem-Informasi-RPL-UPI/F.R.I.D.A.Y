@@ -882,19 +882,33 @@
   flex-wrap: wrap;
 }
 
-.org-text-toggle-btn {
+.org-table-toggle-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
   padding: 0;
-  border: 0;
-  background: transparent;
-  font-family: var(--font-body);
-  font-size: var(--text-body-sm-size);
-  font-weight: 600;
-  color: var(--color-primary);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-ink-secondary);
   cursor: pointer;
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast);
 }
 
-.org-text-toggle-btn:hover {
-  text-decoration: underline;
+.org-table-toggle-icon-btn:hover {
+  background: var(--color-primary-soft);
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.org-table-toggle-icon-btn:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
 }
 
 .org-items-table-wrap {

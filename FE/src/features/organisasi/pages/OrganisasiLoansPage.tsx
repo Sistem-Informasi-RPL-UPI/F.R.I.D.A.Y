@@ -995,13 +995,25 @@ export function OrganisasiLoansPage() {
                                 </span>
                                 <button
                                   type="button"
-                                  className="org-text-toggle-btn"
+                                  className="org-table-toggle-icon-btn"
                                   aria-expanded={!isTableCollapsed}
+                                  aria-label={
+                                    isTableCollapsed
+                                      ? 'Lihat tabel'
+                                      : 'Lipat tabel'
+                                  }
+                                  title={
+                                    isTableCollapsed
+                                      ? 'Lihat tabel'
+                                      : 'Lipat tabel'
+                                  }
                                   onClick={() => toggleTableCollapsed(loan.id)}
                                 >
-                                  {isTableCollapsed
-                                    ? 'Lihat tabel'
-                                    : 'Lipat tabel'}
+                                  {isTableCollapsed ? (
+                                    <ChevronDown size={14} aria-hidden="true" />
+                                  ) : (
+                                    <ChevronUp size={14} aria-hidden="true" />
+                                  )}
                                 </button>
                               </div>
                             </div>
