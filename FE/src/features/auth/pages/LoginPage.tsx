@@ -324,7 +324,6 @@ export function LoginPage() {
               disabled={mutation.isPending}
             >
               <span>{mutation.isPending ? 'Memproses…' : 'Masuk'}</span>
-              <ArrowRight size={20} aria-hidden="true" />
             </Button>
           </form>
 
