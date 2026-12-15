@@ -148,6 +148,7 @@ export function App() {
     location.pathname === '/log-aktivitas' ||
     location.pathname === '/pengaturan-akun' ||
     location.pathname === '/ubah-kata-sandi' ||
+    location.pathname.startsWith('/arsip') ||
     location.pathname.startsWith('/admin');
 
   return (
