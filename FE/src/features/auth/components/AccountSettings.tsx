@@ -72,38 +72,52 @@ export function AccountSettings({
     setSearchParams(nextParams, { preventScrollReset: true });
   }
 
+  const RoleIcon = role.Icon;
+
   return (
     <section
       className="account-settings"
       aria-labelledby="account-settings-heading"
     >
-      <div className="account-settings__intro">
-        <nav
-          aria-label="Breadcrumb"
-          className="flex flex-wrap items-center gap-2.5 text-xs"
-        >
-          <Link
-            to={homePath}
-            className="rounded-sm font-medium text-ink-primary hover:text-primary"
-          >
-            {homeLabel}
-          </Link>
-          <ChevronRight className="size-3" aria-hidden="true" />
-          <span aria-current="page" className="font-bold">
-            Pengaturan Akun
+      <div className="account-settings__intro-card">
+        <div className="account-settings__intro-main">
+          <nav aria-label="Breadcrumb" className="account-settings__breadcrumb">
+            <Link to={homePath} className="account-settings__breadcrumb-link">
+              {homeLabel}
+            </Link>
+            <ChevronRight className="size-3" aria-hidden="true" />
+            <span
+              aria-current="page"
+              className="account-settings__breadcrumb-current"
+            >
+              Pengaturan Akun
+            </span>
+          </nav>
+          <h1 id="account-settings-heading" className="account-settings__title">
+            Pengaturan Akun &amp; Biodata
+          </h1>
+          <p className="account-settings__desc">
+            {isAdmin
+              ? 'Kelola foto profil, biodata diri, dan keamanan akun pengelola layanan FRIDAY.'
+              : 'Kelola foto profil, biodata diri, dan keamanan kata sandi Anda.'}
+          </p>
+        </div>
+
+        <div className="account-settings__role-chip">
+          <span className="account-settings__role-chip-icon" aria-hidden="true">
+            <RoleIcon size={16} strokeWidth={2} />
           </span>
-        </nav>
-        <h1
-          id="account-settings-heading"
-          className="mt-3 font-sans text-[clamp(1.75rem,4vw,2.25rem)] leading-tight font-extrabold tracking-tight"
-        >
-          Pengaturan Akun &amp; Biodata
-        </h1>
-        <p className="mt-2.5 text-sm">
-          {isAdmin
-            ? 'Kelola foto profil, biodata diri, dan keamanan akun pengelola layanan FRIDAY.'
-            : 'Kelola foto profil, biodata diri, dan keamanan kata sandi Anda.'}
-        </p>
+          <div className="account-settings__role-chip-text">
+            <span className="account-settings__role-chip-eyebrow">
+              Peran Akun
+            </span>
+            <span className="account-settings__role-chip-label">
+              {role.role === 'super_admin'
+                ? 'Profil Administrator'
+                : role.label}
+            </span>
+          </div>
+        </div>
       </div>
 
       <Tabs
@@ -114,48 +128,36 @@ export function AccountSettings({
           if (value === 'biodata' || value === 'keamanan') selectTab(value);
         }}
       >
-        <div className="grid content-start gap-3.5">
-          <div className="rounded-lg border border-border bg-surface p-3">
-            <div
-              id="account-settings-tabs-label"
-              className="px-2.5 pt-1.5 pb-2.5 text-[11px] font-extrabold tracking-widest text-ink-secondary uppercase"
-            >
-              Pengaturan
-            </div>
-            <TabsList
-              aria-labelledby="account-settings-tabs-label"
-              className="flex w-full flex-col items-stretch gap-1.5 rounded-none border-0 bg-transparent p-0"
-            >
-              {accountTabs.map(({ value, label, Icon }) => (
-                <TabsTrigger
-                  key={value}
-                  ref={value === 'biodata' ? biodataTab : undefined}
-                  value={value}
-                  className="min-h-11 justify-start gap-3 px-3 text-left text-ink-primary data-[active]:bg-primary-soft data-[active]:shadow-none sm:min-h-[41px]"
-                >
-                  <Icon className="size-4 shrink-0" aria-hidden="true" />
-                  {label}
-                  {activeTab === value ? (
-                    <ChevronRight
-                      className="ml-auto size-3.5 shrink-0"
-                      aria-hidden="true"
-                    />
-                  ) : null}
-                </TabsTrigger>
-              ))}
-            </TabsList>
+        <aside className="account-settings__nav-card">
+          <div
+            id="account-settings-tabs-label"
+            className="account-settings__nav-label"
+          >
+            Pengaturan
           </div>
-          <div className="rounded-md bg-primary-tint p-4">
-            <div className="text-[10px] font-extrabold tracking-widest text-ink-secondary uppercase">
-              Peran akun
-            </div>
-            <p className="mt-1.5 font-bold">
-              {role.role === 'super_admin'
-                ? 'Profil Administrator'
-                : role.label}
-            </p>
-          </div>
-        </div>
+          <TabsList
+            aria-labelledby="account-settings-tabs-label"
+            className="account-settings__tab-list"
+          >
+            {accountTabs.map(({ value, label, Icon }) => (
+              <TabsTrigger
+                key={value}
+                ref={value === 'biodata' ? biodataTab : undefined}
+                value={value}
+                className="account-settings__tab-trigger"
+              >
+                <Icon className="size-4 shrink-0" aria-hidden="true" />
+                <span className="account-settings__tab-text">{label}</span>
+                {activeTab === value ? (
+                  <ChevronRight
+                    className="account-settings__tab-chevron size-3.5 shrink-0"
+                    aria-hidden="true"
+                  />
+                ) : null}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </aside>
 
         <TabsContent
           value="biodata"
@@ -184,9 +186,9 @@ export function AccountSettings({
         </TabsContent>
 
         <TabsContent value="keamanan" className="account-settings__panel">
-          <header className="account-settings__panel-header flex items-center gap-3.5">
-            <span className="grid size-11 shrink-0 place-items-center rounded-md bg-primary-soft text-primary">
-              <LockKeyhole className="size-5" aria-hidden="true" />
+          <header className="account-settings__panel-header account-settings__panel-header--icon">
+            <span className="account-settings__panel-icon" aria-hidden="true">
+              <LockKeyhole className="size-5" />
             </span>
             <div>
               <h2>Ubah Kata Sandi</h2>

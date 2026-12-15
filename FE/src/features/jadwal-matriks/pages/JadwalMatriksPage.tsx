@@ -2,6 +2,7 @@ import {
   BookOpen,
   Calendar,
   CheckCircle2,
+  ChevronDown,
   Clock,
   Download,
   FileCode2,
@@ -10,10 +11,11 @@ import {
   Moon,
   MoreVertical,
   RotateCcw,
+  SlidersHorizontal,
   Sparkles,
   X,
 } from 'lucide-react';
-import { useEffect, useMemo, useState, type DragEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { useSearchParams } from 'react-router';
 import {
   ALL_DAYS,
@@ -158,6 +160,32 @@ export function JadwalMatriksPage() {
     setDetailCourseId(mk ? mk.id : null);
   const [prodiFilter, setProdiFilter] = useState<string>('ALL');
   const [matrixMessage, setMatrixMessage] = useState<string | null>(null);
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [showFilterOptions, setShowFilterOptions] = useState(false);
+  const exportMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!exportMenuOpen) return;
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        exportMenuRef.current &&
+        !exportMenuRef.current.contains(event.target as Node)
+      ) {
+        setExportMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setExportMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [exportMenuOpen]);
 
   // Quick placement inside detail modal (also enables keyboard/button placement)
   const [quickDay, setQuickDay] = useState<DayName>('SENIN');
@@ -1136,6 +1164,125 @@ export function JadwalMatriksPage() {
 
             <button
               type="button"
+              className="mx-chip-btn mx-chip-btn--kbk"
+              onClick={() =>
+                document
+                  .getElementById('kbk-malam-section')
+                  ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+              }
+            >
+              <Moon size={14} strokeWidth={2} aria-hidden="true" />
+              <span>KBK Malam ({kbkScheduledCount})</span>
+            </button>
+
+            {/* FR-E1..FR-E3: Dropdown Ekspor Ringkas */}
+            <div className="mx-export-dropdown" ref={exportMenuRef}>
+              <button
+                type="button"
+                className={`mx-btn mx-btn--outline ${
+                  exportMenuOpen ? 'mx-btn--active' : ''
+                }`}
+                aria-haspopup="menu"
+                aria-expanded={exportMenuOpen}
+                onClick={() => setExportMenuOpen((prev) => !prev)}
+              >
+                <Download size={14} strokeWidth={2} aria-hidden="true" />
+                <span>Ekspor</span>
+                <ChevronDown size={14} strokeWidth={2} aria-hidden="true" />
+              </button>
+
+              {exportMenuOpen && (
+                <div
+                  className="mx-export-menu"
+                  role="menu"
+                  aria-label="Pilihan format ekspor matriks"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="mx-export-menu__item"
+                    onClick={() => {
+                      handleExportXlsx();
+                      setExportMenuOpen(false);
+                    }}
+                  >
+                    <FileSpreadsheet
+                      size={15}
+                      strokeWidth={2}
+                      aria-hidden="true"
+                    />
+                    <span>Excel (.xlsx)</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="mx-export-menu__item"
+                    onClick={() => {
+                      handleExportCsv();
+                      setExportMenuOpen(false);
+                    }}
+                  >
+                    <Download size={15} strokeWidth={2} aria-hidden="true" />
+                    <span>CSV (.csv)</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="mx-export-menu__item"
+                    onClick={() => {
+                      exportMatrixImage(
+                        'png',
+                        visibleRooms,
+                        visibleDays,
+                        readyCourses,
+                        pengaturanWaktu,
+                      );
+                      setExportMenuOpen(false);
+                    }}
+                  >
+                    <Download size={15} strokeWidth={2} aria-hidden="true" />
+                    <span>Gambar PNG HD</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="mx-export-menu__item"
+                    onClick={() => {
+                      exportMatrixImage(
+                        'jpeg',
+                        visibleRooms,
+                        visibleDays,
+                        readyCourses,
+                        pengaturanWaktu,
+                      );
+                      setExportMenuOpen(false);
+                    }}
+                  >
+                    <Download size={15} strokeWidth={2} aria-hidden="true" />
+                    <span>Gambar JPG HD</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="mx-export-menu__item"
+                    onClick={() => {
+                      handleExportOfflineHtml();
+                      setExportMenuOpen(false);
+                    }}
+                  >
+                    <FileCode2 size={15} strokeWidth={2} aria-hidden="true" />
+                    <span>HTML Offline</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
               className="mx-btn mx-btn--primary"
               onClick={() => {
                 const audit = generateSchedule();
@@ -1149,87 +1296,6 @@ export function JadwalMatriksPage() {
               <span>Generate Jadwal Otomatis</span>
             </button>
           </div>
-        </div>
-
-        {/* FR-E1..FR-E3: Bar Ekspor & Akses KBK */}
-        <div className="mx-header-card__toolbar">
-          <div className="mx-export-group">
-            <span className="mx-export-group__label">
-              <Download size={13} strokeWidth={2.2} aria-hidden="true" />
-              <span>Ekspor:</span>
-            </span>
-
-            <button
-              type="button"
-              className="mx-chip-btn mx-chip-btn--soft"
-              onClick={handleExportXlsx}
-            >
-              <FileSpreadsheet size={14} strokeWidth={2} aria-hidden="true" />
-              <span>Excel (.xlsx)</span>
-            </button>
-
-            <button
-              type="button"
-              className="mx-chip-btn"
-              onClick={handleExportCsv}
-            >
-              <span>CSV</span>
-            </button>
-
-            <button
-              type="button"
-              className="mx-chip-btn"
-              onClick={() =>
-                exportMatrixImage(
-                  'png',
-                  visibleRooms,
-                  visibleDays,
-                  readyCourses,
-                  pengaturanWaktu,
-                )
-              }
-            >
-              <span>PNG HD</span>
-            </button>
-
-            <button
-              type="button"
-              className="mx-chip-btn"
-              onClick={() =>
-                exportMatrixImage(
-                  'jpeg',
-                  visibleRooms,
-                  visibleDays,
-                  readyCourses,
-                  pengaturanWaktu,
-                )
-              }
-            >
-              <span>JPG HD</span>
-            </button>
-
-            <button
-              type="button"
-              className="mx-chip-btn"
-              onClick={handleExportOfflineHtml}
-            >
-              <FileCode2 size={14} strokeWidth={2} aria-hidden="true" />
-              <span>HTML Offline</span>
-            </button>
-          </div>
-
-          <button
-            type="button"
-            className="mx-chip-btn mx-chip-btn--kbk"
-            onClick={() =>
-              document
-                .getElementById('kbk-malam-section')
-                ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-            }
-          >
-            <Moon size={14} strokeWidth={2} aria-hidden="true" />
-            <span>KBK Malam Online ({kbkScheduledCount})</span>
-          </button>
         </div>
       </header>
 
@@ -1452,51 +1518,45 @@ export function JadwalMatriksPage() {
             ))}
           </div>
 
-          <div
-            style={{
-              display: 'flex',
-              flexWrap: 'wrap',
-              gap: '1rem',
-              alignItems: 'center',
-            }}
+          <button
+            type="button"
+            className={`mx-filter-options-toggle ${
+              showFilterOptions ? 'mx-filter-options-toggle--open' : ''
+            }`}
+            aria-expanded={showFilterOptions}
+            onClick={() => setShowFilterOptions((prev) => !prev)}
           >
-            <label
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.45rem',
-                fontSize: 'var(--text-body-sm-size)',
-                fontWeight: 600,
-                cursor: 'pointer',
-              }}
-            >
+            <SlidersHorizontal size={14} strokeWidth={2} aria-hidden="true" />
+            <span>Opsi Validasi</span>
+            {(strictConflictValidation || dedicatedLabRouting) && (
+              <span className="int-toggle-dot" aria-hidden="true" />
+            )}
+          </button>
+        </div>
+
+        {showFilterOptions && (
+          <div className="mx-filter-options-panel">
+            <label className="mx-filter-option-item">
               <input
                 type="checkbox"
                 checked={strictConflictValidation}
                 onChange={(e) => setStrictConflictValidation(e.target.checked)}
               />
-              Validasi Konflik Ketat (Dosen &amp; Semester+Kelas)
+              <span>Validasi Konflik Ketat (Dosen &amp; Semester+Kelas)</span>
             </label>
 
-            <label
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.45rem',
-                fontSize: 'var(--text-body-sm-size)',
-                fontWeight: 600,
-                cursor: 'pointer',
-              }}
-            >
+            <label className="mx-filter-option-item">
               <input
                 type="checkbox"
                 checked={dedicatedLabRouting}
                 onChange={(e) => setDedicatedLabRouting(e.target.checked)}
               />
-              Generate Lab Khusus (RPL → LABKOM RPL, TEKKOM → LAB ROBOTIKA)
+              <span>
+                Generate Lab Khusus (RPL → LABKOM RPL, TEKKOM → LAB ROBOTIKA)
+              </span>
             </label>
           </div>
-        </div>
+        )}
 
         {/* Filter Prodi */}
         <div className="mx-prodi-filter-row">
