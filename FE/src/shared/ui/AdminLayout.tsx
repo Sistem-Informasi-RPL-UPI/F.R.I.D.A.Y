@@ -17,12 +17,14 @@ import {
   History,
   LayoutGrid,
   LogOut,
+  Menu,
   Settings,
   UserCog,
   Users,
+  X,
   type LucideIcon,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useJadwalStore } from '../jadwal';
 import { Button } from './Button';
@@ -80,24 +82,33 @@ export function AdminLayout({
     location.pathname.startsWith(p),
   );
 
-  const [collapseOverrides, setCollapseOverrides] = useState<
-    Record<string, boolean>
-  >({});
+  const [userCollapsed, setUserCollapsed] = useState<boolean | null>(null);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  // Auto-collapse sidebar on /admin/jadwal/matriks so the 37-room matrix stays wide
-  const collapsed = collapseOverrides[location.pathname] ?? isMatrixPage;
+  // Follow user's explicit collapse choice across all pages; before toggling,
+  // auto-collapse on /admin/jadwal/matriks so the 37-room matrix stays wide.
+  const collapsed = userCollapsed ?? isMatrixPage;
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        setMobileMenuOpen(false);
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileMenuOpen]);
 
   const { navRef, indicatorRef } = useSidebarIndicator([
     location.pathname,
     collapsed,
     userRole,
+    mobileMenuOpen,
   ]);
 
   function handleToggleCollapse() {
-    setCollapseOverrides((prev) => ({
-      ...prev,
-      [location.pathname]: !collapsed,
-    }));
+    setUserCollapsed(!collapsed);
   }
 
   // 4-step scheduling wizard order: 1. Integrator -> 2. Ketersediaan -> 3. Setting Waktu -> 4. Matriks Mind Mapping
@@ -275,14 +286,28 @@ export function AdminLayout({
 
   return (
     <div className="mhs-container ds-admin-layout">
+      {mobileMenuOpen && (
+        <div
+          className="mhs-sidebar-backdrop"
+          aria-hidden="true"
+          onClick={() => setMobileMenuOpen(false)}
+        />
+      )}
+
       {/* Left Sidebar matching FRIDAY Royal Blue Curved Design */}
       <aside
         aria-label="Sidebar Navigasi Admin"
-        className={`mhs-sidebar ${collapsed ? 'ds-sidebar--collapsed' : ''}`.trim()}
+        className={`mhs-sidebar ${collapsed ? 'ds-sidebar--collapsed' : ''} ${
+          mobileMenuOpen ? 'mhs-sidebar--mobile-open' : ''
+        }`.trim()}
       >
         <div className="mhs-sidebar__top">
           <div className="mhs-sidebar__brand-row">
-            <Link to="/admin/dashboard" className="mhs-sidebar__brand">
+            <Link
+              to="/admin/dashboard"
+              className="mhs-sidebar__brand"
+              onClick={() => setMobileMenuOpen(false)}
+            >
               <div className="mhs-sidebar__logo-box" aria-hidden="true">
                 <svg
                   width="32"
@@ -336,7 +361,7 @@ export function AdminLayout({
 
             <button
               type="button"
-              className="mhs-sidebar__collapse-btn"
+              className="mhs-sidebar__collapse-btn mhs-sidebar__collapse-btn--desktop"
               aria-label={collapsed ? 'Buka Sidebar' : 'Lipat Sidebar'}
               title={collapsed ? 'Buka Sidebar' : 'Lipat Sidebar'}
               onClick={handleToggleCollapse}
@@ -346,6 +371,16 @@ export function AdminLayout({
               ) : (
                 <ChevronsLeft size={15} strokeWidth={2} aria-hidden="true" />
               )}
+            </button>
+
+            <button
+              type="button"
+              className="mhs-sidebar__collapse-btn mhs-sidebar__close-btn--mobile"
+              aria-label="Tutup Menu Navigasi"
+              title="Tutup Menu"
+              onClick={() => setMobileMenuOpen(false)}
+            >
+              <X size={16} strokeWidth={2.2} aria-hidden="true" />
             </button>
           </div>
 
@@ -364,6 +399,7 @@ export function AdminLayout({
                 to={item.to}
                 end={item.end}
                 title={item.label}
+                onClick={() => setMobileMenuOpen(false)}
                 className={({ isActive }) =>
                   `mhs-sidebar__nav-item ${
                     item.forceActive || isActive
@@ -440,27 +476,41 @@ export function AdminLayout({
       {/* Main Content Area matching MahasiswaLayout */}
       <div className="mhs-main-area">
         <header className="mhs-header">
-          <div className="mhs-header__left">
-            <span className="mhs-header__subtitle">
-              {isWizardSchedulingRoute ? (
-                <>
-                  Sistem Informasi RPL{' '}
-                  <span className="mhs-header__subtitle-dot">•</span>{' '}
-                  <span className="mhs-header__subtitle-accent">
-                    Tahap {activeStep.stepNumber} dari {workflowSteps.length}
-                  </span>
-                </>
-              ) : (
-                <>
-                  Sistem Informasi RPL{' '}
-                  <span className="mhs-header__subtitle-dot">•</span>{' '}
-                  <span className="mhs-header__subtitle-accent">
-                    Panel Admin
-                  </span>
-                </>
-              )}
+          <div className="mhs-header__left-wrap">
+            <button
+              type="button"
+              className="mhs-mobile-menu-btn"
+              aria-label="Buka Menu Navigasi"
+              aria-expanded={mobileMenuOpen}
+              onClick={() => setMobileMenuOpen(true)}
+            >
+              <Menu size={20} strokeWidth={2.1} aria-hidden="true" />
+            </button>
+            <span className="mhs-mobile-brand" aria-hidden="true">
+              FRIDAY
             </span>
-            <div className="mhs-header__title">{headerTitle}</div>
+            <div className="mhs-header__left">
+              <span className="mhs-header__subtitle">
+                {isWizardSchedulingRoute ? (
+                  <>
+                    Sistem Informasi RPL{' '}
+                    <span className="mhs-header__subtitle-dot">•</span>{' '}
+                    <span className="mhs-header__subtitle-accent">
+                      Tahap {activeStep.stepNumber} dari {workflowSteps.length}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    Sistem Informasi RPL{' '}
+                    <span className="mhs-header__subtitle-dot">•</span>{' '}
+                    <span className="mhs-header__subtitle-accent">
+                      Panel Admin
+                    </span>
+                  </>
+                )}
+              </span>
+              <div className="mhs-header__title">{headerTitle}</div>
+            </div>
           </div>
 
           <div className="mhs-header__right">
@@ -503,122 +553,108 @@ export function AdminLayout({
         </header>
 
         <main className="mhs-content">
-          {/* 4-Step Wizard Bar appears specifically on the Penjadwalan & Mind Mapping workflow */}
+          {/* Compact 1-Row 4-Step Wizard Stepper */}
           {isWizardSchedulingRoute && (
-            <div className="mhs-wizard-bar">
-              <div
-                className="mhs-wizard-steps"
-                role="navigation"
-                aria-label="Tahapan Penyusunan Jadwal"
-              >
-                {workflowSteps.map((step, idx) => {
-                  const isCurrent = idx === activeStepIndex;
-                  const isDone = idx < activeStepIndex;
-                  return (
-                    <Link
-                      key={step.to}
-                      to={step.to}
-                      className={`mhs-wizard-step ${
-                        isCurrent
-                          ? 'mhs-wizard-step--active'
-                          : isDone
-                            ? 'mhs-wizard-step--done'
-                            : ''
-                      }`}
-                    >
-                      <span className="mhs-wizard-step__num">
-                        <step.Icon
-                          size={16}
-                          strokeWidth={2}
-                          aria-hidden="true"
-                        />
-                      </span>
-                      <span className="mhs-wizard-step__info">
+            <div className="mhs-wizard-bar mhs-wizard-bar--compact">
+              <div className="mhs-wizard-bar__row">
+                <div
+                  className="mhs-wizard-steps"
+                  role="navigation"
+                  aria-label="Tahapan Penyusunan Jadwal"
+                >
+                  {workflowSteps.map((step, idx) => {
+                    const isCurrent = idx === activeStepIndex;
+                    const isDone = idx < activeStepIndex;
+                    return (
+                      <Link
+                        key={step.to}
+                        to={step.to}
+                        className={`mhs-wizard-step ${
+                          isCurrent
+                            ? 'mhs-wizard-step--active'
+                            : isDone
+                              ? 'mhs-wizard-step--done'
+                              : ''
+                        }`}
+                      >
+                        <span className="mhs-wizard-step__num">
+                          {step.stepNumber}
+                        </span>
                         <span className="mhs-wizard-step__label">
-                          {step.stepNumber}. {step.label}
+                          {step.label}
                         </span>
-                        <span className="mhs-wizard-step__desc">
-                          {step.shortDesc}
-                        </span>
+                        {step.badgeCount !== undefined && (
+                          <span className="mhs-wizard-step__badge">
+                            {step.badgeCount}
+                          </span>
+                        )}
+                      </Link>
+                    );
+                  })}
+                </div>
+
+                <div className="mhs-wizard-actions">
+                  {prevStep && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      shape="pill"
+                      onClick={() => navigate(prevStep.to)}
+                      title={`Sebelumnya: ${prevStep.label}`}
+                    >
+                      <ArrowLeft size={14} strokeWidth={2} aria-hidden="true" />
+                      <span className="mhs-wizard-actions__text">
+                        Sebelumnya
                       </span>
-                      {step.badgeCount !== undefined && (
-                        <span className="mhs-wizard-step__badge">
-                          {step.badgeCount}
-                        </span>
-                      )}
-                    </Link>
-                  );
-                })}
-              </div>
+                    </Button>
+                  )}
 
-              <div className="mhs-wizard-actions">
-                {prevStep ? (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    shape="pill"
-                    onClick={() => navigate(prevStep.to)}
-                  >
-                    <ArrowLeft size={15} strokeWidth={2} aria-hidden="true" />{' '}
-                    Sebelumnya: {prevStep.label}
-                  </Button>
-                ) : (
-                  <span className="mhs-wizard-progress-note">
-                    <span
-                      className="mhs-wizard-progress-note__dot"
-                      aria-hidden="true"
-                    />
-                    Tahap {activeStep.stepNumber} dari {workflowSteps.length} •{' '}
-                    <strong>{activeStep.label}</strong>
-                  </span>
-                )}
-
-                {nextStep && (
-                  <Button
-                    size="sm"
-                    variant="primary"
-                    shape="pill"
-                    onClick={() => navigate(nextStep.to)}
-                  >
-                    Selanjutnya: {nextStep.label}{' '}
-                    <ArrowRight size={15} strokeWidth={2} aria-hidden="true" />
-                  </Button>
-                )}
+                  {nextStep && (
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      shape="pill"
+                      onClick={() => navigate(nextStep.to)}
+                      title={`Selanjutnya: ${nextStep.label}`}
+                    >
+                      <span>Selanjutnya</span>
+                      <ArrowRight
+                        size={14}
+                        strokeWidth={2}
+                        aria-hidden="true"
+                      />
+                    </Button>
+                  )}
+                </div>
               </div>
 
               {isSettingsRoute && (
-                <div
-                  style={{
-                    display: 'flex',
-                    gap: '0.5rem',
-                    marginTop: '0.75rem',
-                    paddingTop: '0.75rem',
-                    borderTop: '1px solid var(--color-border)',
-                  }}
-                >
+                <div className="mhs-wizard-subnav">
                   <Link to="/admin/pengaturan/waktu">
                     <Button
                       size="sm"
+                      shape="pill"
                       variant={
                         location.pathname === '/admin/pengaturan/waktu'
                           ? 'primary'
                           : 'outline'
                       }
                     >
-                      <Clock size={15} strokeWidth={2} aria-hidden="true" />{' '}
+                      <Clock size={14} strokeWidth={2} aria-hidden="true" />{' '}
                       Setting Waktu (07:00–17:00)
                     </Button>
                   </Link>
                   <Link to="/admin/pengaturan/ruangan">
                     <Button
                       size="sm"
+                      shape="pill"
                       variant={
                         location.pathname === '/admin/pengaturan/ruangan'
                           ? 'primary'
                           : 'outline'
                       }
                     >
-                      <Building2 size={15} strokeWidth={2} aria-hidden="true" />{' '}
+                      <Building2 size={14} strokeWidth={2} aria-hidden="true" />{' '}
                       Referensi 48 Ruangan
                     </Button>
                   </Link>

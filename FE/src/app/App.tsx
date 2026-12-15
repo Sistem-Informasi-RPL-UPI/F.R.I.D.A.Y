@@ -10,6 +10,12 @@ import {
   AdminScheduleApprovalsPage,
 } from '../features/admin-portal';
 import {
+  ArsipDashboardPage,
+  ArsipNotificationsPage,
+  ArsipRecapPage,
+  ArsipWorkspaceLayout,
+} from '../features/arsip-portal';
+import {
   AdminWorkspaceLayout,
   AccountManagementPage,
   CompleteProfilePage,
@@ -142,6 +148,7 @@ export function App() {
     location.pathname === '/log-aktivitas' ||
     location.pathname === '/pengaturan-akun' ||
     location.pathname === '/ubah-kata-sandi' ||
+    location.pathname.startsWith('/arsip') ||
     location.pathname.startsWith('/admin');
 
   return (
@@ -327,7 +334,30 @@ export function App() {
         <Route
           element={
             <ProtectedRoute
-              allowedRoles={['super_admin', 'sarpras', 'arsip', 'admin']}
+              allowedRoles={['arsip', 'super_admin', 'admin']}
+            />
+          }
+        >
+          <Route path="/arsip" element={<ArsipWorkspaceLayout />}>
+            <Route index element={<Navigate to="/arsip/dashboard" replace />} />
+            <Route path="dashboard" element={<ArsipDashboardPage />} />
+            <Route
+              path="peminjaman-ruangan"
+              element={<AdminRoomLoansPage />}
+            />
+            <Route path="rekap-arsip" element={<ArsipRecapPage />} />
+            <Route path="notifikasi" element={<ArsipNotificationsPage />} />
+            <Route
+              path="pengaturan-akun"
+              element={<AdminPengaturanAkunPage />}
+            />
+          </Route>
+        </Route>
+
+        <Route
+          element={
+            <ProtectedRoute
+              allowedRoles={['super_admin', 'sarpras', 'admin']}
             />
           }
         >

@@ -9,6 +9,7 @@ import {
   LayoutGrid,
   LogOut,
   Settings,
+  X,
   type LucideIcon,
 } from 'lucide-react';
 import { type ReactNode } from 'react';
@@ -22,6 +23,8 @@ export interface MahasiswaSidebarProps {
   visibleGroups?: ReadonlyArray<'pj' | 'organisasi'>;
   statusCard?: ReactNode;
   logoutSlot?: ReactNode;
+  mobileOpen?: boolean;
+  onCloseMobile?: () => void;
 }
 
 interface SidebarNavItem {
@@ -58,6 +61,8 @@ export function MahasiswaSidebar({
   visibleGroups,
   statusCard,
   logoutSlot,
+  mobileOpen = false,
+  onCloseMobile,
 }: MahasiswaSidebarProps) {
   const resolvedGroups = visibleGroups ?? (rolePrefix ? [rolePrefix] : ['pj']);
   const isOrganisasiOnly =
@@ -107,6 +112,7 @@ export function MahasiswaSidebar({
         key={to}
         to={to}
         end={end}
+        onClick={onCloseMobile}
         className={({ isActive }) =>
           clsx(
             'mhs-sidebar__nav-item',
@@ -124,13 +130,17 @@ export function MahasiswaSidebar({
   }
 
   return (
-    <aside className="mhs-sidebar" aria-label="Sidebar Navigasi Mahasiswa">
+    <aside
+      className={clsx('mhs-sidebar', mobileOpen && 'mhs-sidebar--mobile-open')}
+      aria-label="Sidebar Navigasi Mahasiswa"
+    >
       <div className="mhs-sidebar__top">
         {/* Brand Header */}
         <div className="mhs-sidebar__brand-row">
           <Link
             to={isOrganisasiOnly ? '/organisasi' : '/'}
             className="mhs-sidebar__brand"
+            onClick={onCloseMobile}
           >
             <div className="mhs-sidebar__logo-box" aria-hidden="true">
               <svg
@@ -179,6 +189,16 @@ export function MahasiswaSidebar({
               <p className="mhs-sidebar__brand-subtitle">{portalSubtitle}</p>
             </div>
           </Link>
+          {onCloseMobile && (
+            <button
+              type="button"
+              className="mhs-sidebar__collapse-btn mhs-sidebar__close-btn--mobile"
+              aria-label="Tutup Menu Navigasi"
+              onClick={onCloseMobile}
+            >
+              <X size={16} strokeWidth={2.2} aria-hidden="true" />
+            </button>
+          )}
         </div>
 
         {/* Menu Section */}

@@ -4,6 +4,7 @@ export {
   AdminNotifikasiPage,
   AdminPeminjamanRuanganPage,
   AdminRiwayatLayananPage,
+  ArsipDashboard,
 } from './pages/AdminPortalPages';
 export { AdminPengaturanAkunPage } from './pages/AdminPengaturanAkunPage';
 export { AdminRoomLoansPage } from './pages/AdminRoomLoansPage';

@@ -174,33 +174,43 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
     ).toBe('/admin/dashboard');
   });
 
-  it('renders role-specific Arsip dashboard without unauthorized links and blocks super_admin routes', () => {
-    const arsipDashboard = renderApp('/admin/dashboard', 'arsip');
+  it('renders dedicated Arsip portal (/arsip/*) with Kelola Peminjaman Ruangan & Arsip and blocks /admin routes', () => {
+    const arsipDashboard = renderApp('/arsip/dashboard', 'arsip');
 
     expect(screen.getByText('Dashboard Bagian Arsip')).toBeTruthy();
     expect(
       screen.getAllByText(/Perlu Verifikasi Arsip/i).length,
     ).toBeGreaterThan(0);
     expect(
+      screen.getByRole('link', { name: /Kelola Peminjaman Ruangan & Arsip/i }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('link', { name: /Rekap & Ekspor Arsip/i }),
+    ).toBeTruthy();
+    expect(
       screen.queryByRole('link', { name: /Lihat Portal Mahasiswa/i }),
     ).toBeNull();
     expect(
       screen.queryByRole('link', { name: /Penjadwalan & Mind Mapping/i }),
     ).toBeNull();
-    expect(
-      screen.queryByRole('link', { name: /Riwayat & Laporan/i }),
-    ).toBeNull();
     arsipDashboard.unmount();
 
-    const arsipLoans = renderApp('/admin/peminjaman-ruangan', 'arsip');
+    const arsipLoans = renderApp('/arsip/peminjaman-ruangan', 'arsip');
     expect(
-      screen.getByRole('link', { name: /Verifikasi & Arsip Ormawa/i }),
+      screen.getByRole('heading', {
+        name: /Verifikasi Dokumen Final & Arsip Digital Ormawa/i,
+      }),
     ).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Manajemen Akun' })).toBeNull();
-    expect(
-      screen.queryByRole('link', { name: /Kelola Peminjaman Barang/i }),
-    ).toBeNull();
     arsipLoans.unmount();
+
+    const arsipRecap = renderApp('/arsip/rekap-arsip', 'arsip');
+    expect(
+      screen.getByRole('heading', {
+        name: /Rekap & Ekspor Arsip Digital/i,
+      }),
+    ).toBeTruthy();
+    arsipRecap.unmount();
 
     renderApp('/admin/users', 'arsip');
     expect(

@@ -1,3 +1,5 @@
+import { Menu } from 'lucide-react';
+import { useState } from 'react';
 import { Link, Outlet, useLocation } from 'react-router';
 import { MahasiswaSidebar } from './MahasiswaSidebar';
 
@@ -19,6 +21,7 @@ export function MahasiswaLayout({
   showAdminSwitch = false,
 }: MahasiswaLayoutProps) {
   const location = useLocation();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // Dynamic header titles based on pathname
   const pageTitles: Record<string, string> = {
@@ -55,18 +58,39 @@ export function MahasiswaLayout({
         isBasketWorkspace ? 'mhs-container--workspace' : ''
       }`}
     >
+      {mobileMenuOpen && (
+        <div
+          className="mhs-sidebar-backdrop"
+          aria-hidden="true"
+          onClick={() => setMobileMenuOpen(false)}
+        />
+      )}
+
       <MahasiswaSidebar
         onLogout={onLogout}
         rolePrefix={rolePrefix}
         visibleGroups={[rolePrefix]}
+        mobileOpen={mobileMenuOpen}
+        onCloseMobile={() => setMobileMenuOpen(false)}
       />
 
       <div className="mhs-main-area">
         {/* Top Header / Navbar */}
         <header className="mhs-header">
-          <div className="mhs-header__left">
-            <span className="mhs-header__subtitle">Sistem Informasi RPL</span>
-            <h2 className="mhs-header__title">{currentTitle}</h2>
+          <div className="mhs-header__left-wrap">
+            <button
+              type="button"
+              className="mhs-mobile-menu-btn"
+              aria-label="Buka Menu Navigasi"
+              aria-expanded={mobileMenuOpen}
+              onClick={() => setMobileMenuOpen(true)}
+            >
+              <Menu size={20} strokeWidth={2.1} aria-hidden="true" />
+            </button>
+            <div className="mhs-header__left">
+              <span className="mhs-header__subtitle">Sistem Informasi RPL</span>
+              <h2 className="mhs-header__title">{currentTitle}</h2>
+            </div>
           </div>
 
           <div className="mhs-header__right">

@@ -38,6 +38,13 @@ class UserSeeder extends Seeder
                 'phone' => '081200000002',
             ],
             [
+                'name' => 'Petugas Bagian Arsip',
+                'email' => 'arsip@upi.edu',
+                'role' => 'arsip',
+                'nim_nip' => '198804122018032001',
+                'phone' => '081200000005',
+            ],
+            [
                 'name' => 'Alya Rahmadani',
                 'email' => 'mahasiswa@upi.edu',
                 'role' => 'student',

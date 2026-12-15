@@ -941,7 +941,13 @@ function SarprasDashboard({ displayName }: { displayName: string }) {
   );
 }
 
-function ArsipDashboard({ displayName }: { displayName: string }) {
+export function ArsipDashboard({
+  displayName,
+  loansBasePath = '/admin/peminjaman-ruangan',
+}: {
+  displayName: string;
+  loansBasePath?: string;
+}) {
   const roomLoansQuery = useQuery({
     queryKey: ADMIN_ROOM_LOANS_QUERY_KEYS.list(),
     queryFn: () => fetchAdminRoomLoans(),
@@ -1044,7 +1050,7 @@ function ArsipDashboard({ displayName }: { displayName: string }) {
 
         <div className="mhs-quick-access__cards">
           <Link
-            to="/admin/peminjaman-ruangan"
+            to={loansBasePath}
             className="mhs-action-card mhs-action-card--primary"
           >
             <div className="mhs-action-card__icon-wrap">
@@ -1086,7 +1092,7 @@ function ArsipDashboard({ displayName }: { displayName: string }) {
             </p>
           </div>
           <Link
-            to="/admin/peminjaman-ruangan"
+            to={loansBasePath}
             className="mhs-card__action-link"
           >
             Buka semua
@@ -1148,7 +1154,7 @@ function ArsipDashboard({ displayName }: { displayName: string }) {
                         <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
                       </td>
                       <td>
-                        <Link to="/admin/peminjaman-ruangan">
+                        <Link to={loansBasePath}>
                           <Button size="sm" variant="primary">
                             Periksa
                           </Button>

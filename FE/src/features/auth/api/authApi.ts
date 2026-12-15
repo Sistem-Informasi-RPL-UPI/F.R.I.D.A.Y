@@ -70,7 +70,7 @@ export function getDefaultHomeRoute(role: UserRole): string {
     case 'sarpras':
       return '/admin/dashboard';
     case 'arsip':
-      return '/admin/peminjaman-ruangan';
+      return '/arsip/dashboard';
     case 'pj_mata_kuliah':
       return '/pj/jadwal';
     case 'student':
