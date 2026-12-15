@@ -73,6 +73,12 @@
   color: var(--color-ink-primary);
 }
 
+.admin-rl-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
 .admin-rl-tabs-list {
   display: flex;
   flex-wrap: wrap;
@@ -105,7 +111,7 @@
   color: var(--color-ink-primary);
 }
 
-.admin-rl-tab-btn--active {
+.admin-rl-tab-btn[data-active] {
   background: var(--color-primary);
   color: var(--color-ink-inverse);
 }
@@ -123,7 +129,7 @@
   background: color-mix(in srgb, var(--color-ink-primary) 10%, transparent);
 }
 
-.admin-rl-tab-btn--active .admin-rl-tab-count {
+.admin-rl-tab-btn[data-active] .admin-rl-tab-count {
   background: color-mix(in srgb, var(--color-ink-inverse) 22%, transparent);
   color: var(--color-ink-inverse);
 }
@@ -144,6 +150,13 @@
 .admin-rl-search-box {
   flex: 1;
   min-width: min(100%, 260px);
+}
+
+.admin-rl-sort-box {
+  min-width: 180px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
 }
 
 .admin-rl-queue-list {
@@ -433,6 +446,129 @@
   .admin-rl-spin {
     animation: none;
   }
+}
+
+/* ── Tabs ─────────────────────────────────────── */
+.admin-rl-tab-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* ── Meta grid icons ────────────────────────────── */
+.admin-rl-meta-icon {
+  display: inline;
+  margin-right: var(--space-1);
+  flex-shrink: 0;
+  vertical-align: -2px;
+}
+
+/* ── Inline section icons ──────────────────────── */
+.admin-rl-inline-icon {
+  display: inline;
+  margin-right: 4px;
+  vertical-align: -2px;
+}
+
+/* ── Doc section header ────────────────────────── */
+.admin-rl-doc-section__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+/* ── Version history ───────────────────────────── */
+.admin-rl-version-history {
+  margin-top: var(--space-2);
+}
+
+.admin-rl-version-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2);
+}
+
+/* ── Skeleton loading ──────────────────────────── */
+.admin-rl-skeleton-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2);
+}
+
+.admin-rl-skeleton-title {
+  height: 1.25rem;
+  width: 60%;
+}
+
+.admin-rl-skeleton-row {
+  height: 0.875rem;
+  width: 100%;
+}
+
+/* ── Search ─────────────────────────────────────── */
+.admin-rl-search-wrap {
+  position: relative;
+  margin-top: var(--space-1);
+}
+
+.admin-rl-search-icon {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--color-ink-muted);
+  pointer-events: none;
+}
+
+.admin-rl-search-input {
+  padding-left: 36px;
+}
+
+/* ── Alert inline ───────────────────────────────── */
+.admin-rl-alert-inline {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+}
+
+.admin-rl-alert-info {
+  padding: var(--space-3) var(--space-4);
+}
+
+/* ── Error alert ────────────────────────────────── */
+.admin-rl-error-alert {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* ── Empty state ────────────────────────────────── */
+.admin-rl-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-6);
+  text-align: center;
+  color: var(--color-ink-muted);
+}
+
+.admin-rl-empty-state__title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--color-ink-primary);
+}
+
+.admin-rl-empty-state__desc {
+  margin: 0;
+  font-size: var(--text-body-sm-size);
+  color: var(--color-ink-secondary);
+  max-width: 28rem;
 }
 
 @media (max-width: 640px) {

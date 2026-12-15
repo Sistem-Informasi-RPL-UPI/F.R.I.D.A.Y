@@ -446,7 +446,7 @@ export function IntegratorPage() {
                 size="sm"
                 onClick={() => navigate('/admin/jadwal/matriks')}
               >
-                Buka Matriks Mind Mapping (37 Ruangan) →
+                Buka Matriks Mind Mapping (48 Ruangan) →
               </Button>
               <button
                 type="button"

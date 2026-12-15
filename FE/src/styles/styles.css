@@ -6124,6 +6124,299 @@
   }
 }
 
+/* ---------------------------------------------------------------------------
+   Admin Portal — Kartu Inventaris Barang Dapat Dipinjam
+   --------------------------------------------------------------------------- */
+
+.admin-item-catalog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.admin-item-catalog__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.admin-item-catalog__title-wrap {
+  min-width: min(100%, 320px);
+}
+
+.admin-item-catalog__eyebrow {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-primary);
+  margin-bottom: var(--space-1);
+}
+
+.admin-item-catalog__title {
+  margin: 0 0 var(--space-1);
+}
+
+.admin-item-catalog__desc {
+  margin: 0;
+  max-width: 44rem;
+  font-size: var(--text-body-sm-size);
+  color: var(--color-ink-secondary);
+}
+
+.admin-item-catalog__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: var(--space-3);
+  flex-shrink: 0;
+}
+
+.admin-item-catalog__actions .ds-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.admin-item-catalog__search {
+  width: 260px;
+  min-width: 220px;
+  flex: 1 1 220px;
+}
+
+.admin-item-catalog__kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--space-3);
+}
+
+.admin-item-catalog__kpi {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface-muted);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.admin-item-catalog__kpi-label {
+  font-size: var(--text-caption-size);
+  font-weight: 600;
+  color: var(--color-ink-muted);
+}
+
+.admin-item-catalog__kpi-value {
+  font-family: var(--font-heading);
+  font-size: 1.125rem;
+  color: var(--color-ink-primary);
+}
+
+.admin-item-catalog__cell-sub {
+  margin-top: var(--space-1);
+  font-size: var(--text-caption-size);
+  color: var(--color-ink-muted);
+}
+
+.admin-item-catalog__category {
+  display: inline-flex;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-muted);
+  font-size: var(--text-caption-size);
+  font-weight: 600;
+  color: var(--color-ink-secondary);
+}
+
+.admin-item-catalog__stock-num {
+  font-size: var(--text-body-sm-size);
+  font-weight: 700;
+  color: var(--color-ink-primary);
+}
+
+.admin-item-catalog__stock-bar {
+  margin-top: var(--space-1);
+  width: 120px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--color-border);
+  overflow: hidden;
+}
+
+.admin-item-catalog__stock-bar-fill {
+  height: 100%;
+  border-radius: inherit;
+  transition: width var(--transition-fast);
+}
+
+.admin-item-catalog__stock-bar-fill--success {
+  background: var(--color-success);
+}
+
+.admin-item-catalog__stock-bar-fill--accent {
+  background: var(--color-warning);
+}
+
+.admin-item-catalog__stock-bar-fill--danger {
+  background: var(--color-danger);
+}
+
+.admin-item-catalog__row-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.admin-item-catalog__icon-btn {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.admin-item-catalog__icon-btn:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.admin-item-catalog__icon-btn--edit {
+  background: var(--color-primary-soft);
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.admin-item-catalog__icon-btn--edit:hover {
+  background: var(--color-primary);
+  color: var(--color-ink-inverse);
+}
+
+.admin-item-catalog__icon-btn--delete {
+  background: var(--color-danger-soft);
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+}
+
+.admin-item-catalog__icon-btn--delete:hover {
+  background: var(--color-danger);
+  color: var(--color-ink-inverse);
+}
+
+.admin-item-catalog-modal {
+  max-width: 640px;
+}
+
+.admin-item-catalog-modal__header {
+  position: relative;
+  padding-right: var(--space-8);
+}
+
+.admin-item-catalog-modal__close {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-ink-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.admin-item-catalog-modal__close:hover {
+  color: var(--color-danger);
+  border-color: var(--color-danger);
+}
+
+.admin-item-catalog-modal__alert-icon {
+  margin-right: var(--space-1);
+  vertical-align: -2px;
+}
+
+.admin-item-catalog-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+
+.admin-item-catalog-form > :nth-child(4),
+.admin-item-catalog-form__limits {
+  grid-column: 1 / -1;
+}
+
+.admin-item-catalog-form__limits {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  background: var(--color-surface-muted);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.admin-item-catalog-form__limits-label {
+  font-size: var(--text-body-sm-size);
+  font-weight: 700;
+  color: var(--color-ink-primary);
+}
+
+.admin-item-catalog-form__limits-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.admin-item-catalog-form__limits-hint {
+  font-size: var(--text-caption-size);
+  color: var(--color-ink-muted);
+}
+
+.admin-item-catalog-modal__footer {
+  margin-top: var(--space-6);
+}
+
+@media (max-width: 640px) {
+  .admin-item-catalog-form {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-item-catalog-form > :nth-child(4),
+  .admin-item-catalog-form__limits {
+    grid-column: auto;
+  }
+
+  .admin-item-catalog-form__limits-row {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-item-catalog__search {
+    min-width: 0;
+    width: auto;
+    flex: 1 1 auto;
+  }
+
+  .admin-item-catalog__actions {
+    width: 100%;
+    flex-wrap: nowrap;
+  }
+}
+
 .ds-kbk-section {
   display: flex;
   flex-direction: column;
@@ -9124,20 +9417,71 @@
   border-left: 4px solid #d97706;
   color: #78350f;
   margin-top: 2px;
+  cursor: pointer;
+  transition:
+    transform 0.12s ease,
+    box-shadow 0.12s ease;
+}
+
+.ds-temp-move-card:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
 }
 
 .ds-temp-move-card__badge {
   display: inline-flex;
   align-items: center;
-  width: fit-content;
-  padding: 1px 6px;
-  border-radius: 999px;
+  gap: 3px;
+  max-width: 100%;
+  padding: 1px 5px;
+  border-radius: 4px;
   background-color: #fef3c7;
   border: 1px solid #f59e0b;
   color: #92400e;
-  font-size: 0.65rem;
+  font-size: 0.6rem;
   font-weight: 800;
-  margin-bottom: 3px;
+  line-height: 1.25;
+  margin-bottom: 2px;
+}
+
+.ds-temp-move-card__badge-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ds-temp-move-card--pending {
+  background-color: #f5f3ff;
+  border: 1.5px dashed #7c3aed;
+  border-left: 4px solid #7c3aed;
+  color: #4c1d95;
+}
+
+.ds-temp-move-card__badge--pending {
+  background-color: #ede9fe;
+  border-color: #8b5cf6;
+  color: #5b21b6;
+}
+
+.ds-temp-move-card--org {
+  background-color: #ecfeff;
+  border: 1.5px solid #0891b2;
+  border-left: 4px solid #0891b2;
+  color: #164e63;
+}
+
+.ds-temp-move-card__badge--org {
+  background-color: #cffafe;
+  border-color: #06b6d4;
+  color: #155e75;
+}
+
+.ds-temp-move-card__booker {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #5b21b6;
+  margin-bottom: 2px;
+  line-height: 1.25;
 }
 
 /* ==========================================================================

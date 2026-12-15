@@ -1,4 +1,5 @@
 import {
+  AlertCircle,
   BookOpen,
   Calendar,
   CheckCircle2,
@@ -46,6 +47,7 @@ import {
   type DayName,
   type JadwalSegmen,
   type MataKuliah,
+  type RoomLoanOverlay,
   type TemporaryScheduleOverlay,
 } from '../../../shared/jadwal';
 import { Badge, Button, Card, FormField, Input } from '../../../shared/ui';
@@ -61,7 +63,12 @@ function getLecturerInitials(name: string): string {
   return `${parts[0]![0] ?? ''}${parts[1]![0] ?? ''}`.toUpperCase();
 }
 
-type BuildingFilter = 'ALL' | 'Gedung B' | 'Gedung E' | 'Smart Class & Lab';
+type BuildingFilter =
+  'ALL' | 'Gedung B' | 'Gedung E' | 'Smart Class & Lab' | 'Ruang Peminjaman';
+
+type MatrixOverlayItem =
+  | { kind: 'temp'; data: TemporaryScheduleOverlay }
+  | { kind: 'loan'; data: RoomLoanOverlay };
 
 interface PendingSplitConfirmation {
   course: MataKuliah;
@@ -82,6 +89,7 @@ export function JadwalMatriksPage() {
     readyCourses,
     parkedCourses,
     temporaryChanges,
+    roomLoans,
     pengaturanWaktu,
     strictConflictValidation,
     dedicatedLabRouting,
@@ -117,7 +125,8 @@ export function JadwalMatriksPage() {
     if (
       param === 'Gedung B' ||
       param === 'Gedung E' ||
-      param === 'Smart Class & Lab'
+      param === 'Smart Class & Lab' ||
+      param === 'Ruang Peminjaman'
     ) {
       return param;
     }
@@ -159,6 +168,8 @@ export function JadwalMatriksPage() {
   const setDetailCourse = (mk: MataKuliah | null) =>
     setDetailCourseId(mk ? mk.id : null);
   const [prodiFilter, setProdiFilter] = useState<string>('ALL');
+  const [detailOverlay, setDetailOverlay] =
+    useState<TemporaryScheduleOverlay | null>(null);
   const [matrixMessage, setMatrixMessage] = useState<string | null>(null);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [showFilterOptions, setShowFilterOptions] = useState(false);
@@ -340,32 +351,49 @@ export function JadwalMatriksPage() {
   }, [pengaturanWaktu, readyCourses]);
 
   const tempOccupancy = useMemo(() => {
+    const now = new Date();
+    const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
     const map = new Map<
       string,
       {
-        startItems: TemporaryScheduleOverlay[];
+        startItems: MatrixOverlayItem[];
         maxSpanLen: number;
         coveredByStart: boolean;
       }
     >();
-    for (const tc of temporaryChanges) {
+    const allOverlays: MatrixOverlayItem[] = [
+      ...temporaryChanges
+        .filter((tc) => !tc.targetDate || tc.targetDate >= todayIso)
+        .map((tc): MatrixOverlayItem => ({
+          kind: 'temp',
+          data: tc,
+        })),
+      ...roomLoans
+        .filter((loan) => !loan.bookingDate || loan.bookingDate >= todayIso)
+        .map((loan): MatrixOverlayItem => ({
+          kind: 'loan',
+          data: loan,
+        })),
+    ];
+    for (const item of allOverlays) {
+      const { day, room, pos, len, includeBreak } = item.data;
       const span = getSegmentVisualSpan(
-        tc.day,
-        tc.pos,
-        tc.len,
-        Boolean(tc.includeBreak),
+        day,
+        pos,
+        len,
+        Boolean(includeBreak),
         pengaturanWaktu,
       );
       span.occupiedSlots.forEach((slotRow, idx) => {
         const posKey = slotRow.isBreak ? 'BREAK' : String(slotRow.pos);
-        const key = `${tc.day}|${tc.room}|${posKey}`;
+        const key = `${day}|${room}|${posKey}`;
         const existing = map.get(key) ?? {
           startItems: [],
           maxSpanLen: 1,
           coveredByStart: false,
         };
         if (idx === 0) {
-          existing.startItems.push(tc);
+          existing.startItems.push(item);
           existing.maxSpanLen = Math.max(
             existing.maxSpanLen,
             span.occupiedSlots.length,
@@ -377,7 +405,7 @@ export function JadwalMatriksPage() {
       });
     }
     return map;
-  }, [pengaturanWaktu, temporaryChanges]);
+  }, [pengaturanWaktu, roomLoans, temporaryChanges]);
 
   function handleDragStart(e: DragEvent, courseId: number) {
     setDraggedCourseId(courseId);
@@ -802,26 +830,176 @@ export function JadwalMatriksPage() {
     );
   }
 
-  function renderTempMoveCards(items: TemporaryScheduleOverlay[]) {
-    return items.map((item) => (
-      <div
-        key={`temp-${item.id}`}
-        className="ds-course-card ds-temp-move-card"
-        title={`Pindah Sementara (${item.targetDate}) • ${item.courseCode} ${item.courseName} • PJ: ${item.requesterName}`}
-      >
-        <div className="ds-temp-move-card__badge">
-          Pindah Sementara • {item.targetDate}
+  function renderTempMoveCards(items: MatrixOverlayItem[]) {
+    return items.map((entry) => {
+      if (entry.kind === 'loan') {
+        const loan = entry.data;
+        const isLoanApproved =
+          loan.status === 'completed' || loan.status === 'awaiting_item_return';
+        const isPending = !isLoanApproved;
+        const shortBadge = isPending ? 'Menunggu ACC' : 'Acara Ormawa';
+        const overlayDetail: TemporaryScheduleOverlay = {
+          id: loan.loanId,
+          day: loan.day,
+          room: loan.room,
+          pos: loan.pos,
+          len: loan.len,
+          includeBreak: loan.includeBreak,
+          targetDate: loan.bookingDate,
+          courseCode: 'ORMAWA',
+          courseName: loan.eventName,
+          prodi: 'ORMAWA',
+          semester: '',
+          kelas: '',
+          lecturerName: loan.picName,
+          requesterName: loan.organizationName,
+          timeDisplay: loan.timeDisplay,
+          roomKode: loan.roomKode,
+          reason: null,
+          bookingKind: isPending ? 'org_pending' : 'org_approved',
+          bookedBy: loan.organizationName,
+          statusLabel: isPending ? 'Menunggu ACC Ormawa' : 'Acara Ormawa',
+          eventName: loan.eventName,
+        };
+
+        return (
+          <div
+            key={`loan-${loan.id}`}
+            role="button"
+            tabIndex={0}
+            data-testid={`room-loan-card-${loan.loanId}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              setDetailOverlay(overlayDetail);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                e.stopPropagation();
+                setDetailOverlay(overlayDetail);
+              }
+            }}
+            className={`ds-course-card ds-temp-move-card ${isPending ? 'ds-temp-move-card--pending' : 'ds-temp-move-card--org'}`}
+            title={`${shortBadge} (${loan.bookingDate} • ${loan.timeDisplay}) • ${loan.eventName} • ${loan.organizationName} (Klik untuk detail)`}
+          >
+            <div
+              className={`ds-temp-move-card__badge ${isPending ? 'ds-temp-move-card__badge--pending' : 'ds-temp-move-card__badge--org'}`}
+            >
+              {isPending ? (
+                <AlertCircle
+                  size={11}
+                  strokeWidth={2.5}
+                  style={{ flexShrink: 0 }}
+                  aria-hidden="true"
+                />
+              ) : null}
+              <span className="ds-temp-move-card__badge-text">
+                {shortBadge}
+              </span>
+            </div>
+            <div className="ds-course-card__header">
+              {loan.organizationName}
+            </div>
+            <div className="ds-course-card__title">{loan.eventName}</div>
+            <div className="ds-course-card__lecturer">
+              {isPending
+                ? `Booking: ${loan.organizationName}`
+                : loan.bookingDate || loan.timeDisplay}
+            </div>
+          </div>
+        );
+      }
+
+      const item = entry.data;
+      const kind = item.bookingKind ?? 'temporary_approved';
+      const isPending =
+        kind === 'pj_pending' ||
+        kind === 'pj_permanent_pending' ||
+        kind === 'org_pending';
+      const isOrg = kind === 'org_pending' || kind === 'org_approved';
+      const bookerLabel = item.bookedBy ?? item.requesterName;
+
+      const shortBadge =
+        kind === 'pj_permanent_pending'
+          ? 'Menunggu ACC'
+          : kind === 'pj_pending'
+            ? 'Menunggu ACC'
+            : kind === 'org_pending'
+              ? 'Menunggu ACC'
+              : kind === 'org_approved'
+                ? 'Acara Ormawa'
+                : 'Pindah Sementara';
+
+      const cardVariantClass = isPending
+        ? 'ds-temp-move-card--pending'
+        : isOrg
+          ? 'ds-temp-move-card--org'
+          : '';
+      const badgeVariantClass = isPending
+        ? 'ds-temp-move-card__badge--pending'
+        : isOrg
+          ? 'ds-temp-move-card__badge--org'
+          : '';
+
+      return (
+        <div
+          key={`temp-${kind}-${item.id}`}
+          role="button"
+          tabIndex={0}
+          onClick={(e) => {
+            e.stopPropagation();
+            setDetailOverlay(item);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              e.stopPropagation();
+              setDetailOverlay(item);
+            }
+          }}
+          className={`ds-course-card ds-temp-move-card ${cardVariantClass}`.trim()}
+          title={`${shortBadge}${item.targetDate ? ` (${item.targetDate})` : ''} • ${item.eventName ?? item.courseName} • ${isPending ? `Sedang dibooking oleh ${bookerLabel}` : bookerLabel} (Klik untuk detail)`}
+        >
+          <div
+            className={`ds-temp-move-card__badge ${badgeVariantClass}`.trim()}
+          >
+            {isPending ? (
+              <AlertCircle
+                size={11}
+                strokeWidth={2.5}
+                style={{ flexShrink: 0 }}
+                aria-hidden="true"
+              />
+            ) : null}
+            <span className="ds-temp-move-card__badge-text">{shortBadge}</span>
+          </div>
+          {isOrg ? (
+            <>
+              <div className="ds-course-card__header">{item.requesterName}</div>
+              <div className="ds-course-card__title">
+                {item.eventName ?? item.courseName}
+              </div>
+              <div className="ds-course-card__lecturer">
+                {item.targetDate || item.timeDisplay}
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="ds-course-card__header">
+                {item.courseCode} •{' '}
+                {formatSemesterKelas(item.semester, item.kelas)}
+              </div>
+              <div className="ds-course-card__title">{item.courseName}</div>
+              <div className="ds-course-card__lecturer">
+                {isPending
+                  ? `Booking: ${item.requesterName}`
+                  : item.targetDate || item.requesterName}
+              </div>
+            </>
+          )}
         </div>
-        <div className="ds-course-card__header">
-          {item.courseCode} • {formatSemesterKelas(item.semester, item.kelas)} (
-          {item.len} SKS)
-        </div>
-        <div className="ds-course-card__title">{item.courseName}</div>
-        <div className="ds-course-card__lecturer">
-          {item.lecturerName} • PJ: {item.requesterName}
-        </div>
-      </div>
-    ));
+      );
+    });
   }
 
   function handleDropToPark(e: DragEvent) {
@@ -1143,7 +1321,7 @@ export function JadwalMatriksPage() {
               Penjadwalan • 6.5, 6.6 &amp; 6.9
             </span>
             <h4 className="mx-header-card__title">
-              Matriks Mind Mapping (37 Ruangan)
+              Matriks Mind Mapping (48 Ruangan)
             </h4>
             <p className="mx-header-card__desc">
               Drag &amp; drop ke slot kosong, swap antar kartu, parkir, undo
@@ -1501,10 +1679,11 @@ export function JadwalMatriksPage() {
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
             {(
               [
-                ['ALL', 'Semua 37'],
+                ['ALL', 'Semua 48'],
                 ['Gedung B', 'Gedung B (1–18)'],
                 ['Gedung E', 'Gedung E (19–22)'],
                 ['Smart Class & Lab', 'Smart Class & Lab (23–37)'],
+                ['Ruang Peminjaman', 'Ruang Peminjaman (38–48)'],
               ] as const
             ).map(([val, label]) => (
               <Button
@@ -1972,7 +2151,7 @@ export function JadwalMatriksPage() {
               </tr>
               <tr className="ds-matrix-sticky-top-3">
                 {KBK_ONLINE_ROOMS.map((r) => (
-                  <th key={`kbk-u-${r.id}`}>Online #{r.urutan - 37}</th>
+                  <th key={`kbk-u-${r.id}`}>Online #{r.urutan - 48}</th>
                 ))}
               </tr>
             </thead>
@@ -2443,7 +2622,7 @@ export function JadwalMatriksPage() {
                 </div>
                 {placementHints.length === 0 ? (
                   <div style={{ fontSize: '0.78rem', color: '#475569' }}>
-                    Tidak ditemukan slot bebas bentrok di seluruh 37 ruangan
+                    Tidak ditemukan slot bebas bentrok di seluruh 48 ruangan
                     (Senin–Jumat). Kemungkinan jadwal dosen dan kelas mahasiswa
                     tidak memiliki irisan waktu kosong sebesar{' '}
                     {detailCourse.sks} Pos berurutan — coba pecah di jam
@@ -2627,7 +2806,7 @@ export function JadwalMatriksPage() {
                 </FormField>
               </div>
               <div className="ds-col-4">
-                <FormField id="q-room" label="Ruangan (1–37) / KBK Online">
+                <FormField id="q-room" label="Ruangan (1–48) / KBK Online">
                   <select
                     id="q-room"
                     className="ds-select"
@@ -2648,7 +2827,7 @@ export function JadwalMatriksPage() {
                       }
                     }}
                   >
-                    <optgroup label="Ruang Fisik (1–37)">
+                    <optgroup label="Ruang Fisik (1–48)">
                       {rooms.map((r) => (
                         <option key={r.id} value={r.id}>
                           #{r.urutan} {r.kode} ({r.label})
@@ -2763,6 +2942,170 @@ export function JadwalMatriksPage() {
                 </Button>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Detail Booking / Pindah Sementara / Acara Ormawa */}
+      {detailOverlay && (
+        <div
+          className="ds-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setDetailOverlay(null)}
+        >
+          <div className="ds-modal" onClick={(e) => e.stopPropagation()}>
+            {(() => {
+              const kind = detailOverlay.bookingKind ?? 'temporary_approved';
+              const isPending =
+                kind === 'pj_pending' ||
+                kind === 'pj_permanent_pending' ||
+                kind === 'org_pending';
+              const isOrg = kind === 'org_pending' || kind === 'org_approved';
+              const bookerLabel =
+                detailOverlay.bookedBy ?? detailOverlay.requesterName;
+
+              return (
+                <>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      flexWrap: 'wrap',
+                      gap: '0.5rem',
+                    }}
+                  >
+                    <Badge
+                      tone={
+                        isPending ? 'accent' : isOrg ? 'secondary' : 'primary'
+                      }
+                    >
+                      {detailOverlay.statusLabel ??
+                        (isPending
+                          ? 'Menunggu ACC'
+                          : isOrg
+                            ? 'Acara Ormawa'
+                            : 'Pindah Sementara')}
+                    </Badge>
+                    {detailOverlay.targetDate ? (
+                      <Badge tone="secondary">
+                        Tanggal: {detailOverlay.targetDate}
+                      </Badge>
+                    ) : null}
+                  </div>
+
+                  {isPending ? (
+                    <div
+                      style={{
+                        marginTop: '0.75rem',
+                        padding: '0.6rem 0.75rem',
+                        borderRadius: 'var(--radius-sm)',
+                        backgroundColor: '#f5f3ff',
+                        border: '1px solid #c4b5fd',
+                        color: '#5b21b6',
+                        fontSize: 'var(--text-body-sm-size)',
+                        fontWeight: 700,
+                      }}
+                    >
+                      Sedang dibooking oleh {bookerLabel}
+                    </div>
+                  ) : null}
+
+                  <h5 style={{ marginTop: '0.75rem', marginBottom: '0.25rem' }}>
+                    {isOrg
+                      ? (detailOverlay.eventName ?? detailOverlay.courseName)
+                      : `${detailOverlay.courseCode} — ${detailOverlay.courseName}`}
+                  </h5>
+
+                  {!isOrg ? (
+                    <p
+                      style={{
+                        fontSize: 'var(--text-body-sm-size)',
+                        margin: 0,
+                        color: 'var(--color-ink-secondary)',
+                      }}
+                    >
+                      {detailOverlay.prodi} • Kelas{' '}
+                      <strong>
+                        {formatSemesterKelas(
+                          detailOverlay.semester,
+                          detailOverlay.kelas,
+                        )}
+                      </strong>{' '}
+                      • <strong>{detailOverlay.len} SKS</strong>
+                    </p>
+                  ) : (
+                    <p
+                      style={{
+                        fontSize: 'var(--text-body-sm-size)',
+                        margin: 0,
+                        color: 'var(--color-ink-secondary)',
+                      }}
+                    >
+                      Organisasi: <strong>{detailOverlay.requesterName}</strong>
+                    </p>
+                  )}
+
+                  <div
+                    style={{
+                      marginTop: '1rem',
+                      padding: '0.75rem',
+                      borderRadius: 'var(--radius-sm)',
+                      backgroundColor: 'var(--color-surface-muted)',
+                      border: '1px solid var(--color-border)',
+                      fontSize: 'var(--text-body-sm-size)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '0.35rem',
+                    }}
+                  >
+                    <div>
+                      <strong>Hari &amp; Jam:</strong> {detailOverlay.day},{' '}
+                      {detailOverlay.timeDisplay}
+                    </div>
+                    {detailOverlay.targetDate ? (
+                      <div>
+                        <strong>Tanggal Berlaku:</strong>{' '}
+                        {detailOverlay.targetDate}
+                      </div>
+                    ) : null}
+                    <div>
+                      <strong>Ruangan:</strong> {detailOverlay.roomKode}
+                    </div>
+                    <div>
+                      <strong>{isOrg ? 'PIC Kegiatan' : 'Dosen'}:</strong>{' '}
+                      {detailOverlay.lecturerName}
+                    </div>
+                    <div>
+                      <strong>{isOrg ? 'Organisasi' : 'Pemohon PJ'}:</strong>{' '}
+                      {detailOverlay.requesterName}
+                    </div>
+                    {detailOverlay.reason ? (
+                      <div>
+                        <strong>{isOrg ? 'Keperluan' : 'Alasan'}:</strong>{' '}
+                        {detailOverlay.reason}
+                      </div>
+                    ) : null}
+                  </div>
+
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'flex-end',
+                      marginTop: '1rem',
+                    }}
+                  >
+                    <Button
+                      variant="primary"
+                      onClick={() => setDetailOverlay(null)}
+                    >
+                      Tutup
+                    </Button>
+                  </div>
+                </>
+              );
+            })()}
           </div>
         </div>
       )}

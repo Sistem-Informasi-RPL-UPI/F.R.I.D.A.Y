@@ -250,6 +250,7 @@ class RoomLoanDocumentService
             'application/pdf' => 'pdf',
             'image/jpeg' => 'jpg',
             'image/png' => 'png',
+            'application/zip', 'application/x-zip-compressed' => 'zip',
             default => 'bin',
         };
     }

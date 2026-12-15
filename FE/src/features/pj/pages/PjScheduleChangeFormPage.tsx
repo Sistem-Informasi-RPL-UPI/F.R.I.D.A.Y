@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useMemo, useState } from 'react';
-import { useForm, useWatch } from 'react-hook-form';
+import { type FieldErrors, useForm, useWatch } from 'react-hook-form';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { ApiError, shouldUseBackendApi } from '../../../shared/api/client';
@@ -31,7 +31,7 @@ import {
   type BookableBuildingId,
   type BookableRoom,
 } from '../../../shared/campus-map';
-import { useJadwalStore, useOptionalJadwalStore } from '../../../shared/jadwal';
+import { useJadwalStore } from '../../../shared/jadwal';
 import {
   Alert,
   Badge,
@@ -40,6 +40,8 @@ import {
   DatePicker,
   Dialog,
   DialogContent,
+  DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   FormField,
@@ -55,6 +57,7 @@ import { useCurrentUser } from '../../auth';
 import {
   buildDemoRoomAvailability,
   DEMO_PJ_USER,
+  fetchMyScheduleChanges,
   fetchMySchedules,
   fetchRoomAvailability,
   PJ_QUERY_KEYS,
@@ -75,6 +78,7 @@ import {
   deriveTimeRangeFromSlots,
   findBlockConflicts,
   formatIsoDateToDayOfWeek,
+  getNextWorkingIsoDate,
 } from '../utils/scheduleSlotHelpers';
 
 export interface PjScheduleChangeFormRouteState {
@@ -345,6 +349,9 @@ export function PjScheduleChangeFormPage() {
           queryClient.invalidateQueries({
             queryKey: PJ_QUERY_KEYS.scheduleChanges,
           }),
+          queryClient.invalidateQueries({
+            queryKey: ['pj', 'room-availability'],
+          }),
         ]);
         navigate('/pj/riwayat');
       }}
@@ -375,8 +382,7 @@ function PjScheduleChangeFormInner({
 }: InnerProps) {
   const { room, initialSlotId = null } = routeState;
   const { scheduledCourses } = useJadwalStore();
-  const jadwalStore = useOptionalJadwalStore();
-  const initialDate = routeState.targetDate || getTodayIsoDate();
+  const initialDate = routeState.targetDate || getNextWorkingIsoDate();
   const initialDayRaw = formatIsoDateToDayOfWeek(initialDate);
   const initialDay =
     initialDayRaw >= 1 && initialDayRaw <= 6 ? initialDayRaw : 1;
@@ -434,6 +440,42 @@ function PjScheduleChangeFormInner({
   const startTimeValue = useWatch({ control, name: 'target_start_time' });
   const endTimeValue = useWatch({ control, name: 'target_end_time' });
   const skipBreak = Boolean(useWatch({ control, name: 'skip_break' }));
+
+  const myScheduleChangesQuery = useQuery({
+    queryKey: PJ_QUERY_KEYS.scheduleChanges,
+    queryFn: () => fetchMyScheduleChanges(),
+    retry: false,
+  });
+
+  const blockingExistingChange = useMemo(() => {
+    const list = myScheduleChangesQuery.data ?? [];
+    const nowMs = Date.now();
+    return (
+      list.find((item) => {
+        if (item.schedule_entry_id !== scheduleItem.schedule_entry_id) {
+          return false;
+        }
+        const isUnexpiredPending =
+          item.status === 'pending' &&
+          (!item.expires_at || new Date(item.expires_at).getTime() > nowMs);
+
+        if (changeType === 'temporary') {
+          return (
+            item.change_type === 'temporary' &&
+            item.target_date === targetDate &&
+            (item.status === 'approved' || isUnexpiredPending)
+          );
+        }
+
+        return item.change_type === 'permanent' && isUnexpiredPending;
+      }) ?? null
+    );
+  }, [
+    myScheduleChangesQuery.data,
+    scheduleItem.schedule_entry_id,
+    changeType,
+    targetDate,
+  ]);
 
   const availabilityQuery = useQuery<RoomAvailabilityResponse>({
     queryKey: PJ_QUERY_KEYS.roomAvailability(
@@ -768,7 +810,7 @@ function PjScheduleChangeFormInner({
         values.time_input_mode === 'slot' ? selectedSlotIds : undefined,
       target_start_time: values.target_start_time,
       target_end_time: values.target_end_time,
-      reason: isTemp ? (values.reason?.trim() ?? '') : '',
+      reason: values.reason?.trim() ?? '',
       notes: values.notes?.trim() ? values.notes.trim() : null,
       skip_break: Boolean(values.skip_break),
     };
@@ -779,10 +821,9 @@ function PjScheduleChangeFormInner({
 
     try {
       await submitScheduleChange(payload);
-      toast.success('Perubahan jadwal berhasil diterapkan.');
-      if (values.change_type === 'permanent') {
-        void jadwalStore?.refreshFromBackend();
-      }
+      toast.success(
+        'Pengajuan perubahan jadwal berhasil dikirim dan menunggu ACC admin.',
+      );
       await onSuccess(
         room,
         values.change_type === 'temporary' ? 'date' : 'day_of_week',
@@ -804,9 +845,18 @@ function PjScheduleChangeFormInner({
   async function onFormSubmit(values: ScheduleChangeFormValues) {
     setServerError(null);
     if (isCapacityExceeded) {
-      setServerError(
-        `Kapasitas ruangan (${room.capacity} kursi) lebih kecil dari jumlah mahasiswa kelas (${classStudentCount} mhs).`,
-      );
+      const msg = `Kapasitas ruangan (${room.capacity} kursi) lebih kecil dari jumlah mahasiswa kelas (${classStudentCount} mhs).`;
+      setServerError(msg);
+      toast.error(msg);
+      return;
+    }
+    if (blockingExistingChange) {
+      const msg =
+        values.change_type === 'temporary'
+          ? 'Anda sudah memiliki pengajuan pindah sementara untuk tanggal tersebut. Batalkan pengajuan sebelumnya di Riwayat Perubahan Jadwal terlebih dahulu.'
+          : 'Masih ada pengajuan pindah permanen yang menunggu ACC admin untuk jadwal ini. Batalkan pengajuan sebelumnya terlebih dahulu.';
+      setServerError(msg);
+      toast.error(msg);
       return;
     }
     if (values.time_input_mode === 'slot') {
@@ -854,6 +904,19 @@ function PjScheduleChangeFormInner({
     await executeSubmit(values);
   }
 
+  function onFormInvalid(formErrors: FieldErrors<ScheduleChangeFormValues>) {
+    const firstMsg =
+      formErrors.target_date?.message ??
+      formErrors.target_day_of_week?.message ??
+      formErrors.time_slot_ids?.message ??
+      formErrors.target_start_time?.message ??
+      formErrors.target_end_time?.message ??
+      formErrors.reason?.message ??
+      formErrors.notes?.message ??
+      'Periksa kembali isian formulir perubahan jadwal.';
+    toast.error(firstMsg);
+  }
+
   return (
     <div className="pj-page">
       <div className="pj-stepper-row">
@@ -881,7 +944,7 @@ function PjScheduleChangeFormInner({
             </div>
           </div>
           <div className="pj-page-header__badges">
-            <Badge tone={changeType === 'permanent' ? 'primary' : 'accent'}>
+            <Badge tone={changeType === 'permanent' ? 'primary' : 'secondary'}>
               {changeType === 'temporary'
                 ? 'Pindah Sementara'
                 : 'Pindah Permanen'}
@@ -979,16 +1042,58 @@ function PjScheduleChangeFormInner({
         </Alert>
       )}
 
+      {blockingExistingChange && (
+        <Alert tone="warning" role="alert">
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 'var(--space-3)',
+              flexWrap: 'wrap',
+            }}
+          >
+            <span>
+              {changeType === 'temporary' ? (
+                <>
+                  Anda sudah memiliki pengajuan{' '}
+                  <strong>pindah sementara</strong> (
+                  {blockingExistingChange.status === 'pending'
+                    ? 'Menunggu ACC Admin'
+                    : 'Sudah Disetujui'}
+                  ) untuk mata kuliah ini pada tanggal{' '}
+                  <strong className="pj-mono">{targetDate}</strong>. Jika ingin
+                  mengubah ruangan atau jam, batalkan pengajuan sebelumnya
+                  terlebih dahulu di <strong>Riwayat Perubahan Jadwal</strong>.
+                </>
+              ) : (
+                <>
+                  Masih ada pengajuan <strong>pindah permanen</strong> yang
+                  menunggu ACC admin untuk mata kuliah ini. Batalkan pengajuan
+                  sebelumnya terlebih dahulu di{' '}
+                  <strong>Riwayat Perubahan Jadwal</strong> jika ingin mengubah.
+                </>
+              )}
+            </span>
+            <Link to="/pj/riwayat">
+              <Button variant="outline" size="sm">
+                Lihat &amp; Batalkan di Riwayat
+              </Button>
+            </Link>
+          </div>
+        </Alert>
+      )}
+
       {serverError && <Alert tone="danger">{serverError}</Alert>}
 
       <Card>
         <form
-          onSubmit={handleSubmit(onFormSubmit)}
+          onSubmit={handleSubmit(onFormSubmit, onFormInvalid)}
           noValidate
           style={{
             display: 'flex',
             flexDirection: 'column',
-            gap: 'var(--space-5)',
+            gap: 'var(--space-6)',
           }}
         >
           <div
@@ -996,6 +1101,7 @@ function PjScheduleChangeFormInner({
               display: 'grid',
               gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
               gap: 'var(--space-4)',
+              alignItems: 'start',
             }}
           >
             <FormField
@@ -1016,7 +1122,7 @@ function PjScheduleChangeFormInner({
                 <SelectTrigger
                   id="pj-change-type"
                   aria-label="Jenis Pemindahan"
-                  className="pj-select-trigger"
+                  className="pj-select-trigger pj-form-control"
                 >
                   <SelectValue />
                 </SelectTrigger>
@@ -1047,6 +1153,7 @@ function PjScheduleChangeFormInner({
                       minDate={getTodayIsoDate()}
                       disabledDaysOfWeek={[0]}
                       hasError={Boolean(errors.target_date)}
+                      className="pj-form-control"
                       onChange={(nextDate) =>
                         setValue('target_date', nextDate, {
                           shouldValidate: true,
@@ -1081,7 +1188,7 @@ function PjScheduleChangeFormInner({
                       <SelectTrigger
                         id="pj-form-target-day"
                         aria-label="Hari Tujuan"
-                        className="pj-select-trigger"
+                        className="pj-select-trigger pj-form-control"
                       >
                         <SelectValue />
                       </SelectTrigger>
@@ -1099,7 +1206,7 @@ function PjScheduleChangeFormInner({
             </AnimatePresence>
           </div>
 
-          <div>
+          <div className="pj-time-mode-section">
             <div className="pj-time-mode-header">
               <span className="ds-field__label">Mode Input Waktu</span>
               <div
@@ -1245,9 +1352,15 @@ function PjScheduleChangeFormInner({
                         );
                       })}
                     </div>
-                    {(slotError || errors.time_slot_ids?.message) && (
+                    {(slotError ||
+                      errors.time_slot_ids?.message ||
+                      errors.target_start_time?.message ||
+                      errors.target_end_time?.message) && (
                       <span className="ds-field__error" role="alert">
-                        {slotError ?? errors.time_slot_ids?.message}
+                        {slotError ??
+                          errors.time_slot_ids?.message ??
+                          errors.target_start_time?.message ??
+                          errors.target_end_time?.message}
                       </span>
                     )}
                     <div className="pj-slot-summary-bar">
@@ -1282,6 +1395,11 @@ function PjScheduleChangeFormInner({
                             id="pj-manual-start"
                             ariaLabel="Jam Mulai"
                             value={startTimeValue || '07:00'}
+                            minHour={7}
+                            maxHour={18}
+                            minTime="07:00"
+                            maxTime="18:00"
+                            minuteStep={1}
                             hasError={Boolean(errors.target_start_time)}
                             onChange={(nextStart) => {
                               setValue('target_start_time', nextStart, {
@@ -1323,6 +1441,11 @@ function PjScheduleChangeFormInner({
                             id="pj-manual-end"
                             ariaLabel="Jam Selesai"
                             value={endTimeValue || '07:50'}
+                            minHour={7}
+                            maxHour={18}
+                            minTime="07:00"
+                            maxTime="18:00"
+                            minuteStep={1}
                             hasError={Boolean(errors.target_end_time)}
                             onChange={(nextEnd) => {
                               setValue('target_end_time', nextEnd, {
@@ -1426,34 +1549,21 @@ function PjScheduleChangeFormInner({
             )}
           </div>
 
-          <AnimatePresence initial={false}>
-            {changeType === 'temporary' && (
-              <motion.div
-                key="reason-field"
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: 'auto' }}
-                exit={{ opacity: 0, height: 0 }}
-                transition={{ duration: 0.2 }}
-                style={{ overflow: 'hidden' }}
-              >
-                <FormField
-                  id="pj-change-reason"
-                  label="Alasan Pengajuan Perubahan"
-                  error={errors.reason?.message}
-                >
-                  <textarea
-                    id="pj-change-reason"
-                    className={clsx(
-                      'pj-textarea',
-                      errors.reason && 'pj-textarea--error',
-                    )}
-                    placeholder="Contoh: Penyesuaian jadwal UAS / ruangan laboratorium membutuhkan kapasitas lebih besar."
-                    {...register('reason')}
-                  />
-                </FormField>
-              </motion.div>
-            )}
-          </AnimatePresence>
+          <FormField
+            id="pj-change-reason"
+            label="Alasan Pengajuan Perubahan"
+            error={errors.reason?.message}
+          >
+            <textarea
+              id="pj-change-reason"
+              className={clsx(
+                'pj-textarea',
+                errors.reason && 'pj-textarea--error',
+              )}
+              placeholder="Contoh: Penyesuaian jadwal UAS / ruangan laboratorium membutuhkan kapasitas lebih besar."
+              {...register('reason')}
+            />
+          </FormField>
 
           <FormField
             id="pj-change-notes"
@@ -1500,41 +1610,52 @@ function PjScheduleChangeFormInner({
           if (!open) setPendingBreakSubmit(null);
         }}
       >
-        <DialogContent style={{ width: 'min(460px, calc(100vw - var(--space-6)))' }}>
-          <DialogHeader>
-            <DialogTitle
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 'var(--space-2)',
-              }}
-            >
-              <AlertTriangle
-                size={18}
-                style={{ color: 'var(--color-warning)' }}
-                aria-hidden="true"
-              />
-              <span>Konfirmasi Penggunaan Jam Istirahat</span>
-            </DialogTitle>
+        <DialogContent className="pj-break-dialog">
+          <DialogHeader className="pj-break-dialog__header">
+            <div className="pj-break-dialog__icon" aria-hidden="true">
+              <AlertTriangle size={22} />
+            </div>
+            <div className="pj-break-dialog__titles">
+              <DialogTitle>Konfirmasi Penggunaan Jam Istirahat</DialogTitle>
+              <DialogDescription>
+                Rentang waktu yang Anda pilih melewati jam istirahat kampus.
+              </DialogDescription>
+            </div>
           </DialogHeader>
 
-          <Alert tone="warning" style={{ marginBottom: 'var(--space-4)' }}>
-            Rentang waktu yang Anda pilih melewati jam istirahat (
-            <strong className="pj-mono">{breakOverlap.breakLabel}</strong>).
-            Apakah Anda yakin ingin tetap memakai ruangan pada jam istirahat?
-          </Alert>
+          <div className="pj-break-dialog__body">
+            <div className="pj-break-dialog__summary">
+              <div className="pj-break-dialog__row">
+                <span className="pj-break-dialog__label">Jam Istirahat</span>
+                <span className="pj-break-dialog__pill pj-mono">
+                  {breakOverlap.breakLabel} WIB
+                </span>
+              </div>
+              <div className="pj-break-dialog__row">
+                <span className="pj-break-dialog__label">Jadwal Dipilih</span>
+                <span className="pj-break-dialog__value">
+                  <span className="pj-mono">
+                    {startTimeValue}–{endTimeValue} WIB
+                  </span>{' '}
+                  • Ruang{' '}
+                  <strong className="pj-mono">
+                    {room.shortCode ?? room.code}
+                  </strong>
+                </span>
+              </div>
+            </div>
 
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'flex-end',
-              gap: 'var(--space-2)',
-            }}
-          >
+            <p className="pj-break-dialog__question">
+              Apakah Anda yakin ingin tetap menggunakan ruangan pada jam
+              istirahat?
+            </p>
+          </div>
+
+          <DialogFooter className="pj-break-dialog__footer">
             <Button
               type="button"
               variant="outline"
-              size="sm"
+              size="md"
               onClick={() => setPendingBreakSubmit(null)}
             >
               Batal
@@ -1542,7 +1663,7 @@ function PjScheduleChangeFormInner({
             <Button
               type="button"
               variant="primary"
-              size="sm"
+              size="md"
               onClick={() => {
                 const values = pendingBreakSubmit;
                 setPendingBreakSubmit(null);
@@ -1553,7 +1674,7 @@ function PjScheduleChangeFormInner({
             >
               Ya, Tetap Ajukan
             </Button>
-          </div>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

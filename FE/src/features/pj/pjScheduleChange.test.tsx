@@ -52,7 +52,10 @@ const TEST_ROOM: BookableRoom = {
 
 const TEST_SCHEDULE_ITEM = DEMO_MY_SCHEDULES[0];
 
-async function selectFormOption(label: RegExp | string, optionText: RegExp | string) {
+async function selectFormOption(
+  label: RegExp | string,
+  optionText: RegExp | string,
+) {
   fireEvent.click(screen.getByLabelText(label));
   const option = await screen.findByRole('option', { name: optionText });
   fireEvent.pointerDown(option, { pointerType: 'mouse' });
@@ -96,7 +99,7 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
     });
     expect(getSlotVisualMeta('temporary')).toMatchObject({
       label: 'Sementara',
-      badgeTone: 'accent',
+      badgeTone: 'secondary',
       selectable: false,
     });
     expect(getSlotVisualMeta('pending')).toMatchObject({
@@ -236,8 +239,8 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
     });
     expect(within(legend).getByText('Permanen')).toBeTruthy();
     expect(within(legend).getByText('Sementara')).toBeTruthy();
+    expect(within(legend).getByText('Menunggu')).toBeTruthy();
     expect(within(legend).getByText('Kosong')).toBeTruthy();
-    expect(within(legend).queryByText('Menunggu')).toBeNull();
     expect(within(legend).queryByText('Gabungan')).toBeNull();
 
     expect(
@@ -260,6 +263,96 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
     // Timeline bars exist for permanent and temporary blocks
     expect(screen.getByTestId('timeline-bar-permanent-0')).toBeTruthy();
     expect(screen.getByTestId('timeline-bar-temporary-1')).toBeTruthy();
+  });
+
+  it('displays Sedang dibooking oleh label for pending PJ (permanent/temporary) and pending Ormawa bookings', () => {
+    const availability: RoomAvailabilityResponse = {
+      room: {
+        id: 22,
+        code: 'E.01.000',
+        short_code: 'E1.000',
+        name: 'Ruang Aula Pertemuan',
+        floor: 1,
+        capacity: 80,
+      },
+      mode: 'date',
+      date: '2026-12-20',
+      day_of_week: 2,
+      day_name: 'Selasa',
+      academic_period: null,
+      schedule_run_id: 1,
+      time_slots: TEST_SLOTS,
+      blocks: [
+        {
+          slot_type: 'pending',
+          status: 'pending',
+          change_type: 'permanent',
+          schedule_entry_id: 301,
+          schedule_change_id: 41,
+          schedule_requirement_id: 99,
+          start_time: '07:00',
+          end_time: '08:40',
+          start_time_full: '07:00:00',
+          end_time_full: '08:40:00',
+          target_date: null,
+          origin_label: null,
+          requester_name: 'Alya Rahmadani',
+          is_merge: false,
+          course: TEST_SCHEDULE_ITEM.course,
+          lecturer: TEST_SCHEDULE_ITEM.lecturer,
+          student_class: { id: 9, name: '5B', student_count: 30 },
+          merged_classes: [],
+          total_student_count: 30,
+        },
+        {
+          slot_type: 'organization_pending',
+          status: 'pending_archive_verification',
+          change_type: null,
+          schedule_entry_id: null,
+          schedule_change_id: null,
+          schedule_requirement_id: null,
+          room_loan_id: 88,
+          start_time: '09:30',
+          end_time: '11:10',
+          start_time_full: '09:30:00',
+          end_time_full: '11:10:00',
+          target_date: '2026-12-20',
+          origin_label: null,
+          is_merge: false,
+          course: null,
+          lecturer: null,
+          student_class: null,
+          merged_classes: [],
+          total_student_count: 50,
+          organization_booking: {
+            room_loan_id: 88,
+            event_name: 'Rapat Kerja HIMARPL',
+            organization_name: 'HIMARPL UPI',
+            pic_name: 'Raden',
+            attendee_count: 50,
+            status: 'pending_archive_verification',
+            status_label: 'Menunggu Verifikasi Arsip',
+          },
+        },
+      ],
+    };
+
+    render(
+      <RoomScheduleTimeline
+        availability={availability}
+        onSelectEmptySlot={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getAllByText(
+        /Sedang dibooking oleh Alya Rahmadani \(RPL301 • Kelas 5B\) \(Menunggu ACC Permanen\)/i,
+      ).length,
+    ).toBeGreaterThanOrEqual(1);
+    expect(
+      screen.getAllByText(/Sedang dibooking oleh HIMARPL UPI \(Menunggu ACC\)/i)
+        .length,
+    ).toBeGreaterThanOrEqual(1);
   });
 
   it('renders single Ajukan Pemindahan Kelas button and omits Klaim & Status PJ in sidebar', async () => {
@@ -424,7 +517,7 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
     expect(screen.queryByTestId('merge-offer-panel')).toBeNull();
   });
 
-  it('hides reason input when switching to permanent move in PjScheduleChangeFormPage', async () => {
+  it('keeps required reason input visible when switching to permanent move in PjScheduleChangeFormPage', async () => {
     vi.spyOn(pjApi, 'fetchMySchedules').mockResolvedValue([TEST_SCHEDULE_ITEM]);
     const routeState: PjScheduleChangeFormRouteState = {
       scheduleEntryId: 101,
@@ -437,7 +530,9 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
 
     render(
       <QueryClientProvider
-        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+        client={
+          new QueryClient({ defaultOptions: { queries: { retry: false } } })
+        }
       >
         <JadwalProvider>
           <MemoryRouter
@@ -456,15 +551,22 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
       </QueryClientProvider>,
     );
 
-    expect(await screen.findByLabelText('Alasan Pengajuan Perubahan')).toBeTruthy();
+    expect(
+      await screen.findByLabelText('Alasan Pengajuan Perubahan'),
+    ).toBeTruthy();
     await selectFormOption(/Jenis Pemindahan/i, /Pindah Permanen/i);
-    await waitFor(() => {
-      expect(screen.queryByLabelText('Alasan Pengajuan Perubahan')).toBeNull();
-    });
     expect(await screen.findByLabelText('Hari Tujuan')).toBeTruthy();
+    expect(screen.getByLabelText('Alasan Pengajuan Perubahan')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Kirim Pengajuan/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('alert').textContent).toContain(
+        'minimal 5 karakter',
+      );
+    });
   });
 
-  it('allows submitting permanent move without reason in PjScheduleChangeFormPage', async () => {
+  it('submits permanent move with required reason in PjScheduleChangeFormPage', async () => {
     vi.spyOn(pjApi, 'fetchMySchedules').mockResolvedValue([TEST_SCHEDULE_ITEM]);
     vi.spyOn(pjApi, 'fetchRoomAvailability').mockImplementation(
       async (_roomId, params) =>
@@ -495,7 +597,7 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
         target_start_time: '07:00',
         target_end_time: '07:50',
         time_input_mode: 'slot',
-        reason: '',
+        reason: 'Penyesuaian jadwal tetap kelas 5A',
         notes: null,
         is_merge_request: false,
         merge_target_entry_id: null,
@@ -559,19 +661,19 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
     await screen.findByLabelText(/Jenis Pemindahan/i);
     await selectFormOption(/Jenis Pemindahan/i, /Pindah Permanen/i);
 
-    await waitFor(() => {
-      expect(screen.queryByLabelText('Alasan Pengajuan Perubahan')).toBeNull();
-    });
     expect(await screen.findByLabelText('Hari Tujuan')).toBeTruthy();
     await screen.findByRole('button', { name: /07:00–07:50/i });
 
+    fireEvent.change(screen.getByLabelText('Alasan Pengajuan Perubahan'), {
+      target: { value: 'Penyesuaian jadwal tetap kelas 5A' },
+    });
     fireEvent.click(screen.getByRole('button', { name: /Kirim Pengajuan/i }));
 
     await waitFor(() => {
       expect(submitChangeSpy).toHaveBeenCalledWith(
         expect.objectContaining({
           change_type: 'permanent',
-          reason: '',
+          reason: 'Penyesuaian jadwal tetap kelas 5A',
         }),
       );
     });
@@ -686,21 +788,32 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
     await screen.findByRole('button', { name: /17:10–18:00/i });
 
     fireEvent.click(screen.getByRole('button', { name: /Isi Jam Manual/i }));
-    await pickTime(/Jam Mulai/i, '06:30');
-    await pickTime(/Jam Selesai/i, '19:00');
+
+    // TimePicker restricts PJ hours to 07..18 and offers 1-minute increments (00..59)
+    const startTrigger = await screen.findByRole('button', {
+      name: /Jam Mulai/i,
+    });
+    fireEvent.click(startTrigger);
+    const hourGroup = screen.getByRole('group', { name: /Pilih jam/i });
+    const minuteGroup = screen.getByRole('group', { name: /Pilih menit/i });
+    expect(within(hourGroup).queryByRole('button', { name: '06' })).toBeNull();
+    expect(within(hourGroup).queryByRole('button', { name: '19' })).toBeNull();
+    expect(within(hourGroup).getByRole('button', { name: '07' })).toBeTruthy();
+    expect(within(hourGroup).getByRole('button', { name: '18' })).toBeTruthy();
+    expect(
+      within(minuteGroup).getByRole('button', { name: '01' }),
+    ).toBeTruthy();
+    expect(
+      within(minuteGroup).getByRole('button', { name: '02' }),
+    ).toBeTruthy();
+    expect(
+      within(minuteGroup).getByRole('button', { name: '03' }),
+    ).toBeTruthy();
+    fireEvent.click(startTrigger);
+
     fireEvent.change(screen.getByLabelText('Alasan Pengajuan Perubahan'), {
       target: { value: 'Uji batas jam PJ' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /Kirim Pengajuan/i }));
-
-    expect(
-      await screen.findByText(/Jam mulai perubahan jadwal PJ minimal pukul 07:00/i),
-    ).toBeTruthy();
-    expect(
-      await screen.findByText(
-        /Jam selesai perubahan jadwal PJ maksimal pukul 18:00/i,
-      ),
-    ).toBeTruthy();
 
     await pickTime(/Jam Mulai/i, '11:30');
     await pickTime(/Jam Selesai/i, '14:00');
@@ -877,12 +990,13 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
       </QueryClientProvider>,
     );
 
+    expect(await screen.findByText(/Kapasitas ruangan tujuan/i)).toBeTruthy();
     expect(
-      await screen.findByText(/Kapasitas ruangan tujuan/i),
-    ).toBeTruthy();
-    expect(
-      (screen.getByRole('button', { name: /Kirim Pengajuan/i }) as HTMLButtonElement)
-        .disabled,
+      (
+        screen.getByRole('button', {
+          name: /Kirim Pengajuan/i,
+        }) as HTMLButtonElement
+      ).disabled,
     ).toBe(true);
     unmount();
 
@@ -916,7 +1030,9 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
       </QueryClientProvider>,
     );
 
-    fireEvent.click(await screen.findByRole('button', { name: /Isi Jam Manual/i }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: /Isi Jam Manual/i }),
+    );
     await pickTime(/Jam Mulai/i, '11:30');
     fireEvent.change(screen.getByLabelText('Alasan Pengajuan Perubahan'), {
       target: { value: 'Kuliah pengganti melewati istirahat' },
@@ -924,16 +1040,16 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
 
     // Submitting with Sunday date triggers Senin-Sabtu error
     fireEvent.click(screen.getByRole('button', { name: /Kirim Pengajuan/i }));
-    expect(
-      await screen.findByText(/hari Senin sampai Sabtu/i),
-    ).toBeTruthy();
+    expect(await screen.findByText(/hari Senin sampai Sabtu/i)).toBeTruthy();
 
     // Switch break option to Lewati Jam Istirahat -> end time adjusts from 14:00 to 15:00 (+60m break)
     const skipBreakOption = screen.getByRole('radio', {
       name: /Lewati Jam Istirahat/i,
     });
     fireEvent.click(skipBreakOption);
-    expect(screen.getByLabelText(/Jam Selesai/i).textContent).toContain('15:00');
+    expect(screen.getByLabelText(/Jam Selesai/i).textContent).toContain(
+      '15:00',
+    );
     expect(screen.getByText(/Sesuai 3 SKS/i)).toBeTruthy();
 
     // Pick a Tuesday (2026-12-08) via DatePicker or switch to permanent move and submit without break confirmation modal
@@ -952,5 +1068,127 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
     expect(
       screen.queryByText(/Konfirmasi Penggunaan Jam Istirahat/i),
     ).toBeNull();
+  });
+
+  it('warns when an active or pending temporary move exists on the target date and allows re-submitting after cancellation', async () => {
+    vi.spyOn(pjApi, 'fetchMySchedules').mockResolvedValue([TEST_SCHEDULE_ITEM]);
+    vi.spyOn(pjApi, 'fetchRoomAvailability').mockImplementation(
+      async (_roomId, params) =>
+        pjApi.buildDemoRoomAvailability(
+          {
+            id: 22,
+            code: TEST_ROOM.code,
+            short_code: TEST_ROOM.shortCode ?? null,
+            name: TEST_ROOM.name,
+            floor: TEST_ROOM.floor,
+            capacity: TEST_ROOM.capacity,
+            room_type: TEST_ROOM.category,
+          },
+          params,
+        ),
+    );
+    const changesSpy = vi
+      .spyOn(pjApi, 'fetchMyScheduleChanges')
+      .mockResolvedValueOnce([
+        {
+          ...pjApi.DEMO_MY_SCHEDULE_CHANGES[0],
+          id: 901,
+          schedule_entry_id: 101,
+          change_type: 'temporary',
+          status: 'pending',
+          target_date: '2026-12-08',
+          expires_at: '2099-12-08T07:00:00+07:00',
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          ...pjApi.DEMO_MY_SCHEDULE_CHANGES[0],
+          id: 901,
+          schedule_entry_id: 101,
+          change_type: 'temporary',
+          status: 'cancelled',
+          target_date: '2026-12-08',
+        },
+      ]);
+    const submitChangeSpy = vi
+      .spyOn(pjApi, 'submitScheduleChange')
+      .mockResolvedValueOnce({} as never);
+
+    const routeState: PjScheduleChangeFormRouteState = {
+      scheduleEntryId: 101,
+      buildingId: 'E',
+      floor: 1,
+      room: TEST_ROOM,
+      targetDate: '2026-12-08',
+      initialSlotId: 1,
+    };
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    const { unmount } = render(
+      <QueryClientProvider client={client}>
+        <JadwalProvider>
+          <MemoryRouter
+            initialEntries={[
+              { pathname: '/pj/ruangan/ajukan', state: routeState },
+            ]}
+          >
+            <Routes>
+              <Route
+                path="/pj/ruangan/ajukan"
+                element={<PjScheduleChangeFormPage />}
+              />
+              <Route path="/pj/riwayat" element={<div>Halaman Riwayat</div>} />
+            </Routes>
+          </MemoryRouter>
+        </JadwalProvider>
+      </QueryClientProvider>,
+    );
+
+    expect(
+      await screen.findByText(/Anda sudah memiliki pengajuan/i),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: /Lihat & Batalkan di Riwayat/i }),
+    ).toBeTruthy();
+    unmount();
+
+    // After cancellation in Riwayat, PJ can re-submit temporary move on the same date
+    const cleanClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={cleanClient}>
+        <JadwalProvider>
+          <MemoryRouter
+            initialEntries={[
+              { pathname: '/pj/ruangan/ajukan', state: routeState },
+            ]}
+          >
+            <Routes>
+              <Route
+                path="/pj/ruangan/ajukan"
+                element={<PjScheduleChangeFormPage />}
+              />
+              <Route path="/pj/riwayat" element={<div>Halaman Riwayat</div>} />
+            </Routes>
+          </MemoryRouter>
+        </JadwalProvider>
+      </QueryClientProvider>,
+    );
+
+    await screen.findByRole('button', { name: /07:00–07:50/i });
+    expect(screen.queryByText(/Anda sudah memiliki pengajuan/i)).toBeNull();
+    fireEvent.change(screen.getByLabelText('Alasan Pengajuan Perubahan'), {
+      target: { value: 'Ajukan ulang setelah dibatalkan' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Kirim Pengajuan/i }));
+
+    await waitFor(() => {
+      expect(submitChangeSpy).toHaveBeenCalledTimes(1);
+    });
+    expect(changesSpy).toHaveBeenCalled();
   });
 });

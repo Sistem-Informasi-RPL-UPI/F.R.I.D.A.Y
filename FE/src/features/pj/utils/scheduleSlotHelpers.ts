@@ -7,6 +7,7 @@ import {
   formatIsoDateTimeId,
   formatIsoDateToDayOfWeek,
   getSlotVisualMeta,
+  getTodayIsoDate,
   minutesToTime,
   timeToMinutes,
   timesOverlap,
@@ -17,6 +18,21 @@ import {
 } from '../../../shared/campus-map';
 import type { BadgeTone } from '../../../shared/ui';
 import type { MergeCandidate, MyEffectiveScheduleItem } from '../api/pjApi';
+
+export function getNextWorkingIsoDate(isoDate?: string): string {
+  const base = isoDate && /^\d{4}-\d{2}-\d{2}$/.test(isoDate)
+    ? isoDate
+    : getTodayIsoDate();
+  const parsed = new Date(`${base}T00:00:00`);
+  if (!Number.isNaN(parsed.getTime()) && parsed.getDay() === 0) {
+    parsed.setDate(parsed.getDate() + 1);
+    const y = parsed.getFullYear();
+    const m = String(parsed.getMonth() + 1).padStart(2, '0');
+    const d = String(parsed.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+  return base;
+}
 
 export {
   DAY_OPTIONS,
@@ -122,11 +138,11 @@ export function getScheduleChangeStatusMeta(
     case 'approved':
       return { label: 'Disetujui', tone: 'success' };
     case 'rejected':
-      return { label: 'Ditolak', tone: 'danger' };
+      return { label: 'Ditolak', tone: 'warning' };
     case 'cancelled':
-      return { label: 'Dibatalkan', tone: 'secondary' };
+      return { label: 'Dibatalkan', tone: 'outline' };
     case 'expired':
-      return { label: 'Kedaluwarsa', tone: 'danger' };
+      return { label: 'Kedaluwarsa', tone: 'outline' };
   }
 }
 

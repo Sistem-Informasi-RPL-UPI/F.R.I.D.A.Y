@@ -324,3 +324,40 @@ it('requires Ormawa item return checklist after archive approval before marking 
         ->assertJsonPath('data.items.0.return_condition_note', 'Lengkap dan kondisi baik')
         ->assertJsonPath('data.items.0.returned_checked_by.id', $fx['orgA']->id);
 });
+
+it('keeps all files in a multi-file final document upload visible to both Ormawa and Admin', function (): void {
+    $fx = createVerificationFixture();
+
+    $loanId = $this->actingAs($fx['orgA'])
+        ->postJson('/api/v1/organisasi/room-loans', [
+            'room_id' => $fx['room']->id,
+            'event_name' => 'Seminar Multi Dokumen',
+            'pic_name' => 'Nadia',
+            'pic_phone' => '081234560000',
+            'booking_date' => '2026-12-20',
+            'start_time' => '07:00',
+            'end_time' => '15:00',
+            'attendee_count' => 40,
+        ])
+        ->assertCreated()
+        ->json('data.id');
+
+    $uploadResponse = $this->actingAs($fx['orgA'])
+        ->postJson("/api/v1/organisasi/room-loans/{$loanId}/final-document", [
+            'final_files' => [
+                makeDocPdf('surat-peminjaman.pdf'),
+                makeMinimalPng('cap-akademik.png'),
+            ],
+        ])
+        ->assertOk();
+
+    expect($uploadResponse->json('data.documents'))->toHaveCount(2);
+
+    $adminList = $this->actingAs($fx['arsip'])
+        ->getJson('/api/v1/admin/room-loans')
+        ->assertOk();
+
+    expect($adminList->json('data.0.documents'))->toHaveCount(2);
+    expect(collect($adminList->json('data.0.documents'))->pluck('original_filename')->all())
+        ->toEqualCanonicalizing(['surat-peminjaman.pdf', 'cap-akademik.png']);
+});

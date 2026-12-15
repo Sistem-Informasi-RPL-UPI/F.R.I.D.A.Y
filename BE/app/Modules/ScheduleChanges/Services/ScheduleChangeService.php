@@ -125,6 +125,23 @@ class ScheduleChangeService
                 }
             } else {
                 $targetDayOfWeek = (int) $payload['target_day_of_week'];
+
+                $hasPendingPermanent = ScheduleChange::query()
+                    ->where('schedule_entry_id', $entry->id)
+                    ->where('change_type', ScheduleChange::TYPE_PERMANENT)
+                    ->where('status', ScheduleChange::STATUS_PENDING)
+                    ->where(function ($q): void {
+                        $q->whereNull('expires_at')->orWhere('expires_at', '>', now());
+                    })
+                    ->exists();
+
+                if ($hasPendingPermanent) {
+                    throw new ScheduleChangeDomainException(
+                        'Masih ada pengajuan pindah permanen yang menunggu persetujuan admin untuk jadwal ini. Batalkan pengajuan sebelumnya terlebih dahulu jika ingin mengubah.',
+                        'pending_permanent_change_exists',
+                        422,
+                    );
+                }
             }
 
             [$startTime, $endTime, $timeInputMode] = $this->resolveTargetTimes($payload, $targetDayOfWeek, $entry);
@@ -142,13 +159,22 @@ class ScheduleChangeService
                 $hasActiveTempOnDate = ScheduleChange::query()
                     ->where('schedule_entry_id', $entry->id)
                     ->where('change_type', ScheduleChange::TYPE_TEMPORARY)
-                    ->whereIn('status', [ScheduleChange::STATUS_PENDING, ScheduleChange::STATUS_APPROVED])
                     ->whereDate('target_date', $targetDateString)
+                    ->where(function ($q): void {
+                        $q->where('status', ScheduleChange::STATUS_APPROVED)
+                            ->orWhere(function ($pendingQ): void {
+                                $pendingQ->where('status', ScheduleChange::STATUS_PENDING)
+                                    ->where(function ($expQ): void {
+                                        $expQ->whereNull('expires_at')
+                                            ->orWhere('expires_at', '>', now());
+                                    });
+                            });
+                    })
                     ->exists();
 
                 if ($hasActiveTempOnDate) {
                     throw new ScheduleChangeDomainException(
-                        'Sudah ada jadwal pindah sementara aktif untuk mata kuliah ini pada tanggal tersebut. Batalkan terlebih dahulu jika ingin mengubah ruangan atau jam.',
+                        'Anda sudah memiliki pengajuan pindah sementara untuk mata kuliah ini pada tanggal tersebut. Batalkan pengajuan sebelumnya terlebih dahulu di Riwayat Perubahan Jadwal jika ingin mengubah ruangan atau jam.',
                         'active_temporary_date_exists',
                         422,
                     );
@@ -221,7 +247,12 @@ class ScheduleChangeService
                 );
             }
 
-            $now = now();
+            $deadlineDays = SystemSetting::getApprovalDeadlineBusinessDays();
+            $expiresAt = $this->businessDayCalculator->addBusinessDays(now(), $deadlineDays);
+            if ($changeType === ScheduleChange::TYPE_TEMPORARY) {
+                $expiresAt = $this->capTemporaryExpiry($expiresAt, $targetDate, $startTime);
+            }
+
             $createData = [
                 'schedule_entry_id' => $entry->id,
                 'schedule_requirement_id' => $entry->schedule_requirement_id,
@@ -235,23 +266,14 @@ class ScheduleChangeService
                 'time_input_mode' => $timeInputMode,
                 'reason' => (string) ($payload['reason'] ?? ''),
                 'notes' => $payload['notes'] ?? null,
-                'status' => ScheduleChange::STATUS_APPROVED,
-                'reviewed_at' => $now,
+                'status' => ScheduleChange::STATUS_PENDING,
+                'reviewed_at' => null,
                 'is_merge_request' => false,
                 'host_pj_status' => ScheduleChange::HOST_STATUS_NOT_REQUIRED,
-                'expires_at' => null,
+                'expires_at' => $expiresAt,
             ];
 
-            if ($changeType === ScheduleChange::TYPE_PERMANENT) {
-                $createData['effective_from'] = $now->toDateString();
-                $createData['effective_until'] = $period?->end_date?->toDateString();
-            }
-
             $change = ScheduleChange::query()->create($createData);
-
-            if ($changeType === ScheduleChange::TYPE_PERMANENT) {
-                $this->penjadwalanBridge->applyApprovedPermanentChange($change);
-            }
 
             return $this->loadChangeRelations($change);
         });
@@ -372,16 +394,10 @@ class ScheduleChangeService
             }
 
             $canCancelPending = $lockedChange->status === ScheduleChange::STATUS_PENDING;
-            $canCancelActiveTemp = $lockedChange->status === ScheduleChange::STATUS_APPROVED
-                && $lockedChange->change_type === ScheduleChange::TYPE_TEMPORARY
-                && $lockedChange->target_date !== null
-                && ! Carbon::parse(
-                    $lockedChange->target_date->toDateString().' '.$this->availabilityService->normalizeTime((string) $lockedChange->target_start_time),
-                )->isPast();
 
-            if (! $canCancelPending && ! $canCancelActiveTemp) {
+            if (! $canCancelPending) {
                 throw new ScheduleChangeDomainException(
-                    'Hanya pengajuan menunggu atau pindah sementara aktif yang belum berlangsung yang dapat dibatalkan.',
+                    'Hanya pengajuan berstatus menunggu ACC yang dapat dibatalkan.',
                     'invalid_change_state',
                     422,
                 );
@@ -460,6 +476,7 @@ class ScheduleChangeService
                     endTime: $lockedChange->target_end_time,
                     ignoreScheduleChangeId: $lockedChange->id,
                     ignoreScheduleEntryId: $ignoreOwnEntryId,
+                    includeOrganizationLoans: false,
                 );
 
                 $lockedEntry = ScheduleEntry::query()
@@ -498,17 +515,6 @@ class ScheduleChangeService
                         ['conflicts' => $conflictResult['conflicts']],
                     );
                 }
-
-                $this->assertNoParticipantConflicts(
-                    entry: $lockedEntry,
-                    changeType: $lockedChange->change_type,
-                    targetDate: $lockedChange->target_date,
-                    targetDayOfWeek: $lockedChange->target_day_of_week,
-                    startTime: $this->availabilityService->normalizeTime((string) $lockedChange->target_start_time),
-                    endTime: $this->availabilityService->normalizeTime((string) $lockedChange->target_end_time),
-                    ignoreScheduleChangeId: $lockedChange->id,
-                    mergeTargetEntryId: $lockedChange->is_merge_request ? $lockedChange->merge_target_entry_id : null,
-                );
 
                 $updateData = [
                     'status' => ScheduleChange::STATUS_APPROVED,
@@ -891,14 +897,25 @@ class ScheduleChangeService
         }
 
         $typeLabel = $change->change_type === ScheduleChange::TYPE_TEMPORARY ? 'pindah sementara' : 'pindah permanen';
-        $statusLabel = match ($change->status) {
-            ScheduleChange::STATUS_APPROVED => 'disetujui',
-            ScheduleChange::STATUS_REJECTED => 'ditolak',
-            default => $change->status,
+        $roomCode = $room->short_code ?? $room->code;
+        $startShort = $this->availabilityService->formatShortTime($change->target_start_time);
+        $endShort = $this->availabilityService->formatShortTime($change->target_end_time);
+
+        $title = match ($change->status) {
+            ScheduleChange::STATUS_APPROVED => "Pengajuan {$typeLabel} {$course->code} (Kelas {$studentClass->name}) ke {$roomCode} disetujui oleh Admin.",
+            ScheduleChange::STATUS_REJECTED => "Pengajuan {$typeLabel} {$course->code} (Kelas {$studentClass->name}) ke {$roomCode} ditolak oleh Admin.",
+            default => "Pembaruan {$typeLabel} {$course->code} (Kelas {$studentClass->name}) ke {$roomCode}.",
         };
 
-        $roomCode = $room->short_code ?? $room->code;
-        $title = "Pengajuan {$typeLabel} {$course->code} (Kelas {$studentClass->name}) ke {$roomCode} {$statusLabel}.";
+        $message = $change->status === ScheduleChange::STATUS_REJECTED && $change->rejection_reason
+            ? sprintf('%s • Alasan: %s', "{$course->name} (Ruang {$roomCode})", $change->rejection_reason)
+            : sprintf(
+                '%s • Ruang %s, %s–%s WIB',
+                $course->name,
+                $roomCode,
+                $startShort,
+                $endShort,
+            );
 
         $requester->notify(new ScheduleChangeStatusNotification(
             scheduleChangeId: $change->id,
@@ -910,10 +927,11 @@ class ScheduleChangeService
             targetRoomCode: $roomCode,
             targetDate: $change->target_date?->toDateString(),
             targetDayOfWeek: $change->target_day_of_week,
-            targetStartTime: $this->availabilityService->formatShortTime($change->target_start_time),
-            targetEndTime: $this->availabilityService->formatShortTime($change->target_end_time),
+            targetStartTime: $startShort,
+            targetEndTime: $endShort,
             rejectionReason: $change->rejection_reason,
             title: $title,
+            message: $message,
         ));
     }
 

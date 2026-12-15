@@ -31,7 +31,6 @@ import {
   formatIsoDateToDayOfWeek,
   getDefaultFloorForBuilding,
   getFloorPlan,
-  getTodayIsoDate,
   type BookableBuildingId,
   type BookableRoom,
 } from '../../../shared/campus-map';
@@ -58,6 +57,7 @@ import {
 } from '../api/pjApi';
 import { PjRoomBreadcrumb } from '../components/PjRoomBreadcrumb';
 import { RoomScheduleTimeline } from '../components/RoomScheduleTimeline';
+import { getNextWorkingIsoDate } from '../utils/scheduleSlotHelpers';
 
 type SelectionStep = 1 | 2 | 3;
 
@@ -101,7 +101,7 @@ export function PjRoomSelectionPage() {
     routeState?.scheduleEntryId ?? null,
   );
   const [targetDate, setTargetDate] = useState<string>(
-    () => routeState?.targetDate ?? getTodayIsoDate(),
+    () => routeState?.targetDate ?? getNextWorkingIsoDate(),
   );
 
   const selectedSchedule = useMemo(() => {
