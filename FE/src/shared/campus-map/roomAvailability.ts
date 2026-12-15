@@ -99,6 +99,7 @@ export interface RoomScheduleBlock {
   end_time: string;
   start_time_full: string;
   end_time_full: string;
+  skip_break?: boolean;
   target_date: string | null;
   origin_label: string | null;
   requester_name?: string | null;
@@ -496,6 +497,17 @@ export function findBlockConflicts(
   return blocks.filter((block) =>
     timesOverlap(startTime, endTime, block.start_time, block.end_time),
   );
+}
+
+export function findEffectiveBlockConflicts(
+  startTime: string,
+  endTime: string,
+  blocks: readonly RoomScheduleBlock[],
+  isBreakSlot = false,
+): RoomScheduleBlock[] {
+  const conflicts = findBlockConflicts(startTime, endTime, blocks);
+  if (!isBreakSlot) return conflicts;
+  return conflicts.filter((block) => !block.skip_break);
 }
 
 export function buildTimelineBarPosition(
