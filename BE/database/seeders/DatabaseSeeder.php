@@ -60,6 +60,7 @@ class DatabaseSeeder extends Seeder
                 'role' => UserRole::PjMataKuliah->value,
                 'nim_nip' => '2201099',
                 'study_program_id' => $rpl->id,
+                'semester' => 5,
                 'is_active' => true,
                 'email_verified_at' => now(),
                 'activated_at' => now(),

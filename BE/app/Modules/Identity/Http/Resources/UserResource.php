@@ -50,6 +50,7 @@ class UserResource extends JsonResource
             'nim_nip' => $this->nim_nip,
             'study_program_id' => $this->study_program_id,
             'study_program' => $studyProgram,
+            'semester' => $this->semester !== null ? (int) $this->semester : null,
             'phone' => $this->phone,
             'avatar_url' => ProfileMediaService::publicUrl('avatars', $this->avatar_path),
             'gender' => $this->gender,

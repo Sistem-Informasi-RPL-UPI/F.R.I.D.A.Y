@@ -213,7 +213,15 @@ it('registers only students with an unclaimed course token and creates their app
 });
 
 it('assigns a verified student to the class token before a schedule exists', function (): void {
-    $student = User::factory()->create(['role' => 'student']);
+    $rpl = StudyProgram::query()->firstOrCreate(
+        ['code' => 'RPL'],
+        ['name' => 'Rekayasa Perangkat Lunak', 'degree' => 'S1'],
+    );
+    $student = User::factory()->create([
+        'role' => 'student',
+        'study_program_id' => $rpl->id,
+        'semester' => 5,
+    ]);
     $class = MataKuliah::query()->create([
         'prodi' => 'RPL',
         'kode' => 'TOKEN-TEST',
@@ -266,7 +274,11 @@ it('assigns a verified student to the class token before a schedule exists', fun
     $this->getJson('/api/v1/mata-kuliah')->assertOk()->assertDontSee($class->pjmk_token);
     $this->getJson('/api/v1/jadwal')->assertOk()->assertDontSee($class->pjmk_token);
 
-    $otherStudent = User::factory()->create(['role' => 'student']);
+    $otherStudent = User::factory()->create([
+        'role' => 'student',
+        'study_program_id' => $rpl->id,
+        'semester' => 5,
+    ]);
     $this->actingAs($otherStudent)->postJson($claimEndpoint, ['token' => $class->pjmk_token])
         ->assertConflict()->assertJsonPath('code', 'requirement_already_assigned');
     $this->getJson($scheduleEndpoint)->assertExactJson(['data' => []]);
@@ -386,6 +398,7 @@ it('activates invited PJ Mata Kuliah accounts via a single password setup email'
         ->assertJsonValidationErrors([
             'nim_nip',
             'study_program_id',
+            'semester',
             'gender',
             'birth_date',
             'phone',
@@ -399,6 +412,7 @@ it('activates invited PJ Mata Kuliah accounts via a single password setup email'
             'name' => 'Alya Mahasiswa',
             'nim_nip' => '2301099',
             'study_program_id' => $studyProgram->id,
+            'semester' => 5,
             'gender' => 'P',
             'birth_date' => '2004-08-17',
             'phone' => '081234567890',
@@ -408,7 +422,8 @@ it('activates invited PJ Mata Kuliah accounts via a single password setup email'
         ->assertOk()
         ->assertJsonPath('data.name', 'Alya Mahasiswa')
         ->assertJsonPath('data.nim_nip', '2301099')
-        ->assertJsonPath('data.study_program.id', $studyProgram->id);
+        ->assertJsonPath('data.study_program.id', $studyProgram->id)
+        ->assertJsonPath('data.semester', 5);
 
     expect($completed->json('data.profile_completed_at'))->not->toBeNull();
 });
@@ -529,6 +544,7 @@ it('completes student biodata with direct avatar upload and serves media securel
             'name' => 'Budi Santoso',
             'nim_nip' => '2301088',
             'study_program_id' => $prodi->id,
+            'semester' => 5,
             'gender' => 'L',
             'birth_date' => '2004-05-15',
             'phone' => '081234567890',
@@ -540,6 +556,7 @@ it('completes student biodata with direct avatar upload and serves media securel
         ->assertJsonPath('data.name', 'Budi Santoso')
         ->assertJsonPath('data.nim_nip', '2301088')
         ->assertJsonPath('data.study_program.id', $prodi->id)
+        ->assertJsonPath('data.semester', 5)
         ->assertJsonPath('data.gender', 'L')
         ->assertJsonPath('data.birth_date', '2004-05-15')
         ->assertJsonPath('data.address', 'Jl. Pendidikan No. 15, Cibiru');
@@ -661,4 +678,154 @@ it('lists study programs only for authenticated users', function (): void {
             'code' => 'RPL-LIST',
             'name' => 'Rekayasa Perangkat Lunak',
         ]);
+});
+
+it('rejects course token claim when student academic profile is incomplete or mismatches prodi and semester', function (): void {
+    $rpl = StudyProgram::query()->firstOrCreate(
+        ['code' => 'RPL'],
+        ['name' => 'Rekayasa Perangkat Lunak', 'degree' => 'S1'],
+    );
+    $pgpaud = StudyProgram::query()->firstOrCreate(
+        ['code' => 'PGPAUD'],
+        ['name' => 'Pendidikan Guru PAUD', 'degree' => 'S1'],
+    );
+
+    $rplSem5Course = MataKuliah::query()->create([
+        'prodi' => 'RPL',
+        'kode' => 'RPL501',
+        'nama' => 'Verifikasi Perangkat Lunak',
+        'sks' => 3,
+        'semester' => '5',
+        'kelas' => '5A',
+    ]);
+    $rplSem3Course = MataKuliah::query()->create([
+        'prodi' => 'RPL',
+        'kode' => 'RPL301',
+        'nama' => 'Basis Data',
+        'sks' => 3,
+        'semester' => '3',
+        'kelas' => '3A',
+    ]);
+    $pgpaudSem5Course = MataKuliah::query()->create([
+        'prodi' => 'PGPAUD',
+        'kode' => 'PAUD501',
+        'nama' => 'Perkembangan Anak',
+        'sks' => 2,
+        'semester' => '5',
+        'kelas' => '5A',
+    ]);
+    $pgpaudSem1Course = MataKuliah::query()->create([
+        'prodi' => 'PGPAUD',
+        'kode' => 'PAUD101',
+        'nama' => 'Landasan Pendidikan',
+        'sks' => 2,
+        'semester' => '1',
+        'kelas' => '1A',
+    ]);
+
+    $incompleteStudent = User::factory()->create([
+        'role' => 'student',
+        'study_program_id' => $rpl->id,
+        'semester' => null,
+    ]);
+
+    $this->actingAs($incompleteStudent)
+        ->postJson('/api/v1/pj/claim-token', ['token' => $rplSem5Course->pjmk_token])
+        ->assertUnprocessable()
+        ->assertJsonPath('code', 'student_academic_profile_incomplete');
+
+    $rplStudent = User::factory()->create([
+        'role' => 'student',
+        'study_program_id' => $rpl->id,
+        'semester' => 5,
+    ]);
+
+    $this->actingAs($rplStudent)
+        ->postJson('/api/v1/pj/claim-token', ['token' => $pgpaudSem5Course->pjmk_token])
+        ->assertUnprocessable()
+        ->assertJsonPath('code', 'course_prodi_mismatch');
+
+    $this->actingAs($rplStudent)
+        ->postJson('/api/v1/pj/claim-token', ['token' => $rplSem3Course->pjmk_token])
+        ->assertUnprocessable()
+        ->assertJsonPath('code', 'course_semester_mismatch');
+
+    $this->actingAs($rplStudent)
+        ->postJson('/api/v1/pj/claim-token', ['token' => $pgpaudSem1Course->pjmk_token])
+        ->assertUnprocessable()
+        ->assertJsonPath('code', 'course_prodi_and_semester_mismatch');
+
+    $this->actingAs($rplStudent)
+        ->postJson('/api/v1/pj/claim-token', ['token' => $rplSem5Course->pjmk_token])
+        ->assertCreated()
+        ->assertJsonPath('data.status', 'approved');
+
+    // Allow changing back when student has no approved assignment vs locked when approved
+    expect($pgpaud->id)->not->toBe($rpl->id);
+});
+
+it('allows editing prodi and semester before claiming PJ and locks both once an approved PJ assignment exists', function (): void {
+    $rpl = StudyProgram::query()->firstOrCreate(
+        ['code' => 'RPL'],
+        ['name' => 'Rekayasa Perangkat Lunak', 'degree' => 'S1'],
+    );
+    $pgpaud = StudyProgram::query()->firstOrCreate(
+        ['code' => 'PGPAUD'],
+        ['name' => 'Pendidikan Guru PAUD', 'degree' => 'S1'],
+    );
+
+    $student = User::factory()->create([
+        'role' => 'student',
+        'study_program_id' => $rpl->id,
+        'semester' => 3,
+    ]);
+
+    $this->actingAs($student)
+        ->withHeaders(['Origin' => 'http://localhost:5173'])
+        ->patchJson('/api/v1/auth/profile', [
+            'name' => $student->name,
+            'study_program_id' => $pgpaud->id,
+            'semester' => 5,
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.study_program_id', $pgpaud->id)
+        ->assertJsonPath('data.semester', 5);
+
+    $course = MataKuliah::query()->create([
+        'prodi' => 'PGPAUD',
+        'kode' => 'PAUD502',
+        'nama' => 'Kurikulum PAUD',
+        'sks' => 2,
+        'semester' => '5',
+        'kelas' => '5B',
+    ]);
+
+    $this->actingAs($student)
+        ->postJson('/api/v1/pj/claim-token', ['token' => $course->pjmk_token])
+        ->assertCreated();
+
+    // Changing prodi or semester is rejected once PJ assignment is approved
+    $this->actingAs($student)
+        ->withHeaders(['Origin' => 'http://localhost:5173'])
+        ->patchJson('/api/v1/auth/profile', [
+            'name' => $student->name,
+            'study_program_id' => $rpl->id,
+            'semester' => 1,
+        ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['study_program_id', 'semester']);
+
+    // Submitting unchanged values or updating other profile fields succeeds
+    $this->actingAs($student)
+        ->withHeaders(['Origin' => 'http://localhost:5173'])
+        ->patchJson('/api/v1/auth/profile', [
+            'name' => $student->name,
+            'study_program_id' => $pgpaud->id,
+            'semester' => 5,
+            'phone' => '081234567899',
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.study_program_id', $pgpaud->id)
+        ->assertJsonPath('data.semester', 5)
+        ->assertJsonPath('data.phone', '081234567899');
 });
