@@ -305,17 +305,19 @@
 
 .account-settings__panel .ds-btn--primary {
   background-color: var(--color-primary);
-  color: #ffffff;
-  box-shadow: 0 6px 16px rgba(0, 56, 245, 0.22);
+  color: var(--color-ink-inverse);
+  box-shadow: 0 6px 16px
+    color-mix(in srgb, var(--color-primary) 22%, transparent);
 }
 
 .account-settings__panel .ds-btn--primary:hover:enabled {
   background-color: var(--color-primary-hover);
-  box-shadow: 0 8px 20px rgba(0, 56, 245, 0.28);
+  box-shadow: 0 8px 20px
+    color-mix(in srgb, var(--color-primary) 28%, transparent);
 }
 
 .account-settings__panel .ds-btn--outline {
-  border-color: #c7d6ff;
+  border-color: var(--color-border-strong);
   background-color: var(--color-surface);
   color: var(--color-primary);
 }

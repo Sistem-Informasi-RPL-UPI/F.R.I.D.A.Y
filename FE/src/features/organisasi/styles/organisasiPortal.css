@@ -889,8 +889,8 @@
   width: 28px;
   height: 28px;
   padding: 0;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
   background: var(--color-surface);
   color: var(--color-ink-secondary);
   cursor: pointer;
@@ -1047,12 +1047,16 @@
   color: var(--color-success);
 }
 
+.mhs-container .ds-btn.org-btn-success,
 .org-btn-success {
   background: var(--color-success);
   border-color: var(--color-success);
   color: var(--color-ink-inverse);
+  box-shadow: 0 6px 16px
+    color-mix(in srgb, var(--color-success) 20%, transparent);
 }
 
+.mhs-container .ds-btn.org-btn-success:hover:not(:disabled),
 .org-btn-success:hover {
   background: color-mix(
     in srgb,
@@ -1064,6 +1068,8 @@
     var(--color-success) 88%,
     var(--color-ink-primary)
   );
+  box-shadow: 0 8px 20px
+    color-mix(in srgb, var(--color-success) 26%, transparent);
 }
 
 /* Documents & Upload Panels */
