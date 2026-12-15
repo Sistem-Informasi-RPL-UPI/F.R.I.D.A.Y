@@ -1,5 +1,5 @@
-import { ChevronDown, Info, Search } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { ChevronDown, Info, Search, Trash2 } from 'lucide-react';
+import { useCallback, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import {
   buildFilteredCoursesCsv,
@@ -9,7 +9,12 @@ import {
   useJadwalStore,
   type MataKuliah,
 } from '../../../shared/jadwal';
-import { Alert } from '../../../shared/ui';
+import {
+  Alert,
+  BottomRightToast,
+  Button,
+  Pagination,
+} from '../../../shared/ui';
 
 function renderDosenCell(
   display: string | null | undefined,
@@ -42,14 +47,28 @@ function renderDosenCell(
   );
 }
 
+const DELETE_CONFIRM_PHRASE = 'Hapus data ini';
+const PAGE_SIZE = 10;
+
 export function DaftarMataKuliahPage() {
   const navigate = useNavigate();
-  const { rooms, readyCourses } = useJadwalStore();
+  const { rooms, courses, readyCourses, clearAllCourses } = useJadwalStore();
 
   const [semesterFilter, setSemesterFilter] = useState<string>('ALL');
   const [prodiFilter, setProdiFilter] = useState<string>('ALL');
   const [roomFilter, setRoomFilter] = useState<string>('ALL');
   const [search, setSearch] = useState<string>('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [confirmClearAllOpen, setConfirmClearAllOpen] = useState(false);
+  const [confirmClearAllText, setConfirmClearAllText] = useState('');
+  const [toastState, setToastState] = useState<{
+    title: string;
+    description: string;
+  } | null>(null);
+
+  const handleCloseToast = useCallback(() => {
+    setToastState(null);
+  }, []);
 
   // FR-L1: Filter bersifat AND (Semester, Prodi, Ruangan, Pencarian)
   const filteredCourses = useMemo(() => {
@@ -92,6 +111,14 @@ export function DaftarMataKuliahPage() {
     [filteredCourses],
   );
 
+  const totalPages = Math.max(1, Math.ceil(filteredCourses.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedCourses = useMemo(
+    () =>
+      filteredCourses.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE),
+    [filteredCourses, safePage],
+  );
+
   const prodiFileSuffix = useMemo(
     () =>
       prodiFilter === 'ALL'
@@ -130,6 +157,30 @@ export function DaftarMataKuliahPage() {
     navigate(`/admin/jadwal/matriks?${params.toString()}`);
   }
 
+  function handleOpenClearAllModal() {
+    setConfirmClearAllText('');
+    setConfirmClearAllOpen(true);
+  }
+
+  function handleCloseClearAllModal() {
+    setConfirmClearAllOpen(false);
+    setConfirmClearAllText('');
+  }
+
+  function handleConfirmClearAll() {
+    if (confirmClearAllText.trim() !== DELETE_CONFIRM_PHRASE) {
+      return;
+    }
+    const deletedCount = courses.length;
+    clearAllCourses();
+    setConfirmClearAllOpen(false);
+    setConfirmClearAllText('');
+    setToastState({
+      title: 'Data Mata Kuliah Dihapus',
+      description: `Seluruh ${deletedCount} data mata kuliah berhasil dihapus dari daftar dan peta jadwal.`,
+    });
+  }
+
   return (
     <div className="dmk-page">
       {/* Subheader & Export Actions */}
@@ -155,6 +206,15 @@ export function DaftarMataKuliahPage() {
             disabled={filteredCourses.length === 0}
           >
             Unduh CSV
+          </button>
+          <button
+            type="button"
+            className="dmk-btn dmk-btn--danger"
+            onClick={handleOpenClearAllModal}
+            disabled={courses.length === 0}
+          >
+            <Trash2 size={15} strokeWidth={2} aria-hidden="true" />
+            <span>Hapus Semua Data</span>
           </button>
         </div>
       </div>
@@ -189,7 +249,10 @@ export function DaftarMataKuliahPage() {
                 className={`dmk-prodi-tab ${
                   prodiFilter === p ? 'dmk-prodi-tab--active' : ''
                 }`}
-                onClick={() => setProdiFilter(p)}
+                onClick={() => {
+                  setProdiFilter(p);
+                  setCurrentPage(1);
+                }}
               >
                 {p === 'ALL' ? 'Semua Prodi' : p}
               </button>
@@ -207,7 +270,10 @@ export function DaftarMataKuliahPage() {
                 id="f-semester"
                 className="dmk-select"
                 value={semesterFilter}
-                onChange={(e) => setSemesterFilter(e.target.value)}
+                onChange={(e) => {
+                  setSemesterFilter(e.target.value);
+                  setCurrentPage(1);
+                }}
               >
                 <option value="ALL">Semua Semester (1–8)</option>
                 {['1', '2', '3', '4', '5', '6', '7', '8'].map((s) => (
@@ -234,7 +300,10 @@ export function DaftarMataKuliahPage() {
                 id="f-ruangan"
                 className="dmk-select"
                 value={roomFilter}
-                onChange={(e) => setRoomFilter(e.target.value)}
+                onChange={(e) => {
+                  setRoomFilter(e.target.value);
+                  setCurrentPage(1);
+                }}
               >
                 <option value="ALL">Semua Ruangan</option>
                 <option value="UNASSIGNED">Belum Dapat Ruang (Parkir)</option>
@@ -287,7 +356,10 @@ export function DaftarMataKuliahPage() {
                 className="dmk-search-input"
                 placeholder="Cari MK, kode, dosen, kelas..."
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setCurrentPage(1);
+                }}
               />
               <Search
                 size={16}
@@ -344,7 +416,7 @@ export function DaftarMataKuliahPage() {
                   </td>
                 </tr>
               ) : (
-                filteredCourses.map((mk) => (
+                paginatedCourses.map((mk) => (
                   <tr key={mk.id}>
                     <td className="dmk-table__code">{mk.kode}</td>
                     <td className="dmk-table__name">{mk.nama}</td>
@@ -410,7 +482,77 @@ export function DaftarMataKuliahPage() {
             </tbody>
           </table>
         </div>
+
+        <Pagination
+          currentPage={safePage}
+          totalItems={filteredCourses.length}
+          pageSize={PAGE_SIZE}
+          onPageChange={setCurrentPage}
+          ariaLabel="Navigasi halaman daftar mata kuliah"
+          itemLabel="mata kuliah"
+        />
       </section>
+
+      {confirmClearAllOpen && (
+        <div
+          className="ds-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="dmk-clear-all-title"
+          onClick={handleCloseClearAllModal}
+        >
+          <div className="ds-modal" onClick={(e) => e.stopPropagation()}>
+            <h5 id="dmk-clear-all-title">Konfirmasi Hapus Semua Data</h5>
+            <p>
+              Anda akan menghapus seluruh{' '}
+              <strong>{courses.length} data mata kuliah</strong> dari daftar
+              mata kuliah dan peta jadwal.
+            </p>
+            <Alert tone="warning">
+              Tindakan ini akan mengosongkan seluruh antrean mata kuliah serta
+              penempatan jadwal pada Matriks Mind Mapping. Data master dosen
+              tetap aman dan tidak ikut terhapus.
+            </Alert>
+            <div className="kd-field" style={{ marginTop: 'var(--space-3)' }}>
+              <label
+                htmlFor="dmk-confirm-clear-all-input"
+                className="kd-field__label"
+              >
+                Ketik <strong>{DELETE_CONFIRM_PHRASE}</strong> untuk konfirmasi
+              </label>
+              <input
+                id="dmk-confirm-clear-all-input"
+                type="text"
+                className="kd-input"
+                placeholder={DELETE_CONFIRM_PHRASE}
+                value={confirmClearAllText}
+                onChange={(e) => setConfirmClearAllText(e.target.value)}
+                autoComplete="off"
+              />
+            </div>
+            <div className="kd-modal-actions">
+              <Button variant="outline" onClick={handleCloseClearAllModal}>
+                Batal
+              </Button>
+              <Button
+                variant="danger"
+                onClick={handleConfirmClearAll}
+                disabled={confirmClearAllText.trim() !== DELETE_CONFIRM_PHRASE}
+              >
+                Ya, Hapus Semua Data
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <BottomRightToast
+        open={toastState !== null}
+        tone="success"
+        title={toastState?.title ?? ''}
+        description={toastState?.description}
+        onClose={handleCloseToast}
+      />
     </div>
   );
 }

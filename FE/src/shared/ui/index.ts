@@ -51,6 +51,11 @@ export {
   type BadgeVariant,
 } from './Badge';
 export {
+  BottomRightToast,
+  type BottomRightToastProps,
+  type BottomRightToastTone,
+} from './BottomRightToast';
+export {
   Breadcrumb,
   BreadcrumbItem,
   BreadcrumbLink,
