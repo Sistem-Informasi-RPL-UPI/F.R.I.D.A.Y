@@ -1,4 +1,5 @@
 import {
+  AlertCircle,
   BookOpen,
   Calendar,
   CheckCircle2,
@@ -13,7 +14,6 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { AlertCircle, Calendar, Moon, Sparkles } from 'lucide-react';
 import { useEffect, useMemo, useState, type DragEvent } from 'react';
 import { useSearchParams } from 'react-router';
 import {
@@ -1327,25 +1327,6 @@ export function JadwalMatriksPage() {
               <span>Generate Jadwal Otomatis</span>
             </button>
           </div>
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-      <header
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: '1rem',
-        }}
-      >
-        <div>
-          <Badge tone="primary">Penjadwalan • 6.5, 6.6 &amp; 6.9</Badge>
-          <h4 style={{ marginTop: '0.35rem', marginBottom: '0.25rem' }}>
-            Matriks Mind Mapping (48 Ruangan)
-          </h4>
-          <p style={{ color: 'var(--color-ink-secondary)', margin: 0 }}>
-            Drag &amp; drop ke slot kosong, swap antar kartu, parkir, undo
-            (Ctrl+Z), pemecahan di jam istirahat, dan ekspor offline.
-          </p>
         </div>
 
         {/* FR-E1..FR-E3: Bar Ekspor & Akses KBK */}
