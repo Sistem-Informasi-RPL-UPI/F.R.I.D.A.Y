@@ -25,6 +25,7 @@ import { ApiError, shouldUseBackendApi } from '../../../shared/api/client';
 import {
   BOOKABLE_BUILDINGS,
   buildAcademicBlocksForRoom,
+  findEffectiveBlockConflicts,
   getBreakTimeOverlap,
   getTodayIsoDate,
   timeToMinutes,
@@ -76,7 +77,6 @@ import {
 import {
   DAY_OPTIONS,
   deriveTimeRangeFromSlots,
-  findBlockConflicts,
   formatIsoDateToDayOfWeek,
   getNextWorkingIsoDate,
 } from '../utils/scheduleSlotHelpers';
@@ -152,15 +152,21 @@ function pickConsecutiveFreeOrders(
   blocks: readonly RoomScheduleBlock[],
   startOrder: number,
   count: number,
+  includeBreak = false,
 ): number[] {
   const startIdx = slots.findIndex((s) => s.slot_order === startOrder);
   if (startIdx < 0) return [];
   const collected: number[] = [];
   for (let i = startIdx; i < slots.length && collected.length < count; i++) {
     const slot = slots[i];
-    if (slot.is_break) continue;
+    if (slot.is_break && !includeBreak) continue;
     const occupied =
-      findBlockConflicts(slot.start_time, slot.end_time, blocks).length > 0;
+      findEffectiveBlockConflicts(
+        slot.start_time,
+        slot.end_time,
+        blocks,
+        slot.is_break,
+      ).length > 0;
     if (occupied) break;
     collected.push(slot.slot_order);
   }
@@ -187,7 +193,8 @@ function findFirstConsecutiveFreeWindow(
   const firstFree = slots.find(
     (s) =>
       !s.is_break &&
-      findBlockConflicts(s.start_time, s.end_time, blocks).length === 0,
+      findEffectiveBlockConflicts(s.start_time, s.end_time, blocks, s.is_break)
+        .length === 0,
   );
   return firstFree ? [firstFree.slot_order] : [];
 }
@@ -553,6 +560,7 @@ function PjScheduleChangeFormInner({
         blocks,
         startOrder,
         requiredSks,
+        !skipBreak,
       );
       if (snapped.length > 0) {
         return selectableSlots
@@ -569,14 +577,26 @@ function PjScheduleChangeFormInner({
     return selectableSlots
       .filter((slot) => firstWindow.includes(slot.slot_order))
       .map((slot) => slot.id);
-  }, [selectableSlots, selectedSlotOrders, initialSlotId, blocks, requiredSks]);
+  }, [
+    selectableSlots,
+    selectedSlotOrders,
+    initialSlotId,
+    blocks,
+    requiredSks,
+    skipBreak,
+  ]);
 
-  const selectedBlockCount = useMemo(
+  const selectedNonBreakCount = useMemo(
     () =>
-      selectableSlots.filter((slot) => selectedSlotIds.includes(slot.id))
-        .length,
+      selectableSlots.filter(
+        (slot) => selectedSlotIds.includes(slot.id) && !slot.is_break,
+      ).length,
     [selectableSlots, selectedSlotIds],
   );
+
+  const selectedSlotSksCount = skipBreak
+    ? selectedNonBreakCount
+    : selectedSlotIds.length;
 
   const manualDurationMinutes = useMemo(() => {
     if (
@@ -615,7 +635,7 @@ function PjScheduleChangeFormInner({
 
   const isDurationMatched =
     timeInputMode === 'slot'
-      ? selectedBlockCount === requiredSks
+      ? selectedSlotSksCount === requiredSks
       : effectiveManualMinutes === requiredMinutes;
 
   const classStudentCount = scheduleItem.student_class?.student_count ?? 0;
@@ -697,16 +717,26 @@ function PjScheduleChangeFormInner({
       );
     };
 
+    const clickedSlot = selectableSlots.find((s) => s.slot_order === slotOrder);
+    let nextSkipBreak = skipBreak;
+    if (clickedSlot?.is_break && !baseOrders.includes(slotOrder) && skipBreak) {
+      nextSkipBreak = false;
+      setValue('skip_break', false, { shouldValidate: false });
+    }
+
     let nextOrders: number[];
     if (baseOrders.includes(slotOrder)) {
       nextOrders = baseOrders.filter((order) => order !== slotOrder);
     } else {
-      const currentSelectedCount = selectableSlots.filter((s) =>
-        baseOrders.includes(s.slot_order),
+      const currentNonBreakCount = selectableSlots.filter(
+        (s) => baseOrders.includes(s.slot_order) && !s.is_break,
       ).length;
+      const currentSksCount = nextSkipBreak
+        ? currentNonBreakCount
+        : baseOrders.length;
 
       if (
-        currentSelectedCount >= requiredSks ||
+        currentSksCount >= requiredSks ||
         !isAdjacentSkippingBreak(slotOrder, baseOrders)
       ) {
         const snapped = pickConsecutiveFreeOrders(
@@ -714,6 +744,7 @@ function PjScheduleChangeFormInner({
           blocks,
           slotOrder,
           requiredSks,
+          !nextSkipBreak,
         );
         nextOrders = snapped.length > 0 ? snapped : [slotOrder];
       } else {
@@ -745,10 +776,11 @@ function PjScheduleChangeFormInner({
       return;
     }
 
-    const nextSelectedCount = nextSlots.length;
-    if (nextSelectedCount !== requiredSks) {
+    const nonBreakCount = nextSlots.filter((s) => !s.is_break).length;
+    const effectiveSlotCount = nextSkipBreak ? nonBreakCount : nextSlots.length;
+    if (effectiveSlotCount !== requiredSks) {
       setSlotError(
-        `Pilih tepat ${requiredSks} blok waktu (${requiredSks} SKS = ${requiredMinutes} menit). Saat ini terpilih ${nextSelectedCount} blok (${nextSelectedCount * MINUTES_PER_SKS} menit).`,
+        `Pilih tepat ${requiredSks} blok waktu (${requiredSks} SKS = ${requiredMinutes} menit). Saat ini terpilih ${effectiveSlotCount} blok (${effectiveSlotCount * MINUTES_PER_SKS} menit).`,
       );
       setValue('target_start_time', derived.startTime, {
         shouldValidate: false,
@@ -781,16 +813,52 @@ function PjScheduleChangeFormInner({
           { shouldValidate: true },
         );
       }
-    } else if (shouldSkip) {
-      // Remove any explicitly selected break block when choosing to skip break
-      const nonBreakIds = selectableSlots
-        .filter((s) => selectedSlotIds.includes(s.id) && !s.is_break)
-        .map((s) => s.id);
-      const nonBreakOrders = selectableSlots
-        .filter((s) => nonBreakIds.includes(s.id))
-        .map((s) => s.slot_order);
-      setSelectedSlotOrders(nonBreakOrders);
-      setValue('time_slot_ids', nonBreakIds, { shouldValidate: true });
+    } else {
+      const currentOrders =
+        selectedSlotOrders ??
+        selectableSlots
+          .filter((s) => selectedSlotIds.includes(s.id))
+          .map((s) => s.slot_order);
+      const firstOrder =
+        currentOrders.length > 0 ? Math.min(...currentOrders) : null;
+      if (firstOrder !== null) {
+        const resnapped = pickConsecutiveFreeOrders(
+          selectableSlots,
+          blocks,
+          firstOrder,
+          requiredSks,
+          !shouldSkip,
+        );
+        const nextOrders = resnapped.length > 0 ? resnapped : currentOrders;
+        const nextSlots = selectableSlots.filter((s) =>
+          nextOrders.includes(s.slot_order),
+        );
+        const nextIds = nextSlots.map((s) => s.id);
+        setSelectedSlotOrders(nextOrders);
+        setValue('time_slot_ids', nextIds, { shouldValidate: true });
+        const derived = deriveTimeRangeFromSlots(nextIds, selectableSlots, {
+          allowBreak: true,
+          allowBreakGap: true,
+        });
+        if (derived.valid) {
+          setValue('target_start_time', derived.startTime, {
+            shouldValidate: true,
+          });
+          setValue('target_end_time', derived.endTime, {
+            shouldValidate: true,
+          });
+          const count = shouldSkip
+            ? nextSlots.filter((s) => !s.is_break).length
+            : nextSlots.length;
+          if (count === requiredSks) {
+            setSlotError(null);
+          } else {
+            setSlotError(
+              `Pilih tepat ${requiredSks} blok waktu (${requiredSks} SKS = ${requiredMinutes} menit). Saat ini terpilih ${count} blok (${count * MINUTES_PER_SKS} menit).`,
+            );
+          }
+        }
+      }
     }
   }
 
@@ -870,9 +938,9 @@ function PjScheduleChangeFormInner({
         setSlotError(derived.error);
         return;
       }
-      if (selectedBlockCount !== requiredSks) {
+      if (selectedSlotSksCount !== requiredSks) {
         setSlotError(
-          `Pilih tepat ${requiredSks} blok waktu (${requiredSks} SKS = ${requiredMinutes} menit). Saat ini terpilih ${selectedBlockCount} blok (${selectedBlockCount * MINUTES_PER_SKS} menit).`,
+          `Pilih tepat ${requiredSks} blok waktu (${requiredSks} SKS = ${requiredMinutes} menit). Saat ini terpilih ${selectedSlotSksCount} blok (${selectedSlotSksCount * MINUTES_PER_SKS} menit).`,
         );
         return;
       }
@@ -1278,7 +1346,7 @@ function PjScheduleChangeFormInner({
                   </>
                 ) : timeInputMode === 'slot' ? (
                   <span>
-                    {selectedBlockCount}/{requiredSks} blok terpilih
+                    {selectedSlotSksCount}/{requiredSks} blok terpilih
                   </span>
                 ) : (
                   <span>
@@ -1306,10 +1374,11 @@ function PjScheduleChangeFormInner({
                     <div className="pj-slot-picker-grid">
                       {selectableSlots.map((slot) => {
                         const isOccupied =
-                          findBlockConflicts(
+                          findEffectiveBlockConflicts(
                             slot.start_time,
                             slot.end_time,
                             blocks,
+                            slot.is_break,
                           ).length > 0;
                         const isSelected = selectedSlotIds.includes(slot.id);
                         return (
@@ -1344,10 +1413,12 @@ function PjScheduleChangeFormInner({
                               </span>
                             </span>
                             <span className="pj-slot-chip__meta">
-                              {slot.is_break
-                                ? 'Istirahat'
-                                : isOccupied
-                                  ? 'Terisi'
+                              {isOccupied
+                                ? 'Terisi'
+                                : slot.is_break
+                                  ? skipBreak
+                                    ? 'Istirahat'
+                                    : 'Istirahat · 1 SKS'
                                   : `1 SKS · ${MINUTES_PER_SKS} mnt`}
                             </span>
                           </button>
@@ -1372,8 +1443,8 @@ function PjScheduleChangeFormInner({
                         <strong className="pj-mono">
                           {startTimeValue} – {endTimeValue}
                         </strong>{' '}
-                        ({selectedBlockCount} SKS /{' '}
-                        {selectedBlockCount * MINUTES_PER_SKS} menit)
+                        ({selectedSlotSksCount} SKS /{' '}
+                        {selectedSlotSksCount * MINUTES_PER_SKS} menit)
                       </span>
                     </div>
                   </motion.div>
@@ -1543,7 +1614,8 @@ function PjScheduleChangeFormInner({
                     </span>
                     <span className="pj-break-choice-btn__desc">
                       Kuliah berjalan terus pada {breakOverlap.breakLabel}{' '}
-                      (perlu konfirmasi sebelum pengajuan dikirim).
+                      (dihitung 1 SKS; perlu konfirmasi sebelum pengajuan
+                      dikirim).
                     </span>
                   </button>
                 </div>

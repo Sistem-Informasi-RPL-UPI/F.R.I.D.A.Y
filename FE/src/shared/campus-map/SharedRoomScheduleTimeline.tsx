@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { Badge } from '../ui';
 import {
   buildTimelineBarPosition,
-  findBlockConflicts,
+  findEffectiveBlockConflicts,
   getSlotVisualMeta,
   timeToMinutes,
   type AvailabilityTimeSlot,
@@ -207,24 +207,25 @@ export function SharedRoomScheduleTimeline({
   }
 
   for (const slot of availability.time_slots) {
-    if (slot.is_break) {
-      flushEmptyGroup();
-      flushOccupiedGroup();
-      segments.push({
-        kind: 'break',
-        id: `brk-${slot.id}`,
-        slot,
-      });
-      continue;
-    }
-
-    const overlapping = findBlockConflicts(
+    const overlapping = findEffectiveBlockConflicts(
       slot.start_time,
       slot.end_time,
       availability.blocks,
+      slot.is_break,
     );
 
     if (overlapping.length === 0) {
+      if (slot.is_break) {
+        flushEmptyGroup();
+        flushOccupiedGroup();
+        segments.push({
+          kind: 'break',
+          id: `brk-${slot.id}`,
+          slot,
+        });
+        continue;
+      }
+
       flushOccupiedGroup();
       currentEmpty.push(slot);
       continue;
@@ -572,6 +573,7 @@ export function SharedRoomScheduleTimeline({
                             className="pj-session-card__interval-chip pj-mono"
                           >
                             {s.start_time}–{s.end_time}
+                            {s.is_break ? ' (Istirahat)' : ''}
                           </span>
                         ))}
                       </div>
