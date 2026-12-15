@@ -88,7 +88,12 @@ export interface Ruangan {
   urutan: number;
   kode: string;
   label: string;
-  gedung: 'Gedung B' | 'Gedung E' | 'Smart Class & Lab' | 'KBK Malam Online';
+  gedung:
+    | 'Gedung B'
+    | 'Gedung E'
+    | 'Smart Class & Lab'
+    | 'Ruang Peminjaman'
+    | 'KBK Malam Online';
 }
 
 export interface JadwalSegmen {
@@ -191,6 +196,23 @@ export interface TemporaryScheduleOverlay {
   reason: string | null;
 }
 
+export interface RoomLoanOverlay {
+  id: string;
+  loanId: number;
+  day: DayName;
+  room: number;
+  roomKode: string;
+  pos: number;
+  len: number;
+  includeBreak?: boolean;
+  bookingDate: string;
+  eventName: string;
+  organizationName: string;
+  picName: string;
+  status: string;
+  timeDisplay: string;
+}
+
 export interface TimeSlotRow {
   pos: number | null;
   isBreak: boolean;
@@ -253,8 +275,8 @@ export const MORNING_MAX_POS = 6;
 export const TOTAL_POS = 12;
 export const FRIDAY_TOTAL_POS = 11;
 
-export const KBK_ROOM_MIN = 38;
-export const KBK_ROOM_MAX = 42;
+export const KBK_ROOM_MIN = 49;
+export const KBK_ROOM_MAX = 53;
 export const KBK_START_TIME = '19:00';
 export const KBK_POS_START = 13;
 export const KBK_POS_COUNT = 3;
@@ -262,36 +284,36 @@ export const KBK_POS_END = KBK_POS_START + KBK_POS_COUNT - 1;
 
 export const KBK_ONLINE_ROOMS: readonly Ruangan[] = [
   {
-    id: 38,
-    urutan: 38,
+    id: 49,
+    urutan: 49,
     kode: 'KBK-OL-1',
     label: 'KBK Online 1',
     gedung: 'KBK Malam Online',
   },
   {
-    id: 39,
-    urutan: 39,
+    id: 50,
+    urutan: 50,
     kode: 'KBK-OL-2',
     label: 'KBK Online 2',
     gedung: 'KBK Malam Online',
   },
   {
-    id: 40,
-    urutan: 40,
+    id: 51,
+    urutan: 51,
     kode: 'KBK-OL-3',
     label: 'KBK Online 3',
     gedung: 'KBK Malam Online',
   },
   {
-    id: 41,
-    urutan: 41,
+    id: 52,
+    urutan: 52,
     kode: 'KBK-OL-4',
     label: 'KBK Online 4',
     gedung: 'KBK Malam Online',
   },
   {
-    id: 42,
-    urutan: 42,
+    id: 53,
+    urutan: 53,
     kode: 'KBK-OL-5',
     label: 'KBK Online 5',
     gedung: 'KBK Malam Online',
@@ -572,6 +594,84 @@ export const DEFAULT_RUANGAN: readonly Ruangan[] = [
     kode: 'A3.010',
     label: 'LAB. AUDIO',
     gedung: 'Smart Class & Lab',
+  },
+  // Ruang Peminjaman Mahasiswa/Organisasi (38–48; tidak diisi otomatis oleh Generate Jadwal)
+  {
+    id: 38,
+    urutan: 38,
+    kode: 'Lobby B',
+    label: 'Lobby Gedung B',
+    gedung: 'Ruang Peminjaman',
+  },
+  {
+    id: 39,
+    urutan: 39,
+    kode: 'B.02.005',
+    label: 'Ruang Laboratorium (Lab RPL)',
+    gedung: 'Ruang Peminjaman',
+  },
+  {
+    id: 40,
+    urutan: 40,
+    kode: 'B.03.000',
+    label: 'Ruang Laboratorium (Lab TEKKOM)',
+    gedung: 'Ruang Peminjaman',
+  },
+  {
+    id: 41,
+    urutan: 41,
+    kode: 'B.03.005',
+    label: 'Ruang Media Digital (Audio Visual)',
+    gedung: 'Ruang Peminjaman',
+  },
+  {
+    id: 42,
+    urutan: 42,
+    kode: 'B.04.000',
+    label: 'Ruang Perkuliahan',
+    gedung: 'Ruang Peminjaman',
+  },
+  {
+    id: 43,
+    urutan: 43,
+    kode: 'B.04.005',
+    label: 'Ruang Perkuliahan',
+    gedung: 'Ruang Peminjaman',
+  },
+  {
+    id: 44,
+    urutan: 44,
+    kode: 'CBR 1.420.10.01.079',
+    label: 'Ruang Perkuliahan 1-1.4',
+    gedung: 'Ruang Peminjaman',
+  },
+  {
+    id: 45,
+    urutan: 45,
+    kode: '20.4E.01.000',
+    label: 'Ruang Aula Pertemuan',
+    gedung: 'Ruang Peminjaman',
+  },
+  {
+    id: 46,
+    urutan: 46,
+    kode: '20.4E.01.003',
+    label: 'Ruang Lab TEKKOM',
+    gedung: 'Ruang Peminjaman',
+  },
+  {
+    id: 47,
+    urutan: 47,
+    kode: '20.4E.02.002',
+    label: 'Ruang Teknologi Informasi & Komunikasi',
+    gedung: 'Ruang Peminjaman',
+  },
+  {
+    id: 48,
+    urutan: 48,
+    kode: '20.4E.02.006',
+    label: 'Ruang Lab Komputer RPL',
+    gedung: 'Ruang Peminjaman',
   },
 ] as const;
 

@@ -6,6 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Modules\Academic\Models\TimeSlot;
 use App\Modules\Dosen\Models\Dosen;
 use App\Modules\Dosen\Models\KetersediaanDosen;
+use App\Modules\Facilities\Models\Room;
+use App\Modules\Loans\Enums\RoomLoanStatus;
+use App\Modules\Loans\Models\RoomLoan;
 use App\Modules\MataKuliah\Models\JadwalSegmen;
 use App\Modules\MataKuliah\Models\MataKuliah;
 use App\Modules\MataKuliah\Services\CourseNormalizer;
@@ -18,6 +21,7 @@ use App\Modules\ScheduleChanges\Models\ScheduleChange;
 use App\Modules\Scheduling\Models\ScheduleEntry;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class PenjadwalanController extends Controller
@@ -571,6 +575,7 @@ class PenjadwalanController extends Controller
         }
 
         $temporaryChanges = $this->buildTemporaryChangeOverlays($rooms, $settings);
+        $roomLoans = $this->buildRoomLoanOverlays($rooms, $settings);
 
         return [
             'rooms' => $rooms->all(),
@@ -580,6 +585,7 @@ class PenjadwalanController extends Controller
             'parked_courses' => $parkedCourses->all(),
             'matrix_cells' => $matrixCells,
             'temporaryChanges' => $temporaryChanges,
+            'roomLoans' => $roomLoans,
             'last_audit' => $settings->last_audit,
         ];
     }
@@ -850,66 +856,17 @@ class PenjadwalanController extends Controller
                 continue;
             }
 
-            $targetRoomModel = $change->targetRoom;
-            if ($targetRoomModel === null) {
-                continue;
-            }
-
-            $matchedRuangan = null;
-            foreach ([$targetRoomModel->short_code, $targetRoomModel->code] as $rawCode) {
-                if (! is_string($rawCode)) {
-                    continue;
-                }
-                $upper = mb_strtoupper(trim($rawCode));
-                if ($upper === '') {
-                    continue;
-                }
-                $candidates = [$upper];
-                if (preg_match('/^([A-Z])\.0?(\d+)\.(\d+)$/', $upper, $m) === 1) {
-                    $candidates[] = "{$m[1]}{$m[2]}.{$m[3]}";
-                } elseif (preg_match('/^20\.4([A-Z])\.0?(\d+)\.(\d+)$/', $upper, $m) === 1) {
-                    $candidates[] = "{$m[1]}{$m[2]}.{$m[3]}";
-                }
-                foreach ($candidates as $cand) {
-                    if ($roomsByCode->has($cand)) {
-                        $matchedRuangan = $roomsByCode->get($cand);
-                        break 2;
-                    }
-                }
-            }
-
+            $matchedRuangan = $this->matchRoomToRuangan($change->targetRoom, $roomsByCode);
             if ($matchedRuangan === null) {
                 continue;
             }
 
             $startShort = substr((string) $change->target_start_time, 0, 5);
             $endShort = substr((string) $change->target_end_time, 0, 5);
-            $startMin = TimeSlotCalculator::timeToMinutes($startShort);
-            $endMin = TimeSlotCalculator::timeToMinutes($endShort);
-
-            $daySlots = TimeSlotCalculator::buildDaySlots($dayName, $settings);
-            $overlapping = array_values(array_filter(
-                $daySlots,
-                fn (array $slot): bool => TimeSlotCalculator::timeToMinutes((string) $slot['startTime']) < $endMin
-                    && TimeSlotCalculator::timeToMinutes((string) $slot['endTime']) > $startMin,
-            ));
-            $nonBreak = array_values(array_filter(
-                $overlapping,
-                fn (array $slot): bool => ! $slot['isBreak'] && $slot['pos'] !== null,
-            ));
-            $breakSlots = array_values(array_filter(
-                $overlapping,
-                fn (array $slot): bool => (bool) $slot['isBreak'],
-            ));
-
-            if ($nonBreak === [] && $overlapping === []) {
+            $mapped = $this->mapTimeRangeToSlots($dayName, $startShort, $endShort, $settings);
+            if ($mapped === null) {
                 continue;
             }
-
-            $firstSlot = $overlapping[0] ?? $nonBreak[0];
-            $pos = ! empty($firstSlot['isBreak']) ? 0 : (int) ($nonBreak[0]['pos'] ?? 1);
-            $includeBreak = count($breakSlots) > 0;
-            $len = $includeBreak ? max(1, count($overlapping)) : max(1, count($nonBreak));
 
             $req = $change->scheduleRequirement;
             $notes = $req?->notes;
@@ -930,9 +887,9 @@ class PenjadwalanController extends Controller
                 'id' => $change->id,
                 'day' => $dayName,
                 'room' => $matchedRuangan->id,
-                'pos' => $pos,
-                'len' => $len,
-                'includeBreak' => $includeBreak,
+                'pos' => $mapped['pos'],
+                'len' => $mapped['len'],
+                'includeBreak' => $mapped['includeBreak'],
                 'targetDate' => $change->target_date?->toDateString() ?? '',
                 'courseCode' => $courseCode,
                 'courseName' => $courseName,
@@ -948,5 +905,161 @@ class PenjadwalanController extends Controller
         }
 
         return $overlays;
+    }
+
+    /**
+     * Build active organization/student room-loan overlays for Peta Jadwal Admin.
+     *
+     * @param  Collection<int, Ruangan>  $rooms
+     * @return list<array<string, mixed>>
+     */
+    private function buildRoomLoanOverlays(Collection $rooms, PengaturanWaktu $settings): array
+    {
+        $today = now()->toDateString();
+        $loans = RoomLoan::query()
+            ->with(['room', 'extraDates', 'user:id,name'])
+            ->whereNotNull('room_id')
+            ->whereIn('status', RoomLoanStatus::blockingValues())
+            ->orderBy('booking_date')
+            ->orderBy('start_time')
+            ->get();
+
+        if ($loans->isEmpty()) {
+            return [];
+        }
+
+        $roomsByCode = $rooms->keyBy(fn (Ruangan $r): string => mb_strtoupper(trim((string) $r->kode)));
+        $overlays = [];
+
+        foreach ($loans as $loan) {
+            $matchedRuangan = $this->matchRoomToRuangan($loan->room, $roomsByCode);
+            if ($matchedRuangan === null) {
+                continue;
+            }
+
+            $startShort = substr((string) $loan->start_time, 0, 5);
+            $endShort = substr((string) $loan->end_time, 0, 5);
+            if ($startShort === '' || $endShort === '') {
+                continue;
+            }
+
+            $dates = collect([$loan->booking_date])
+                ->merge($loan->extraDates->pluck('booking_date'))
+                ->filter()
+                ->unique(fn ($d): string => $d->toDateString())
+                ->values();
+
+            foreach ($dates as $dateObj) {
+                $dateStr = $dateObj->toDateString();
+                if ($dateStr < $today) {
+                    continue;
+                }
+
+                $dayName = TimeSlotCalculator::DAY_MAP[$dateObj->dayOfWeekIso] ?? null;
+                if ($dayName === null || ! in_array($dayName, TimeSlotCalculator::DAYS, true)) {
+                    continue;
+                }
+
+                $mapped = $this->mapTimeRangeToSlots($dayName, $startShort, $endShort, $settings);
+                if ($mapped === null) {
+                    continue;
+                }
+
+                $overlays[] = [
+                    'id' => "loan-{$loan->id}-{$dateStr}",
+                    'loanId' => (int) $loan->id,
+                    'day' => $dayName,
+                    'room' => $matchedRuangan->id,
+                    'roomKode' => $matchedRuangan->kode,
+                    'pos' => $mapped['pos'],
+                    'len' => $mapped['len'],
+                    'includeBreak' => $mapped['includeBreak'],
+                    'bookingDate' => $dateStr,
+                    'eventName' => (string) $loan->event_name,
+                    'organizationName' => (string) ($loan->organization_name ?: ($loan->user?->name ?? 'Organisasi')),
+                    'picName' => (string) ($loan->pic_name ?: ($loan->user?->name ?? '-')),
+                    'status' => (string) $loan->status,
+                    'timeDisplay' => "{$startShort} - {$endShort}",
+                ];
+            }
+        }
+
+        return $overlays;
+    }
+
+    /**
+     * @param  Collection<string, Ruangan>  $roomsByCode
+     */
+    private function matchRoomToRuangan(?Room $room, Collection $roomsByCode): ?Ruangan
+    {
+        if ($room === null) {
+            return null;
+        }
+
+        foreach ([$room->short_code, $room->code] as $rawCode) {
+            if (! is_string($rawCode)) {
+                continue;
+            }
+            $upper = mb_strtoupper(trim($rawCode));
+            if ($upper === '') {
+                continue;
+            }
+            $candidates = [$upper];
+            if (preg_match('/^([A-Z])\.0?(\d+)\.(\d+)$/', $upper, $m) === 1) {
+                $candidates[] = "{$m[1]}{$m[2]}.{$m[3]}";
+            } elseif (preg_match('/^20\.4([A-Z])\.0?(\d+)\.(\d+)$/', $upper, $m) === 1) {
+                $candidates[] = "{$m[1]}{$m[2]}.{$m[3]}";
+            }
+            foreach ($candidates as $cand) {
+                if ($roomsByCode->has($cand)) {
+                    return $roomsByCode->get($cand);
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @return array{pos: int, len: int, includeBreak: bool}|null
+     */
+    private function mapTimeRangeToSlots(
+        string $dayName,
+        string $startShort,
+        string $endShort,
+        PengaturanWaktu $settings,
+    ): ?array {
+        $startMin = TimeSlotCalculator::timeToMinutes($startShort);
+        $endMin = TimeSlotCalculator::timeToMinutes($endShort);
+
+        $daySlots = TimeSlotCalculator::buildDaySlots($dayName, $settings);
+        $overlapping = array_values(array_filter(
+            $daySlots,
+            fn (array $slot): bool => TimeSlotCalculator::timeToMinutes((string) $slot['startTime']) < $endMin
+                && TimeSlotCalculator::timeToMinutes((string) $slot['endTime']) > $startMin,
+        ));
+        $nonBreak = array_values(array_filter(
+            $overlapping,
+            fn (array $slot): bool => ! $slot['isBreak'] && $slot['pos'] !== null,
+        ));
+        $breakSlots = array_values(array_filter(
+            $overlapping,
+            fn (array $slot): bool => (bool) $slot['isBreak'],
+        ));
+
+        if ($nonBreak === [] && $overlapping === []) {
+            return null;
+        }
+
+        $firstSlot = $overlapping[0] ?? $nonBreak[0];
+        $pos = ! empty($firstSlot['isBreak']) ? 0 : (int) ($nonBreak[0]['pos'] ?? 1);
+        $includeBreak = count($breakSlots) > 0;
+        $len = $includeBreak ? max(1, count($overlapping)) : max(1, count($nonBreak));
+
+        return [
+            'pos' => $pos,
+            'len' => $len,
+            'includeBreak' => $includeBreak,
+        ];
     }
 }

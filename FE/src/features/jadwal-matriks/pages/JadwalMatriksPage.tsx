@@ -29,6 +29,7 @@ import {
   type DayName,
   type JadwalSegmen,
   type MataKuliah,
+  type RoomLoanOverlay,
   type TemporaryScheduleOverlay,
 } from '../../../shared/jadwal';
 import {
@@ -40,7 +41,16 @@ import {
   Input,
 } from '../../../shared/ui';
 
-type BuildingFilter = 'ALL' | 'Gedung B' | 'Gedung E' | 'Smart Class & Lab';
+type BuildingFilter =
+  | 'ALL'
+  | 'Gedung B'
+  | 'Gedung E'
+  | 'Smart Class & Lab'
+  | 'Ruang Peminjaman';
+
+type MatrixOverlayItem =
+  | { kind: 'temp'; data: TemporaryScheduleOverlay }
+  | { kind: 'loan'; data: RoomLoanOverlay };
 
 interface PendingSplitConfirmation {
   course: MataKuliah;
@@ -61,6 +71,7 @@ export function JadwalMatriksPage() {
     readyCourses,
     parkedCourses,
     temporaryChanges,
+    roomLoans,
     pengaturanWaktu,
     strictConflictValidation,
     dedicatedLabRouting,
@@ -96,7 +107,8 @@ export function JadwalMatriksPage() {
     if (
       param === 'Gedung B' ||
       param === 'Gedung E' ||
-      param === 'Smart Class & Lab'
+      param === 'Smart Class & Lab' ||
+      param === 'Ruang Peminjaman'
     ) {
       return param;
     }
@@ -283,29 +295,40 @@ export function JadwalMatriksPage() {
     const map = new Map<
       string,
       {
-        startItems: TemporaryScheduleOverlay[];
+        startItems: MatrixOverlayItem[];
         maxSpanLen: number;
         coveredByStart: boolean;
       }
     >();
-    for (const tc of temporaryChanges) {
+    const allOverlays: MatrixOverlayItem[] = [
+      ...temporaryChanges.map((tc): MatrixOverlayItem => ({
+        kind: 'temp',
+        data: tc,
+      })),
+      ...roomLoans.map((loan): MatrixOverlayItem => ({
+        kind: 'loan',
+        data: loan,
+      })),
+    ];
+    for (const item of allOverlays) {
+      const { day, room, pos, len, includeBreak } = item.data;
       const span = getSegmentVisualSpan(
-        tc.day,
-        tc.pos,
-        tc.len,
-        Boolean(tc.includeBreak),
+        day,
+        pos,
+        len,
+        Boolean(includeBreak),
         pengaturanWaktu,
       );
       span.occupiedSlots.forEach((slotRow, idx) => {
         const posKey = slotRow.isBreak ? 'BREAK' : String(slotRow.pos);
-        const key = `${tc.day}|${tc.room}|${posKey}`;
+        const key = `${day}|${room}|${posKey}`;
         const existing = map.get(key) ?? {
           startItems: [],
           maxSpanLen: 1,
           coveredByStart: false,
         };
         if (idx === 0) {
-          existing.startItems.push(tc);
+          existing.startItems.push(item);
           existing.maxSpanLen = Math.max(
             existing.maxSpanLen,
             span.occupiedSlots.length,
@@ -317,7 +340,7 @@ export function JadwalMatriksPage() {
       });
     }
     return map;
-  }, [pengaturanWaktu, temporaryChanges]);
+  }, [pengaturanWaktu, roomLoans, temporaryChanges]);
 
   function handleDragStart(e: DragEvent, courseId: number) {
     setDraggedCourseId(courseId);
@@ -678,26 +701,52 @@ export function JadwalMatriksPage() {
     );
   }
 
-  function renderTempMoveCards(items: TemporaryScheduleOverlay[]) {
-    return items.map((item) => (
-      <div
-        key={`temp-${item.id}`}
-        className="ds-course-card ds-temp-move-card"
-        title={`Pindah Sementara (${item.targetDate}) • ${item.courseCode} ${item.courseName} • PJ: ${item.requesterName}`}
-      >
-        <div className="ds-temp-move-card__badge">
-          Pindah Sementara • {item.targetDate}
+  function renderTempMoveCards(items: MatrixOverlayItem[]) {
+    return items.map((entry) => {
+      if (entry.kind === 'loan') {
+        const loan = entry.data;
+        return (
+          <div
+            key={`loan-${loan.id}`}
+            className="ds-course-card ds-temp-move-card"
+            data-testid={`room-loan-card-${loan.loanId}`}
+            title={`Peminjaman Ruangan (${loan.bookingDate} • ${loan.timeDisplay}) • ${loan.eventName} • ${loan.organizationName}`}
+          >
+            <div className="ds-temp-move-card__badge">
+              Pinjam Ruang • {loan.bookingDate}
+            </div>
+            <div className="ds-course-card__header">
+              {loan.organizationName} • {loan.timeDisplay}
+            </div>
+            <div className="ds-course-card__title">{loan.eventName}</div>
+            <div className="ds-course-card__lecturer">
+              PIC: {loan.picName}
+            </div>
+          </div>
+        );
+      }
+
+      const item = entry.data;
+      return (
+        <div
+          key={`temp-${item.id}`}
+          className="ds-course-card ds-temp-move-card"
+          title={`Pindah Sementara (${item.targetDate}) • ${item.courseCode} ${item.courseName} • PJ: ${item.requesterName}`}
+        >
+          <div className="ds-temp-move-card__badge">
+            Pindah Sementara • {item.targetDate}
+          </div>
+          <div className="ds-course-card__header">
+            {item.courseCode} • {formatSemesterKelas(item.semester, item.kelas)}{' '}
+            ({item.len} SKS)
+          </div>
+          <div className="ds-course-card__title">{item.courseName}</div>
+          <div className="ds-course-card__lecturer">
+            {item.lecturerName} • PJ: {item.requesterName}
+          </div>
         </div>
-        <div className="ds-course-card__header">
-          {item.courseCode} • {formatSemesterKelas(item.semester, item.kelas)} (
-          {item.len} SKS)
-        </div>
-        <div className="ds-course-card__title">{item.courseName}</div>
-        <div className="ds-course-card__lecturer">
-          {item.lecturerName} • PJ: {item.requesterName}
-        </div>
-      </div>
-    ));
+      );
+    });
   }
 
   function handleDropToPark(e: DragEvent) {
@@ -1024,7 +1073,7 @@ export function JadwalMatriksPage() {
         <div>
           <Badge tone="primary">Penjadwalan • 6.5, 6.6 &amp; 6.9</Badge>
           <h4 style={{ marginTop: '0.35rem', marginBottom: '0.25rem' }}>
-            Matriks Mind Mapping (37 Ruangan)
+            Matriks Mind Mapping (48 Ruangan)
           </h4>
           <p style={{ color: 'var(--color-ink-secondary)', margin: 0 }}>
             Drag &amp; drop ke slot kosong, swap antar kartu, parkir, undo
@@ -1283,10 +1332,11 @@ export function JadwalMatriksPage() {
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
             {(
               [
-                ['ALL', 'Semua 37'],
+                ['ALL', 'Semua 48'],
                 ['Gedung B', 'Gedung B (1–18)'],
                 ['Gedung E', 'Gedung E (19–22)'],
                 ['Smart Class & Lab', 'Smart Class & Lab (23–37)'],
+                ['Ruang Peminjaman', 'Ruang Peminjaman (38–48)'],
               ] as const
             ).map(([val, label]) => (
               <Button
@@ -1730,7 +1780,7 @@ export function JadwalMatriksPage() {
               </tr>
               <tr className="ds-matrix-sticky-top-3">
                 {KBK_ONLINE_ROOMS.map((r) => (
-                  <th key={`kbk-u-${r.id}`}>Online #{r.urutan - 37}</th>
+                  <th key={`kbk-u-${r.id}`}>Online #{r.urutan - 48}</th>
                 ))}
               </tr>
             </thead>
@@ -2201,7 +2251,7 @@ export function JadwalMatriksPage() {
                 </div>
                 {placementHints.length === 0 ? (
                   <div style={{ fontSize: '0.78rem', color: '#475569' }}>
-                    Tidak ditemukan slot bebas bentrok di seluruh 37 ruangan
+                    Tidak ditemukan slot bebas bentrok di seluruh 48 ruangan
                     (Senin–Jumat). Kemungkinan jadwal dosen dan kelas mahasiswa
                     tidak memiliki irisan waktu kosong sebesar{' '}
                     {detailCourse.sks} Pos berurutan — coba pecah di jam
@@ -2385,7 +2435,7 @@ export function JadwalMatriksPage() {
                 </FormField>
               </div>
               <div className="ds-col-4">
-                <FormField id="q-room" label="Ruangan (1–37) / KBK Online">
+                <FormField id="q-room" label="Ruangan (1–48) / KBK Online">
                   <select
                     id="q-room"
                     className="ds-select"
@@ -2406,7 +2456,7 @@ export function JadwalMatriksPage() {
                       }
                     }}
                   >
-                    <optgroup label="Ruang Fisik (1–37)">
+                    <optgroup label="Ruang Fisik (1–48)">
                       {rooms.map((r) => (
                         <option key={r.id} value={r.id}>
                           #{r.urutan} {r.kode} ({r.label})

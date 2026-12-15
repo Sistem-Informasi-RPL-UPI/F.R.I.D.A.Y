@@ -129,7 +129,7 @@ export function AdminLayout({
       stepNumber: 4,
       to: '/admin/jadwal/matriks',
       label: 'Matriks Mind Mapping',
-      shortDesc: '37 Ruangan • Drag & Drop',
+      shortDesc: '48 Ruangan • Drag & Drop',
       Icon: Grid3x3,
       badgeCount: parkedCourses.length > 0 ? parkedCourses.length : undefined,
     },
@@ -612,7 +612,7 @@ export function AdminLayout({
                       }
                     >
                       <Building2 size={15} strokeWidth={2} aria-hidden="true" />{' '}
-                      Referensi 37 Ruangan
+                      Referensi 48 Ruangan
                     </Button>
                   </Link>
                 </div>
