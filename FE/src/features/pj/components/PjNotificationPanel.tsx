@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bell, CheckCheck, CheckCircle2 } from 'lucide-react';
+import { Bell, CheckCheck, CheckCircle2, Clock } from 'lucide-react';
 import { useMemo } from 'react';
 import { toast } from 'sonner';
 import { Badge, Button, Card } from '../../../shared/ui';
@@ -17,8 +17,43 @@ interface PjNotificationPanelProps {
   filterTypes?: readonly string[];
 }
 
+function resolveNotificationSubtitle(item: AppNotificationItem): string | null {
+  const rawMessage =
+    typeof item.data?.message === 'string' ? item.data.message.trim() : '';
+  if (rawMessage && rawMessage !== '-') {
+    return rawMessage;
+  }
+
+  const courseName =
+    typeof item.data?.course_name === 'string'
+      ? item.data.course_name.trim()
+      : '';
+  const roomCode =
+    typeof item.data?.target_room_code === 'string'
+      ? item.data.target_room_code.trim()
+      : '';
+  const startTime =
+    typeof item.data?.target_start_time === 'string'
+      ? item.data.target_start_time.trim()
+      : '';
+  const endTime =
+    typeof item.data?.target_end_time === 'string'
+      ? item.data.target_end_time.trim()
+      : '';
+
+  const parts: string[] = [];
+  if (courseName) parts.push(courseName);
+  if (roomCode && startTime && endTime) {
+    parts.push(`Ruang ${roomCode}, ${startTime}–${endTime} WIB`);
+  } else if (roomCode) {
+    parts.push(`Ruang ${roomCode}`);
+  }
+
+  return parts.length > 0 ? parts.join(' • ') : null;
+}
+
 export function PjNotificationPanel({
-  title = 'Notifikasi Perubahan Jadwal',
+  title = 'Notifikasi Sistem & Jadwal',
   filterTypes,
 }: PjNotificationPanelProps) {
   const queryClient = useQueryClient();
@@ -70,16 +105,7 @@ export function PjNotificationPanel({
 
   return (
     <Card>
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: 'var(--space-3)',
-          flexWrap: 'wrap',
-          marginBottom: 'var(--space-4)',
-        }}
-      >
+      <div className="pj-notif-header">
         <div className="pj-timeline-head__title-group">
           <span className="pj-timeline-head__icon" aria-hidden="true">
             <Bell size={16} />
@@ -103,58 +129,32 @@ export function PjNotificationPanel({
       </div>
 
       {notificationsQuery.isLoading ? (
-        <p style={{ margin: 0, color: 'var(--color-ink-muted)' }}>
-          Memuat notifikasi...
-        </p>
+        <p className="pj-notif-empty">Memuat notifikasi...</p>
       ) : notifications.length === 0 ? (
-        <p style={{ margin: 0, color: 'var(--color-ink-muted)' }}>
-          Belum ada notifikasi baru.
-        </p>
+        <p className="pj-notif-empty">Belum ada notifikasi baru.</p>
       ) : (
         <div className="pj-notif-list">
           {notifications.slice(0, 6).map((item: AppNotificationItem) => {
             const isUnread = item.read_at === null;
+            const subtitle = resolveNotificationSubtitle(item);
             return (
               <div
                 key={item.id}
                 className={`pj-notif-item ${isUnread ? 'pj-notif-item--unread' : ''}`}
               >
-                <div
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '4px',
-                  }}
-                >
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 'var(--space-2)',
-                      flexWrap: 'wrap',
-                    }}
-                  >
-                    <strong style={{ color: 'var(--color-ink-primary)' }}>
+                <div className="pj-notif-item__body">
+                  <div className="pj-notif-item__title-row">
+                    <strong className="pj-notif-item__title">
                       {item.data?.title ?? 'Pembaruan Jadwal'}
                     </strong>
                     {isUnread && <Badge tone="primary">Baru</Badge>}
                   </div>
-                  <p
-                    style={{
-                      margin: 0,
-                      fontSize: 'var(--text-body-sm-size)',
-                      color: 'var(--color-ink-secondary)',
-                    }}
-                  >
-                    {item.data?.message ?? '-'}
-                  </p>
-                  <span
-                    style={{
-                      fontSize: '0.75rem',
-                      color: 'var(--color-ink-muted)',
-                    }}
-                  >
-                    {formatIsoDateTimeId(item.created_at)}
+                  {subtitle && (
+                    <p className="pj-notif-item__msg">{subtitle}</p>
+                  )}
+                  <span className="pj-notif-item__time">
+                    <Clock size={12} aria-hidden="true" />
+                    <span>{formatIsoDateTimeId(item.created_at)}</span>
                   </span>
                 </div>
 

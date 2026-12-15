@@ -18,7 +18,7 @@ import {
   deriveTimeRangeFromSlots,
   findBlockConflicts,
   formatIsoDateId,
-  getDayNameFromDate,
+  getIndonesianDayNameFromDate,
   getTodayIsoDate,
   type AvailabilityTimeSlot,
   type BookableRoom,
@@ -394,7 +394,13 @@ function OrganizationBookingModalContent({
         <div>
           <span className="pj-meta-item__label">Tanggal Kegiatan</span>
           <div className="pj-meta-item__value">
-            {getDayNameFromDate(watchedDate)}, {formatIsoDateId(watchedDate)}
+            {(() => {
+              const dayLabel = getIndonesianDayNameFromDate(watchedDate);
+              const formattedDate = formatIsoDateId(watchedDate);
+              return dayLabel
+                ? `${dayLabel}, ${formattedDate}`
+                : formattedDate;
+            })()}
           </div>
         </div>
       </div>

@@ -396,12 +396,13 @@ class OrganizationRoomLoanService
                 );
             }
 
-            foreach ($files as $file) {
+            foreach ($files as $index => $file) {
                 $this->documentService->storeDocument(
                     loan: $locked,
                     file: $file,
                     type: RoomLoanDocumentType::FinalArchive,
                     uploader: $organization,
+                    replaceCurrent: $index === 0,
                 );
             }
 

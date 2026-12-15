@@ -49,6 +49,7 @@ import {
   type LecturerAuditMetric,
   type MataKuliah,
   type PengaturanWaktu,
+  type RoomLoanOverlay,
   type Ruangan,
   type TemporaryScheduleOverlay,
   type UploadedFileChip,
@@ -114,6 +115,7 @@ interface BackendJadwalStateResponse {
     courses?: Array<Partial<MataKuliah> & { pjmkToken?: string }>;
     pengaturanWaktu?: PengaturanWaktu;
     temporaryChanges?: TemporaryScheduleOverlay[];
+    roomLoans?: RoomLoanOverlay[];
   };
 }
 
@@ -126,6 +128,7 @@ export interface JadwalStoreContextValue {
   scheduledCourses: MataKuliah[];
   parkedCourses: MataKuliah[];
   temporaryChanges: TemporaryScheduleOverlay[];
+  roomLoans: RoomLoanOverlay[];
   pengaturanWaktu: PengaturanWaktu;
   lastAudit: AuditReport | null;
   uploadedFiles: UploadedFileChip[];
@@ -640,7 +643,7 @@ function evaluatePlacementAgainstList(
     if (seg.room < 1 || seg.room > KBK_ROOM_MAX) {
       return {
         valid: false,
-        reason: `Nomor ruangan ${seg.room} tidak valid (harus 1–37 atau KBK Online 38–42).`,
+        reason: `Nomor ruangan ${seg.room} tidak valid (harus 1–48 atau KBK Online 49–53).`,
       };
     }
     if (segIsKbkRoom) {
@@ -1007,6 +1010,7 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
   const [temporaryChanges, setTemporaryChanges] = useState<
     TemporaryScheduleOverlay[]
   >([]);
+  const [roomLoans, setRoomLoans] = useState<RoomLoanOverlay[]>([]);
   const [uploadedFiles, setUploadedFiles] = useState<UploadedFileChip[]>([]);
   const [strictConflictValidation, setStrictConflictValidation] =
     useState<boolean>(true);
@@ -1092,6 +1096,9 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
 
       if (Array.isArray(res.data?.temporaryChanges)) {
         setTemporaryChanges(res.data.temporaryChanges);
+      }
+      if (Array.isArray(res.data?.roomLoans)) {
+        setRoomLoans(res.data.roomLoans);
       }
     } catch {
       // Ignore network/auth errors when backend jadwal state is unavailable
@@ -3226,6 +3233,7 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
     scheduledCourses,
     parkedCourses,
     temporaryChanges,
+    roomLoans,
     pengaturanWaktu,
     lastAudit,
     uploadedFiles,

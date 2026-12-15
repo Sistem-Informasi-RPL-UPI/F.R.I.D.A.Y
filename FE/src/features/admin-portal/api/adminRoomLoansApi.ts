@@ -5,7 +5,7 @@ import {
 } from '../../../shared/api/client';
 import {
   formatIsoDateToDayOfWeek,
-  getDayNameFromDate,
+  getIndonesianDayNameFromDate,
 } from '../../../shared/campus-map';
 import {
   getDemoRoomLoansStore,
@@ -66,7 +66,7 @@ function buildAdminDemoSeedLoans(): RoomLoanItem[] {
         'Pelatihan kaderisasi pengurus himpunan dengan dokumen final lengkap bertanda tangan basah dan cap Akademik.',
       booking_date: datePendingArchive,
       day_of_week: formatIsoDateToDayOfWeek(datePendingArchive),
-      day_name: getDayNameFromDate(datePendingArchive),
+      day_name: getIndonesianDayNameFromDate(datePendingArchive),
       start_time: '13:00',
       end_time: '16:30',
       time_input_mode: 'manual',

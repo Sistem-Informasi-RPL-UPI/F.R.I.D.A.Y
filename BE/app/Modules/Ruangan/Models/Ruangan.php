@@ -55,6 +55,20 @@ class Ruangan extends Model
             ['kode' => 'A3.010', 'label' => 'LAB. AUDIO'],
         ];
 
+        $bookingOnlyRooms = [
+            ['kode' => 'Lobby B', 'label' => 'Lobby Gedung B'],
+            ['kode' => 'B.02.005', 'label' => 'Ruang Laboratorium (Lab RPL)'],
+            ['kode' => 'B.03.000', 'label' => 'Ruang Laboratorium (Lab TEKKOM)'],
+            ['kode' => 'B.03.005', 'label' => 'Ruang Media Digital (Audio Visual)'],
+            ['kode' => 'B.04.000', 'label' => 'Ruang Perkuliahan'],
+            ['kode' => 'B.04.005', 'label' => 'Ruang Perkuliahan'],
+            ['kode' => 'CBR 1.420.10.01.079', 'label' => 'Ruang Perkuliahan 1-1.4'],
+            ['kode' => '20.4E.01.000', 'label' => 'Ruang Aula Pertemuan'],
+            ['kode' => '20.4E.01.003', 'label' => 'Ruang Lab TEKKOM'],
+            ['kode' => '20.4E.02.002', 'label' => 'Ruang Teknologi Informasi & Komunikasi'],
+            ['kode' => '20.4E.02.006', 'label' => 'Ruang Lab Komputer RPL'],
+        ];
+
         $rows = [];
         $no = 1;
 
@@ -91,12 +105,26 @@ class Ruangan extends Model
             $no++;
         }
 
+        foreach ($bookingOnlyRooms as $room) {
+            $rows[] = [
+                'id' => $no,
+                'urutan' => $no,
+                'kode' => $room['kode'],
+                'label' => $room['label'],
+                'gedung' => 'Ruang Peminjaman',
+            ];
+            $no++;
+        }
+
         return $rows;
     }
 
     public static function ensureSeeded(): void
     {
-        if (static::query()->count() >= 37) {
+        if (
+            static::query()->count() === 48
+            && static::query()->where('id', 38)->value('kode') === 'Lobby B'
+        ) {
             return;
         }
 

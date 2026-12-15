@@ -1,6 +1,5 @@
 import {
   ArrowLeft,
-  ArrowLeftRight,
   ArrowRight,
   Bell,
   BookOpen,
@@ -11,6 +10,7 @@ import {
   ChevronDown,
   ChevronsLeft,
   ChevronsRight,
+  ClipboardCheck,
   Clock,
   Cpu,
   Grid3x3,
@@ -129,7 +129,7 @@ export function AdminLayout({
       stepNumber: 4,
       to: '/admin/jadwal/matriks',
       label: 'Matriks Mind Mapping',
-      shortDesc: '37 Ruangan • Drag & Drop',
+      shortDesc: '48 Ruangan • Drag & Drop',
       Icon: Grid3x3,
       badgeCount: parkedCourses.length > 0 ? parkedCourses.length : undefined,
     },
@@ -190,8 +190,8 @@ export function AdminLayout({
     },
     {
       to: '/admin/persetujuan-jadwal',
-      label: 'Monitoring Perubahan Jadwal',
-      Icon: ArrowLeftRight,
+      label: 'Persetujuan Perubahan Jadwal',
+      Icon: ClipboardCheck,
     },
     {
       to: '/admin/peminjaman-barang',
@@ -257,7 +257,7 @@ export function AdminLayout({
     '/admin/dashboard': dashboardPageTitle,
     '/admin/dosen': 'Master Data & Kelola Dosen',
     '/admin/daftar-mata-kuliah': 'Rekap Daftar Mata Kuliah',
-    '/admin/persetujuan-jadwal': 'Monitoring Perubahan Jadwal Kelas',
+    '/admin/persetujuan-jadwal': 'Persetujuan Perubahan Jadwal',
     '/admin/peminjaman-barang': 'Kelola Peminjaman Barang',
     '/admin/peminjaman-ruangan':
       userRole === 'arsip'
@@ -619,7 +619,7 @@ export function AdminLayout({
                       }
                     >
                       <Building2 size={15} strokeWidth={2} aria-hidden="true" />{' '}
-                      Referensi 37 Ruangan
+                      Referensi 48 Ruangan
                     </Button>
                   </Link>
                 </div>

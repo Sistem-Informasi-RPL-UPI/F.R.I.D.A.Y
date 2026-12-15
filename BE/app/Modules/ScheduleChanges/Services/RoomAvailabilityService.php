@@ -1016,6 +1016,7 @@ class RoomAvailabilityService
                 'scheduleRequirement.lecturer',
                 'scheduleRequirement.studentClass',
                 'targetRoom.building',
+                'requester:id,name',
             ])
             ->whereIn('schedule_entry_id', $entryIds)
             ->where(function ($query): void {
@@ -1119,6 +1120,7 @@ class RoomAvailabilityService
             'end_time_full' => $endFull,
             'target_date' => $change->target_date?->toDateString(),
             'origin_label' => $this->buildOriginLabel($change, $timeSlotsByDay),
+            'requester_name' => $change->requester?->name,
             'is_merge' => $change->is_merge_request,
             'course' => $classSummary['course'],
             'lecturer' => $classSummary['lecturer'],

@@ -1,6 +1,7 @@
 import { Check, Eye, FileText, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Badge, Card, Input, Pagination } from '../../../shared/ui';
+import { AdminItemCatalog } from '../components/AdminItemCatalog';
 import {
   getBorrowerLabel,
   getPurposeLabel,
@@ -123,6 +124,11 @@ export function AdminPeminjamanBarangPage() {
     saveLoanState(nextItems, nextRecords);
   }
 
+  function handleItemsChange(nextItems: LoanItem[]): void {
+    setItems(nextItems);
+    saveLoanState(nextItems, records);
+  }
+
   const query = search.trim().toLowerCase();
   const filtered = records.filter((record) => {
     if (!query) {
@@ -243,6 +249,8 @@ export function AdminPeminjamanBarangPage() {
           />
         </div>
       </header>
+
+      <AdminItemCatalog items={items} onSave={handleItemsChange} />
 
       {sections.map(({ title, role, loans, page, setPage }) => {
         const isOrganizationTable = role === 'organisasi_mahasiswa';

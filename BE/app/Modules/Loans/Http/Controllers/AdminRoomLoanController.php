@@ -51,7 +51,8 @@ class AdminRoomLoanController extends Controller
 
         $loans = $query
             ->orderByRaw("CASE WHEN status = 'pending_archive_verification' THEN 0 WHEN status = 'needs_revision' THEN 1 WHEN status = 'awaiting_final_document' THEN 2 WHEN status = 'awaiting_item_return' THEN 3 ELSE 4 END")
-            ->orderBy('booking_date')
+            ->orderByDesc('archived_at')
+            ->orderByDesc('created_at')
             ->latest('id')
             ->get();
 
