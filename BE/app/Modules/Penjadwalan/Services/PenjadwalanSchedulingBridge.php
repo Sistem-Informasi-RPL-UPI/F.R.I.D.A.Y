@@ -566,6 +566,13 @@ class PenjadwalanSchedulingBridge
 
             if ($existing !== null) {
                 $existing->update($entryPayload);
+                $this->supersedeConflictingPermanentChanges(
+                    $existing,
+                    $room->id,
+                    $dayOfWeek,
+                    $startTimeTarget,
+                    $endTimeTarget,
+                );
                 $keptIds[] = $existing->id;
             } else {
                 $created = ScheduleEntry::query()->create($entryPayload);
@@ -581,6 +588,54 @@ class PenjadwalanSchedulingBridge
         }
 
         return $keptIds;
+    }
+
+    /**
+     * Close stale approved permanent ScheduleChange overrides when Admin manually moves
+     * or regenerates a ScheduleEntry to a different room/day/time on Peta Jadwal.
+     * Preserves the approved record for audit/history while preventing it from overriding
+     * the newly synced ScheduleEntry on user-side schedules and room timelines.
+     */
+    private function supersedeConflictingPermanentChanges(
+        ScheduleEntry $entry,
+        int $roomId,
+        int $dayOfWeek,
+        string $startTimeTarget,
+        string $endTimeTarget,
+    ): void {
+        $nowJakarta = now('Asia/Jakarta');
+        $today = $nowJakarta->toDateString();
+        $yesterday = $nowJakarta->copy()->subDay()->toDateString();
+        $targetStartShort = substr($startTimeTarget, 0, 5);
+        $targetEndShort = substr($endTimeTarget, 0, 5);
+
+        $activePermanentChanges = ScheduleChange::query()
+            ->where('schedule_entry_id', $entry->id)
+            ->where('change_type', ScheduleChange::TYPE_PERMANENT)
+            ->where('status', ScheduleChange::STATUS_APPROVED)
+            ->where(function ($query) use ($today): void {
+                $query->whereNull('effective_until')
+                    ->orWhereDate('effective_until', '>=', $today);
+            })
+            ->get();
+
+        foreach ($activePermanentChanges as $change) {
+            $changeStartShort = substr((string) $change->target_start_time, 0, 5);
+            $changeEndShort = substr((string) $change->target_end_time, 0, 5);
+
+            $sameSlot = (int) $change->target_room_id === $roomId
+                && (int) $change->target_day_of_week === $dayOfWeek
+                && $changeStartShort === $targetStartShort
+                && $changeEndShort === $targetEndShort;
+
+            if ($sameSlot) {
+                continue;
+            }
+
+            $change->update([
+                'effective_until' => $yesterday,
+            ]);
+        }
     }
 
     /**

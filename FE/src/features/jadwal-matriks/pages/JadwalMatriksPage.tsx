@@ -199,6 +199,21 @@ export function JadwalMatriksPage() {
     };
   }, [exportMenuOpen]);
 
+  useEffect(() => {
+    if (!detailCourseId && !pendingSplit) return;
+    const handleEscClose = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        if (pendingSplit) {
+          setPendingSplit(null);
+        } else if (detailCourseId !== null) {
+          setDetailCourseId(null);
+        }
+      }
+    };
+    document.addEventListener('keydown', handleEscClose);
+    return () => document.removeEventListener('keydown', handleEscClose);
+  }, [detailCourseId, pendingSplit]);
+
   // Quick placement inside detail modal (also enables keyboard/button placement)
   const [quickDay, setQuickDay] = useState<DayName>('SENIN');
   const [quickRoom, setQuickRoom] = useState<number>(1);
@@ -2387,7 +2402,16 @@ export function JadwalMatriksPage() {
 
       {/* FR-S1..FR-S6: Dialog 2 Pilihan Penanganan Jam Istirahat */}
       {pendingSplit && (
-        <div className="ds-modal-backdrop" role="dialog" aria-modal="true">
+        <div
+          className="ds-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setPendingSplit(null);
+            }
+          }}
+        >
           <div className="ds-modal">
             <Badge tone="accent">
               Konfirmasi Jam Istirahat (Tabrak vs Pecah)
@@ -2539,87 +2563,78 @@ export function JadwalMatriksPage() {
 
       {/* FR-X3: Modal Detail Kartu MK & Penempatan Slot */}
       {detailCourse && (
-        <div className="ds-modal-backdrop" role="dialog" aria-modal="true">
-          <div className="ds-modal">
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                gap: '0.5rem',
-              }}
-            >
+        <div
+          className="ds-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setDetailCourse(null);
+            }
+          }}
+        >
+          <div className="ds-modal mx-detail-modal">
+            <div className="mx-detail-modal__top">
               <Badge tone="primary">
                 {detailCourse.prodi} • Semester {detailCourse.semester} • Kelas{' '}
                 {detailCourse.kelas}
               </Badge>
-              <Badge
-                tone={
-                  detailCourse.isSplit
-                    ? 'accent'
-                    : detailCourse.segments.length > 0
-                      ? 'success'
-                      : 'secondary'
-                }
-              >
-                {detailCourse.status}
-              </Badge>
+              <div className="mx-detail-modal__top-right">
+                <Badge
+                  tone={
+                    detailCourse.isSplit
+                      ? 'accent'
+                      : detailCourse.segments.length > 0
+                        ? 'success'
+                        : 'secondary'
+                  }
+                >
+                  {detailCourse.status}
+                </Badge>
+                <button
+                  type="button"
+                  className="mx-detail-modal__close"
+                  aria-label="Tutup detail mata kuliah"
+                  title="Tutup"
+                  onClick={() => setDetailCourse(null)}
+                >
+                  <X size={16} strokeWidth={2.2} aria-hidden="true" />
+                </button>
+              </div>
             </div>
 
-            <h5 style={{ marginTop: '0.5rem', marginBottom: '0.25rem' }}>
-              {detailCourse.kode} — {detailCourse.nama}
-            </h5>
-            <p style={{ fontSize: 'var(--text-body-sm-size)', margin: 0 }}>
-              Beban SKS: <strong>{detailCourse.sksDisplay} SKS</strong> •
-              Kebutuhan Ruang: <strong>{detailCourse.kebutuhanRuang}</strong>
-            </p>
+            <div className="mx-detail-modal__heading">
+              <h5 className="mx-detail-modal__title">
+                {detailCourse.kode} — {detailCourse.nama}
+              </h5>
+              <p className="mx-detail-modal__meta">
+                Beban SKS: <strong>{detailCourse.sksDisplay} SKS</strong> •
+                Kebutuhan Ruang: <strong>{detailCourse.kebutuhanRuang}</strong>
+              </p>
+            </div>
 
-            <div
-              style={{
-                marginTop: '1rem',
-                padding: '0.75rem',
-                borderRadius: 'var(--radius-sm)',
-                backgroundColor: 'var(--color-surface-muted)',
-                border: '1px solid var(--color-border)',
-                fontSize: 'var(--text-body-sm-size)',
-              }}
-            >
-              <div>
-                <strong>Dosen 1:</strong>{' '}
-                {detailCourse.dosen1
-                  ? `${detailCourse.dosen1.kode} — ${detailCourse.dosen1.nama} (${detailCourse.dosen1.status})`
-                  : (detailCourse.kodeDosen1 ?? '-')}
-              </div>
-              {detailCourse.dosen2 && (
-                <div style={{ marginTop: '4px' }}>
-                  <strong>Dosen 2:</strong> {detailCourse.dosen2.kode} —{' '}
-                  {detailCourse.dosen2.nama} ({detailCourse.dosen2.status})
+            <div className="mx-detail-modal__info">
+              <div className="mx-detail-modal__dosen-list">
+                <div>
+                  <strong>Dosen 1:</strong>{' '}
+                  {detailCourse.dosen1
+                    ? `${detailCourse.dosen1.kode} — ${detailCourse.dosen1.nama} (${detailCourse.dosen1.status})`
+                    : (detailCourse.kodeDosen1 ?? '-')}
                 </div>
-              )}
+                {detailCourse.dosen2 && (
+                  <div>
+                    <strong>Dosen 2:</strong> {detailCourse.dosen2.kode} —{' '}
+                    {detailCourse.dosen2.nama} ({detailCourse.dosen2.status})
+                  </div>
+                )}
+              </div>
+
               {detailCourse.kodeDosen1 && detailCourse.kodeDosen2 && (
-                <div
-                  style={{
-                    marginTop: '10px',
-                    paddingTop: '8px',
-                    borderTop: '1px dashed var(--color-border-strong)',
-                  }}
-                >
-                  <div
-                    style={{
-                      fontWeight: 700,
-                      fontSize: '0.78rem',
-                      marginBottom: '6px',
-                    }}
-                  >
+                <div className="mx-detail-modal__subsection">
+                  <div className="mx-detail-modal__sublabel">
                     Jadwal Pengampu Aktif (Tim 2 Dosen):
                   </div>
-                  <div
-                    style={{
-                      display: 'flex',
-                      flexWrap: 'wrap',
-                      gap: '0.4rem',
-                    }}
-                  >
+                  <div className="mx-detail-modal__mode-group">
                     {(
                       [
                         { mode: 'both', label: 'Keduanya (Tim)' },
@@ -2653,217 +2668,219 @@ export function JadwalMatriksPage() {
                   </div>
                 </div>
               )}
+
               {detailCourse.segments.length > 0 && (
-                <div style={{ marginTop: '8px' }}>
-                  <strong>Segmen Jadwal Aktif:</strong>
-                  {detailCourse.segments.map((seg) => (
-                    <div key={seg.segmenKe}>
-                      • {seg.badgeLabel ?? 'Segmen 1'}: {seg.day}, Ruang{' '}
-                      {seg.roomKode} (#{seg.room}),{' '}
-                      {formatSegmentPosLabel(
-                        seg.day,
-                        seg.pos,
-                        seg.len,
-                        Boolean(seg.includeBreak),
-                        pengaturanWaktu,
-                      )}{' '}
-                      ({seg.timeDisplay})
-                    </div>
-                  ))}
+                <div className="mx-detail-modal__subsection">
+                  <div className="mx-detail-modal__sublabel">
+                    Segmen Jadwal Aktif:
+                  </div>
+                  <div className="mx-detail-modal__segments">
+                    {detailCourse.segments.map((seg) => (
+                      <div key={seg.segmenKe}>
+                        • {seg.badgeLabel ?? 'Segmen 1'}: {seg.day}, Ruang{' '}
+                        {seg.roomKode} (#{seg.room}),{' '}
+                        {formatSegmentPosLabel(
+                          seg.day,
+                          seg.pos,
+                          seg.len,
+                          Boolean(seg.includeBreak),
+                          pengaturanWaktu,
+                        )}{' '}
+                        ({seg.timeDisplay})
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
             </div>
 
-            <hr
-              style={{
-                borderColor: 'var(--color-border)',
-                margin: '1rem 0',
-              }}
-            />
-
-            <h6>Pindahkan / Tempatkan ke Slot Matriks</h6>
-            {detailCourse.segments.length === 0 && detailCourse.sks > 0 && (
-              <div
-                style={{
-                  marginBottom: '1rem',
-                  padding: '0.75rem',
-                  borderRadius: 'var(--radius-sm)',
-                  backgroundColor: '#f0fdf4',
-                  border: '1px solid #bbf7d0',
-                }}
-              >
+            <div className="mx-detail-modal__move-section">
+              <h6 className="mx-detail-modal__section-title">
+                Pindahkan / Tempatkan ke Slot Matriks
+              </h6>
+              {detailCourse.segments.length === 0 && detailCourse.sks > 0 && (
                 <div
                   style={{
-                    fontWeight: 700,
-                    fontSize: '0.82rem',
-                    color: '#14532d',
-                    marginBottom: '0.45rem',
+                    marginBottom: '1rem',
+                    padding: '0.75rem',
+                    borderRadius: 'var(--radius-sm)',
+                    backgroundColor: '#f0fdf4',
+                    border: '1px solid #bbf7d0',
                   }}
                 >
-                  Saran &amp; Hint Slot yang Tersedia ({placementHints.length})
-                </div>
-                {placementHints.length === 0 ? (
-                  <div style={{ fontSize: '0.78rem', color: '#475569' }}>
-                    Tidak ditemukan slot bebas bentrok di seluruh 48 ruangan
-                    (Senin–Jumat). Kemungkinan jadwal dosen dan kelas mahasiswa
-                    tidak memiliki irisan waktu kosong sebesar{' '}
-                    {detailCourse.sks} Pos berurutan — coba pecah di jam
-                    istirahat (Pos 6→7) atau cek ketersediaan hari dosen.
-                  </div>
-                ) : (
                   <div
                     style={{
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '0.4rem',
+                      fontWeight: 700,
+                      fontSize: '0.82rem',
+                      color: '#14532d',
+                      marginBottom: '0.45rem',
                     }}
                   >
-                    {placementHints.map((hint, idx) => (
-                      <div
-                        key={`${hint.day}-${hint.roomId}-${hint.pos}-${idx}`}
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          gap: '0.5rem',
-                          padding: '0.45rem 0.6rem',
-                          borderRadius: '6px',
-                          backgroundColor: '#ffffff',
-                          border:
-                            hint.kind === 'direct'
-                              ? '1px solid #86efac'
-                              : hint.kind === 'relocate'
-                                ? '1px solid #93c5fd'
-                                : '1px solid #fcd34d',
-                          fontSize: '0.78rem',
-                        }}
-                      >
-                        <div>
-                          <strong>
-                            {hint.day} • {hint.roomKode} (#{hint.roomId}) •{' '}
-                            {formatSegmentPosLabel(
-                              hint.day,
-                              hint.pos,
-                              detailCourse.sks,
-                              false,
-                              pengaturanWaktu,
-                            )}
-                          </strong>{' '}
-                          <span style={{ color: '#475569' }}>
-                            ({hint.timeLabel})
-                          </span>
-                          {hint.kind === 'relocate' && hint.relocateTarget ? (
-                            <div
-                              style={{
-                                fontSize: '0.72rem',
-                                color: '#1d4ed8',
-                                fontWeight: 600,
-                              }}
-                            >
-                              Relokasi lanjutan: pindahkan{' '}
-                              {hint.displacedSummary} →{' '}
-                              {hint.relocateTarget.day} •{' '}
-                              {hint.relocateTarget.roomKode} (#
-                              {hint.relocateTarget.roomId}) • Pos{' '}
-                              {hint.relocateTarget.pos}
-                              {hint.relocateTarget.len > 1
-                                ? `–${hint.relocateTarget.pos + hint.relocateTarget.len - 1}`
-                                : ''}{' '}
-                              ({hint.relocateTarget.timeLabel})
-                            </div>
-                          ) : hint.displacedSummary ? (
-                            <div
-                              style={{
-                                fontSize: '0.72rem',
-                                color: '#b45309',
-                                fontWeight: 600,
-                              }}
-                            >
-                              Menggeser {hint.displacedSummary} ke Panel Parkir
-                              (belum ada slot kosong langsung untuknya)
-                            </div>
-                          ) : (
-                            <div
-                              style={{
-                                fontSize: '0.72rem',
-                                color: '#15803d',
-                                fontWeight: 600,
-                              }}
-                            >
-                              Slot kosong langsung bebas bentrok
-                            </div>
-                          )}
-                        </div>
-                        <Button
-                          size="sm"
-                          variant={
-                            hint.kind === 'direct' || hint.kind === 'relocate'
-                              ? 'primary'
-                              : 'outline'
-                          }
-                          onClick={() => {
-                            const res =
-                              hint.kind === 'relocate' && hint.relocateTarget
-                                ? relocateAndPlace(
-                                    detailCourse.id,
-                                    [
-                                      {
-                                        day: hint.day,
-                                        room: hint.roomId,
-                                        pos: hint.pos,
-                                        len: Math.max(1, detailCourse.sks),
-                                      },
-                                    ],
-                                    hint.relocateTarget.courseId,
-                                    [
-                                      {
-                                        day: hint.relocateTarget.day,
-                                        room: hint.relocateTarget.roomId,
-                                        pos: hint.relocateTarget.pos,
-                                        len: hint.relocateTarget.len,
-                                      },
-                                    ],
-                                  )
-                                : placeCourse(
-                                    detailCourse.id,
-                                    [
-                                      {
-                                        day: hint.day,
-                                        room: hint.roomId,
-                                        pos: hint.pos,
-                                        len: Math.max(1, detailCourse.sks),
-                                      },
-                                    ],
-                                    false,
-                                    hint.displacedIds,
-                                  );
-                            if (res.valid) {
-                              setDetailCourse(null);
-                              setFloatingAlert(null);
-                              setMatrixMessage(
-                                hint.kind === 'relocate' && hint.relocateTarget
-                                  ? `Relokasi berhasil: ${detailCourse.kode} masuk ke ${hint.day} ${hint.roomKode} Pos ${hint.pos}, dan ${hint.displacedSummary} pindah ke ${hint.relocateTarget.day} ${hint.relocateTarget.roomKode} Pos ${hint.relocateTarget.pos}.`
-                                  : `MK ${detailCourse.kode} ditempatkan di ${hint.day} ${hint.roomKode} Pos ${hint.pos}.`,
-                              );
-                            } else {
-                              setFloatingAlert(
-                                res.reason ?? 'Gagal menempatkan slot.',
-                              );
-                            }
+                    Saran &amp; Hint Slot yang Tersedia ({placementHints.length}
+                    )
+                  </div>
+                  {placementHints.length === 0 ? (
+                    <div style={{ fontSize: '0.78rem', color: '#475569' }}>
+                      Tidak ditemukan slot bebas bentrok di seluruh 48 ruangan
+                      (Senin–Jumat). Kemungkinan jadwal dosen dan kelas
+                      mahasiswa tidak memiliki irisan waktu kosong sebesar{' '}
+                      {detailCourse.sks} Pos berurutan — coba pecah di jam
+                      istirahat (Pos 6→7) atau cek ketersediaan hari dosen.
+                    </div>
+                  ) : (
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '0.4rem',
+                      }}
+                    >
+                      {placementHints.map((hint, idx) => (
+                        <div
+                          key={`${hint.day}-${hint.roomId}-${hint.pos}-${idx}`}
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: '0.5rem',
+                            padding: '0.45rem 0.6rem',
+                            borderRadius: '6px',
+                            backgroundColor: '#ffffff',
+                            border:
+                              hint.kind === 'direct'
+                                ? '1px solid #86efac'
+                                : hint.kind === 'relocate'
+                                  ? '1px solid #93c5fd'
+                                  : '1px solid #fcd34d',
+                            fontSize: '0.78rem',
                           }}
                         >
-                          {hint.kind === 'relocate'
-                            ? 'Terapkan Relokasi'
-                            : 'Pilih Slot Ini'}
-                        </Button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-            <div className="ds-grid" style={{ marginBottom: '1rem' }}>
-              <div className="ds-col-4">
+                          <div>
+                            <strong>
+                              {hint.day} • {hint.roomKode} (#{hint.roomId}) •{' '}
+                              {formatSegmentPosLabel(
+                                hint.day,
+                                hint.pos,
+                                detailCourse.sks,
+                                false,
+                                pengaturanWaktu,
+                              )}
+                            </strong>{' '}
+                            <span style={{ color: '#475569' }}>
+                              ({hint.timeLabel})
+                            </span>
+                            {hint.kind === 'relocate' && hint.relocateTarget ? (
+                              <div
+                                style={{
+                                  fontSize: '0.72rem',
+                                  color: '#1d4ed8',
+                                  fontWeight: 600,
+                                }}
+                              >
+                                Relokasi lanjutan: pindahkan{' '}
+                                {hint.displacedSummary} →{' '}
+                                {hint.relocateTarget.day} •{' '}
+                                {hint.relocateTarget.roomKode} (#
+                                {hint.relocateTarget.roomId}) • Pos{' '}
+                                {hint.relocateTarget.pos}
+                                {hint.relocateTarget.len > 1
+                                  ? `–${hint.relocateTarget.pos + hint.relocateTarget.len - 1}`
+                                  : ''}{' '}
+                                ({hint.relocateTarget.timeLabel})
+                              </div>
+                            ) : hint.displacedSummary ? (
+                              <div
+                                style={{
+                                  fontSize: '0.72rem',
+                                  color: '#b45309',
+                                  fontWeight: 600,
+                                }}
+                              >
+                                Menggeser {hint.displacedSummary} ke Panel
+                                Parkir (belum ada slot kosong langsung untuknya)
+                              </div>
+                            ) : (
+                              <div
+                                style={{
+                                  fontSize: '0.72rem',
+                                  color: '#15803d',
+                                  fontWeight: 600,
+                                }}
+                              >
+                                Slot kosong langsung bebas bentrok
+                              </div>
+                            )}
+                          </div>
+                          <Button
+                            size="sm"
+                            variant={
+                              hint.kind === 'direct' || hint.kind === 'relocate'
+                                ? 'primary'
+                                : 'outline'
+                            }
+                            onClick={() => {
+                              const res =
+                                hint.kind === 'relocate' && hint.relocateTarget
+                                  ? relocateAndPlace(
+                                      detailCourse.id,
+                                      [
+                                        {
+                                          day: hint.day,
+                                          room: hint.roomId,
+                                          pos: hint.pos,
+                                          len: Math.max(1, detailCourse.sks),
+                                        },
+                                      ],
+                                      hint.relocateTarget.courseId,
+                                      [
+                                        {
+                                          day: hint.relocateTarget.day,
+                                          room: hint.relocateTarget.roomId,
+                                          pos: hint.relocateTarget.pos,
+                                          len: hint.relocateTarget.len,
+                                        },
+                                      ],
+                                    )
+                                  : placeCourse(
+                                      detailCourse.id,
+                                      [
+                                        {
+                                          day: hint.day,
+                                          room: hint.roomId,
+                                          pos: hint.pos,
+                                          len: Math.max(1, detailCourse.sks),
+                                        },
+                                      ],
+                                      false,
+                                      hint.displacedIds,
+                                    );
+                              if (res.valid) {
+                                setDetailCourse(null);
+                                setFloatingAlert(null);
+                                setMatrixMessage(
+                                  hint.kind === 'relocate' &&
+                                    hint.relocateTarget
+                                    ? `Relokasi berhasil: ${detailCourse.kode} masuk ke ${hint.day} ${hint.roomKode} Pos ${hint.pos}, dan ${hint.displacedSummary} pindah ke ${hint.relocateTarget.day} ${hint.relocateTarget.roomKode} Pos ${hint.relocateTarget.pos}.`
+                                    : `MK ${detailCourse.kode} ditempatkan di ${hint.day} ${hint.roomKode} Pos ${hint.pos}.`,
+                                );
+                              } else {
+                                setFloatingAlert(
+                                  res.reason ?? 'Gagal menempatkan slot.',
+                                );
+                              }
+                            }}
+                          >
+                            {hint.kind === 'relocate'
+                              ? 'Terapkan Relokasi'
+                              : 'Pilih Slot Ini'}
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+              <div className="mx-detail-modal__slot-grid">
                 <FormField id="q-day" label="Hari">
                   <select
                     id="q-day"
@@ -2886,8 +2903,7 @@ export function JadwalMatriksPage() {
                     ))}
                   </select>
                 </FormField>
-              </div>
-              <div className="ds-col-4">
+
                 <FormField id="q-room" label="Ruangan (1–48) / KBK Online">
                   <select
                     id="q-room"
@@ -2925,8 +2941,7 @@ export function JadwalMatriksPage() {
                     </optgroup>
                   </select>
                 </FormField>
-              </div>
-              <div className="ds-col-4">
+
                 <FormField
                   id="q-pos"
                   label={
@@ -2983,16 +2998,10 @@ export function JadwalMatriksPage() {
               </div>
             </div>
 
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                flexWrap: 'wrap',
-                gap: '0.5rem',
-              }}
-            >
+            <div className="mx-detail-modal__footer">
               {detailCourse.segments.length > 0 ? (
                 <Button
+                  size="sm"
                   variant="danger"
                   onClick={() => {
                     parkCourse(detailCourse.id, 'Diparkir dari modal detail');
@@ -3005,11 +3014,16 @@ export function JadwalMatriksPage() {
                 <span />
               )}
 
-              <div style={{ display: 'flex', gap: '0.5rem' }}>
-                <Button variant="outline" onClick={() => setDetailCourse(null)}>
+              <div className="mx-detail-modal__footer-right">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setDetailCourse(null)}
+                >
                   Tutup
                 </Button>
                 <Button
+                  size="sm"
                   variant="primary"
                   onClick={() =>
                     applyMoveToSlot(

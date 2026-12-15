@@ -221,9 +221,15 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
       const minuteGroup = within(timeDialog).getByRole('group', {
         name: 'Pilih menit',
       });
-      expect(within(minuteGroup).getByRole('button', { name: '01' })).toBeTruthy();
-      expect(within(minuteGroup).getByRole('button', { name: '02' })).toBeTruthy();
-      expect(within(minuteGroup).getByRole('button', { name: '03' })).toBeTruthy();
+      expect(
+        within(minuteGroup).getByRole('button', { name: '01' }),
+      ).toBeTruthy();
+      expect(
+        within(minuteGroup).getByRole('button', { name: '02' }),
+      ).toBeTruthy();
+      expect(
+        within(minuteGroup).getByRole('button', { name: '03' }),
+      ).toBeTruthy();
       const hourGroup = within(timeDialog).getByRole('group', {
         name: 'Pilih jam',
       });
@@ -610,6 +616,78 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
     });
   });
 
+  it('allows collapsing and expanding a loan card to show only its header via Tutup and Detail', async () => {
+    setDemoRoomLoansStore([
+      makeSampleLoan({
+        id: 904,
+        event_name: 'Pelatihan Kepemimpinan Mahasiswa',
+        status: 'awaiting_final_document',
+        status_label: 'Menunggu Dokumen Final',
+        has_items: true,
+        items: [
+          {
+            id: 7702,
+            item_id: 101,
+            item_code: 'PRJ-01',
+            item_name: 'Proyektor Epson LCD',
+            item_category: 'Elektronik',
+            quantity: 1,
+            is_returned_checked: false,
+            returned_checked_at: null,
+            returned_checked_by: null,
+            return_condition_note: null,
+            status: 'reserved',
+          },
+        ],
+      }),
+    ]);
+
+    renderWithProviders(<OrganisasiLoansPage />);
+
+    const card = await screen.findByTestId('org-loan-card-904');
+    expect(within(card).getByText('Tanggal & Jam')).toBeTruthy();
+
+    // Test table fold/unfold toggle inside expanded card
+    expect(within(card).getByRole('table')).toBeTruthy();
+    fireEvent.click(within(card).getByRole('button', { name: 'Lipat tabel' }));
+    expect(within(card).queryByRole('table')).toBeNull();
+    fireEvent.click(within(card).getByRole('button', { name: 'Lihat tabel' }));
+    expect(within(card).getByRole('table')).toBeTruthy();
+
+    const collapseBtn = within(card).getByRole('button', {
+      name: /^Tutup$/i,
+    });
+    expect(collapseBtn.getAttribute('aria-expanded')).toBe('true');
+
+    fireEvent.click(collapseBtn);
+
+    expect(
+      within(card).getByRole('heading', {
+        name: 'Pelatihan Kepemimpinan Mahasiswa',
+      }),
+    ).toBeTruthy();
+    expect(within(card).getByText(/Tahap 2\/5/i)).toBeTruthy();
+    expect(
+      within(card).queryByRole('button', { name: /^Unggah$/i }),
+    ).toBeNull();
+    expect(within(card).queryByText('Tanggal & Jam')).toBeNull();
+    expect(within(card).queryByLabelText(/Unggah Dokumen Final/i)).toBeNull();
+
+    const expandBtn = within(card).getByRole('button', {
+      name: /^Detail$/i,
+    });
+    expect(expandBtn.getAttribute('aria-expanded')).toBe('false');
+
+    fireEvent.click(expandBtn);
+
+    expect(within(card).getByText('Tanggal & Jam')).toBeTruthy();
+    expect(
+      within(card)
+        .getByRole('button', { name: /^Tutup$/i })
+        .getAttribute('aria-expanded'),
+    ).toBe('true');
+  });
+
   it('shows digital archive receipt only after Arsip verification', async () => {
     setDemoRoomLoansStore([
       makeSampleLoan({
@@ -682,9 +760,7 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
     expect(
       screen.getByRole('link', { name: /Riwayat Perubahan Jadwal/i }),
     ).toBeTruthy();
-    expect(
-      screen.getByRole('link', { name: /Pengaturan Akun/i }),
-    ).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Pengaturan Akun/i })).toBeTruthy();
     expect(
       screen.queryByRole('link', { name: /Riwayat Peminjaman/i }),
     ).toBeNull();
