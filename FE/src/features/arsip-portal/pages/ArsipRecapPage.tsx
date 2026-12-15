@@ -32,8 +32,10 @@ import {
   type RoomLoanItem,
 } from '../../organisasi';
 import { formatRoomLoanDates } from '../../organisasi/utils/roomLoanHelpers';
+import '../styles/arsipRecap.css';
 
-type RecapFilter = 'completed' | 'all_with_docs' | 'pending_archive_verification';
+type RecapFilter =
+  'completed' | 'all_with_docs' | 'pending_archive_verification';
 
 function escapeCsvCell(value: string | number | null | undefined): string {
   const str = String(value ?? '');
@@ -111,7 +113,7 @@ export function ArsipRecapPage() {
     queryFn: () => fetchAdminRoomLoans(),
   });
 
-  const loans = loansQuery.data ?? [];
+  const loans = useMemo(() => loansQuery.data ?? [], [loansQuery.data]);
 
   const filteredLoans = useMemo(() => {
     const keyword = searchTerm.trim().toLowerCase();
@@ -206,10 +208,14 @@ export function ArsipRecapPage() {
         }}
       >
         <Card>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+          <div
+            style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}
+          >
             <Archive size={20} aria-hidden="true" />
             <div>
-              <div style={{ fontSize: '0.8rem', color: 'var(--color-ink-muted)' }}>
+              <div
+                style={{ fontSize: '0.8rem', color: 'var(--color-ink-muted)' }}
+              >
                 Total Arsip Resmi Selesai
               </div>
               <strong style={{ fontSize: '1.25rem' }}>{completedCount}</strong>
@@ -217,10 +223,14 @@ export function ArsipRecapPage() {
           </div>
         </Card>
         <Card>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+          <div
+            style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}
+          >
             <Download size={20} aria-hidden="true" />
             <div>
-              <div style={{ fontSize: '0.8rem', color: 'var(--color-ink-muted)' }}>
+              <div
+                style={{ fontSize: '0.8rem', color: 'var(--color-ink-muted)' }}
+              >
                 Dokumen Final Tercatat (Filter Aktif)
               </div>
               <strong style={{ fontSize: '1.25rem' }}>{totalDocsCount}</strong>
@@ -269,9 +279,7 @@ export function ArsipRecapPage() {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="completed">
-                  Arsip Digital Selesai
-                </SelectItem>
+                <SelectItem value="completed">Arsip Digital Selesai</SelectItem>
                 <SelectItem value="pending_archive_verification">
                   Perlu Verifikasi Arsip
                 </SelectItem>
@@ -295,7 +303,14 @@ export function ArsipRecapPage() {
           </Alert>
         ) : (
           <div className="ds-table-wrap">
-            <table className="ds-table">
+            <table className="ds-table arsip-recap-table">
+              <colgroup>
+                <col className="arsip-recap-col--id" />
+                <col className="arsip-recap-col--org" />
+                <col className="arsip-recap-col--room" />
+                <col className="arsip-recap-col--status" />
+                <col className="arsip-recap-col--docs" />
+              </colgroup>
               <thead>
                 <tr>
                   <th>No. Pengajuan</th>
@@ -311,49 +326,45 @@ export function ArsipRecapPage() {
                   return (
                     <tr key={loan.id}>
                       <td>
-                        <strong>#{loan.id}</strong>
+                        <strong className="arsip-recap-id">#{loan.id}</strong>
                       </td>
                       <td>
-                        <div>
-                          <strong>{loan.event_name}</strong>
+                        <div className="arsip-recap-primary">
+                          {loan.event_name}
                         </div>
-                        <div
-                          style={{
-                            fontSize: '0.82rem',
-                            color: 'var(--color-ink-secondary)',
-                          }}
-                        >
-                          {loan.organization_name} • PIC: {loan.pic_name ?? '-'}
+                        <div className="arsip-recap-meta">
+                          {loan.organization_name}
+                        </div>
+                        <div className="arsip-recap-meta">
+                          PIC: {loan.pic_name ?? '-'}
                         </div>
                       </td>
                       <td>
-                        <div>
+                        <div className="arsip-recap-primary">
                           {loan.room
                             ? `${loan.room.short_code ?? loan.room.code} (${loan.room.name})`
                             : 'Barang Saja'}
                         </div>
-                        <div
-                          style={{
-                            fontSize: '0.82rem',
-                            color: 'var(--color-ink-secondary)',
-                          }}
-                        >
-                          {formatRoomLoanDates(loan)} • {loan.start_time ?? '-'} -{' '}
-                          {loan.end_time ?? '-'}
+                        <div className="arsip-recap-meta">
+                          {formatRoomLoanDates(loan)}
+                        </div>
+                        <div className="arsip-recap-meta">
+                          {loan.start_time ?? '-'} - {loan.end_time ?? '-'}
                         </div>
                       </td>
                       <td>
-                        <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
+                        <Badge
+                          tone={statusMeta.tone}
+                          className="whitespace-nowrap"
+                        >
+                          {statusMeta.label}
+                        </Badge>
                         {loan.archived_at ? (
-                          <div
-                            style={{
-                              fontSize: '0.78rem',
-                              color: 'var(--color-ink-muted)',
-                              marginTop: '0.25rem',
-                            }}
-                          >
-                            {loan.archived_by?.name ?? 'Bagian Arsip'} •{' '}
-                            {formatIsoDateTimeId(loan.archived_at)}
+                          <div className="arsip-recap-status-meta">
+                            <div>
+                              {loan.archived_by?.name ?? 'Bagian Arsip'}
+                            </div>
+                            <div>{formatIsoDateTimeId(loan.archived_at)}</div>
                           </div>
                         ) : null}
                       </td>
@@ -363,27 +374,29 @@ export function ArsipRecapPage() {
                             Belum ada dokumen
                           </span>
                         ) : (
-                          <div
-                            style={{
-                              display: 'flex',
-                              flexDirection: 'column',
-                              gap: '0.35rem',
-                            }}
-                          >
+                          <div className="arsip-recap-doc-list">
                             {loan.documents.map((doc) => (
                               <Button
                                 key={doc.id}
                                 type="button"
                                 variant="outline"
                                 size="sm"
+                                title={doc.original_filename}
+                                className="arsip-recap-doc-btn w-full max-w-full justify-start overflow-hidden px-2.5 py-1.5 min-h-8 text-left"
                                 onClick={() => {
                                   void openRoomLoanDocument(doc, true).catch(
                                     () => toast.error('Gagal membuka dokumen.'),
                                   );
                                 }}
                               >
-                                <ExternalLink size={13} aria-hidden="true" />
-                                <span>{doc.original_filename}</span>
+                                <ExternalLink
+                                  size={14}
+                                  className="shrink-0"
+                                  aria-hidden="true"
+                                />
+                                <span className="arsip-recap-doc-name">
+                                  {doc.original_filename}
+                                </span>
                               </Button>
                             ))}
                           </div>

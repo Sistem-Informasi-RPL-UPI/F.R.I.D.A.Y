@@ -41,6 +41,7 @@ export {
   fetchBackendScheduledCourses,
   fetchSharedRoomAvailability,
   findBlockConflicts,
+  findEffectiveBlockConflicts,
   formatIsoDateId,
   formatIsoDateTimeId,
   formatIsoDateToDayOfWeek,

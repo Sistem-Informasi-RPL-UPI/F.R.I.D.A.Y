@@ -1,0 +1,94 @@
+/*
+ * Scoped layout & overflow rules for ArsipRecapPage (`/arsip/rekap-arsip`).
+ */
+
+.arsip-recap-table {
+  table-layout: fixed;
+  width: 100%;
+  min-width: 920px;
+}
+
+.arsip-recap-table th {
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.arsip-recap-table td {
+  vertical-align: top;
+  overflow-wrap: break-word;
+}
+
+.arsip-recap-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.arsip-recap-col--id {
+  width: 9%;
+}
+
+.arsip-recap-col--org {
+  width: 21%;
+}
+
+.arsip-recap-col--room {
+  width: 21%;
+}
+
+.arsip-recap-col--status {
+  width: 20%;
+}
+
+.arsip-recap-col--docs {
+  width: 29%;
+}
+
+.arsip-recap-id {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.arsip-recap-primary {
+  font-weight: 600;
+  color: var(--color-ink-primary);
+  line-height: 1.4;
+  margin-bottom: 0.2rem;
+}
+
+.arsip-recap-meta {
+  font-size: 0.82rem;
+  color: var(--color-ink-secondary);
+  line-height: 1.45;
+}
+
+.arsip-recap-status-meta {
+  font-size: 0.78rem;
+  color: var(--color-ink-muted);
+  line-height: 1.4;
+  margin-top: 0.35rem;
+}
+
+.arsip-recap-doc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  min-width: 0;
+  width: 100%;
+}
+
+.arsip-recap-doc-btn {
+  width: 100%;
+  max-width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  overflow: hidden;
+  padding: 0.35rem 0.65rem;
+  min-height: 2rem;
+}
+
+.arsip-recap-doc-name {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
