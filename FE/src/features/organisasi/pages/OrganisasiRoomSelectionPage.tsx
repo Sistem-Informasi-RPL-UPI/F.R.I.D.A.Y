@@ -1048,7 +1048,6 @@ export function OrganisasiRoomSelectionPage() {
                   }}
                 >
                   Lanjut Pilih Fasilitas
-                  <ArrowRight size={16} aria-hidden="true" />
                 </Button>
               }
             />
@@ -1243,15 +1242,6 @@ export function OrganisasiRoomSelectionPage() {
                         ? `Lanjut Pilih Lantai & Denah (${activeBuilding.name})`
                         : 'Pilih Gedung Terlebih Dahulu'}
                     </span>
-                    <ArrowRight size={16} aria-hidden="true" />
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setWizardStep(1)}
-                  >
-                    <ArrowLeft size={14} aria-hidden="true" />
-                    <span>Kembali ke Kalender</span>
                   </Button>
                 </div>
               </aside>
@@ -1793,7 +1783,6 @@ export function OrganisasiRoomSelectionPage() {
                                 onClick={handleProceedToConfirmation}
                               >
                                 <span>Lanjut Konfirmasi Pengajuan</span>
-                                <ArrowRight size={15} aria-hidden="true" />
                               </Button>
                             </div>
                           </div>
