@@ -431,4 +431,29 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
       ).toBe(step.expectedTitle);
     }
   });
+
+  it('renders public read-only Peta Jadwal at /peta-jadwal without authentication', async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={['/peta-jadwal']}>
+          <App />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(
+      await screen.findByRole('heading', {
+        name: /Peta Jadwal Perkuliahan & Ruangan/i,
+      }),
+    ).toBeTruthy();
+    expect(screen.queryByText(/FRIDAY/i)).toBeNull();
+    expect(
+      screen.getByAltText(/Universitas Pendidikan Indonesia Kampus Cibiru/i),
+    ).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Masuk Portal/i })).toBeTruthy();
+    expect(screen.getByLabelText(/Cari jadwal di peta publik/i)).toBeTruthy();
+  });
 });

@@ -33,7 +33,10 @@ import { DesignSystemPage } from '../features/design-system';
 import { KelolaDosenPage } from '../features/dosen';
 import { FacilitiesPage } from '../features/facilities';
 import { IntegratorPage } from '../features/integrator';
-import { JadwalMatriksPage } from '../features/jadwal-matriks';
+import {
+  JadwalMatriksPage,
+  PublicPetaJadwalPage,
+} from '../features/jadwal-matriks';
 import { KetersediaanDosenPage } from '../features/ketersediaan-dosen';
 import { LoansPage } from '../features/loans';
 import { ActivityLogPage } from '../features/activity-log';
@@ -131,6 +134,7 @@ export function App() {
   const isAuthRoute =
     location.pathname === '/login' ||
     location.pathname === '/register' ||
+    location.pathname === '/peta-jadwal' ||
     location.pathname === '/complete-profile' ||
     location.pathname === '/forgot-password' ||
     location.pathname === '/reset-password' ||
@@ -333,18 +337,13 @@ export function App() {
 
         <Route
           element={
-            <ProtectedRoute
-              allowedRoles={['arsip', 'super_admin', 'admin']}
-            />
+            <ProtectedRoute allowedRoles={['arsip', 'super_admin', 'admin']} />
           }
         >
           <Route path="/arsip" element={<ArsipWorkspaceLayout />}>
             <Route index element={<Navigate to="/arsip/dashboard" replace />} />
             <Route path="dashboard" element={<ArsipDashboardPage />} />
-            <Route
-              path="peminjaman-ruangan"
-              element={<AdminRoomLoansPage />}
-            />
+            <Route path="peminjaman-ruangan" element={<AdminRoomLoansPage />} />
             <Route path="rekap-arsip" element={<ArsipRecapPage />} />
             <Route path="notifikasi" element={<ArsipNotificationsPage />} />
             <Route
@@ -436,6 +435,7 @@ export function App() {
 
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
+        <Route path="/peta-jadwal" element={<PublicPetaJadwalPage />} />
         <Route
           path="/verify-email"
           element={<Navigate to="/login" replace />}
