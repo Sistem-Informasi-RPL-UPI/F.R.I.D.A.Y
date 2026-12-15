@@ -1226,7 +1226,7 @@ export function AdminPeminjamanRuanganPage() {
       >
         <div>
           <Badge tone="primary">
-            Terintegrasi Portal Mahasiswa &amp; 37 Ruangan Jadwal
+            Terintegrasi Portal Mahasiswa &amp; 48 Ruangan Jadwal
           </Badge>
           <h4 style={{ marginTop: '0.35rem', marginBottom: '0.25rem' }}>
             Kelola Peminjaman Ruangan &amp; Laboratorium
@@ -1241,7 +1241,7 @@ export function AdminPeminjamanRuanganPage() {
 
         <Link to="/admin/jadwal/matriks">
           <Button variant="outline" size="sm">
-            Cek Matriks 37 Ruangan →
+            Cek Matriks 48 Ruangan →
           </Button>
         </Link>
       </header>

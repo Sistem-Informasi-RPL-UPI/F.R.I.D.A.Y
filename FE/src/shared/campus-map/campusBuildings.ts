@@ -1107,9 +1107,8 @@ export function buildBookableRooms(
     if (!customList) continue;
 
     for (const item of customList) {
-      const matchedOrder = item.shortCode
-        ? jadwalByCode.get(item.shortCode.trim().toUpperCase())
-        : undefined;
+      const lookupCode = (item.shortCode ?? item.code).trim().toUpperCase();
+      const matchedOrder = jadwalByCode.get(lookupCode);
       parsed.push({
         ...item,
         jadwalRoomId: matchedOrder ?? item.jadwalRoomId,
