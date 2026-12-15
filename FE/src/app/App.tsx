@@ -18,7 +18,6 @@ import {
   ProtectedRoute,
   RegisterPage,
   ResetPasswordPage,
-  RoleGuard,
   StudentWorkspaceLayout,
   UnauthorizedPage,
 } from '../features/auth';
@@ -49,8 +48,8 @@ import {
   SettingWaktuPage,
 } from '../features/pengaturan-waktu';
 import {
+  PjAssignmentGate,
   PjHistoryPage,
-  PjLayout,
   PjMySchedulesPage,
   PjRoomSelectionPage,
   PjScheduleChangeFormPage,
@@ -262,25 +261,22 @@ export function App() {
                 <Navigate to="/pj/pengaturan-akun?tab=keamanan" replace />
               }
             />
-          </Route>
-        </Route>
-
-        {/* Portal PJ Mata Kuliah */}
-        <Route
-          path="/pj"
-          element={
-            <RoleGuard
-              allowedRoles={['pj_mata_kuliah', 'student']}
-              demoRole="pj_mata_kuliah"
+            <Route
+              element={
+                <ProtectedRoute allowedRoles={['student', 'pj_mata_kuliah']} />
+              }
             >
-              <PjLayout />
-            </RoleGuard>
-          }
-        >
-          <Route path="jadwal" element={<PjMySchedulesPage />} />
-          <Route path="ruangan" element={<PjRoomSelectionPage />} />
-          <Route path="ruangan/ajukan" element={<PjScheduleChangeFormPage />} />
-          <Route path="riwayat" element={<PjHistoryPage />} />
+              <Route element={<PjAssignmentGate />}>
+                <Route path="pj/jadwal" element={<PjMySchedulesPage />} />
+                <Route path="pj/ruangan" element={<PjRoomSelectionPage />} />
+                <Route
+                  path="pj/ruangan/ajukan"
+                  element={<PjScheduleChangeFormPage />}
+                />
+                <Route path="pj/riwayat" element={<PjHistoryPage />} />
+              </Route>
+            </Route>
+          </Route>
         </Route>
 
         {/* Portal Organisasi Terpadu */}

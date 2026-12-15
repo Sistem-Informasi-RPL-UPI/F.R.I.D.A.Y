@@ -380,4 +380,45 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
       screen.queryByRole('link', { name: 'Area Admin Jadwal' }),
     ).toBeNull();
   });
+
+  it('keeps the same MahasiswaSidebar instance mounted across all /pj/* sidebar routes', () => {
+    renderApp('/pj', 'student');
+
+    const initialSidebar = screen.getByRole('complementary', {
+      name: /Sidebar Navigasi Mahasiswa/i,
+    });
+    const banner = screen.getByRole('banner');
+    expect(within(banner).getByRole('heading', { level: 2 }).textContent).toBe(
+      'Dashboard',
+    );
+
+    const steps = [
+      { linkName: /Jadwal Kelas Saya/i, expectedTitle: 'Jadwal Kelas Saya' },
+      {
+        linkName: /Pilih Ruangan & Ajukan/i,
+        expectedTitle: 'Pemilihan Ruangan & Jadwal',
+      },
+      {
+        linkName: /Riwayat Perubahan Jadwal/i,
+        expectedTitle: 'Riwayat Perubahan Jadwal',
+      },
+      { linkName: /Pengaturan Akun/i, expectedTitle: 'Pengaturan Akun' },
+      { linkName: /^Dashboard$/i, expectedTitle: 'Dashboard' },
+    ];
+
+    for (const step of steps) {
+      const link = within(initialSidebar).getByRole('link', {
+        name: step.linkName,
+      });
+      fireEvent.click(link);
+
+      const currentSidebar = screen.getByRole('complementary', {
+        name: /Sidebar Navigasi Mahasiswa/i,
+      });
+      expect(currentSidebar).toBe(initialSidebar);
+      expect(
+        within(banner).getByRole('heading', { level: 2 }).textContent,
+      ).toBe(step.expectedTitle);
+    }
+  });
 });
