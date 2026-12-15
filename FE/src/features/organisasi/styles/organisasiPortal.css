@@ -532,7 +532,6 @@
 .org-stepper {
   display: flex;
   align-items: flex-start;
-  justify-content: space-between;
   gap: 0;
   padding: var(--space-3) var(--space-4);
   background: var(--color-surface-muted);
@@ -541,34 +540,26 @@
 }
 
 .org-stepper__step {
+  position: relative;
   display: flex;
   flex-direction: column;
+  align-items: center;
+  text-align: center;
   flex: 1 1 0;
   gap: var(--space-2);
   min-width: 0;
 }
 
-.org-stepper__step:last-child {
-  flex: 0 0 auto;
-  align-items: flex-end;
-  text-align: right;
-}
-
-.org-stepper__step:last-child .org-stepper__track {
-  width: auto;
-}
-
-.org-stepper__step:last-child .org-stepper__label {
-  padding-right: 0;
-}
-
 .org-stepper__track {
   display: flex;
   align-items: center;
+  justify-content: center;
   width: 100%;
 }
 
 .org-stepper__dot {
+  position: relative;
+  z-index: 1;
   width: 26px;
   height: 26px;
   border-radius: var(--radius-pill);
@@ -609,8 +600,12 @@
 }
 
 .org-stepper__line {
-  flex: 1;
+  position: absolute;
+  top: 13px;
+  left: calc(50% + 13px);
+  right: calc(-50% + 13px);
   height: 2px;
+  transform: translateY(-50%);
   background: var(--color-border-strong);
 }
 
@@ -619,7 +614,7 @@
 }
 
 .org-stepper__label {
-  padding-right: var(--space-2);
+  padding: 0 var(--space-1);
   font-size: var(--text-caption-size);
   font-weight: 600;
   color: var(--color-ink-secondary);
@@ -645,8 +640,7 @@
     gap: var(--space-2);
   }
 
-  .org-stepper__step,
-  .org-stepper__step:last-child {
+  .org-stepper__step {
     flex: 0 0 auto;
     width: 100%;
     flex-direction: row;
@@ -3184,11 +3178,50 @@ button.org-booking-steps__item {
 .org-facility-progress {
   font-weight: 400;
   line-height: 1.35;
+  gap: 2px;
 }
 
-.org-facility-progress [aria-current='step'] {
+.org-facility-progress__btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-ink-secondary);
+  font: inherit;
+  line-height: 1.35;
+  cursor: pointer;
+  transition:
+    background-color var(--transition-fast),
+    color var(--transition-fast),
+    transform var(--transition-fast);
+}
+
+.org-facility-progress__btn:hover:not(:disabled) {
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+
+.org-facility-progress__btn:active:not(:disabled) {
+  transform: translateY(0.5px);
+}
+
+.org-facility-progress__btn:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
+
+.org-facility-progress__btn[aria-current='step'] {
   color: var(--color-primary);
   font-weight: 600;
+  background: var(--color-primary-soft);
+}
+
+.org-facility-progress__btn:disabled {
+  color: var(--color-ink-muted);
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .org-facility-progress svg {

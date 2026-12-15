@@ -818,8 +818,7 @@ export function OrganisasiRoomSelectionPage() {
         time_slot_ids: undefined,
         start_time:
           dateSchedulesPayload?.[0]?.start_time ?? effectiveTimeRange.start,
-        end_time:
-          dateSchedulesPayload?.[0]?.end_time ?? effectiveTimeRange.end,
+        end_time: dateSchedulesPayload?.[0]?.end_time ?? effectiveTimeRange.end,
         attendee_count:
           needsRoom && selectedRoom ? (values.attendee_count ?? 1) : null,
         items: itemsPayload,
@@ -875,12 +874,40 @@ export function OrganisasiRoomSelectionPage() {
             : needsItems && selectedItems.length === 0
               ? 'Pilih minimal 1 barang untuk melanjutkan.'
               : null;
-  const facilitySteps = needsRoom
-    ? ['Gedung', 'Ruangan', needsItems ? 'Jam & perlengkapan' : 'Jam ruangan']
-    : ['Barang'];
-  const activeFacilityStep = needsRoom
-    ? (['building', 'room', 'schedule'] as const).indexOf(roomSubStep)
-    : 0;
+  const facilityStepItems: Array<{
+    key: RoomSubStep;
+    title: string;
+    disabled: boolean;
+    active: boolean;
+  }> = needsRoom
+    ? [
+        {
+          key: 'building',
+          title: 'Gedung',
+          disabled: false,
+          active: roomSubStep === 'building',
+        },
+        {
+          key: 'room',
+          title: 'Ruangan',
+          disabled: !selectedBuildingId,
+          active: roomSubStep === 'room',
+        },
+        {
+          key: 'schedule',
+          title: needsItems ? 'Jam & perlengkapan' : 'Jam ruangan',
+          disabled: !selectedRoom,
+          active: roomSubStep === 'schedule',
+        },
+      ]
+    : [
+        {
+          key: 'building',
+          title: 'Barang',
+          disabled: false,
+          active: true,
+        },
+      ];
 
   return (
     <div className="org-page org-booking">
@@ -946,17 +973,25 @@ export function OrganisasiRoomSelectionPage() {
                   <span>{label}</span>
                   <div role="region" aria-label="Langkah pemilihan fasilitas">
                     <BreadcrumbList className="org-facility-progress">
-                      {facilitySteps.map((title, subStep) => (
-                        <BreadcrumbItem
-                          key={title}
-                          aria-current={
-                            subStep === activeFacilityStep ? 'step' : undefined
-                          }
-                        >
+                      {facilityStepItems.map((item, subStep) => (
+                        <BreadcrumbItem key={item.title}>
                           {subStep > 0 && (
                             <ChevronRight size={12} aria-hidden="true" />
                           )}
-                          <span>{title}</span>
+                          <button
+                            type="button"
+                            className="org-facility-progress__btn"
+                            aria-current={item.active ? 'step' : undefined}
+                            disabled={item.disabled}
+                            onClick={() => {
+                              if (!needsRoom || item.disabled || item.active)
+                                return;
+                              setRoomSubStep(item.key);
+                              setSelectionError(null);
+                            }}
+                          >
+                            {item.title}
+                          </button>
                         </BreadcrumbItem>
                       ))}
                     </BreadcrumbList>
@@ -1433,7 +1468,7 @@ export function OrganisasiRoomSelectionPage() {
                           <Badge tone="primary">
                             {selectedRooms.length > 1
                               ? `${selectedRooms.length} Ruangan Terpilih`
-                              : selectedRoom.shortCode ?? selectedRoom.code}
+                              : (selectedRoom.shortCode ?? selectedRoom.code)}
                           </Badge>
                           <Badge tone="secondary">
                             Total kapasitas {totalSelectedCapacity} kursi
@@ -1725,7 +1760,9 @@ export function OrganisasiRoomSelectionPage() {
                             </FormField>
                           </div>
                           <p className="org-time-picker-surface__hint">
-                            Bandingkan langsung dengan panel Timeline Jam Nyata di sebelah kanan agar tidak bentrok dengan jadwal terdaftar.
+                            Bandingkan langsung dengan panel Timeline Jam Nyata
+                            di sebelah kanan agar tidak bentrok dengan jadwal
+                            terdaftar.
                           </p>
                         </div>
                       )}

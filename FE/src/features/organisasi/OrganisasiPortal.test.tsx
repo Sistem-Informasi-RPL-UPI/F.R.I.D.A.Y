@@ -169,7 +169,7 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
         ).getByRole('region', { name: 'Langkah pemilihan fasilitas' }),
       );
       expect(
-        progress.getByRole('listitem', { current: 'step' }).textContent,
+        progress.getByRole('button', { current: 'step' }).textContent,
       ).toContain('Gedung');
 
       // Step 2: Select Gedung E -> floor/room -> schedule timeline
@@ -181,7 +181,7 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
       });
       fireEvent.click(nextFloorBtn);
       expect(
-        progress.getByRole('listitem', { current: 'step' }).textContent,
+        progress.getByRole('button', { current: 'step' }).textContent,
       ).toContain('Ruangan');
 
       expect(screen.getByLabelText(/Pilih lantai gedung/i)).toBeTruthy();
@@ -189,7 +189,7 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
       const roomBtn = await screen.findByTestId('floorplan-room-20.4E.01.000');
       fireEvent.click(roomBtn);
       expect(
-        progress.getByRole('listitem', { current: 'step' }).textContent,
+        progress.getByRole('button', { current: 'step' }).textContent,
       ).toContain(
         mode === 'Ruangan Saja' ? 'Jam ruangan' : 'Jam & perlengkapan',
       );
@@ -455,7 +455,7 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
     );
     expect(progress.getAllByRole('listitem')).toHaveLength(1);
     expect(
-      progress.getByRole('listitem', { current: 'step' }).textContent,
+      progress.getByRole('button', { current: 'step' }).textContent,
     ).toContain('Barang');
 
     const basket = within(
@@ -835,5 +835,133 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
     expect(getIndonesianDayNameFromDate('2027-01-23')).toBe('Sabtu');
     expect(getIndonesianDayNameFromDate('2027-01-24')).toBe('Minggu');
     expect(getIndonesianDayNameFromDate('2027-01-25')).toBe('Senin');
+  });
+
+  it('allows clicking unlocked Step 2 facility sub-steps while keeping unready steps disabled', async () => {
+    renderWithProviders(
+      <Routes>
+        <Route path="/organisasi" element={<OrganisasiRoomSelectionPage />} />
+      </Routes>,
+      '/organisasi',
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /Lanjut Pilih Fasilitas/i }),
+    );
+
+    const progress = within(
+      screen.getByRole('region', { name: 'Langkah pemilihan fasilitas' }),
+    );
+    const buildingStepBtn = progress.getByRole('button', {
+      name: 'Gedung',
+    }) as HTMLButtonElement;
+    const roomStepBtn = progress.getByRole('button', {
+      name: 'Ruangan',
+    }) as HTMLButtonElement;
+    const scheduleStepBtn = progress.getByRole('button', {
+      name: 'Jam & perlengkapan',
+    }) as HTMLButtonElement;
+
+    expect(buildingStepBtn.getAttribute('aria-current')).toBe('step');
+    expect(buildingStepBtn.disabled).toBe(false);
+    expect(roomStepBtn.disabled).toBe(true);
+    expect(scheduleStepBtn.disabled).toBe(true);
+
+    // Select building and advance to room sub-step
+    fireEvent.click(await screen.findByTestId('map-building-E'));
+    expect(roomStepBtn.disabled).toBe(false);
+    expect(scheduleStepBtn.disabled).toBe(true);
+
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: /Lanjut Pilih Lantai & Denah/i,
+      }),
+    );
+    expect(roomStepBtn.getAttribute('aria-current')).toBe('step');
+    expect(scheduleStepBtn.disabled).toBe(true);
+
+    // Select room to unlock and enter schedule sub-step
+    fireEvent.click(await screen.findByTestId('floorplan-room-20.4E.01.000'));
+    expect(await screen.findByText('Timeline Jam Nyata')).toBeTruthy();
+    expect(scheduleStepBtn.disabled).toBe(false);
+    expect(scheduleStepBtn.getAttribute('aria-current')).toBe('step');
+
+    // Click Ruangan sub-step to jump back to floor/room selection
+    fireEvent.click(roomStepBtn);
+    expect(roomStepBtn.getAttribute('aria-current')).toBe('step');
+    expect(screen.getByLabelText(/Pilih lantai gedung/i)).toBeTruthy();
+
+    // Click Gedung sub-step to jump back to building map
+    fireEvent.click(buildingStepBtn);
+    expect(buildingStepBtn.getAttribute('aria-current')).toBe('step');
+    expect(await screen.findByTestId('map-building-E')).toBeTruthy();
+
+    // Click Jam & perlengkapan sub-step (still enabled) to return to schedule
+    fireEvent.click(scheduleStepBtn);
+    expect(scheduleStepBtn.getAttribute('aria-current')).toBe('step');
+    expect(await screen.findByText('Timeline Jam Nyata')).toBeTruthy();
+  });
+
+  it('allows clicking unlocked Step 2 facility sub-steps while keeping unready steps disabled', async () => {
+    renderWithProviders(
+      <Routes>
+        <Route path="/organisasi" element={<OrganisasiRoomSelectionPage />} />
+      </Routes>,
+      '/organisasi',
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /Lanjut Pilih Fasilitas/i }),
+    );
+
+    const progress = within(
+      screen.getByRole('region', { name: 'Langkah pemilihan fasilitas' }),
+    );
+    const buildingStepBtn = progress.getByRole('button', {
+      name: 'Gedung',
+    }) as HTMLButtonElement;
+    const roomStepBtn = progress.getByRole('button', {
+      name: 'Ruangan',
+    }) as HTMLButtonElement;
+    const scheduleStepBtn = progress.getByRole('button', {
+      name: 'Jam & perlengkapan',
+    }) as HTMLButtonElement;
+
+    expect(buildingStepBtn.getAttribute('aria-current')).toBe('step');
+    expect(buildingStepBtn.disabled).toBe(false);
+    expect(roomStepBtn.disabled).toBe(true);
+    expect(scheduleStepBtn.disabled).toBe(true);
+
+    // Select building and advance to room sub-step
+    fireEvent.click(await screen.findByTestId('map-building-E'));
+    expect(roomStepBtn.disabled).toBe(false);
+    expect(scheduleStepBtn.disabled).toBe(true);
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: /Lanjut Pilih Lantai & Denah/i }),
+    );
+    expect(roomStepBtn.getAttribute('aria-current')).toBe('step');
+    expect(scheduleStepBtn.disabled).toBe(true);
+
+    // Select room to unlock and enter schedule sub-step
+    fireEvent.click(await screen.findByTestId('floorplan-room-20.4E.01.000'));
+    expect(await screen.findByText('Timeline Jam Nyata')).toBeTruthy();
+    expect(scheduleStepBtn.disabled).toBe(false);
+    expect(scheduleStepBtn.getAttribute('aria-current')).toBe('step');
+
+    // Click Ruangan sub-step to jump back to floor/room selection
+    fireEvent.click(roomStepBtn);
+    expect(roomStepBtn.getAttribute('aria-current')).toBe('step');
+    expect(screen.getByLabelText(/Pilih lantai gedung/i)).toBeTruthy();
+
+    // Click Gedung sub-step to jump back to building map
+    fireEvent.click(buildingStepBtn);
+    expect(buildingStepBtn.getAttribute('aria-current')).toBe('step');
+    expect(await screen.findByTestId('map-building-E')).toBeTruthy();
+
+    // Click Jam & perlengkapan sub-step (still enabled) to return to schedule
+    fireEvent.click(scheduleStepBtn);
+    expect(scheduleStepBtn.getAttribute('aria-current')).toBe('step');
+    expect(await screen.findByText('Timeline Jam Nyata')).toBeTruthy();
   });
 });
