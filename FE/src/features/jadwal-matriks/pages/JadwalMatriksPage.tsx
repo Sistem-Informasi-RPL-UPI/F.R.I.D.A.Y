@@ -17,7 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
-import { useEffect, useMemo, useState, type DragEvent } from 'react';
+
 import { useSearchParams } from 'react-router';
 import {
   ALL_DAYS,
