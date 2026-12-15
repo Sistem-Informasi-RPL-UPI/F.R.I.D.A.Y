@@ -221,9 +221,15 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
       const minuteGroup = within(timeDialog).getByRole('group', {
         name: 'Pilih menit',
       });
-      expect(within(minuteGroup).getByRole('button', { name: '01' })).toBeTruthy();
-      expect(within(minuteGroup).getByRole('button', { name: '02' })).toBeTruthy();
-      expect(within(minuteGroup).getByRole('button', { name: '03' })).toBeTruthy();
+      expect(
+        within(minuteGroup).getByRole('button', { name: '01' }),
+      ).toBeTruthy();
+      expect(
+        within(minuteGroup).getByRole('button', { name: '02' }),
+      ).toBeTruthy();
+      expect(
+        within(minuteGroup).getByRole('button', { name: '03' }),
+      ).toBeTruthy();
       const hourGroup = within(timeDialog).getByRole('group', {
         name: 'Pilih jam',
       });
@@ -610,6 +616,51 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
     });
   });
 
+  it('allows collapsing and expanding a loan card to show only its header via Tutup', async () => {
+    setDemoRoomLoansStore([
+      makeSampleLoan({
+        id: 904,
+        event_name: 'Pelatihan Kepemimpinan Mahasiswa',
+        status: 'awaiting_final_document',
+        status_label: 'Menunggu Dokumen Final',
+      }),
+    ]);
+
+    renderWithProviders(<OrganisasiLoansPage />);
+
+    const card = await screen.findByTestId('org-loan-card-904');
+    expect(within(card).getByText('Tanggal & Jam')).toBeTruthy();
+
+    const collapseBtn = within(card).getByRole('button', {
+      name: /^Tutup$/i,
+    });
+    expect(collapseBtn.getAttribute('aria-expanded')).toBe('true');
+
+    fireEvent.click(collapseBtn);
+
+    expect(
+      within(card).getByRole('heading', {
+        name: 'Pelatihan Kepemimpinan Mahasiswa',
+      }),
+    ).toBeTruthy();
+    expect(within(card).queryByText('Tanggal & Jam')).toBeNull();
+    expect(within(card).queryByLabelText(/Unggah Dokumen Final/i)).toBeNull();
+
+    const expandBtn = within(card).getByRole('button', {
+      name: /Lihat Selengkapnya/i,
+    });
+    expect(expandBtn.getAttribute('aria-expanded')).toBe('false');
+
+    fireEvent.click(expandBtn);
+
+    expect(within(card).getByText('Tanggal & Jam')).toBeTruthy();
+    expect(
+      within(card)
+        .getByRole('button', { name: /^Tutup$/i })
+        .getAttribute('aria-expanded'),
+    ).toBe('true');
+  });
+
   it('shows digital archive receipt only after Arsip verification', async () => {
     setDemoRoomLoansStore([
       makeSampleLoan({
@@ -682,9 +733,7 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
     expect(
       screen.getByRole('link', { name: /Riwayat Perubahan Jadwal/i }),
     ).toBeTruthy();
-    expect(
-      screen.getByRole('link', { name: /Pengaturan Akun/i }),
-    ).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Pengaturan Akun/i })).toBeTruthy();
     expect(
       screen.queryByRole('link', { name: /Riwayat Peminjaman/i }),
     ).toBeNull();

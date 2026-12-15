@@ -642,6 +642,15 @@
   box-shadow: var(--shadow-xs);
 }
 
+.org-loan-card--collapsed {
+  padding: var(--space-4) var(--space-6);
+  gap: 0;
+}
+
+.org-loan-card--collapsed .org-loan-card__head {
+  align-items: center;
+}
+
 .org-loan-card__head {
   display: flex;
   justify-content: space-between;
@@ -1202,6 +1211,7 @@
 @media (max-width: 640px) {
   .org-context-bar,
   .org-loan-card,
+  .org-loan-card--collapsed,
   .org-proof-header-band,
   .org-proof-body {
     padding: var(--space-4);
