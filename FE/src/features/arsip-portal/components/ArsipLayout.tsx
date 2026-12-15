@@ -8,10 +8,12 @@ import {
   FileSpreadsheet,
   LayoutDashboard,
   LogOut,
+  Menu,
   Settings,
+  X,
   type LucideIcon,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useSidebarIndicator } from '../../../shared/ui/useSidebarIndicator';
 
@@ -69,7 +71,8 @@ const ARSIP_PAGE_TITLES: Record<string, string> = {
 };
 
 /**
- * Dedicated workspace layout for Bagian Arsip Digital (`/arsip/*`).
+ * Dedicated workspace layout for Bagian Arsip Digital (`/arsip/*`),
+ * matching AdminLayout & MahasiswaLayout sidebar structure and sticky scroll behavior.
  */
 export function ArsipLayout({
   displayName = 'Bagian Arsip',
@@ -79,6 +82,7 @@ export function ArsipLayout({
 }: ArsipLayoutProps) {
   const location = useLocation();
   const navigate = useNavigate();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     try {
       return window.localStorage.getItem(ARSIP_SIDEBAR_STORAGE_KEY) === 'true';
@@ -86,9 +90,26 @@ export function ArsipLayout({
       return false;
     }
   });
+
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMobileMenuOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileMenuOpen]);
+
   const { navRef, indicatorRef } = useSidebarIndicator([
     location.pathname,
     collapsed,
+    mobileMenuOpen,
   ]);
 
   const handleToggleCollapse = () => {
@@ -108,13 +129,27 @@ export function ArsipLayout({
 
   return (
     <div className="mhs-container ds-admin-layout">
+      {mobileMenuOpen && (
+        <div
+          className="mhs-sidebar-backdrop"
+          aria-hidden="true"
+          onClick={() => setMobileMenuOpen(false)}
+        />
+      )}
+
       <aside
         aria-label="Sidebar Navigasi Arsip"
-        className={`mhs-sidebar ${collapsed ? 'ds-sidebar--collapsed' : ''}`.trim()}
+        className={`mhs-sidebar ${collapsed ? 'ds-sidebar--collapsed' : ''} ${
+          mobileMenuOpen ? 'mhs-sidebar--mobile-open' : ''
+        }`.trim()}
       >
         <div className="mhs-sidebar__top">
           <div className="mhs-sidebar__brand-row">
-            <Link to="/arsip/dashboard" className="mhs-sidebar__brand">
+            <Link
+              to="/arsip/dashboard"
+              className="mhs-sidebar__brand"
+              onClick={() => setMobileMenuOpen(false)}
+            >
               <div className="mhs-sidebar__logo-box" aria-hidden="true">
                 <Archive size={20} strokeWidth={2} />
               </div>
@@ -131,7 +166,7 @@ export function ArsipLayout({
 
             <button
               type="button"
-              className="mhs-sidebar__collapse-btn"
+              className="mhs-sidebar__collapse-btn mhs-sidebar__collapse-btn--desktop"
               aria-label={collapsed ? 'Buka Sidebar' : 'Lipat Sidebar'}
               title={collapsed ? 'Buka Sidebar' : 'Lipat Sidebar'}
               onClick={handleToggleCollapse}
@@ -141,6 +176,16 @@ export function ArsipLayout({
               ) : (
                 <ChevronsLeft size={15} strokeWidth={2} aria-hidden="true" />
               )}
+            </button>
+
+            <button
+              type="button"
+              className="mhs-sidebar__collapse-btn mhs-sidebar__close-btn--mobile"
+              aria-label="Tutup Menu Navigasi"
+              title="Tutup Menu"
+              onClick={() => setMobileMenuOpen(false)}
+            >
+              <X size={16} strokeWidth={2.2} aria-hidden="true" />
             </button>
           </div>
 
@@ -159,6 +204,7 @@ export function ArsipLayout({
                 to={item.to}
                 end={item.end}
                 title={item.label}
+                onClick={() => setMobileMenuOpen(false)}
                 className={({ isActive }) =>
                   `mhs-sidebar__nav-item ${
                     isActive ? 'mhs-sidebar__nav-item--active' : ''
@@ -201,15 +247,29 @@ export function ArsipLayout({
 
       <div className="mhs-main-area">
         <header className="mhs-header">
-          <div className="mhs-header__left">
-            <span className="mhs-header__subtitle">
-              Sistem Informasi RPL{' '}
-              <span className="mhs-header__subtitle-dot">•</span>{' '}
-              <span className="mhs-header__subtitle-accent">
-                Portal Bagian Arsip
-              </span>
+          <div className="mhs-header__left-wrap">
+            <button
+              type="button"
+              className="mhs-mobile-menu-btn"
+              aria-label="Buka Menu Navigasi"
+              aria-expanded={mobileMenuOpen}
+              onClick={() => setMobileMenuOpen(true)}
+            >
+              <Menu size={20} strokeWidth={2.1} aria-hidden="true" />
+            </button>
+            <span className="mhs-mobile-brand" aria-hidden="true">
+              FRIDAY
             </span>
-            <div className="mhs-header__title">{headerTitle}</div>
+            <div className="mhs-header__left">
+              <span className="mhs-header__subtitle">
+                Sistem Informasi RPL{' '}
+                <span className="mhs-header__subtitle-dot">•</span>{' '}
+                <span className="mhs-header__subtitle-accent">
+                  Portal Bagian Arsip
+                </span>
+              </span>
+              <div className="mhs-header__title">{headerTitle}</div>
+            </div>
           </div>
 
           <div className="mhs-header__right">
