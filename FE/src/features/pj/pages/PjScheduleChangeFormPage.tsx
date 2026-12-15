@@ -569,19 +569,12 @@ function PjScheduleChangeFormInner({
     return selectableSlots
       .filter((slot) => firstWindow.includes(slot.slot_order))
       .map((slot) => slot.id);
-  }, [
-    selectableSlots,
-    selectedSlotOrders,
-    initialSlotId,
-    blocks,
-    requiredSks,
-  ]);
+  }, [selectableSlots, selectedSlotOrders, initialSlotId, blocks, requiredSks]);
 
-  const selectedNonBreakCount = useMemo(
+  const selectedBlockCount = useMemo(
     () =>
-      selectableSlots.filter(
-        (slot) => selectedSlotIds.includes(slot.id) && !slot.is_break,
-      ).length,
+      selectableSlots.filter((slot) => selectedSlotIds.includes(slot.id))
+        .length,
     [selectableSlots, selectedSlotIds],
   );
 
@@ -613,11 +606,16 @@ function PjScheduleChangeFormInner({
       return Math.max(0, manualDurationMinutes - breakOverlap.overlapMinutes);
     }
     return manualDurationMinutes;
-  }, [skipBreak, breakOverlap.overlaps, breakOverlap.overlapMinutes, manualDurationMinutes]);
+  }, [
+    skipBreak,
+    breakOverlap.overlaps,
+    breakOverlap.overlapMinutes,
+    manualDurationMinutes,
+  ]);
 
   const isDurationMatched =
     timeInputMode === 'slot'
-      ? selectedNonBreakCount === requiredSks
+      ? selectedBlockCount === requiredSks
       : effectiveManualMinutes === requiredMinutes;
 
   const classStudentCount = scheduleItem.student_class?.student_count ?? 0;
@@ -678,7 +676,10 @@ function PjScheduleChangeFormInner({
         .filter((s) => selectedSlotIds.includes(s.id))
         .map((s) => s.slot_order);
 
-    const isAdjacentSkippingBreak = (order: number, current: number[]): boolean => {
+    const isAdjacentSkippingBreak = (
+      order: number,
+      current: number[],
+    ): boolean => {
       if (current.length === 0) return false;
       const minOrder = Math.min(...current);
       const maxOrder = Math.max(...current);
@@ -700,12 +701,12 @@ function PjScheduleChangeFormInner({
     if (baseOrders.includes(slotOrder)) {
       nextOrders = baseOrders.filter((order) => order !== slotOrder);
     } else {
-      const currentNonBreakCount = selectableSlots.filter(
-        (s) => baseOrders.includes(s.slot_order) && !s.is_break,
+      const currentSelectedCount = selectableSlots.filter((s) =>
+        baseOrders.includes(s.slot_order),
       ).length;
 
       if (
-        currentNonBreakCount >= requiredSks ||
+        currentSelectedCount >= requiredSks ||
         !isAdjacentSkippingBreak(slotOrder, baseOrders)
       ) {
         const snapped = pickConsecutiveFreeOrders(
@@ -744,10 +745,10 @@ function PjScheduleChangeFormInner({
       return;
     }
 
-    const nonBreakCount = nextSlots.filter((s) => !s.is_break).length;
-    if (nonBreakCount !== requiredSks) {
+    const nextSelectedCount = nextSlots.length;
+    if (nextSelectedCount !== requiredSks) {
       setSlotError(
-        `Pilih tepat ${requiredSks} blok waktu (${requiredSks} SKS = ${requiredMinutes} menit). Saat ini terpilih ${nonBreakCount} blok (${nonBreakCount * MINUTES_PER_SKS} menit).`,
+        `Pilih tepat ${requiredSks} blok waktu (${requiredSks} SKS = ${requiredMinutes} menit). Saat ini terpilih ${nextSelectedCount} blok (${nextSelectedCount * MINUTES_PER_SKS} menit).`,
       );
       setValue('target_start_time', derived.startTime, {
         shouldValidate: false,
@@ -869,9 +870,9 @@ function PjScheduleChangeFormInner({
         setSlotError(derived.error);
         return;
       }
-      if (selectedNonBreakCount !== requiredSks) {
+      if (selectedBlockCount !== requiredSks) {
         setSlotError(
-          `Pilih tepat ${requiredSks} blok waktu (${requiredSks} SKS = ${requiredMinutes} menit). Saat ini terpilih ${selectedNonBreakCount} blok (${selectedNonBreakCount * MINUTES_PER_SKS} menit).`,
+          `Pilih tepat ${requiredSks} blok waktu (${requiredSks} SKS = ${requiredMinutes} menit). Saat ini terpilih ${selectedBlockCount} blok (${selectedBlockCount * MINUTES_PER_SKS} menit).`,
         );
         return;
       }
@@ -938,8 +939,8 @@ function PjScheduleChangeFormInner({
               </span>
               <span className="pj-form-context-bar__sub">
                 {room.name} (
-                <span className="pj-mono">{room.shortCode ?? room.code}</span>) •
-                Kapasitas {room.capacity} kursi
+                <span className="pj-mono">{room.shortCode ?? room.code}</span>)
+                • Kapasitas {room.capacity} kursi
               </span>
             </div>
           </div>
@@ -1035,8 +1036,8 @@ function PjScheduleChangeFormInner({
 
       {isCapacityExceeded && (
         <Alert tone="danger" role="alert">
-          Kapasitas ruangan tujuan (<strong>{room.capacity} kursi</strong>) lebih
-          kecil dari jumlah mahasiswa kelas (
+          Kapasitas ruangan tujuan (<strong>{room.capacity} kursi</strong>)
+          lebih kecil dari jumlah mahasiswa kelas (
           <strong>{classStudentCount} mhs</strong>). Silakan kembali dan pilih
           ruangan dengan kapasitas yang mencukupi.
         </Alert>
@@ -1113,7 +1114,8 @@ function PjScheduleChangeFormInner({
                 items={CHANGE_TYPE_LABELS}
                 value={changeType}
                 onValueChange={(nextVal) => {
-                  if (nextVal !== 'temporary' && nextVal !== 'permanent') return;
+                  if (nextVal !== 'temporary' && nextVal !== 'permanent')
+                    return;
                   setValue('change_type', nextVal, { shouldValidate: true });
                   setServerError(null);
                   setSlotError(null);
@@ -1276,7 +1278,7 @@ function PjScheduleChangeFormInner({
                   </>
                 ) : timeInputMode === 'slot' ? (
                   <span>
-                    {selectedNonBreakCount}/{requiredSks} blok terpilih
+                    {selectedBlockCount}/{requiredSks} blok terpilih
                   </span>
                 ) : (
                   <span>
@@ -1370,8 +1372,8 @@ function PjScheduleChangeFormInner({
                         <strong className="pj-mono">
                           {startTimeValue} – {endTimeValue}
                         </strong>{' '}
-                        ({selectedNonBreakCount} SKS /{' '}
-                        {selectedNonBreakCount * MINUTES_PER_SKS} menit)
+                        ({selectedBlockCount} SKS /{' '}
+                        {selectedBlockCount * MINUTES_PER_SKS} menit)
                       </span>
                     </div>
                   </motion.div>
@@ -1540,8 +1542,8 @@ function PjScheduleChangeFormInner({
                       />
                     </span>
                     <span className="pj-break-choice-btn__desc">
-                      Kuliah berjalan terus pada {breakOverlap.breakLabel} (perlu
-                      konfirmasi sebelum pengajuan dikirim).
+                      Kuliah berjalan terus pada {breakOverlap.breakLabel}{' '}
+                      (perlu konfirmasi sebelum pengajuan dikirim).
                     </span>
                   </button>
                 </div>

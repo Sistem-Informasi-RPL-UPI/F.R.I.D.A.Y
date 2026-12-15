@@ -735,10 +735,10 @@ class ScheduleChangeService
                 }
             }
 
-            $nonBreakCount = $slots->filter(fn (TimeSlot $slot): bool => ! $slot->is_break)->count();
-            if ($nonBreakCount !== $requiredSks) {
+            $selectedBlockCount = $slots->count();
+            if ($selectedBlockCount !== $requiredSks) {
                 throw new ScheduleChangeDomainException(
-                    "Durasi pindah jadwal harus tepat {$requiredSks} SKS ({$requiredMinutes} menit / {$requiredSks} blok waktu; 1 SKS = {$minutesPerSks} menit), bukan {$nonBreakCount} blok.",
+                    "Durasi pindah jadwal harus tepat {$requiredSks} SKS ({$requiredMinutes} menit / {$requiredSks} blok waktu; 1 SKS = {$minutesPerSks} menit), bukan {$selectedBlockCount} blok.",
                     'invalid_sks_duration',
                     422,
                 );
