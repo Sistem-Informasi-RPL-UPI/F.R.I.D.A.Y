@@ -1,3 +1,15 @@
+import {
+  BookOpen,
+  Download,
+  Layers,
+  Plus,
+  Search,
+  Sparkles,
+  Trash2,
+  Upload,
+  Users,
+  UsersRound,
+} from 'lucide-react';
 import { useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import {
@@ -248,51 +260,82 @@ export function IntegratorPage() {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-      <header
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: '1rem',
-        }}
-      >
-        <div>
-          <Badge tone="primary">Penjadwalan • 6.2 &amp; 6.4</Badge>
-          <h4 style={{ marginTop: '0.35rem', marginBottom: '0.25rem' }}>
-            Integrator &amp; Generator Jadwal
-          </h4>
-          <p style={{ color: 'var(--color-ink-secondary)', margin: 0 }}>
-            Unduh template Kaprodi, unggah multi-berkas mata kuliah, petakan
-            dosen, dan jalankan Generator jadwal awal bebas bentrok.
-          </p>
+    <div className="int-page">
+      {/* Header & Action Toolbar Card */}
+      <header className="int-card int-header-card">
+        <div className="int-header-card__top">
+          <div className="int-header-card__info">
+            <span className="int-eyebrow-pill">
+              Penjadwalan • 6.2 &amp; 6.4
+            </span>
+            <h4 className="int-header-card__title">
+              Integrator &amp; Generator Jadwal
+            </h4>
+            <p className="int-header-card__desc">
+              Unduh template Kaprodi, unggah multi-berkas mata kuliah, petakan
+              dosen, dan jalankan Generator jadwal awal bebas bentrok.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            className="int-btn int-btn--primary"
+            onClick={handleRunGenerator}
+            disabled={readyCourses.length === 0}
+          >
+            <Sparkles size={16} strokeWidth={2} aria-hidden="true" />
+            <span>Generate Jadwal Otomatis</span>
+          </button>
         </div>
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
-          <Button variant="outline" onClick={downloadKaprodiTemplate}>
-            Unduh Template Kaprodi (.xlsx)
-          </Button>
-          <label className="ds-btn ds-btn--secondary ds-btn--md">
-            Unggah Berkas Kaprodi (.xlsx / .csv / .txt)
+        <div className="int-header-card__actions">
+          <button
+            type="button"
+            className="int-btn int-btn--outline"
+            onClick={downloadKaprodiTemplate}
+          >
+            <Download size={15} strokeWidth={2} aria-hidden="true" />
+            <span>Unduh Template Kaprodi (.xlsx)</span>
+          </button>
+
+          <label className="int-btn int-btn--soft">
+            <Upload size={15} strokeWidth={2} aria-hidden="true" />
+            <span>Unggah Berkas Kaprodi (.xlsx / .csv / .txt)</span>
             <input
               type="file"
               accept=".xlsx,.csv,.txt"
               multiple
               onChange={handleMultiFileUpload}
-              style={{ display: 'none' }}
+              className="int-sr-file"
             />
           </label>
-          <Button variant="outline" onClick={handleOpenManualModal}>
-            + Tambah MK Manual
-          </Button>
-          <Button
-            variant="primary"
-            onClick={handleRunGenerator}
-            disabled={readyCourses.length === 0}
+
+          <button
+            type="button"
+            className="int-btn int-btn--outline"
+            onClick={handleOpenManualModal}
           >
-            Generate Jadwal Otomatis
-          </Button>
+            <Plus size={15} strokeWidth={2.2} aria-hidden="true" />
+            <span>Tambah MK Manual</span>
+          </button>
+        </div>
+
+        {/* Filter Alokasi Lab Khusus */}
+        <div className="int-lab-toggle-bar">
+          <label className="int-lab-toggle">
+            <input
+              type="checkbox"
+              className="int-lab-toggle__checkbox"
+              checked={dedicatedLabRouting}
+              onChange={(e) => setDedicatedLabRouting(e.target.checked)}
+            />
+            <span>
+              Alokasikan otomatis Laboratorium Praktikum: Prodi{' '}
+              <strong>RPL → E2.005 (LABKOM RPL)</strong> &amp;{' '}
+              <strong>Teknik Komputer → E1.004 (LAB ROBOTIKA)</strong>{' '}
+              <span className="int-lab-toggle__note">(parkir bila penuh)</span>
+            </span>
+          </label>
         </div>
       </header>
 
@@ -308,37 +351,13 @@ export function IntegratorPage() {
         </Alert>
       )}
 
-      {/* Filter Alokasi Lab Khusus (RPL -> LABKOM RPL, Teknik Komputer -> LAB ROBOTIKA) */}
-      <Card style={{ padding: '0.85rem 1.25rem' }}>
-        <label
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '0.5rem',
-            fontSize: 'var(--text-body-sm-size)',
-            fontWeight: 600,
-            cursor: 'pointer',
-          }}
-        >
-          <input
-            type="checkbox"
-            checked={dedicatedLabRouting}
-            onChange={(e) => setDedicatedLabRouting(e.target.checked)}
-          />
-          Alokasikan otomatis Laboratorium Praktikum: Prodi{' '}
-          <strong>RPL → E2.005 (LABKOM RPL)</strong> &amp;{' '}
-          <strong>Teknik Komputer → E1.004 (LAB ROBOTIKA)</strong> (parkir bila
-          penuh)
-        </label>
-      </Card>
-
       {feedback && <Alert tone={feedback.tone}>{feedback.text}</Alert>}
 
       {/* FR-M3: Chip berkas yang diunggah */}
       {uploadedFiles.length > 0 && (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+        <div className="int-upload-chips">
           {uploadedFiles.map((chip) => (
-            <Badge key={chip.fileName} tone="secondary">
+            <Badge key={chip.fileName} tone="primary">
               {chip.fileName} ({chip.courseCount} MK)
             </Badge>
           ))}
@@ -346,86 +365,67 @@ export function IntegratorPage() {
       )}
 
       {/* FR-M11: 4 Kartu Statistik Antrean */}
-      <div className="ds-grid">
-        <div className="ds-col-3">
-          <Card>
-            <div
-              style={{
-                fontSize: 'var(--text-body-sm-size)',
-                color: 'var(--color-ink-muted)',
-                fontWeight: 600,
-              }}
-            >
-              Total MK (Siap Antrean)
-            </div>
-            <h3
-              style={{ margin: '0.25rem 0 0', color: 'var(--color-primary)' }}
-            >
-              {stats.totalMk}
-            </h3>
-          </Card>
+      <section
+        className="int-kpi-grid"
+        aria-label="Statistik Antrean Mata Kuliah"
+      >
+        <div className="int-kpi-card">
+          <div
+            className="int-kpi-card__icon int-kpi-card__icon--primary"
+            aria-hidden="true"
+          >
+            <Layers size={21} strokeWidth={2} />
+          </div>
+          <div className="int-kpi-card__body">
+            <span className="int-kpi-card__label">Total MK (Siap Antrean)</span>
+            <span className="int-kpi-card__value">{stats.totalMk}</span>
+          </div>
         </div>
-        <div className="ds-col-3">
-          <Card>
-            <div
-              style={{
-                fontSize: 'var(--text-body-sm-size)',
-                color: 'var(--color-ink-muted)',
-                fontWeight: 600,
-              }}
-            >
-              Total SKS
-            </div>
-            <h3 style={{ margin: '0.25rem 0 0', color: 'var(--color-info)' }}>
-              {stats.totalSks}
-            </h3>
-          </Card>
+
+        <div className="int-kpi-card">
+          <div
+            className="int-kpi-card__icon int-kpi-card__icon--info"
+            aria-hidden="true"
+          >
+            <BookOpen size={21} strokeWidth={2} />
+          </div>
+          <div className="int-kpi-card__body">
+            <span className="int-kpi-card__label">Total SKS</span>
+            <span className="int-kpi-card__value">{stats.totalSks}</span>
+          </div>
         </div>
-        <div className="ds-col-3">
-          <Card>
-            <div
-              style={{
-                fontSize: 'var(--text-body-sm-size)',
-                color: 'var(--color-ink-muted)',
-                fontWeight: 600,
-              }}
-            >
-              Dosen Pengampu
+
+        <div className="int-kpi-card">
+          <div
+            className="int-kpi-card__icon int-kpi-card__icon--success"
+            aria-hidden="true"
+          >
+            <Users size={21} strokeWidth={2} />
+          </div>
+          <div className="int-kpi-card__body">
+            <span className="int-kpi-card__label">Dosen Pengampu</span>
+            <div className="int-kpi-card__value-row">
+              <span className="int-kpi-card__value">{stats.dosenPengampu}</span>
+              <span className="int-kpi-card__sub">
+                {stats.customScheduleLecturers} berjadwal khusus
+              </span>
             </div>
-            <h3
-              style={{ margin: '0.25rem 0 0', color: 'var(--color-success)' }}
-            >
-              {stats.dosenPengampu}
-            </h3>
-            <div
-              style={{
-                fontSize: 'var(--text-body-sm-size)',
-                color: 'var(--color-ink-muted)',
-              }}
-            >
-              {stats.customScheduleLecturers} berjadwal khusus
-            </div>
-          </Card>
+          </div>
         </div>
-        <div className="ds-col-3">
-          <Card>
-            <div
-              style={{
-                fontSize: 'var(--text-body-sm-size)',
-                color: 'var(--color-ink-muted)',
-                fontWeight: 600,
-              }}
-            >
-              Team Teaching
-            </div>
-            <h3
-              style={{ margin: '0.25rem 0 0', color: 'var(--color-warning)' }}
-            >
-              {stats.teamTeaching}
-            </h3>
-          </Card>
+
+        <div className="int-kpi-card">
+          <div
+            className="int-kpi-card__icon int-kpi-card__icon--warning"
+            aria-hidden="true"
+          >
+            <UsersRound size={21} strokeWidth={2} />
+          </div>
+          <div className="int-kpi-card__body">
+            <span className="int-kpi-card__label">Team Teaching</span>
+            <span className="int-kpi-card__value">{stats.teamTeaching}</span>
+          </div>
         </div>
-      </div>
+      </section>
 
       {/* FR-G6 & FR-G11: Laporan Audit Generator */}
       {lastAudit && (
@@ -644,55 +644,63 @@ export function IntegratorPage() {
       )}
 
       {/* Tabel Antrean Mata Kuliah */}
-      <Card>
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-            gap: '1rem',
-            marginBottom: '1rem',
-          }}
-        >
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
+      <section
+        className="int-card int-table-card"
+        aria-label="Tabel Antrean Mata Kuliah"
+      >
+        <div className="int-toolbar">
+          <div
+            className="int-prodi-tabs"
+            role="group"
+            aria-label="Filter Program Studi"
+          >
             {['ALL', 'PGSD', 'PGPAUD', 'TEKKOM', 'RPL', 'PMM'].map((p) => (
-              <Button
+              <button
                 key={p}
-                size="sm"
-                variant={prodiFilter === p ? 'primary' : 'outline'}
+                type="button"
+                className={`int-prodi-tab ${
+                  prodiFilter === p ? 'int-prodi-tab--active' : ''
+                }`}
                 onClick={() => setProdiFilter(p)}
               >
                 {p === 'ALL' ? 'Semua Prodi' : p}
-              </Button>
+              </button>
             ))}
           </div>
 
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.5rem',
-              flexWrap: 'wrap',
-            }}
-          >
-            <Input
-              aria-label="Cari mata kuliah di antrean"
-              placeholder="Cari MK, kode, dosen, kelas..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              style={{ width: '240px' }}
-            />
+          <div className="int-toolbar__right">
+            <div className="int-search-wrap">
+              <Search
+                size={15}
+                strokeWidth={2}
+                className="int-search-wrap__icon"
+                aria-hidden="true"
+              />
+              <input
+                type="text"
+                aria-label="Cari mata kuliah di antrean"
+                className="int-search-input"
+                placeholder="Cari MK, kode, dosen, kelas..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+
             {readyCourses.length > 0 && (
-              <Button size="sm" variant="danger" onClick={clearAllCourses}>
-                Kosongkan Antrean
-              </Button>
+              <button
+                type="button"
+                className="int-danger-pill-btn"
+                onClick={clearAllCourses}
+              >
+                <Trash2 size={14} strokeWidth={2} aria-hidden="true" />
+                <span>Kosongkan Antrean</span>
+              </button>
             )}
           </div>
         </div>
 
-        <div className="ds-table-wrap">
-          <table className="ds-table">
+        <div className="int-table-wrap">
+          <table className="int-table">
             <thead>
               <tr>
                 <th>Prodi</th>
@@ -710,47 +718,46 @@ export function IntegratorPage() {
             <tbody>
               {filteredQueue.length === 0 ? (
                 <tr>
-                  <td
-                    colSpan={10}
-                    style={{
-                      textAlign: 'center',
-                      color: 'var(--color-ink-muted)',
-                      padding: '1.5rem',
-                    }}
-                  >
+                  <td colSpan={10} className="int-table__empty">
                     Belum ada mata kuliah pada filter antrean ini.
                   </td>
                 </tr>
               ) : (
                 filteredQueue.map((mk) => (
                   <tr key={mk.id}>
-                    <td>
-                      <strong>{mk.prodi}</strong>
+                    <td className="int-table__prodi">{mk.prodi}</td>
+                    <td className="int-table__code">{mk.kode}</td>
+                    <td className="int-table__name">{mk.nama}</td>
+                    <td className="int-table__num">{mk.sks}</td>
+                    <td className="int-table__num">{mk.semester}</td>
+                    <td className="int-table__num">{mk.kelas}</td>
+                    <td className="int-table__dosen">
+                      {mk.dosen1?.display ?? mk.kodeDosen1 ?? '-'}
                     </td>
-                    <td>{mk.kode}</td>
-                    <td>{mk.nama}</td>
-                    <td>{mk.sks}</td>
-                    <td>{mk.semester}</td>
-                    <td>{mk.kelas}</td>
-                    <td>{mk.dosen1?.display ?? mk.kodeDosen1 ?? '-'}</td>
-                    <td>{mk.dosen2?.display ?? mk.kodeDosen2 ?? '-'}</td>
-                    <td>
-                      {mk.kebutuhanRuang === 'Online' ? (
-                        <span className="ds-badge ds-badge--teal">Online</span>
-                      ) : mk.kebutuhanRuang === 'Laboratorium Praktikum' ? (
-                        <Badge tone="accent">Laboratorium Praktikum</Badge>
-                      ) : (
-                        <Badge tone="primary">Ruang Kelas Biasa</Badge>
-                      )}
+                    <td className="int-table__dosen">
+                      {mk.dosen2?.display ?? mk.kodeDosen2 ?? '-'}
                     </td>
                     <td>
-                      <Button
-                        size="sm"
-                        variant="danger"
+                      <span
+                        className={`int-room-pill ${
+                          mk.kebutuhanRuang === 'Online'
+                            ? 'int-room-pill--online'
+                            : mk.kebutuhanRuang === 'Laboratorium Praktikum'
+                              ? 'int-room-pill--lab'
+                              : 'int-room-pill--regular'
+                        }`}
+                      >
+                        {mk.kebutuhanRuang}
+                      </span>
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="int-row-delete-btn"
                         onClick={() => deleteCourse(mk.id)}
                       >
                         Hapus
-                      </Button>
+                      </button>
                     </td>
                   </tr>
                 ))
@@ -758,7 +765,7 @@ export function IntegratorPage() {
             </tbody>
           </table>
         </div>
-      </Card>
+      </section>
 
       {/* FR-M12: Modal Tambah MK Manual */}
       {manualModalOpen && (

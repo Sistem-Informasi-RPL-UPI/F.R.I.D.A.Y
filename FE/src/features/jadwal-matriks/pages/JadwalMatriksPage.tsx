@@ -1,3 +1,18 @@
+import {
+  BookOpen,
+  Calendar,
+  CheckCircle2,
+  Clock,
+  Download,
+  FileCode2,
+  FileSpreadsheet,
+  Info,
+  Moon,
+  MoreVertical,
+  RotateCcw,
+  Sparkles,
+  X,
+} from 'lucide-react';
 import { AlertCircle, Calendar, Moon, Sparkles } from 'lucide-react';
 import { useEffect, useMemo, useState, type DragEvent } from 'react';
 import { useSearchParams } from 'react-router';
@@ -22,6 +37,7 @@ import {
   KBK_ONLINE_ROOMS,
   KBK_POS_END,
   KBK_POS_START,
+  matchesProdiFilter,
   triggerBlobDownload,
   useJadwalStore,
   type ActiveDosenMode,
@@ -32,14 +48,18 @@ import {
   type RoomLoanOverlay,
   type TemporaryScheduleOverlay,
 } from '../../../shared/jadwal';
-import {
-  Alert,
-  Badge,
-  Button,
-  Card,
-  FormField,
-  Input,
-} from '../../../shared/ui';
+import { Badge, Button, Card, FormField, Input } from '../../../shared/ui';
+
+function getLecturerInitials(name: string): string {
+  const cleaned = name
+    .replace(/^(Dr\.|Drs\.|Prof\.|Ir\.|H\.|Hj\.)\s*/gi, '')
+    .replace(/,.*$/, '')
+    .trim();
+  const parts = cleaned.split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'DS';
+  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
+  return `${parts[0]![0] ?? ''}${parts[1]![0] ?? ''}`.toUpperCase();
+}
 
 type BuildingFilter =
   'ALL' | 'Gedung B' | 'Gedung E' | 'Smart Class & Lab' | 'Ruang Peminjaman';
@@ -145,6 +165,7 @@ export function JadwalMatriksPage() {
   );
   const setDetailCourse = (mk: MataKuliah | null) =>
     setDetailCourseId(mk ? mk.id : null);
+  const [prodiFilter, setProdiFilter] = useState<string>('ALL');
   const [detailOverlay, setDetailOverlay] =
     useState<TemporaryScheduleOverlay | null>(null);
   const [matrixMessage, setMatrixMessage] = useState<string | null>(null);
@@ -190,16 +211,27 @@ export function JadwalMatriksPage() {
 
   const filteredParked = useMemo(() => {
     const q = parkSearch.trim().toLowerCase();
-    if (!q) return parkedCourses;
-    return parkedCourses.filter(
-      (c) =>
+    return parkedCourses.filter((c) => {
+      if (!matchesProdiFilter(c.prodi, prodiFilter)) return false;
+      if (!q) return true;
+      return (
         c.kode.toLowerCase().includes(q) ||
         c.nama.toLowerCase().includes(q) ||
         c.prodi.toLowerCase().includes(q) ||
         c.kelas.toLowerCase().includes(q) ||
-        (c.dosen1?.display.toLowerCase().includes(q) ?? false),
-    );
-  }, [parkSearch, parkedCourses]);
+        (c.dosen1?.display.toLowerCase().includes(q) ?? false)
+      );
+    });
+  }, [parkSearch, parkedCourses, prodiFilter]);
+
+  const prodiScheduledCount = useMemo(
+    () =>
+      readyCourses.filter(
+        (c) =>
+          c.segments.length > 0 && matchesProdiFilter(c.prodi, prodiFilter),
+      ).length,
+    [prodiFilter, readyCourses],
+  );
 
   const normalizedMatrixQuery = matrixSearch.trim().toLowerCase();
 
@@ -207,6 +239,7 @@ export function JadwalMatriksPage() {
     if (!normalizedMatrixQuery) return [];
     return readyCourses.filter((c) => {
       if (c.segments.length === 0) return false;
+      if (!matchesProdiFilter(c.prodi, prodiFilter)) return false;
       const semKelas = formatSemesterKelas(c.semester, c.kelas).toLowerCase();
       const haystack = [
         c.kode,
@@ -223,7 +256,7 @@ export function JadwalMatriksPage() {
         .toLowerCase();
       return haystack.includes(normalizedMatrixQuery);
     });
-  }, [normalizedMatrixQuery, readyCourses]);
+  }, [normalizedMatrixQuery, prodiFilter, readyCourses]);
 
   const matrixMatchedIds = useMemo(
     () => new Set(matrixMatchedCourses.map((c) => c.id)),
@@ -644,6 +677,39 @@ export function JadwalMatriksPage() {
     segment: JadwalSegmen;
     isStart: boolean;
   }) {
+    const timeRangeLabel = getSegmentTimeRange(
+      occ.segment.day,
+      occ.segment.pos,
+      occ.segment.len,
+      pengaturanWaktu,
+      Boolean(occ.segment.includeBreak),
+    ).label;
+    const dosen1Label =
+      occ.course.dosen1?.nama ??
+      occ.course.dosen1?.display ??
+      occ.course.kodeDosen1 ??
+      '-';
+    const dosen2Label = occ.course.dosen2
+      ? occ.course.dosen2.nama || occ.course.dosen2.display
+      : null;
+    const activeDosenSuffix =
+      occ.course.kodeDosen2 &&
+      occ.course.activeDosenMode &&
+      occ.course.activeDosenMode !== 'both'
+        ? ` • ${
+            occ.course.activeDosenMode === 'dosen1'
+              ? occ.course.kodeDosen1
+              : occ.course.kodeDosen2
+          }`
+        : '';
+
+    const matchesProdi = matchesProdiFilter(occ.course.prodi, prodiFilter);
+    const isHighlighted =
+      highlightedCourseId === occ.course.id ||
+      (normalizedMatrixQuery && matrixMatchedIds.has(occ.course.id));
+    const isDimmed =
+      !matchesProdi || (Boolean(normalizedMatrixQuery) && !isHighlighted);
+
     return (
       <div
         draggable
@@ -651,25 +717,30 @@ export function JadwalMatriksPage() {
         onDragEnd={handleDragEnd}
         onClick={() => openCourseDetailModal(occ.course)}
         className={`ds-course-card ${getProdiCardClass(occ.course.prodi)} ${
-          highlightedCourseId === occ.course.id ||
-          (normalizedMatrixQuery && matrixMatchedIds.has(occ.course.id))
+          isHighlighted
             ? 'ds-course-card--highlight'
-            : normalizedMatrixQuery
+            : isDimmed
               ? 'ds-course-card--dimmed'
               : ''
         }`}
         style={{
           height: '100%',
-          minHeight: `${occ.segment.len * 58 - 5}px`,
+          minHeight: `${occ.segment.len * 58 - 8}px`,
         }}
       >
-        <div className="ds-course-card__header">
-          {occ.course.kode} •{' '}
-          {formatSemesterKelas(occ.course.semester, occ.course.kelas)} (
-          {occ.segment.len} SKS)
-          {occ.segment.badgeLabel ? ` ${occ.segment.badgeLabel} Terpisah` : ''}
-          {occ.segment.includeBreak ? ' • Tabrak Istirahat' : ''}
+        <div className="ds-course-card__top-row">
+          <span className="ds-course-card__icon-circle" aria-hidden="true">
+            <BookOpen size={12} strokeWidth={2.2} />
+          </span>
+          <span className="ds-course-card__prodi-tag">{occ.course.prodi}</span>
+          <MoreVertical
+            size={13}
+            strokeWidth={2}
+            className="ds-course-card__more-icon"
+            aria-hidden="true"
+          />
         </div>
+
         <div
           className="ds-course-card__title"
           style={{
@@ -678,28 +749,54 @@ export function JadwalMatriksPage() {
         >
           {occ.course.nama}
         </div>
-        <div
-          className="ds-course-card__lecturer"
-          style={{
-            WebkitLineClamp: occ.segment.len >= 3 ? 3 : 2,
-          }}
-        >
-          {occ.course.dosen1?.nama ??
-            occ.course.dosen1?.display ??
-            occ.course.kodeDosen1 ??
-            '-'}
-          {occ.course.dosen2
-            ? ` / ${occ.course.dosen2.nama || occ.course.dosen2.display}`
-            : ''}
-          {occ.course.kodeDosen2 &&
-          occ.course.activeDosenMode &&
-          occ.course.activeDosenMode !== 'both'
-            ? ` • Jadwal: ${
-                occ.course.activeDosenMode === 'dosen1'
-                  ? occ.course.kodeDosen1
-                  : occ.course.kodeDosen2
-              }`
-            : ''}
+
+        <div className="ds-course-card__meta">
+          {occ.course.kode} •{' '}
+          {formatSemesterKelas(occ.course.semester, occ.course.kelas)} (
+          {occ.segment.len} SKS)
+        </div>
+
+        <div className="ds-course-card__time">
+          <Clock
+            size={11}
+            strokeWidth={2}
+            className="ds-course-card__time-icon"
+            aria-hidden="true"
+          />
+          <span>{timeRangeLabel}</span>
+        </div>
+
+        {(occ.segment.badgeLabel || occ.segment.includeBreak) && (
+          <div className="ds-course-card__flags">
+            {occ.segment.badgeLabel && (
+              <span className="ds-course-card__flag">
+                {occ.segment.badgeLabel} Terpisah
+              </span>
+            )}
+            {occ.segment.includeBreak && (
+              <span className="ds-course-card__flag ds-course-card__flag--warn">
+                Tabrak Istirahat
+              </span>
+            )}
+          </div>
+        )}
+
+        <div className="ds-course-card__footer">
+          <div className="ds-course-card__avatars" aria-hidden="true">
+            <span className="ds-course-card__avatar ds-course-card__avatar--1">
+              {getLecturerInitials(dosen1Label)}
+            </span>
+            {dosen2Label && (
+              <span className="ds-course-card__avatar ds-course-card__avatar--2">
+                {getLecturerInitials(dosen2Label)}
+              </span>
+            )}
+          </div>
+          <span className="ds-course-card__lecturer">
+            {dosen1Label}
+            {dosen2Label ? ` / ${dosen2Label}` : ''}
+            {activeDosenSuffix}
+          </span>
         </div>
       </div>
     );
@@ -1188,6 +1285,48 @@ export function JadwalMatriksPage() {
   }, [detailCourse, pengaturanWaktu, rooms, slotOccupancy, validatePlacement]);
 
   return (
+    <div className="mx-page">
+      <header className="mx-card mx-header-card">
+        <div className="mx-header-card__top">
+          <div className="mx-header-card__info">
+            <span className="mx-eyebrow-pill">
+              Penjadwalan • 6.5, 6.6 &amp; 6.9
+            </span>
+            <h4 className="mx-header-card__title">
+              Matriks Mind Mapping (37 Ruangan)
+            </h4>
+            <p className="mx-header-card__desc">
+              Drag &amp; drop ke slot kosong, swap antar kartu, parkir, undo
+              (Ctrl+Z), pemecahan di jam istirahat, dan ekspor offline.
+            </p>
+          </div>
+
+          <div className="mx-header-card__primary-actions">
+            <button
+              type="button"
+              className="mx-btn mx-btn--outline"
+              onClick={undoLastScheduleAction}
+              disabled={!canUndo}
+            >
+              <RotateCcw size={14} strokeWidth={2} aria-hidden="true" />
+              <span>Undo (Ctrl+Z)</span>
+            </button>
+
+            <button
+              type="button"
+              className="mx-btn mx-btn--primary"
+              onClick={() => {
+                const audit = generateSchedule();
+                setMatrixMessage(
+                  `Generate jadwal selesai: ${audit.scheduled_count} MK terjadwal otomatis di Ruang 1–22, ${audit.parked_count} MK diparkir, ${audit.conflicts_count} bentrok.`,
+                );
+              }}
+              disabled={readyCourses.length === 0}
+            >
+              <Sparkles size={15} strokeWidth={2} aria-hidden="true" />
+              <span>Generate Jadwal Otomatis</span>
+            </button>
+          </div>
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
       <header
         style={{
@@ -1209,86 +1348,119 @@ export function JadwalMatriksPage() {
           </p>
         </div>
 
-        {/* FR-E1..FR-E3: Tombol Generate & Ekspor */}
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
-          <Button
-            size="sm"
-            variant="primary"
-            onClick={() => {
-              const audit = generateSchedule();
-              setMatrixMessage(
-                `Generate jadwal selesai: ${audit.scheduled_count} MK terjadwal otomatis di Ruang 1–22, ${audit.parked_count} MK diparkir, ${audit.conflicts_count} bentrok.`,
-              );
-            }}
-            disabled={readyCourses.length === 0}
-          >
-            <Sparkles size={15} strokeWidth={2} aria-hidden="true" /> Generate
-            Jadwal Otomatis
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={undoLastScheduleAction}
-            disabled={!canUndo}
-          >
-            ↶ Undo (Ctrl+Z)
-          </Button>
-          <Button size="sm" variant="secondary" onClick={handleExportXlsx}>
-            Ekspor Excel (.xlsx)
-          </Button>
-          <Button size="sm" variant="outline" onClick={handleExportCsv}>
-            Ekspor CSV
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() =>
-              exportMatrixImage(
-                'png',
-                visibleRooms,
-                visibleDays,
-                readyCourses,
-                pengaturanWaktu,
-              )
-            }
-          >
-            Ekspor PNG HD
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() =>
-              exportMatrixImage(
-                'jpeg',
-                visibleRooms,
-                visibleDays,
-                readyCourses,
-                pengaturanWaktu,
-              )
-            }
-          >
-            Ekspor JPG HD
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
+        {/* FR-E1..FR-E3: Bar Ekspor & Akses KBK */}
+        <div className="mx-header-card__toolbar">
+          <div className="mx-export-group">
+            <span className="mx-export-group__label">
+              <Download size={13} strokeWidth={2.2} aria-hidden="true" />
+              <span>Ekspor:</span>
+            </span>
+
+            <button
+              type="button"
+              className="mx-chip-btn mx-chip-btn--soft"
+              onClick={handleExportXlsx}
+            >
+              <FileSpreadsheet size={14} strokeWidth={2} aria-hidden="true" />
+              <span>Excel (.xlsx)</span>
+            </button>
+
+            <button
+              type="button"
+              className="mx-chip-btn"
+              onClick={handleExportCsv}
+            >
+              <span>CSV</span>
+            </button>
+
+            <button
+              type="button"
+              className="mx-chip-btn"
+              onClick={() =>
+                exportMatrixImage(
+                  'png',
+                  visibleRooms,
+                  visibleDays,
+                  readyCourses,
+                  pengaturanWaktu,
+                )
+              }
+            >
+              <span>PNG HD</span>
+            </button>
+
+            <button
+              type="button"
+              className="mx-chip-btn"
+              onClick={() =>
+                exportMatrixImage(
+                  'jpeg',
+                  visibleRooms,
+                  visibleDays,
+                  readyCourses,
+                  pengaturanWaktu,
+                )
+              }
+            >
+              <span>JPG HD</span>
+            </button>
+
+            <button
+              type="button"
+              className="mx-chip-btn"
+              onClick={handleExportOfflineHtml}
+            >
+              <FileCode2 size={14} strokeWidth={2} aria-hidden="true" />
+              <span>HTML Offline</span>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            className="mx-chip-btn mx-chip-btn--kbk"
             onClick={() =>
               document
                 .getElementById('kbk-malam-section')
                 ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
             }
           >
-            <Moon size={14} strokeWidth={2} aria-hidden="true" /> KBK Malam
-            Online ({kbkScheduledCount})
-          </Button>
-          <Button size="sm" variant="accent" onClick={handleExportOfflineHtml}>
-            Ekspor HTML Offline
-          </Button>
+            <Moon size={14} strokeWidth={2} aria-hidden="true" />
+            <span>KBK Malam Online ({kbkScheduledCount})</span>
+          </button>
         </div>
       </header>
 
-      {matrixMessage && <Alert tone="success">{matrixMessage}</Alert>}
-      {lastUndoMessage && <Alert tone="info">{lastUndoMessage}</Alert>}
+      {matrixMessage && (
+        <div
+          className="mx-status-strip mx-status-strip--success"
+          role="status"
+          aria-live="polite"
+        >
+          <span
+            className="mx-status-strip__icon mx-status-strip__icon--success"
+            aria-hidden="true"
+          >
+            <CheckCircle2 size={14} strokeWidth={2.4} />
+          </span>
+          <span className="mx-status-strip__text">{matrixMessage}</span>
+          <button
+            type="button"
+            className="mx-status-strip__close"
+            aria-label="Tutup notifikasi"
+            onClick={() => setMatrixMessage(null)}
+          >
+            <X size={14} strokeWidth={2.2} aria-hidden="true" />
+          </button>
+        </div>
+      )}
+      {lastUndoMessage && (
+        <div className="mx-status-strip" role="status" aria-live="polite">
+          <span className="mx-status-strip__icon" aria-hidden="true">
+            <Info size={14} strokeWidth={2.2} />
+          </span>
+          <span className="mx-status-strip__text">{lastUndoMessage}</span>
+        </div>
+      )}
 
       {/* FR-X4: Panel Parkir di Atas Matriks */}
       <Card
@@ -1522,6 +1694,36 @@ export function JadwalMatriksPage() {
               Generate Lab Khusus (RPL → LABKOM RPL, TEKKOM → LAB ROBOTIKA)
             </label>
           </div>
+        </div>
+
+        {/* Filter Prodi */}
+        <div className="mx-prodi-filter-row">
+          <div
+            className="mx-prodi-tabs"
+            role="group"
+            aria-label="Filter Program Studi di Matriks"
+          >
+            {['ALL', 'PGSD', 'PGPAUD', 'TEKKOM', 'RPL', 'PMM', 'MKDU'].map(
+              (p) => (
+                <button
+                  key={p}
+                  type="button"
+                  className={`mx-prodi-tab ${
+                    prodiFilter === p ? 'mx-prodi-tab--active' : ''
+                  }`}
+                  onClick={() => setProdiFilter(p)}
+                >
+                  {p === 'ALL' ? 'Semua Prodi' : p}
+                </button>
+              ),
+            )}
+          </div>
+
+          {prodiFilter !== 'ALL' && (
+            <span className="mx-prodi-count-pill">
+              {prodiScheduledCount} MK {prodiFilter} terjadwal
+            </span>
+          )}
         </div>
 
         <div

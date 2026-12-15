@@ -64,7 +64,7 @@ export function MahasiswaSidebar({
     rolePrefix === 'organisasi' ||
     (resolvedGroups.length === 1 && resolvedGroups[0] === 'organisasi');
   const location = useLocation();
-  const { navRef, indicator } = useSidebarIndicator([
+  const { navRef, indicatorRef } = useSidebarIndicator([
     location.pathname,
     isOrganisasiOnly,
   ]);
@@ -187,16 +187,9 @@ export function MahasiswaSidebar({
           className="mhs-sidebar__nav mhs-sidebar__nav--animated"
         >
           <div
+            ref={indicatorRef}
             aria-hidden="true"
-            className={clsx(
-              'mhs-sidebar__active-indicator',
-              indicator.animated && 'mhs-sidebar__active-indicator--animated',
-              indicator.visible && 'mhs-sidebar__active-indicator--visible',
-            )}
-            style={{
-              transform: `translate3d(0, ${indicator.top}px, 0)`,
-              height: `${indicator.height}px`,
-            }}
+            className="mhs-sidebar__active-indicator"
           />
           {navItems.map(renderNavItem)}
         </nav>
