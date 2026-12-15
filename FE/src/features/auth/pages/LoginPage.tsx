@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, Eye, EyeOff, Info, Lock, Mail } from 'lucide-react';
+import { Eye, EyeOff, Info, Lock, Mail } from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useLocation, useNavigate } from 'react-router';
@@ -51,17 +51,12 @@ function isPathAllowedForRole(path: string, role: AuthUser['role']): boolean {
   if (role === 'organization' || role === 'organisasi') {
     return !pathname.startsWith('/admin') && !pathname.startsWith('/pj');
   }
-  if (
-    (role === 'sarpras' || role === 'arsip') &&
-    SUPER_ADMIN_ONLY_PREFIXES.some((prefix) => pathname.startsWith(prefix))
-  ) {
-    return false;
+  if (role === 'arsip') {
+    return pathname.startsWith('/arsip');
   }
   if (
-    role === 'arsip' &&
-    (pathname.startsWith('/admin/persetujuan-jadwal') ||
-      pathname.startsWith('/admin/peminjaman-barang') ||
-      pathname.startsWith('/admin/riwayat-layanan'))
+    role === 'sarpras' &&
+    SUPER_ADMIN_ONLY_PREFIXES.some((prefix) => pathname.startsWith(prefix))
   ) {
     return false;
   }
