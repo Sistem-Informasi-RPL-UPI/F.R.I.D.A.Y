@@ -1,14 +1,15 @@
 import {
-  BookOpen,
+  ChevronDown,
+  ChevronUp,
   Download,
-  Layers,
+  Info,
   Plus,
   Search,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
   Upload,
-  Users,
-  UsersRound,
+  X,
 } from 'lucide-react';
 import { useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
@@ -54,6 +55,9 @@ export function IntegratorPage() {
 
   const [prodiFilter, setProdiFilter] = useState<string>('ALL');
   const [search, setSearch] = useState('');
+  const [showLabOptions, setShowLabOptions] = useState(false);
+  const [showBalancingDetail, setShowBalancingDetail] = useState(false);
+  const [auditDismissed, setAuditDismissed] = useState(false);
   const [feedback, setFeedback] = useState<{
     tone: 'info' | 'success' | 'warning' | 'danger';
     text: string;
@@ -253,27 +257,42 @@ export function IntegratorPage() {
 
   function handleRunGenerator() {
     const audit = generateSchedule();
+    setAuditDismissed(false);
+    setShowBalancingDetail(false);
     setFeedback({
       tone: 'success',
       text: `Generate jadwal selesai: ${audit.scheduled_count} MK terjadwal otomatis di Ruang 1–22, ${audit.parked_count} MK diparkir, ${audit.conflicts_count} bentrok.`,
     });
   }
 
+  const sortedBalancingNotes = useMemo(() => {
+    if (!lastAudit?.balancing_notes?.length) return [];
+    return [...lastAudit.balancing_notes].sort(
+      (a, b) => b.selisihSksHarian - a.selisihSksHarian,
+    );
+  }, [lastAudit]);
+
+  const sharedBalancingReason = useMemo(() => {
+    if (sortedBalancingNotes.length === 0) return null;
+    const firstReason = sortedBalancingNotes[0]!.alasan.trim();
+    const allSame = sortedBalancingNotes.every(
+      (n) => n.alasan.trim() === firstReason,
+    );
+    return allSame ? firstReason : null;
+  }, [sortedBalancingNotes]);
+
   return (
     <div className="int-page">
-      {/* Header & Action Toolbar Card */}
+      {/* Compact Header & Action Bar */}
       <header className="int-card int-header-card">
         <div className="int-header-card__top">
           <div className="int-header-card__info">
-            <span className="int-eyebrow-pill">
-              Penjadwalan • 6.2 &amp; 6.4
-            </span>
             <h4 className="int-header-card__title">
               Integrator &amp; Generator Jadwal
             </h4>
             <p className="int-header-card__desc">
-              Unduh template Kaprodi, unggah multi-berkas mata kuliah, petakan
-              dosen, dan jalankan Generator jadwal awal bebas bentrok.
+              Unggah berkas mata kuliah Kaprodi, kelola antrean, lalu jalankan
+              generator otomatis.
             </p>
           </div>
 
@@ -283,60 +302,103 @@ export function IntegratorPage() {
             onClick={handleRunGenerator}
             disabled={readyCourses.length === 0}
           >
-            <Sparkles size={16} strokeWidth={2} aria-hidden="true" />
+            <Sparkles size={15} strokeWidth={2} aria-hidden="true" />
             <span>Generate Jadwal Otomatis</span>
           </button>
         </div>
 
-        <div className="int-header-card__actions">
-          <button
-            type="button"
-            className="int-btn int-btn--outline"
-            onClick={downloadKaprodiTemplate}
+        <div className="int-header-card__toolbar">
+          <div className="int-header-card__actions">
+            <label className="int-btn int-btn--soft">
+              <Upload size={14} strokeWidth={2} aria-hidden="true" />
+              <span>Unggah Berkas</span>
+              <input
+                type="file"
+                accept=".xlsx,.csv,.txt"
+                multiple
+                onChange={handleMultiFileUpload}
+                className="int-sr-file"
+              />
+            </label>
+
+            <button
+              type="button"
+              className="int-btn int-btn--outline"
+              onClick={handleOpenManualModal}
+            >
+              <Plus size={14} strokeWidth={2.2} aria-hidden="true" />
+              <span>Tambah Manual</span>
+            </button>
+
+            <button
+              type="button"
+              className="int-btn int-btn--outline"
+              onClick={downloadKaprodiTemplate}
+            >
+              <Download size={14} strokeWidth={2} aria-hidden="true" />
+              <span>Template (.xlsx)</span>
+            </button>
+
+            <button
+              type="button"
+              className={`int-btn int-btn--outline ${
+                showLabOptions ? 'int-btn--active-toggle' : ''
+              }`}
+              aria-expanded={showLabOptions}
+              onClick={() => setShowLabOptions((prev) => !prev)}
+            >
+              <SlidersHorizontal size={14} strokeWidth={2} aria-hidden="true" />
+              <span>Opsi Lab</span>
+              {dedicatedLabRouting && (
+                <span className="int-toggle-dot" aria-hidden="true" />
+              )}
+            </button>
+          </div>
+
+          {/* FR-M11: Ringkasan Statistik Inline */}
+          <div
+            className="int-inline-stats"
+            aria-label="Statistik Antrean Mata Kuliah"
           >
-            <Download size={15} strokeWidth={2} aria-hidden="true" />
-            <span>Unduh Template Kaprodi (.xlsx)</span>
-          </button>
-
-          <label className="int-btn int-btn--soft">
-            <Upload size={15} strokeWidth={2} aria-hidden="true" />
-            <span>Unggah Berkas Kaprodi (.xlsx / .csv / .txt)</span>
-            <input
-              type="file"
-              accept=".xlsx,.csv,.txt"
-              multiple
-              onChange={handleMultiFileUpload}
-              className="int-sr-file"
-            />
-          </label>
-
-          <button
-            type="button"
-            className="int-btn int-btn--outline"
-            onClick={handleOpenManualModal}
-          >
-            <Plus size={15} strokeWidth={2.2} aria-hidden="true" />
-            <span>Tambah MK Manual</span>
-          </button>
-        </div>
-
-        {/* Filter Alokasi Lab Khusus */}
-        <div className="int-lab-toggle-bar">
-          <label className="int-lab-toggle">
-            <input
-              type="checkbox"
-              className="int-lab-toggle__checkbox"
-              checked={dedicatedLabRouting}
-              onChange={(e) => setDedicatedLabRouting(e.target.checked)}
-            />
-            <span>
-              Alokasikan otomatis Laboratorium Praktikum: Prodi{' '}
-              <strong>RPL → E2.005 (LABKOM RPL)</strong> &amp;{' '}
-              <strong>Teknik Komputer → E1.004 (LAB ROBOTIKA)</strong>{' '}
-              <span className="int-lab-toggle__note">(parkir bila penuh)</span>
+            <span className="int-stat-chip">
+              <strong>{stats.totalMk}</strong> MK
             </span>
-          </label>
+            <span className="int-stat-chip">
+              <strong>{stats.totalSks}</strong> SKS
+            </span>
+            <span className="int-stat-chip">
+              <strong>{stats.dosenPengampu}</strong> Dosen
+              {stats.customScheduleLecturers > 0
+                ? ` (${stats.customScheduleLecturers} khusus)`
+                : ''}
+            </span>
+            <span className="int-stat-chip">
+              <strong>{stats.teamTeaching}</strong> Team Teaching
+            </span>
+          </div>
         </div>
+
+        {/* Collapsible Filter Alokasi Lab Khusus */}
+        {showLabOptions && (
+          <div className="int-lab-toggle-bar">
+            <label className="int-lab-toggle">
+              <input
+                type="checkbox"
+                className="int-lab-toggle__checkbox"
+                checked={dedicatedLabRouting}
+                onChange={(e) => setDedicatedLabRouting(e.target.checked)}
+              />
+              <span>
+                Alokasikan otomatis Laboratorium Praktikum: Prodi{' '}
+                <strong>RPL → E2.005 (LABKOM RPL)</strong> &amp;{' '}
+                <strong>Teknik Komputer → E1.004 (LAB ROBOTIKA)</strong>{' '}
+                <span className="int-lab-toggle__note">
+                  (parkir bila penuh)
+                </span>
+              </span>
+            </label>
+          </div>
+        )}
       </header>
 
       {/* FR-M10: Banner bila Data Dosen kosong */}
@@ -364,186 +426,187 @@ export function IntegratorPage() {
         </div>
       )}
 
-      {/* FR-M11: 4 Kartu Statistik Antrean */}
-      <section
-        className="int-kpi-grid"
-        aria-label="Statistik Antrean Mata Kuliah"
-      >
-        <div className="int-kpi-card">
-          <div
-            className="int-kpi-card__icon int-kpi-card__icon--primary"
-            aria-hidden="true"
-          >
-            <Layers size={21} strokeWidth={2} />
-          </div>
-          <div className="int-kpi-card__body">
-            <span className="int-kpi-card__label">Total MK (Siap Antrean)</span>
-            <span className="int-kpi-card__value">{stats.totalMk}</span>
-          </div>
-        </div>
-
-        <div className="int-kpi-card">
-          <div
-            className="int-kpi-card__icon int-kpi-card__icon--info"
-            aria-hidden="true"
-          >
-            <BookOpen size={21} strokeWidth={2} />
-          </div>
-          <div className="int-kpi-card__body">
-            <span className="int-kpi-card__label">Total SKS</span>
-            <span className="int-kpi-card__value">{stats.totalSks}</span>
-          </div>
-        </div>
-
-        <div className="int-kpi-card">
-          <div
-            className="int-kpi-card__icon int-kpi-card__icon--success"
-            aria-hidden="true"
-          >
-            <Users size={21} strokeWidth={2} />
-          </div>
-          <div className="int-kpi-card__body">
-            <span className="int-kpi-card__label">Dosen Pengampu</span>
-            <div className="int-kpi-card__value-row">
-              <span className="int-kpi-card__value">{stats.dosenPengampu}</span>
-              <span className="int-kpi-card__sub">
-                {stats.customScheduleLecturers} berjadwal khusus
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <div className="int-kpi-card">
-          <div
-            className="int-kpi-card__icon int-kpi-card__icon--warning"
-            aria-hidden="true"
-          >
-            <UsersRound size={21} strokeWidth={2} />
-          </div>
-          <div className="int-kpi-card__body">
-            <span className="int-kpi-card__label">Team Teaching</span>
-            <span className="int-kpi-card__value">{stats.teamTeaching}</span>
-          </div>
-        </div>
-      </section>
-
       {/* FR-G6 & FR-G11: Laporan Audit Generator */}
-      {lastAudit && (
-        <Card
-          style={{
-            borderColor: 'var(--color-primary)',
-            backgroundColor: 'var(--color-surface)',
-          }}
+      {lastAudit && !auditDismissed && (
+        <section
+          className="int-card int-audit-card"
+          aria-label="Laporan Audit Generator"
         >
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              flexWrap: 'wrap',
-              gap: '1rem',
-              marginBottom: '1rem',
-            }}
-          >
-            <div>
+          <div className="int-audit-card__header">
+            <div className="int-audit-card__title-group">
               <Badge tone="success">Laporan Audit Generator (6.4)</Badge>
-              <h5 style={{ margin: '0.35rem 0 0' }}>
+              <h5 className="int-audit-card__title">
                 Hasil Penyusunan Jadwal &amp; Pemerataan Beban
               </h5>
             </div>
 
-            <Button
-              variant="primary"
-              onClick={() => navigate('/admin/jadwal/matriks')}
-            >
-              Buka Matriks Mind Mapping (48 Ruangan) →
-            </Button>
-          </div>
-
-          <div className="ds-grid">
-            <div className="ds-col-3">
-              <div
-                style={{
-                  padding: '0.75rem',
-                  borderRadius: 'var(--radius-md)',
-                  backgroundColor: 'var(--color-success-soft)',
-                }}
+            <div className="int-audit-card__actions">
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => navigate('/admin/jadwal/matriks')}
               >
-                <div style={{ fontSize: 'var(--text-body-sm-size)' }}>
-                  MK Terjadwal (Ruang 1–22)
-                </div>
-                <strong style={{ fontSize: '1.35rem' }}>
-                  {lastAudit.scheduled_count} MK
-                </strong>
-              </div>
-            </div>
-            <div className="ds-col-3">
-              <div
-                style={{
-                  padding: '0.75rem',
-                  borderRadius: 'var(--radius-md)',
-                  backgroundColor: 'var(--color-accent-soft)',
-                }}
+                Buka Matriks Mind Mapping (48 Ruangan) →
+              </Button>
+              <button
+                type="button"
+                className="int-audit-card__close"
+                aria-label="Tutup laporan audit"
+                title="Tutup laporan audit"
+                onClick={() => setAuditDismissed(true)}
               >
-                <div style={{ fontSize: 'var(--text-body-sm-size)' }}>
-                  MK Diparkir (Online: {lastAudit.parked_breakdown.online}, SKS
-                  0: {lastAudit.parked_breakdown.zero_sks}, Overflow:{' '}
-                  {lastAudit.parked_breakdown.overflow})
-                </div>
-                <strong style={{ fontSize: '1.35rem' }}>
-                  {lastAudit.parked_count} MK
-                </strong>
-              </div>
-            </div>
-            <div className="ds-col-3">
-              <div
-                style={{
-                  padding: '0.75rem',
-                  borderRadius: 'var(--radius-md)',
-                  backgroundColor: 'var(--color-primary-soft)',
-                }}
-              >
-                <div style={{ fontSize: 'var(--text-body-sm-size)' }}>
-                  Bentrok Terdeteksi (Hard Constraint)
-                </div>
-                <strong style={{ fontSize: '1.35rem' }}>
-                  {lastAudit.conflicts_count} Bentrok
-                </strong>
-              </div>
-            </div>
-            <div className="ds-col-3">
-              <div
-                style={{
-                  padding: '0.75rem',
-                  borderRadius: 'var(--radius-md)',
-                  backgroundColor: 'var(--color-secondary-soft)',
-                }}
-              >
-                <div style={{ fontSize: 'var(--text-body-sm-size)' }}>
-                  Selisih SKS Harian Terbesar / Dosen 1 Ruang
-                </div>
-                <strong style={{ fontSize: '1.15rem' }}>
-                  Maks {lastAudit.max_daily_sks_diff} SKS •{' '}
-                  {lastAudit.single_room_lecturers_count} Dosen 1 Ruang
-                </strong>
-              </div>
+                <X size={16} strokeWidth={2.2} aria-hidden="true" />
+              </button>
             </div>
           </div>
 
-          {lastAudit.balancing_notes.length > 0 && (
-            <div style={{ marginTop: '1rem' }}>
-              <Alert tone="info">
-                <strong>Catatan Pemerataan Harian:</strong>{' '}
-                {lastAudit.balancing_notes
-                  .map(
-                    (n) =>
-                      `${n.kodeDosen} (${n.namaDosen}, selisih ${n.selisihSksHarian} SKS: ${n.alasan})`,
-                  )
-                  .join(' | ')}
-              </Alert>
+          <div className="int-audit-metrics">
+            <div className="int-audit-metric">
+              <div className="int-audit-metric__head">
+                <span className="int-audit-metric__label">MK Terjadwal</span>
+                <span
+                  className="int-audit-metric__dot int-audit-metric__dot--success"
+                  aria-hidden="true"
+                />
+              </div>
+              <strong className="int-audit-metric__value">
+                {lastAudit.scheduled_count} MK
+              </strong>
+              <span className="int-audit-metric__sub">
+                Terdistribusi di Ruang 1–22
+              </span>
+            </div>
+
+            <div className="int-audit-metric">
+              <div className="int-audit-metric__head">
+                <span className="int-audit-metric__label">MK Diparkir</span>
+                <span
+                  className="int-audit-metric__dot int-audit-metric__dot--warning"
+                  aria-hidden="true"
+                />
+              </div>
+              <strong className="int-audit-metric__value">
+                {lastAudit.parked_count} MK
+              </strong>
+              <span className="int-audit-metric__sub">
+                Online: {lastAudit.parked_breakdown.online} • SKS 0:{' '}
+                {lastAudit.parked_breakdown.zero_sks} • Overflow:{' '}
+                {lastAudit.parked_breakdown.overflow}
+              </span>
+            </div>
+
+            <div className="int-audit-metric">
+              <div className="int-audit-metric__head">
+                <span className="int-audit-metric__label">
+                  Bentrok Terdeteksi
+                </span>
+                <span
+                  className="int-audit-metric__dot int-audit-metric__dot--primary"
+                  aria-hidden="true"
+                />
+              </div>
+              <strong className="int-audit-metric__value">
+                {lastAudit.conflicts_count} Bentrok
+              </strong>
+              <span className="int-audit-metric__sub">Hard Constraint</span>
+            </div>
+
+            <div className="int-audit-metric">
+              <div className="int-audit-metric__head">
+                <span className="int-audit-metric__label">
+                  Selisih SKS Harian Terbesar
+                </span>
+                <span
+                  className="int-audit-metric__dot int-audit-metric__dot--primary"
+                  aria-hidden="true"
+                />
+              </div>
+              <strong className="int-audit-metric__value">
+                Maks {lastAudit.max_daily_sks_diff} SKS
+              </strong>
+              <span className="int-audit-metric__sub">
+                {lastAudit.single_room_lecturers_count} Dosen 1 Ruang
+              </span>
+            </div>
+          </div>
+
+          {sortedBalancingNotes.length > 0 && (
+            <div className="int-audit-notes">
+              <div className="int-audit-notes__bar">
+                <div className="int-audit-notes__summary">
+                  <span className="int-audit-notes__icon" aria-hidden="true">
+                    <Info size={15} strokeWidth={2.2} />
+                  </span>
+                  <span className="int-audit-notes__text">
+                    <strong>Catatan Pemerataan Harian:</strong>{' '}
+                    <strong>{sortedBalancingNotes.length} dosen</strong>{' '}
+                    memiliki selisih SKS harian tinggi (tertinggi{' '}
+                    <strong>
+                      {sortedBalancingNotes[0]!.selisihSksHarian} SKS
+                    </strong>{' '}
+                    — {sortedBalancingNotes[0]!.namaDosen}).
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  className="int-audit-notes__toggle"
+                  aria-expanded={showBalancingDetail}
+                  onClick={() => setShowBalancingDetail((prev) => !prev)}
+                >
+                  <span>
+                    {showBalancingDetail ? 'Sembunyikan' : 'Lihat Detail'}
+                  </span>
+                  {showBalancingDetail ? (
+                    <ChevronUp size={14} strokeWidth={2.2} aria-hidden="true" />
+                  ) : (
+                    <ChevronDown
+                      size={14}
+                      strokeWidth={2.2}
+                      aria-hidden="true"
+                    />
+                  )}
+                </button>
+              </div>
+
+              {showBalancingDetail && (
+                <div className="int-audit-notes__detail">
+                  {sharedBalancingReason && (
+                    <p className="int-audit-notes__reason">
+                      Penyebab umum: {sharedBalancingReason}
+                    </p>
+                  )}
+
+                  <div className="int-audit-notes__list">
+                    {sortedBalancingNotes.map((note) => (
+                      <div
+                        key={`${note.kodeDosen}-${note.namaDosen}`}
+                        className="int-audit-notes__row"
+                      >
+                        <div className="int-audit-notes__dosen">
+                          <span className="int-audit-notes__code">
+                            {note.kodeDosen}
+                          </span>
+                          <span className="int-audit-notes__name">
+                            {note.namaDosen}
+                          </span>
+                          {!sharedBalancingReason && (
+                            <span className="int-audit-notes__row-reason">
+                              — {note.alasan}
+                            </span>
+                          )}
+                        </div>
+                        <span className="int-audit-notes__diff">
+                          Selisih {note.selisihSksHarian} SKS
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
-        </Card>
+        </section>
       )}
 
       {/* FR-M9: Baris Menunggu Dosen ("Dosen belum terdaftar") */}
