@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bell, CheckCheck, CheckCircle2, ChevronDown } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { formatIsoDateTimeId } from '../../../shared/campus-map';
@@ -60,49 +59,36 @@ export function OrgNotificationPanel() {
   });
 
   return (
-    <Card>
-      <div
-        className="org-notif-card__header"
-        style={!expanded ? { marginBottom: 0 } : undefined}
-      >
-        <div className="org-notif-card__title-group">
-          <Bell size={18} aria-hidden="true" />
-          <h4 className="org-notif-card__title">
-            Notifikasi Peminjaman Ruangan
-          </h4>
+    <Card className="org-notif-card">
+      <div className="org-notif-card__head">
+        <div className="org-notif-card__header">
+          <h4 className="org-notif-card__title">Notifikasi Peminjaman</h4>
           {unreadCount > 0 && (
             <Badge tone="accent">{unreadCount} Belum Dibaca</Badge>
           )}
         </div>
 
-        <div className="org-loan-card__actions">
-          {unreadCount > 0 && (
-            <Button
-              variant="outline"
-              size="sm"
+        <div className="org-notif-card__subactions">
+          {unreadCount > 0 ? (
+            <button
+              type="button"
+              className="org-notif-text-btn org-notif-text-btn--primary"
               disabled={readAllMutation.isPending}
               onClick={() => readAllMutation.mutate()}
             >
-              <CheckCheck size={14} aria-hidden="true" />
-              <span>Tandai Semua Dibaca</span>
-            </Button>
+              Tandai Semua Dibaca
+            </button>
+          ) : (
+            <span />
           )}
-          <Button
-            variant="outline"
-            size="sm"
+          <button
+            type="button"
+            className="org-notif-text-btn"
             aria-expanded={expanded}
             onClick={() => setExpanded((prev) => !prev)}
           >
-            <ChevronDown
-              size={14}
-              aria-hidden="true"
-              style={{
-                transform: expanded ? 'rotate(180deg)' : 'none',
-                transition: 'transform var(--transition-fast)',
-              }}
-            />
-            <span>{expanded ? 'Sembunyikan' : 'Tampilkan'}</span>
-          </Button>
+            {expanded ? 'Sembunyikan' : 'Tampilkan'}
+          </button>
         </div>
       </div>
 
@@ -123,30 +109,29 @@ export function OrgNotificationPanel() {
                     key={item.id}
                     className={`org-notif-item ${isUnread ? 'org-notif-item--unread' : ''}`}
                   >
-                    <div className="org-notif-item__body">
-                      <span className="org-notif-item__title">
-                        {String(
-                          item.data?.title ??
-                            'Pembaruan status peminjaman ruangan',
-                        )}
-                      </span>
+                    <span className="org-notif-item__title">
+                      {String(
+                        item.data?.title ??
+                          'Pembaruan status peminjaman ruangan',
+                      )}
+                    </span>
+                    <div className="org-notif-item__footer">
                       <span className="org-notif-item__time">
                         {formatIsoDateTimeId(item.created_at)}
                       </span>
+                      {isUnread ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={readOneMutation.isPending}
+                          onClick={() => readOneMutation.mutate(item.id)}
+                        >
+                          <span>Tandai Dibaca</span>
+                        </Button>
+                      ) : (
+                        <span className="org-notif-item__read">Dibaca</span>
+                      )}
                     </div>
-                    {isUnread ? (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={readOneMutation.isPending}
-                        onClick={() => readOneMutation.mutate(item.id)}
-                      >
-                        <CheckCircle2 size={14} aria-hidden="true" />
-                        <span>Tandai Dibaca</span>
-                      </Button>
-                    ) : (
-                      <Badge tone="secondary">Dibaca</Badge>
-                    )}
                   </div>
                 );
               })}
