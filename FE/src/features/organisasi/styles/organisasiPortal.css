@@ -530,8 +530,9 @@
 
 /* Status Stepper for Loan Progress (Connected Horizontal Rail) */
 .org-stepper {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
   gap: 0;
   padding: var(--space-3) var(--space-4);
   background: var(--color-surface-muted);
@@ -542,8 +543,23 @@
 .org-stepper__step {
   display: flex;
   flex-direction: column;
+  flex: 1 1 0;
   gap: var(--space-2);
   min-width: 0;
+}
+
+.org-stepper__step:last-child {
+  flex: 0 0 auto;
+  align-items: flex-end;
+  text-align: right;
+}
+
+.org-stepper__step:last-child .org-stepper__track {
+  width: auto;
+}
+
+.org-stepper__step:last-child .org-stepper__label {
+  padding-right: 0;
 }
 
 .org-stepper__track {
@@ -625,13 +641,17 @@
 
 @media (max-width: 720px) {
   .org-stepper {
-    grid-template-columns: 1fr;
+    flex-direction: column;
     gap: var(--space-2);
   }
 
-  .org-stepper__step {
+  .org-stepper__step,
+  .org-stepper__step:last-child {
+    flex: 0 0 auto;
+    width: 100%;
     flex-direction: row;
     align-items: center;
+    text-align: left;
   }
 
   .org-stepper__track {
