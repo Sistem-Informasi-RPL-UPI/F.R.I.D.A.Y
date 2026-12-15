@@ -13,6 +13,7 @@ import { ApiError } from '../../shared/api/client';
 import { JadwalProvider } from '../../shared/jadwal';
 import { authQueryKey, type AuthUser } from './api/authApi';
 import { AdminWorkspaceLayout } from './components/AdminWorkspaceLayout';
+import { ProfileBiodataForm } from './components/ProfileBiodataForm';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { StudentWorkspaceLayout } from './components/StudentWorkspaceLayout';
 import { AccountManagementPage } from './pages/AccountManagementPage';
@@ -616,6 +617,7 @@ describe('Identity authentication, route guards, and auth pages', () => {
                   name: 'Rekayasa Perangkat Lunak',
                   degree: 'S1',
                 },
+                semester: 5,
                 gender: 'P',
                 birth_date: '2004-08-17',
                 phone: '081234567890',
@@ -667,6 +669,7 @@ describe('Identity authentication, route guards, and auth pages', () => {
       expect(
         within(dialog).getByText('Program studi wajib dipilih.'),
       ).toBeTruthy();
+      expect(within(dialog).getByText('Semester wajib dipilih.')).toBeTruthy();
       expect(
         within(dialog).getByText('Jenis kelamin wajib dipilih.'),
       ).toBeTruthy();
@@ -708,6 +711,13 @@ describe('Identity authentication, route guards, and auth pages', () => {
     fireEvent.pointerDown(prodiOption, { pointerType: 'mouse' });
     fireEvent.click(prodiOption);
 
+    fireEvent.click(within(dialog).getByLabelText(/^Semester/i));
+    const semesterOption = await screen.findByRole('option', {
+      name: 'Semester 5',
+    });
+    fireEvent.pointerDown(semesterOption, { pointerType: 'mouse' });
+    fireEvent.click(semesterOption);
+
     fireEvent.click(within(dialog).getByRole('radio', { name: 'Perempuan' }));
     fireEvent.click(within(dialog).getByLabelText(/Tanggal Lahir/i));
 
@@ -748,6 +758,7 @@ describe('Identity authentication, route guards, and auth pages', () => {
     expect(submittedForm.get('name')).toBe('Alya Mahasiswa');
     expect(submittedForm.get('nim_nip')).toBe('2301099');
     expect(submittedForm.get('study_program_id')).toBe('1');
+    expect(submittedForm.get('semester')).toBe('5');
     expect(submittedForm.get('gender')).toBe('P');
     expect(submittedForm.get('birth_date')).toBe(expectedBirthDate);
     expect(submittedForm.get('phone')).toBe('081234567890');
@@ -1242,6 +1253,109 @@ describe('Identity authentication, route guards, and auth pages', () => {
     expect(
       await screen.findByText(
         'Email ini sudah terdaftar. Silakan masuk dengan akun Anda.',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('allows editing program studi and semester before PJ claim and locks both once approved', () => {
+    const studyPrograms = [
+      {
+        id: 1,
+        code: 'RPL',
+        name: 'Rekayasa Perangkat Lunak',
+        degree: 'S1',
+      },
+      {
+        id: 2,
+        code: 'PGPAUD',
+        name: 'Pendidikan Guru PAUD',
+        degree: 'S1',
+      },
+    ];
+    const queryClient = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+        mutations: { retry: false },
+      },
+    });
+
+    const studentWithoutClaim = makeUser({
+      role: 'student',
+      nim_nip: '2301099',
+      study_program_id: 1,
+      study_program: studyPrograms[0],
+      semester: 5,
+      phone: '081234567890',
+    });
+
+    const { rerender } = render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <ProfileBiodataForm
+            user={studentWithoutClaim}
+            mode="edit"
+            studyPrograms={studyPrograms}
+            isLive={false}
+            onSaved={() => {}}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    const editableProdi = screen.getByLabelText(/Program Studi/i);
+    const editableSemester = screen.getByLabelText(/^Semester/i);
+    expect(editableProdi.hasAttribute('disabled')).toBe(false);
+    expect(editableSemester.hasAttribute('disabled')).toBe(false);
+
+    const studentWithClaim = makeUser({
+      role: 'student',
+      nim_nip: '2301099',
+      study_program_id: 1,
+      study_program: studyPrograms[0],
+      semester: 5,
+      phone: '081234567890',
+      active_pj_assignment: {
+        id: 10,
+        schedule_requirement_id: null,
+        mata_kuliah_id: 42,
+        status: 'approved',
+        rejection_reason: null,
+        course_code: 'RPL501',
+        course_name: 'Verifikasi Perangkat Lunak',
+        class_name: '5A',
+        prodi: 'RPL',
+        semester: '5',
+        lecturer_name: null,
+        lecturer_nip: null,
+      },
+    });
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <ProfileBiodataForm
+            user={studentWithClaim}
+            mode="edit"
+            studyPrograms={studyPrograms}
+            isLive={false}
+            onSaved={() => {}}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    const lockedProdi = screen.getByLabelText(/Program Studi/i);
+    const lockedSemester = screen.getByLabelText(/^Semester/i);
+    expect(lockedProdi.hasAttribute('disabled')).toBe(true);
+    expect(lockedSemester.hasAttribute('disabled')).toBe(true);
+    expect(
+      screen.getByText(
+        'Program studi terkunci karena Anda sudah terdaftar sebagai PJ Mata Kuliah aktif.',
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Semester terkunci karena Anda sudah terdaftar sebagai PJ Mata Kuliah aktif.',
       ),
     ).toBeTruthy();
   });

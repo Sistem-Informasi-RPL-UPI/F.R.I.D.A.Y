@@ -42,6 +42,7 @@ function LivePjLayout({ user }: { user: AuthUser }) {
   return (
     <div className="mhs-container">
       <MahasiswaSidebar
+        rolePrefix="pj"
         portalSubtitle="Portal PJ Mata Kuliah"
         visibleGroups={['pj']}
         logoutSlot={<LiveLogoutButton />}

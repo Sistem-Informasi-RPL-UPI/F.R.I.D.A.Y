@@ -24,7 +24,11 @@ class PjAssignmentService
     public function claimWithToken(User $user, string $token): PjAssignment
     {
         $assignment = DB::transaction(function () use ($user, $token): PjAssignment {
-            $student = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+            $student = User::query()
+                ->with('studyProgram')
+                ->whereKey($user->id)
+                ->lockForUpdate()
+                ->firstOrFail();
             if (! $student->hasRole('student') || ! $student->canUseAccount()
                 || ! $student->hasVerifiedEmail() || $student->profile_completed_at === null) {
                 throw new ScheduleChangeDomainException(
@@ -37,6 +41,49 @@ class PjAssignmentService
             $course = MataKuliah::query()->where('pjmk_token', $token)->lockForUpdate()->first();
             if ($course === null) {
                 throw new ScheduleChangeDomainException('Token mata kuliah tidak valid.', 'invalid_course_token', 422);
+            }
+
+            if ($student->studyProgram === null || $student->semester === null) {
+                throw new ScheduleChangeDomainException(
+                    'Lengkapi Program Studi dan Semester di Pengaturan Akun terlebih dahulu sebelum mengklaim token mata kuliah.',
+                    'student_academic_profile_incomplete',
+                    422,
+                );
+            }
+
+            $courseProdiCode = $this->normalizeProdiCode($course->prodi);
+            $studentProdiCodes = array_values(array_filter([
+                $this->normalizeProdiCode($student->studyProgram->code),
+                $this->normalizeProdiCode($student->studyProgram->name),
+            ], static fn (string $value): bool => $value !== ''));
+            $prodiMatches = $courseProdiCode !== '' && in_array($courseProdiCode, $studentProdiCodes, true);
+
+            $courseSemester = $this->normalizeSemesterNumber($course->semester);
+            $studentSemester = (int) $student->semester;
+            $semesterMatches = $courseSemester === null || $courseSemester === $studentSemester;
+
+            if (! $prodiMatches && ! $semesterMatches) {
+                throw new ScheduleChangeDomainException(
+                    "Token ini untuk mata kuliah Prodi {$course->prodi} Semester {$courseSemester}, tidak sesuai dengan profil Anda (Prodi {$student->studyProgram->code}, Semester {$studentSemester}).",
+                    'course_prodi_and_semester_mismatch',
+                    422,
+                );
+            }
+
+            if (! $prodiMatches) {
+                throw new ScheduleChangeDomainException(
+                    "Token ini untuk mata kuliah Prodi {$course->prodi}, tidak sesuai dengan Program Studi Anda ({$student->studyProgram->code}).",
+                    'course_prodi_mismatch',
+                    422,
+                );
+            }
+
+            if (! $semesterMatches) {
+                throw new ScheduleChangeDomainException(
+                    "Token ini untuk mata kuliah Semester {$courseSemester}, tidak sesuai dengan Semester Anda (Semester {$studentSemester}).",
+                    'course_semester_mismatch',
+                    422,
+                );
             }
 
             $existingForCourse = $student->pjAssignments()
@@ -360,5 +407,36 @@ class PjAssignmentService
             rejectionReason: $assignment->rejection_reason,
             title: $title,
         ));
+    }
+
+    private function normalizeProdiCode(?string $raw): string
+    {
+        if (! is_string($raw)) {
+            return '';
+        }
+
+        $compact = preg_replace('/\s+/', '', mb_strtoupper(trim($raw))) ?? '';
+
+        return match ($compact) {
+            'TEKKOM', 'TEKOM', 'TEKNIKKOMPUTER' => 'TEKKOM',
+            'PMM', 'PENDIDIKANMULTIMEDIA' => 'PMM',
+            'RPL', 'REKAYASAPERANGKATLUNAK' => 'RPL',
+            'PGSD', 'PENDIDIKANGURUSEKOLAHDASAR' => 'PGSD',
+            'PGPAUD', 'PENDIDIKANGURUPENDIDIKANANAKUSIADINI' => 'PGPAUD',
+            default => $compact,
+        };
+    }
+
+    private function normalizeSemesterNumber(?string $raw): ?int
+    {
+        if (! is_string($raw)) {
+            return null;
+        }
+
+        if (preg_match('/(\d+)/', trim($raw), $matches) === 1) {
+            return (int) $matches[1];
+        }
+
+        return null;
     }
 }

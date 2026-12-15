@@ -46,6 +46,7 @@ export interface AuthUser {
   nim_nip: string | null;
   study_program_id?: number | null;
   study_program?: AuthStudyProgram | null;
+  semester?: number | null;
   phone: string | null;
   avatar_url?: string | null;
   gender?: 'L' | 'P' | null;
@@ -120,6 +121,7 @@ export interface ProfileCompletionInput {
   phone?: string | null;
   nim_nip?: string | null;
   study_program_id?: number | null;
+  semester?: number | null;
   gender?: 'L' | 'P' | null;
   birth_date?: string | null;
   address?: string | null;
@@ -289,6 +291,7 @@ export async function updateProfile(
     appendFormValue(formData, 'phone', input.phone);
     appendFormValue(formData, 'nim_nip', input.nim_nip);
     appendFormValue(formData, 'study_program_id', input.study_program_id);
+    appendFormValue(formData, 'semester', input.semester);
     appendFormValue(formData, 'gender', input.gender);
     appendFormValue(formData, 'birth_date', input.birth_date);
     appendFormValue(formData, 'address', input.address);

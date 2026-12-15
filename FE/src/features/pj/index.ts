@@ -4,6 +4,7 @@ export {
   type PjAssignmentItem,
   type ScheduleChangeItem,
 } from './api/pjApi';
+export { PjAssignmentGate } from './components/PjAssignmentGate';
 export { PjLayout } from './components/PjLayout';
 export { PjClaimForm } from './components/PjClaimForm';
 export { PjHistoryPage } from './pages/PjHistoryPage';

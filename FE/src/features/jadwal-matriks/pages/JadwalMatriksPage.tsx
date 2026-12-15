@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { useEffect, useMemo, useState, type DragEvent } from 'react';
 import { useSearchParams } from 'react-router';
 import {
   ALL_DAYS,
@@ -1474,6 +1475,87 @@ export function JadwalMatriksPage() {
               <span>Generate Jadwal Otomatis</span>
             </button>
           </div>
+        </div>
+
+        {/* FR-E1..FR-E3: Bar Ekspor & Akses KBK */}
+        <div className="mx-header-card__toolbar">
+          <div className="mx-export-group">
+            <span className="mx-export-group__label">
+              <Download size={13} strokeWidth={2.2} aria-hidden="true" />
+              <span>Ekspor:</span>
+            </span>
+
+            <button
+              type="button"
+              className="mx-chip-btn mx-chip-btn--soft"
+              onClick={handleExportXlsx}
+            >
+              <FileSpreadsheet size={14} strokeWidth={2} aria-hidden="true" />
+              <span>Excel (.xlsx)</span>
+            </button>
+
+            <button
+              type="button"
+              className="mx-chip-btn"
+              onClick={handleExportCsv}
+            >
+              <span>CSV</span>
+            </button>
+
+            <button
+              type="button"
+              className="mx-chip-btn"
+              onClick={() =>
+                exportMatrixImage(
+                  'png',
+                  visibleRooms,
+                  visibleDays,
+                  readyCourses,
+                  pengaturanWaktu,
+                )
+              }
+            >
+              <span>PNG HD</span>
+            </button>
+
+            <button
+              type="button"
+              className="mx-chip-btn"
+              onClick={() =>
+                exportMatrixImage(
+                  'jpeg',
+                  visibleRooms,
+                  visibleDays,
+                  readyCourses,
+                  pengaturanWaktu,
+                )
+              }
+            >
+              <span>JPG HD</span>
+            </button>
+
+            <button
+              type="button"
+              className="mx-chip-btn"
+              onClick={handleExportOfflineHtml}
+            >
+              <FileCode2 size={14} strokeWidth={2} aria-hidden="true" />
+              <span>HTML Offline</span>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            className="mx-chip-btn mx-chip-btn--kbk"
+            onClick={() =>
+              document
+                .getElementById('kbk-malam-section')
+                ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+            }
+          >
+            <Moon size={14} strokeWidth={2} aria-hidden="true" />
+            <span>KBK Malam Online ({kbkScheduledCount})</span>
+          </button>
         </div>
       </header>
 
