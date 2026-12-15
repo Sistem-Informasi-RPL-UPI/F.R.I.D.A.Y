@@ -1118,6 +1118,7 @@ class RoomAvailabilityService
             'end_time' => $this->formatShortTime($endFull),
             'start_time_full' => $startFull,
             'end_time_full' => $endFull,
+            'skip_break' => (bool) $change->skip_break,
             'target_date' => $change->target_date?->toDateString(),
             'origin_label' => $this->buildOriginLabel($change, $timeSlotsByDay),
             'requester_name' => $change->requester?->name,

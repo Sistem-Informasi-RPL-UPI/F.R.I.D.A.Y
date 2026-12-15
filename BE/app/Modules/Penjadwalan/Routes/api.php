@@ -3,6 +3,8 @@
 use App\Modules\Penjadwalan\Http\Controllers\PenjadwalanController;
 use Illuminate\Support\Facades\Route;
 
+Route::get('/public/jadwal', [PenjadwalanController::class, 'showPublicJadwal'])->name('jadwal.public.show');
+
 Route::middleware(['auth:sanctum', 'active.account'])->group(function (): void {
     Route::get('/jadwal', [PenjadwalanController::class, 'showJadwal'])->name('jadwal.show');
     Route::get('/pengaturan-waktu', [PenjadwalanController::class, 'showPengaturanWaktu'])->name('pengaturan-waktu.show');

@@ -144,7 +144,7 @@ class ScheduleChangeService
                 }
             }
 
-            [$startTime, $endTime, $timeInputMode] = $this->resolveTargetTimes($payload, $targetDayOfWeek, $entry);
+            [$startTime, $endTime, $timeInputMode, $resolvedSkipBreak] = $this->resolveTargetTimes($payload, $targetDayOfWeek, $entry);
 
             if ($changeType === ScheduleChange::TYPE_TEMPORARY && $targetDate !== null) {
                 $targetDateString = $targetDate->toDateString();
@@ -264,6 +264,7 @@ class ScheduleChangeService
                 'target_start_time' => $startTime,
                 'target_end_time' => $endTime,
                 'time_input_mode' => $timeInputMode,
+                'skip_break' => $resolvedSkipBreak,
                 'reason' => (string) ($payload['reason'] ?? ''),
                 'notes' => $payload['notes'] ?? null,
                 'status' => ScheduleChange::STATUS_PENDING,
@@ -669,7 +670,7 @@ class ScheduleChangeService
 
     /**
      * @param  array<string, mixed>  $payload
-     * @return array{0: string, 1: string, 2: string}
+     * @return array{0: string, 1: string, 2: string, 3: bool}
      */
     private function resolveTargetTimes(array $payload, int $targetDayOfWeek, ScheduleEntry $entry): array
     {
@@ -703,6 +704,7 @@ class ScheduleChangeService
                 );
             }
 
+            $hasBreakGap = false;
             foreach ($slots as $index => $slot) {
                 if (! $slot->is_active || $slot->day_of_week !== $targetDayOfWeek) {
                     throw new ScheduleChangeDomainException(
@@ -732,13 +734,15 @@ class ScheduleChangeService
                             422,
                         );
                     }
+                    $hasBreakGap = true;
                 }
             }
 
-            $selectedBlockCount = $slots->count();
-            if ($selectedBlockCount !== $requiredSks) {
+            $hasBreakSlot = $slots->contains(fn (TimeSlot $slot): bool => (bool) $slot->is_break);
+            $effectiveBlockCount = $slots->count();
+            if ($effectiveBlockCount !== $requiredSks) {
                 throw new ScheduleChangeDomainException(
-                    "Durasi pindah jadwal harus tepat {$requiredSks} SKS ({$requiredMinutes} menit / {$requiredSks} blok waktu; 1 SKS = {$minutesPerSks} menit), bukan {$selectedBlockCount} blok.",
+                    "Durasi pindah jadwal harus tepat {$requiredSks} SKS ({$requiredMinutes} menit / {$requiredSks} blok waktu; 1 SKS = {$minutesPerSks} menit), bukan {$effectiveBlockCount} blok.",
                     'invalid_sks_duration',
                     422,
                 );
@@ -755,7 +759,9 @@ class ScheduleChangeService
                 );
             }
 
-            return [$startTime, $endTime, ScheduleChange::MODE_SLOT];
+            $resolvedSkipBreak = ! $hasBreakSlot && $hasBreakGap;
+
+            return [$startTime, $endTime, ScheduleChange::MODE_SLOT, $resolvedSkipBreak];
         }
 
         $startTime = $this->availabilityService->normalizeTime((string) $payload['target_start_time']);
@@ -795,7 +801,9 @@ class ScheduleChangeService
             );
         }
 
-        return [$startTime, $endTime, $mode];
+        $resolvedSkipBreak = $skipBreak && $breakOverlapMinutes > 0;
+
+        return [$startTime, $endTime, $mode, $resolvedSkipBreak];
     }
 
     private function capTemporaryExpiry(Carbon $expiresAt, ?CarbonInterface $targetDate, string $startTime): Carbon

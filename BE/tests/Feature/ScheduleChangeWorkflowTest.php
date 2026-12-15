@@ -1088,3 +1088,102 @@ it('enforces today past-time, single active temporary move per date, pending-onl
         Carbon::setTestNow();
     }
 });
+
+it('counts selected break slot as 1 SKS in slot mode and exposes skip_break on room availability blocks', function (): void {
+    Carbon::setTestNow(Carbon::parse('2026-12-07 09:00:00'));
+
+    try {
+        $fixture = createWorkflowFixture();
+
+        $thuPreBreak = TimeSlot::query()->create([
+            'day_of_week' => 4,
+            'slot_order' => 5,
+            'start_time' => '11:10',
+            'end_time' => '12:00',
+            'label' => '11:10 - 12:00',
+            'is_break' => false,
+        ]);
+        $thuBreak = TimeSlot::query()->create([
+            'day_of_week' => 4,
+            'slot_order' => 6,
+            'start_time' => '12:00',
+            'end_time' => '13:00',
+            'label' => 'Istirahat 12:00 - 13:00',
+            'is_break' => true,
+        ]);
+        $thuPostBreak = TimeSlot::query()->create([
+            'day_of_week' => 4,
+            'slot_order' => 7,
+            'start_time' => '13:00',
+            'end_time' => '13:50',
+            'label' => '13:00 - 13:50',
+            'is_break' => false,
+        ]);
+
+        // 1. Selecting 2 non-break slots + 1 break slot (3 blocks total) for a 2-SKS course is rejected
+        $this->actingAs($fixture['pjA'])
+            ->postJson('/api/v1/pj/schedule-changes', [
+                'schedule_entry_id' => $fixture['entryA']->id,
+                'change_type' => 'temporary',
+                'target_room_id' => $fixture['room2']->id,
+                'target_date' => '2026-12-10',
+                'time_input_mode' => 'slot',
+                'time_slot_ids' => [$thuPreBreak->id, $thuBreak->id, $thuPostBreak->id],
+                'reason' => 'Terlalu banyak blok termasuk istirahat',
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'invalid_sks_duration');
+
+        // 2. Selecting 1 non-break slot + 1 break slot (2 blocks total) succeeds for 2-SKS with skip_break = false
+        $usingBreakId = (int) $this->actingAs($fixture['pjA'])
+            ->postJson('/api/v1/pj/schedule-changes', [
+                'schedule_entry_id' => $fixture['entryA']->id,
+                'change_type' => 'temporary',
+                'target_room_id' => $fixture['room2']->id,
+                'target_date' => '2026-12-10',
+                'time_input_mode' => 'slot',
+                'time_slot_ids' => [$thuPreBreak->id, $thuBreak->id],
+                'reason' => 'Pakai jam istirahat sebagai 1 SKS',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.target_start_time', '11:10')
+            ->assertJsonPath('data.target_end_time', '13:00')
+            ->json('data.id');
+
+        expect(ScheduleChange::query()->findOrFail($usingBreakId)->skip_break)->toBeFalse();
+
+        $availWithBreak = $this->actingAs($fixture['pjA'])
+            ->getJson("/api/v1/rooms/{$fixture['room2']->id}/availability?date=2026-12-10")
+            ->assertOk()
+            ->json('data.blocks');
+        $usedBreakBlock = collect($availWithBreak)->firstWhere('schedule_change_id', $usingBreakId);
+        expect($usedBreakBlock['skip_break'])->toBeFalse();
+
+        // 3. Skipping the break slot across the gap with 2 non-break slots succeeds and persists skip_break = true
+        $skipBreakId = (int) $this->actingAs($fixture['pjA'])
+            ->postJson('/api/v1/pj/schedule-changes', [
+                'schedule_entry_id' => $fixture['entryA']->id,
+                'change_type' => 'temporary',
+                'target_room_id' => $fixture['room2']->id,
+                'target_date' => '2026-12-17',
+                'time_input_mode' => 'slot',
+                'time_slot_ids' => [$thuPreBreak->id, $thuPostBreak->id],
+                'reason' => 'Lewati jam istirahat 12:00-13:00',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.target_start_time', '11:10')
+            ->assertJsonPath('data.target_end_time', '13:50')
+            ->json('data.id');
+
+        expect(ScheduleChange::query()->findOrFail($skipBreakId)->skip_break)->toBeTrue();
+
+        $availSkippedBreak = $this->actingAs($fixture['pjA'])
+            ->getJson("/api/v1/rooms/{$fixture['room2']->id}/availability?date=2026-12-17")
+            ->assertOk()
+            ->json('data.blocks');
+        $skippedBreakBlock = collect($availSkippedBreak)->firstWhere('schedule_change_id', $skipBreakId);
+        expect($skippedBreakBlock['skip_break'])->toBeTrue();
+    } finally {
+        Carbon::setTestNow();
+    }
+});

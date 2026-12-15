@@ -1191,4 +1191,163 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
     });
     expect(changesSpy).toHaveBeenCalled();
   });
+
+  it('counts break slot as 1 SKS when Tetap Pakai Jam Istirahat is active in slot mode and expands when switched to Lewati Jam Istirahat', async () => {
+    vi.spyOn(pjApi, 'fetchMySchedules').mockResolvedValue([TEST_SCHEDULE_ITEM]);
+    vi.spyOn(pjApi, 'fetchRoomAvailability').mockImplementation(
+      async (_roomId, params) =>
+        pjApi.buildDemoRoomAvailability(
+          {
+            id: 22,
+            code: TEST_ROOM.code,
+            short_code: TEST_ROOM.shortCode ?? null,
+            name: TEST_ROOM.name,
+            floor: TEST_ROOM.floor,
+            capacity: TEST_ROOM.capacity,
+            room_type: TEST_ROOM.category,
+          },
+          params,
+        ),
+    );
+    vi.spyOn(pjApi, 'fetchMyScheduleChanges').mockResolvedValue([]);
+
+    const routeState: PjScheduleChangeFormRouteState = {
+      scheduleEntryId: TEST_SCHEDULE_ITEM.schedule_entry_id,
+      buildingId: TEST_ROOM.buildingId,
+      floor: TEST_ROOM.floor,
+      room: TEST_ROOM,
+      targetDate: '2026-12-08',
+      initialSlotId: 206, // 11:10-12:00
+    };
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    render(
+      <QueryClientProvider client={client}>
+        <JadwalProvider>
+          <MemoryRouter
+            initialEntries={[
+              { pathname: '/pj/ruangan/ajukan', state: routeState },
+            ]}
+          >
+            <Routes>
+              <Route
+                path="/pj/ruangan/ajukan"
+                element={<PjScheduleChangeFormPage />}
+              />
+            </Routes>
+          </MemoryRouter>
+        </JadwalProvider>
+      </QueryClientProvider>,
+    );
+
+    // 3 SKS starting at 11:10 with break counted as 1 SKS -> 11:10 - 13:50
+    expect(await screen.findByText(/11:10 – 13:50/i)).toBeTruthy();
+    expect(screen.getByText(/Sesuai 3 SKS/i)).toBeTruthy();
+
+    // Switching to Lewati Jam Istirahat expands to 3 non-break slots -> 11:10 - 14:40
+    fireEvent.click(
+      screen.getByRole('radio', { name: /Lewati Jam Istirahat/i }),
+    );
+    expect(await screen.findByText(/11:10 – 14:40/i)).toBeTruthy();
+    expect(screen.getByText(/Sesuai 3 SKS/i)).toBeTruthy();
+
+    // Switching back to Tetap Pakai Jam Istirahat returns to 11:10 - 13:50
+    fireEvent.click(
+      screen.getByRole('radio', { name: /Tetap Pakai Jam Istirahat/i }),
+    );
+    expect(await screen.findByText(/11:10 – 13:50/i)).toBeTruthy();
+  });
+
+  it('merges session card across break and hides Jam Istirahat Pilih card when skip_break is false, while keeping break card selectable when skip_break is true', () => {
+    const baseAvailability: RoomAvailabilityResponse = {
+      room: {
+        id: 22,
+        code: 'E.01.000',
+        short_code: 'E1.000',
+        name: 'Ruang Aula Pertemuan',
+        floor: 1,
+        capacity: 80,
+      },
+      mode: 'date',
+      date: '2026-12-08',
+      day_of_week: 2,
+      day_name: 'Selasa',
+      academic_period: null,
+      schedule_run_id: 1,
+      time_slots: TEST_SLOTS,
+      blocks: [
+        {
+          slot_type: 'temporary',
+          status: 'approved',
+          change_type: 'temporary',
+          schedule_entry_id: 1,
+          schedule_change_id: 501,
+          schedule_requirement_id: 1,
+          start_time: '11:10',
+          end_time: '13:50',
+          start_time_full: '11:10:00',
+          end_time_full: '13:50:00',
+          skip_break: false,
+          target_date: '2026-12-08',
+          origin_label: 'Pindahan dari Rabu 15:30-18:00 (B5.008)',
+          is_merge: false,
+          course: {
+            id: 1,
+            code: 'RL214',
+            name: 'Probabilitas dan Statistika',
+            sks: 3,
+            study_program: null,
+          },
+          lecturer: { id: 1, nip: '19870101', name: 'Dosen Pengampu' },
+          student_class: { id: 1, name: '5A', student_count: 30 },
+          merged_classes: [],
+          total_student_count: 30,
+        },
+      ],
+    };
+
+    const { rerender } = render(
+      <RoomScheduleTimeline
+        availability={baseAvailability}
+        onSelectEmptySlot={() => {}}
+      />,
+    );
+
+    // Merged into 1 unified session card (not split into 2) with (Istirahat) chip and no selectable break card
+    const slotList = screen.getByLabelText('Daftar blok waktu ruangan');
+    expect(within(slotList).getAllByText(/RL214 —/i)).toHaveLength(1);
+    expect(
+      within(slotList).getByText(/12:00–13:00 \(Istirahat\)/i),
+    ).toBeTruthy();
+    expect(within(slotList).queryByTestId('slot-row-break-7')).toBeNull();
+    expect(
+      within(slotList).queryByRole('button', { name: /Pilih jam istirahat/i }),
+    ).toBeNull();
+
+    // When block has skip_break: true spanning 11:10-14:40, break card stays visible and selectable
+    rerender(
+      <RoomScheduleTimeline
+        availability={{
+          ...baseAvailability,
+          blocks: [
+            {
+              ...baseAvailability.blocks[0],
+              end_time: '14:40',
+              end_time_full: '14:40:00',
+              skip_break: true,
+            },
+          ],
+        }}
+        onSelectEmptySlot={() => {}}
+      />,
+    );
+
+    expect(screen.getByTestId('slot-row-break-7')).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: /Pilih jam istirahat 12:00–13:00/i }),
+    ).toBeTruthy();
+  });
 });

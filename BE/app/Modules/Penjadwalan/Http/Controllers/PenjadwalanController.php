@@ -39,6 +39,21 @@ class PenjadwalanController extends Controller
         ]);
     }
 
+    public function showPublicJadwal(): JsonResponse
+    {
+        $state = $this->buildJadwalState();
+
+        return response()->json([
+            'data' => [
+                'rooms' => $state['rooms'],
+                'pengaturanWaktu' => $state['pengaturanWaktu'],
+                'courses' => $state['scheduled_courses'],
+                'temporaryChanges' => $state['temporaryChanges'],
+                'roomLoans' => $state['roomLoans'],
+            ],
+        ]);
+    }
+
     public function sync(Request $request): JsonResponse
     {
         $validated = $request->validate([
