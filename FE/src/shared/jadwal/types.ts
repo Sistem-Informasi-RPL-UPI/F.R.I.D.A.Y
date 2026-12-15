@@ -176,6 +176,13 @@ export interface MataKuliah {
   pjmkToken: string;
 }
 
+export type OverlayBookingKind =
+  | 'temporary_approved'
+  | 'pj_pending'
+  | 'pj_permanent_pending'
+  | 'org_pending'
+  | 'org_approved';
+
 export interface TemporaryScheduleOverlay {
   id: number;
   day: DayName;
@@ -194,6 +201,10 @@ export interface TemporaryScheduleOverlay {
   timeDisplay: string;
   roomKode: string;
   reason: string | null;
+  bookingKind?: OverlayBookingKind;
+  bookedBy?: string;
+  statusLabel?: string;
+  eventName?: string | null;
 }
 
 export interface RoomLoanOverlay {

@@ -7796,18 +7796,69 @@
   border-left: 4px solid #d97706;
   color: #78350f;
   margin-top: 2px;
+  cursor: pointer;
+  transition:
+    transform 0.12s ease,
+    box-shadow 0.12s ease;
+}
+
+.ds-temp-move-card:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
 }
 
 .ds-temp-move-card__badge {
   display: inline-flex;
   align-items: center;
-  width: fit-content;
-  padding: 1px 6px;
-  border-radius: 999px;
+  gap: 3px;
+  max-width: 100%;
+  padding: 1px 5px;
+  border-radius: 4px;
   background-color: #fef3c7;
   border: 1px solid #f59e0b;
   color: #92400e;
-  font-size: 0.65rem;
+  font-size: 0.6rem;
   font-weight: 800;
-  margin-bottom: 3px;
+  line-height: 1.25;
+  margin-bottom: 2px;
+}
+
+.ds-temp-move-card__badge-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ds-temp-move-card--pending {
+  background-color: #f5f3ff;
+  border: 1.5px dashed #7c3aed;
+  border-left: 4px solid #7c3aed;
+  color: #4c1d95;
+}
+
+.ds-temp-move-card__badge--pending {
+  background-color: #ede9fe;
+  border-color: #8b5cf6;
+  color: #5b21b6;
+}
+
+.ds-temp-move-card--org {
+  background-color: #ecfeff;
+  border: 1.5px solid #0891b2;
+  border-left: 4px solid #0891b2;
+  color: #164e63;
+}
+
+.ds-temp-move-card__badge--org {
+  background-color: #cffafe;
+  border-color: #06b6d4;
+  color: #155e75;
+}
+
+.ds-temp-move-card__booker {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #5b21b6;
+  margin-bottom: 2px;
+  line-height: 1.25;
 }

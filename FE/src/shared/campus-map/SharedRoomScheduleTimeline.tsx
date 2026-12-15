@@ -86,6 +86,31 @@ function formatAcademicBlockClasses(block: RoomScheduleBlock): string {
   return block.student_class?.name ?? '-';
 }
 
+function getPendingBookerLabel(block: RoomScheduleBlock): string | null {
+  if (block.slot_type === 'organization_pending') {
+    const orgName =
+      block.organization_booking?.organization_name ?? 'Organisasi';
+    return `Sedang dibooking oleh ${orgName} (Menunggu ACC)`;
+  }
+  if (block.slot_type === 'pending') {
+    const moveKind =
+      block.change_type === 'permanent' ? 'Permanen' : 'Sementara';
+    const classLabel = formatAcademicBlockClasses(block);
+    const coursePart = block.course?.code
+      ? `${block.course.code}${classLabel !== '-' ? ` • Kelas ${classLabel}` : ''}`
+      : classLabel !== '-'
+        ? `Kelas ${classLabel}`
+        : '';
+    const who = block.requester_name
+      ? coursePart
+        ? `${block.requester_name} (${coursePart})`
+        : block.requester_name
+      : coursePart || 'PJ Kelas';
+    return `Sedang dibooking oleh ${who} (Menunggu ACC ${moveKind})`;
+  }
+  return null;
+}
+
 function getBlockPrimaryTitle(block: RoomScheduleBlock): string {
   if (isOrganizationBlock(block)) {
     return block.organization_booking?.event_name ?? 'Kegiatan Organisasi';
@@ -435,10 +460,7 @@ export function SharedRoomScheduleTimeline({
                               timeToMinutes(slot.start_time),
                           );
                           return (
-                            <div
-                              key={slot.id}
-                              className="pj-empty-slot-card"
-                            >
+                            <div key={slot.id} className="pj-empty-slot-card">
                               <div className="pj-empty-slot-card__info">
                                 <span className="pj-empty-slot-card__time pj-mono">
                                   {slot.start_time}–{slot.end_time}
@@ -516,6 +538,18 @@ export function SharedRoomScheduleTimeline({
                           </span>
                         </div>
                       )}
+                      {(() => {
+                        const pendingLabel = getPendingBookerLabel(block);
+                        return pendingLabel ? (
+                          <div
+                            className="pj-slot-booking-banner"
+                            data-testid="pending-booking-label"
+                          >
+                            <Info size={12} aria-hidden="true" />
+                            <span>{pendingLabel}</span>
+                          </div>
+                        ) : null;
+                      })()}
                       {isOrganizationBlock(block) &&
                         block.organization_booking?.status_label && (
                           <div className="pj-slot-row__meta-note">
@@ -679,6 +713,14 @@ export function SharedRoomScheduleTimeline({
                       <div className="pj-timeline-bar__meta">
                         <span>{barSub}</span>
                       </div>
+                      {(() => {
+                        const pendingLabel = getPendingBookerLabel(block);
+                        return pendingLabel ? (
+                          <div className="pj-slot-booking-banner pj-slot-booking-banner--compact">
+                            {pendingLabel}
+                          </div>
+                        ) : null;
+                      })()}
                       {!isOrganizationBlock(block) && block.origin_label && (
                         <div className="pj-timeline-bar__origin">
                           {block.origin_label}
@@ -720,10 +762,7 @@ export function SharedRoomScheduleTimeline({
                           {row.endTime}
                         </span>
                       </div>
-                      <div
-                        className="pj-agenda-row__axis"
-                        aria-hidden="true"
-                      >
+                      <div className="pj-agenda-row__axis" aria-hidden="true">
                         <span className="pj-agenda-row__dot pj-agenda-row__dot--free" />
                         <span className="pj-agenda-row__line" />
                       </div>
@@ -768,10 +807,7 @@ export function SharedRoomScheduleTimeline({
                           {row.endTime}
                         </span>
                       </div>
-                      <div
-                        className="pj-agenda-row__axis"
-                        aria-hidden="true"
-                      >
+                      <div className="pj-agenda-row__axis" aria-hidden="true">
                         <span className="pj-agenda-row__dot pj-agenda-row__dot--break" />
                         <span className="pj-agenda-row__line" />
                       </div>
@@ -854,6 +890,15 @@ export function SharedRoomScheduleTimeline({
                           <span>• {extraBlockCount + 1} agenda</span>
                         )}
                       </div>
+                      {(() => {
+                        const pendingLabel = getPendingBookerLabel(block);
+                        return pendingLabel ? (
+                          <div className="pj-slot-booking-banner">
+                            <Info size={12} aria-hidden="true" />
+                            <span>{pendingLabel}</span>
+                          </div>
+                        ) : null;
+                      })()}
                       {!isOrganizationBlock(block) && block.origin_label && (
                         <div className="pj-timeline-bar__origin">
                           {block.origin_label}

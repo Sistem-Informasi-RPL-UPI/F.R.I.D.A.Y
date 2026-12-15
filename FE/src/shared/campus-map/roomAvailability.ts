@@ -101,6 +101,7 @@ export interface RoomScheduleBlock {
   end_time_full: string;
   target_date: string | null;
   origin_label: string | null;
+  requester_name?: string | null;
   is_merge: boolean;
   course: CourseSummary | null;
   lecturer: LecturerSummary | null;
@@ -464,7 +465,10 @@ export function getBreakTimeOverlap(
   for (const w of windows) {
     const bStart = timeToMinutes(w.start);
     const bEnd = timeToMinutes(w.end);
-    const overlap = Math.max(0, Math.min(endMin, bEnd) - Math.max(startMin, bStart));
+    const overlap = Math.max(
+      0,
+      Math.min(endMin, bEnd) - Math.max(startMin, bStart),
+    );
     if (overlap > 0) {
       overlapMinutes += overlap;
       if (!matchedLabel) {

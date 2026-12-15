@@ -19,6 +19,7 @@ use App\Modules\Penjadwalan\Services\TimeSlotCalculator;
 use App\Modules\Ruangan\Models\Ruangan;
 use App\Modules\ScheduleChanges\Models\ScheduleChange;
 use App\Modules\Scheduling\Models\ScheduleEntry;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -799,14 +800,19 @@ class PenjadwalanController extends Controller
     }
 
     /**
-     * Build active approved temporary PJ room-change overlays for Peta Jadwal Admin.
+     * Build active temporary PJ moves, pending PJ schedule changes (temporary & permanent),
+     * and active/pending Ormawa room loans for Peta Jadwal Admin.
      *
      * @param  Collection<int, Ruangan>  $rooms
      * @return list<array<string, mixed>>
      */
     private function buildTemporaryChangeOverlays(Collection $rooms, PengaturanWaktu $settings): array
     {
-        $today = now()->toDateString();
+        $today = now('Asia/Jakarta')->toDateString();
+        $roomsByCode = $rooms->keyBy(fn (Ruangan $r): string => mb_strtoupper(trim((string) $r->kode)));
+        $overlays = [];
+
+        // 1. PJ ScheduleChanges: approved temporary (>= today) + pending temporary (>= today) + pending permanent
         $changes = ScheduleChange::query()
             ->with([
                 'targetRoom',
@@ -815,18 +821,26 @@ class PenjadwalanController extends Controller
                 'scheduleRequirement.lecturer',
                 'requester:id,name',
             ])
-            ->where('change_type', ScheduleChange::TYPE_TEMPORARY)
-            ->where('status', ScheduleChange::STATUS_APPROVED)
-            ->whereDate('target_date', '>=', $today)
+            ->where(function ($q) use ($today): void {
+                $q->where(function ($approvedTemp) use ($today): void {
+                    $approvedTemp->where('change_type', ScheduleChange::TYPE_TEMPORARY)
+                        ->where('status', ScheduleChange::STATUS_APPROVED)
+                        ->whereDate('target_date', '>=', $today);
+                })->orWhere(function ($pendingQuery) use ($today): void {
+                    $pendingQuery->where('status', ScheduleChange::STATUS_PENDING)
+                        ->where(function ($expQuery): void {
+                            $expQuery->whereNull('expires_at')
+                                ->orWhere('expires_at', '>', now());
+                        })
+                        ->where(function ($dateOrPerm) use ($today): void {
+                            $dateOrPerm->where('change_type', ScheduleChange::TYPE_PERMANENT)
+                                ->orWhereDate('target_date', '>=', $today);
+                        });
+                });
+            })
             ->orderBy('target_date')
             ->orderBy('target_start_time')
             ->get();
-
-        if ($changes->isEmpty()) {
-            return [];
-        }
-
-        $roomsByCode = $rooms->keyBy(fn (Ruangan $r): string => mb_strtoupper(trim((string) $r->kode)));
 
         $mkIds = $changes
             ->map(function (ScheduleChange $change): ?int {
@@ -847,8 +861,6 @@ class PenjadwalanController extends Controller
         $mkById = $mkIds !== []
             ? MataKuliah::query()->whereKey($mkIds)->get()->keyBy('id')
             : collect();
-
-        $overlays = [];
 
         foreach ($changes as $change) {
             $dayName = TimeSlotCalculator::DAY_MAP[(int) $change->target_day_of_week] ?? null;
@@ -882,6 +894,9 @@ class PenjadwalanController extends Controller
             $semester = $mk?->semester ?? '1';
             $kelas = $mk?->kelas ?? $req?->studentClass?->name ?? 'A';
             $lecturerName = $req?->lecturer?->name ?? ($mk?->kode_dosen_1 ?? '-');
+            $requesterName = $change->requester?->name ?? 'PJ Kelas';
+            $isPending = $change->status === ScheduleChange::STATUS_PENDING;
+            $isPermanent = $change->change_type === ScheduleChange::TYPE_PERMANENT;
 
             $overlays[] = [
                 'id' => $change->id,
@@ -897,10 +912,18 @@ class PenjadwalanController extends Controller
                 'semester' => $semester,
                 'kelas' => $kelas,
                 'lecturerName' => $lecturerName,
-                'requesterName' => $change->requester?->name ?? 'PJ Kelas',
+                'requesterName' => $requesterName,
                 'timeDisplay' => "{$startShort} - {$endShort}",
                 'roomKode' => $matchedRuangan->kode,
                 'reason' => $change->reason,
+                'bookingKind' => $isPending
+                    ? ($isPermanent ? 'pj_permanent_pending' : 'pj_pending')
+                    : 'temporary_approved',
+                'bookedBy' => "{$requesterName} ({$courseCode} • {$kelas})",
+                'statusLabel' => $isPending
+                    ? ($isPermanent ? 'Menunggu ACC (Permanen)' : 'Menunggu ACC (Sementara)')
+                    : 'Pindah Sementara',
+                'eventName' => null,
             ];
         }
 
@@ -915,7 +938,7 @@ class PenjadwalanController extends Controller
      */
     private function buildRoomLoanOverlays(Collection $rooms, PengaturanWaktu $settings): array
     {
-        $today = now()->toDateString();
+        $today = now('Asia/Jakarta')->toDateString();
         $loans = RoomLoan::query()
             ->with(['room', 'extraDates', 'user:id,name'])
             ->whereNotNull('room_id')

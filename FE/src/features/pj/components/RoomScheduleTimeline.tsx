@@ -1,4 +1,3 @@
-import { useMemo } from 'react';
 import {
   SharedRoomScheduleTimeline,
   type AvailabilityTimeSlot,
@@ -14,21 +13,9 @@ export function RoomScheduleTimeline({
   availability,
   onSelectEmptySlot,
 }: RoomScheduleTimelineProps) {
-  const academicAvailability = useMemo<RoomAvailabilityResponse>(
-    () => ({
-      ...availability,
-      blocks: availability.blocks.filter(
-        (block) =>
-          block.slot_type !== 'organization' &&
-          block.slot_type !== 'organization_pending',
-      ),
-    }),
-    [availability],
-  );
-
   return (
     <SharedRoomScheduleTimeline
-      availability={academicAvailability}
+      availability={availability}
       onSelectEmptySlot={onSelectEmptySlot}
       allowBreakSelection={true}
       legendTypes={['permanent', 'temporary', 'pending', 'empty']}
