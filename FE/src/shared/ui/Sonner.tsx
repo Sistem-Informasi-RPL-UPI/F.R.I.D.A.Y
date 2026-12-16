@@ -46,7 +46,7 @@ export function Toaster({
         ...toastOptions,
         classNames: {
           toast:
-            'group toast font-sans rounded-[var(--radius-md)] border border-border shadow-[var(--shadow-md)]',
+            'group toast pointer-events-auto font-sans rounded-[var(--radius-md)] border border-border shadow-[var(--shadow-md)]',
           title: 'font-heading font-semibold text-sm',
           description: 'text-xs leading-relaxed',
           closeButton:

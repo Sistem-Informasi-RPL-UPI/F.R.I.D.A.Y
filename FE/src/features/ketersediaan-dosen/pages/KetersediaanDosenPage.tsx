@@ -10,7 +10,6 @@ import {
   type Dosen,
 } from '../../../shared/jadwal';
 import {
-  Alert,
   Badge,
   Button,
   Card,
@@ -45,7 +44,6 @@ export function KetersediaanDosenPage() {
   const [daySchedules, setDaySchedules] = useState<
     Record<DayName, DailyTimeWindow>
   >(createDefaultDaySchedules);
-  const [modalError, setModalError] = useState<string | null>(null);
 
   const filteredList = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -76,7 +74,6 @@ export function KetersediaanDosenPage() {
       nextSchedules[day] = getDosenDayTimeWindow(d.ketersediaan, day);
     }
     setDaySchedules(nextSchedules);
-    setModalError(null);
   }
 
   function toggleDay(day: DayName) {
@@ -129,7 +126,9 @@ export function KetersediaanDosenPage() {
       jamPerHari,
     });
     if (!res.ok) {
-      setModalError(res.error ?? 'Pengaturan waktu tidak valid.');
+      toast.error('Pengaturan Waktu Tidak Valid', {
+        description: res.error ?? 'Pengaturan waktu tidak valid.',
+      });
       return;
     }
     toast.success('Ketersediaan Dosen Disimpan', {
@@ -403,12 +402,6 @@ export function KetersediaanDosenPage() {
                 Atur Ketersediaan — {activeDosen.kode} ({activeDosen.nama})
               </DialogTitle>
             </DialogHeader>
-
-            {modalError && (
-              <div style={{ marginBottom: '1rem' }}>
-                <Alert tone="danger">{modalError}</Alert>
-              </div>
-            )}
 
             <div style={{ marginBottom: '1rem' }}>
               <div

@@ -79,7 +79,6 @@ export function IntegratorPage() {
   const [mDosen2, setMDosen2] = useState('');
   const [mDosenSearch, setMDosenSearch] = useState('');
   const [mRuang, setMRuang] = useState<KebutuhanRuang>('Ruang Kelas Biasa');
-  const [manualError, setManualError] = useState<string | null>(null);
 
   // Mapping pending lecturer state (FR-M9)
   const [mappingCourse, setMappingCourse] = useState<MataKuliah | null>(null);
@@ -89,7 +88,6 @@ export function IntegratorPage() {
   const [newDosenNama, setNewDosenNama] = useState('');
   const [newDosenStatus, setNewDosenStatus] =
     useState<DosenStatus>('Dosen Tetap');
-  const [mapError, setMapError] = useState<string | null>(null);
 
   // Queue statistics (FR-M11)
   const stats = useMemo(() => {
@@ -180,7 +178,6 @@ export function IntegratorPage() {
     setMDosen1(dosenList[0]?.kode ?? '');
     setMDosen2('');
     setMDosenSearch('');
-    setManualError(null);
     setManualModalOpen(true);
   }
 
@@ -199,7 +196,9 @@ export function IntegratorPage() {
     });
 
     if (!res.ok) {
-      setManualError(res.error ?? 'Gagal menambahkan mata kuliah.');
+      toast.error('Gagal Menambahkan Mata Kuliah', {
+        description: res.error ?? 'Gagal menambahkan mata kuliah.',
+      });
       return;
     }
 
@@ -217,7 +216,6 @@ export function IntegratorPage() {
     setMapKode2(mk.kodeDosen2 ?? '');
     setNewDosenKode('');
     setNewDosenNama(mk.rawDosen1 ?? '');
-    setMapError(null);
   }
 
   function handleSaveMapping() {
@@ -227,7 +225,9 @@ export function IntegratorPage() {
       kodeDosen2: mapKode2 || null,
     });
     if (!res.ok) {
-      setMapError(res.error ?? 'Gagal memetakan dosen.');
+      toast.error('Gagal Memetakan Dosen', {
+        description: res.error ?? 'Gagal memetakan dosen.',
+      });
       return;
     }
     toast.success('Dosen Berhasil Dipetakan', {
@@ -244,7 +244,9 @@ export function IntegratorPage() {
       status: newDosenStatus,
     });
     if (!addRes.ok) {
-      setMapError(addRes.error ?? 'Gagal mendaftarkan dosen baru.');
+      toast.error('Gagal Mendaftarkan Dosen', {
+        description: addRes.error ?? 'Gagal mendaftarkan dosen baru.',
+      });
       return;
     }
     const cleanCode = newDosenKode.trim().toUpperCase();
@@ -853,11 +855,6 @@ export function IntegratorPage() {
           <DialogHeader>
             <DialogTitle>Tambah Mata Kuliah Manual</DialogTitle>
           </DialogHeader>
-          {manualError && (
-            <div style={{ marginBottom: '0.75rem' }}>
-              <Alert tone="danger">{manualError}</Alert>
-            </div>
-          )}
           <form
             onSubmit={handleSubmitManualCourse}
             style={{
@@ -1050,11 +1047,6 @@ export function IntegratorPage() {
                 {mappingCourse.rawDosen2 ? ` / ${mappingCourse.rawDosen2}` : ''}
               </DialogDescription>
             </DialogHeader>
-            {mapError && (
-              <div style={{ marginBottom: '0.75rem' }}>
-                <Alert tone="danger">{mapError}</Alert>
-              </div>
-            )}
 
             <div
               style={{
