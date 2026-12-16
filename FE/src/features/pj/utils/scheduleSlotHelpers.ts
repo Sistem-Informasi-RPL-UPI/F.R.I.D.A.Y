@@ -19,10 +19,127 @@ import {
 import type { BadgeTone } from '../../../shared/ui';
 import type { MergeCandidate, MyEffectiveScheduleItem } from '../api/pjApi';
 
+export const THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1000;
+
+export function computeTargetStartExpiryIso(
+  changeType: 'temporary' | 'permanent',
+  targetDate: string | null | undefined,
+  targetDayOfWeek: number | null | undefined,
+  targetStartTime: string | null | undefined,
+  nowMs: number,
+): string | null {
+  const rawStart = (targetStartTime?.trim() || '07:00').slice(0, 5);
+  const hhmm = /^\d{2}:\d{2}$/.test(rawStart) ? rawStart : '07:00';
+
+  if (
+    changeType === 'temporary' &&
+    targetDate &&
+    /^\d{4}-\d{2}-\d{2}$/.test(targetDate)
+  ) {
+    const dt = new Date(`${targetDate}T${hhmm}:00`);
+    return Number.isNaN(dt.getTime()) ? null : dt.toISOString();
+  }
+
+  const targetDay =
+    targetDayOfWeek && targetDayOfWeek >= 1 && targetDayOfWeek <= 6
+      ? targetDayOfWeek
+      : 1;
+  const [hh, mm] = hhmm.split(':').map(Number);
+  const candidate = new Date(nowMs);
+  candidate.setHours(hh, mm, 0, 0);
+  const currentIsoDay = candidate.getDay() === 0 ? 7 : candidate.getDay();
+  const daysAhead = (targetDay - currentIsoDay + 7) % 7;
+  candidate.setDate(candidate.getDate() + daysAhead);
+  if (candidate.getTime() <= nowMs) {
+    candidate.setDate(candidate.getDate() + 7);
+  }
+  return candidate.toISOString();
+}
+
+export function getEffectiveScheduleChangeStatus<T extends string>(
+  item: { status: T; expires_at?: string | null },
+  nowMs: number,
+): T | 'expired' {
+  if (item.status === 'pending' && item.expires_at) {
+    const expiresTs = new Date(item.expires_at).getTime();
+    if (!Number.isNaN(expiresTs) && nowMs >= expiresTs) {
+      return 'expired';
+    }
+  }
+  return item.status;
+}
+
+export function needsOfflineAcademicConfirmation(
+  item: {
+    status: string;
+    created_at: string | null;
+    expires_at?: string | null;
+  },
+  nowMs: number,
+): boolean {
+  if (getEffectiveScheduleChangeStatus(item, nowMs) !== 'pending') {
+    return false;
+  }
+
+  if (item.created_at) {
+    const createdTs = new Date(item.created_at).getTime();
+    if (!Number.isNaN(createdTs) && nowMs - createdTs >= THREE_DAYS_MS) {
+      return true;
+    }
+  }
+
+  if (item.expires_at) {
+    const expiresTs = new Date(item.expires_at).getTime();
+    if (!Number.isNaN(expiresTs) && expiresTs - nowMs <= THREE_DAYS_MS) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+export function getIsoWeekKey(isoDate: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) {
+    return '';
+  }
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const utcDate = new Date(Date.UTC(y, m - 1, d));
+  if (Number.isNaN(utcDate.getTime())) {
+    return '';
+  }
+  const isoDay = utcDate.getUTCDay() === 0 ? 7 : utcDate.getUTCDay();
+  utcDate.setUTCDate(utcDate.getUTCDate() - (isoDay - 1));
+  const my = utcDate.getUTCFullYear();
+  const mm = String(utcDate.getUTCMonth() + 1).padStart(2, '0');
+  const md = String(utcDate.getUTCDate()).padStart(2, '0');
+  return `${my}-${mm}-${md}`;
+}
+
+export function isUpcomingTemporaryChange(
+  item: {
+    target_date: string | null;
+    target_end_time?: string | null;
+  },
+  nowMs: number,
+): boolean {
+  if (!item.target_date || !/^\d{4}-\d{2}-\d{2}$/.test(item.target_date)) {
+    return false;
+  }
+  const rawEnd = item.target_end_time?.trim() || '23:59';
+  const hhmm = rawEnd.slice(0, 5);
+  const timePart = /^\d{2}:\d{2}$/.test(hhmm) ? `${hhmm}:00` : '23:59:59';
+  const endTs = new Date(`${item.target_date}T${timePart}`).getTime();
+  if (Number.isNaN(endTs)) {
+    return false;
+  }
+  return endTs > nowMs;
+}
+
 export function getNextWorkingIsoDate(isoDate?: string): string {
-  const base = isoDate && /^\d{4}-\d{2}-\d{2}$/.test(isoDate)
-    ? isoDate
-    : getTodayIsoDate();
+  const base =
+    isoDate && /^\d{4}-\d{2}-\d{2}$/.test(isoDate)
+      ? isoDate
+      : getTodayIsoDate();
   const parsed = new Date(`${base}T00:00:00`);
   if (!Number.isNaN(parsed.getTime()) && parsed.getDay() === 0) {
     parsed.setDate(parsed.getDate() + 1);

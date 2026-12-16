@@ -12,7 +12,10 @@ import { changePassword } from '../api/authApi';
 const changePasswordSchema = z
   .object({
     current_password: z.string().min(1, 'Masukkan kata sandi saat ini.'),
-    password: z.string().min(8, 'Kata sandi minimal 8 karakter.'),
+    password: z
+      .string()
+      .min(8, 'Kata sandi minimal 8 karakter.')
+      .max(128, 'Kata sandi maksimal 128 karakter.'),
     password_confirmation: z
       .string()
       .min(1, 'Konfirmasi kata sandi wajib diisi.'),
@@ -20,6 +23,10 @@ const changePasswordSchema = z
   .refine((values) => values.password === values.password_confirmation, {
     path: ['password_confirmation'],
     message: 'Konfirmasi kata sandi tidak sama.',
+  })
+  .refine((values) => values.password !== values.current_password, {
+    path: ['password'],
+    message: 'Kata sandi baru tidak boleh sama dengan kata sandi saat ini.',
   });
 
 type ChangePasswordValues = z.infer<typeof changePasswordSchema>;

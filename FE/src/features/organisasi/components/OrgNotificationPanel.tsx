@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Bell, Check, CheckCheck, ChevronDown, ChevronUp } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { formatIsoDateTimeId } from '../../../shared/campus-map';
-import { Badge, Button, Card } from '../../../shared/ui';
+import { Card } from '../../../shared/ui';
 import {
   ORGANISASI_QUERY_KEYS,
   fetchOrgNotifications,
@@ -61,44 +62,62 @@ export function OrgNotificationPanel() {
   return (
     <Card className="org-notif-card">
       <div className="org-notif-card__head">
-        <div className="org-notif-card__header">
+        <div className="org-notif-card__brand">
+          <span className="org-notif-card__icon" aria-hidden="true">
+            <Bell size={16} strokeWidth={2.2} />
+          </span>
           <h4 className="org-notif-card__title">Notifikasi Peminjaman</h4>
           {unreadCount > 0 && (
-            <Badge tone="accent">{unreadCount} Belum Dibaca</Badge>
+            <span
+              className="org-notif-card__count"
+              aria-label={`${unreadCount} notifikasi belum dibaca`}
+            >
+              {unreadCount}
+            </span>
           )}
         </div>
 
-        <div className="org-notif-card__subactions">
-          {unreadCount > 0 ? (
-            <button
-              type="button"
-              className="org-notif-text-btn org-notif-text-btn--primary"
-              disabled={readAllMutation.isPending}
-              onClick={() => readAllMutation.mutate()}
-            >
-              Tandai Semua Dibaca
-            </button>
+        <button
+          type="button"
+          className="org-notif-toggle-btn"
+          aria-expanded={expanded}
+          aria-label={
+            expanded ? 'Sembunyikan notifikasi' : 'Tampilkan notifikasi'
+          }
+          onClick={() => setExpanded((prev) => !prev)}
+        >
+          {expanded ? (
+            <ChevronUp size={16} aria-hidden="true" />
           ) : (
-            <span />
+            <ChevronDown size={16} aria-hidden="true" />
           )}
-          <button
-            type="button"
-            className="org-notif-text-btn"
-            aria-expanded={expanded}
-            onClick={() => setExpanded((prev) => !prev)}
-          >
-            {expanded ? 'Sembunyikan' : 'Tampilkan'}
-          </button>
-        </div>
+        </button>
       </div>
 
       {expanded && (
-        <>
+        <div className="org-notif-card__body">
+          {unreadCount > 0 && (
+            <div className="org-notif-card__subbar">
+              <span className="org-notif-card__unread-label">
+                {unreadCount} belum dibaca
+              </span>
+              <button
+                type="button"
+                className="org-notif-text-btn org-notif-text-btn--primary"
+                disabled={readAllMutation.isPending}
+                onClick={() => readAllMutation.mutate()}
+              >
+                <CheckCheck size={14} aria-hidden="true" />
+                <span>Tandai semua dibaca</span>
+              </button>
+            </div>
+          )}
+
           {notificationsQuery.isLoading ? (
-            <p className="org-muted-text">Memuat notifikasi...</p>
+            <p className="org-notif-empty">Memuat notifikasi...</p>
           ) : notifications.length === 0 ? (
-            <p className="org-muted-text">
-              Belum ada notifikasi pembaruan status peminjaman ruangan.
+            <p className="org-notif-empty">
+              Belum ada pembaruan status peminjaman ruangan.
             </p>
           ) : (
             <div className="org-notif-list">
@@ -109,27 +128,42 @@ export function OrgNotificationPanel() {
                     key={item.id}
                     className={`org-notif-item ${isUnread ? 'org-notif-item--unread' : ''}`}
                   >
-                    <span className="org-notif-item__title">
-                      {String(
-                        item.data?.title ??
-                          'Pembaruan status peminjaman ruangan',
+                    <div className="org-notif-item__row">
+                      {isUnread && (
+                        <span
+                          className="org-notif-item__dot"
+                          aria-hidden="true"
+                        />
                       )}
-                    </span>
+                      <span className="org-notif-item__title">
+                        {String(
+                          item.data?.title ??
+                            'Pembaruan status peminjaman ruangan',
+                        )}
+                      </span>
+                    </div>
                     <div className="org-notif-item__footer">
                       <span className="org-notif-item__time">
                         {formatIsoDateTimeId(item.created_at)}
                       </span>
                       {isUnread ? (
-                        <Button
-                          size="sm"
-                          variant="outline"
+                        <button
+                          type="button"
+                          className="org-notif-read-btn"
                           disabled={readOneMutation.isPending}
                           onClick={() => readOneMutation.mutate(item.id)}
                         >
-                          <span>Tandai Dibaca</span>
-                        </Button>
+                          <Check
+                            size={12}
+                            strokeWidth={2.4}
+                            aria-hidden="true"
+                          />
+                          <span>Dibaca</span>
+                        </button>
                       ) : (
-                        <span className="org-notif-item__read">Dibaca</span>
+                        <span className="org-notif-item__read">
+                          Sudah dibaca
+                        </span>
                       )}
                     </div>
                   </div>
@@ -137,7 +171,7 @@ export function OrgNotificationPanel() {
               })}
             </div>
           )}
-        </>
+        </div>
       )}
     </Card>
   );

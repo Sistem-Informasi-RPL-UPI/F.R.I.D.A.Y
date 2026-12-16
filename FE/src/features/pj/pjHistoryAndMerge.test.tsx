@@ -136,4 +136,87 @@ describe('PJ History Page', () => {
       expect(cancelSpy).toHaveBeenCalledWith(301);
     });
   });
+
+  it('shows 3-day offline Akademik warning below notes and automatically marks passed target start time as Kedaluwarsa', async () => {
+    // Thursday 2026-12-17 10:00
+    vi.spyOn(Date, 'now').mockReturnValue(
+      new Date('2026-12-17T10:00:00+07:00').getTime(),
+    );
+
+    // 1. Created > 3 days ago, target > 3 days away -> triggers 3-day offline Akademik warning
+    const overdueFromCreation: pjApi.ScheduleChangeItem = {
+      ...pjApi.DEMO_MY_SCHEDULE_CHANGES[0],
+      id: 401,
+      status: 'pending',
+      notes: 'Mohon segera diproses untuk jadwal kelas.',
+      created_at: '2026-12-13T09:00:00+07:00',
+      expires_at: '2026-12-25T09:00:00+07:00',
+    };
+
+    // 2. Created today, but target start time (Dec 18 07:00) is within 3 days -> triggers 3-day offline Akademik warning
+    const withinThreeDaysOfTarget: pjApi.ScheduleChangeItem = {
+      ...pjApi.DEMO_MY_SCHEDULE_CHANGES[0],
+      id: 402,
+      status: 'pending',
+      notes: 'Pindah besok pagi.',
+      created_at: '2026-12-17T08:00:00+07:00',
+      expires_at: '2026-12-18T07:00:00+07:00',
+    };
+
+    // 3. Pending on server payload, but target start time (Dec 17 07:00) already passed at Dec 17 10:00 -> effective status Kedaluwarsa
+    const passedTargetPending: pjApi.ScheduleChangeItem = {
+      ...pjApi.DEMO_MY_SCHEDULE_CHANGES[0],
+      id: 403,
+      status: 'pending',
+      notes: 'Belum di-ACC sampai jam mulai lewat.',
+      created_at: '2026-12-14T08:00:00+07:00',
+      expires_at: '2026-12-17T07:00:00+07:00',
+    };
+
+    // 4. Created today and target > 3 days away -> normal warning only, no offline Akademik danger alert
+    const normalPending: pjApi.ScheduleChangeItem = {
+      ...pjApi.DEMO_MY_SCHEDULE_CHANGES[0],
+      id: 404,
+      status: 'pending',
+      notes: 'Masih lama.',
+      created_at: '2026-12-17T09:00:00+07:00',
+      expires_at: '2026-12-24T07:00:00+07:00',
+    };
+
+    vi.spyOn(pjApi, 'fetchMyScheduleChanges').mockResolvedValue([
+      overdueFromCreation,
+      withinThreeDaysOfTarget,
+      passedTargetPending,
+      normalPending,
+    ]);
+    vi.spyOn(pjApi, 'fetchNotifications').mockResolvedValue([]);
+
+    renderWithQuery(<PjHistoryPage />);
+
+    const card401 = await screen.findByTestId('pj-history-card-401');
+    expect(within(card401).getByRole('alert').textContent).toContain(
+      'belum disetujui Admin dalam jangka waktu 3 hari',
+    );
+    expect(within(card401).getByRole('alert').textContent).toContain(
+      'segera datang langsung (offline) ke bagian Akademik',
+    );
+
+    const card402 = screen.getByTestId('pj-history-card-402');
+    expect(within(card402).getByRole('alert').textContent).toContain(
+      'segera datang langsung (offline) ke bagian Akademik',
+    );
+
+    const card403 = screen.getByTestId('pj-history-card-403');
+    expect(card403.textContent).toContain('Kedaluwarsa');
+    expect(
+      within(card403).queryByRole('button', { name: /Batalkan Pengajuan/i }),
+    ).toBeNull();
+    expect(within(card403).getByRole('alert').textContent).toContain(
+      'telah kedaluwarsa karena belum disetujui Admin hingga melewati tanggal dan jam tujuan',
+    );
+
+    const card404 = screen.getByTestId('pj-history-card-404');
+    expect(within(card404).queryByRole('alert')).toBeNull();
+    expect(card404.textContent).toContain('Tenggat ACC hingga');
+  });
 });

@@ -22,11 +22,18 @@ import {
   getIndonesianDayNameFromDate,
   getTodayIsoDate,
 } from '../../shared/campus-map';
+import {
+  INITIAL_LOAN_ITEMS,
+  STORAGE_KEY,
+} from '../../shared/item-loans/demoData';
 import { JadwalProvider } from '../../shared/jadwal';
 import { MahasiswaSidebar } from '../../shared/ui';
 import {
+  cancelOrganizationRoomLoan,
+  fetchItemAvailability,
   getDemoRoomLoansStore,
   setDemoRoomLoansStore,
+  submitOrganizationRoomLoan,
   type RoomLoanItem,
 } from './api/organisasiApi';
 import { OrganisasiLayout } from './components/OrganisasiLayout';
@@ -938,7 +945,9 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
     expect(scheduleStepBtn.disabled).toBe(true);
 
     fireEvent.click(
-      await screen.findByRole('button', { name: /Lanjut Pilih Lantai & Denah/i }),
+      await screen.findByRole('button', {
+        name: /Lanjut Pilih Lantai & Denah/i,
+      }),
     );
     expect(roomStepBtn.getAttribute('aria-current')).toBe('step');
     expect(scheduleStepBtn.disabled).toBe(true);
@@ -963,5 +972,244 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
     fireEvent.click(scheduleStepBtn);
     expect(scheduleStepBtn.getAttribute('aria-current')).toBe('step');
     expect(await screen.findByText('Timeline Jam Nyata')).toBeTruthy();
+  });
+
+  it('saves partial item return checklist immediately and hides already-returned items from pending checklist', async () => {
+    setDemoRoomLoansStore([
+      makeSampleLoan({
+        id: 950,
+        event_name: 'Konferensi Mahasiswa RPL',
+        status: 'awaiting_item_return',
+        status_label: 'Menunggu Pengembalian Barang',
+        has_items: true,
+        all_items_returned: false,
+        items: [
+          {
+            id: 8801,
+            item_id: 101,
+            item_code: 'PRJ-01',
+            item_name: 'Proyektor Epson LCD',
+            item_category: 'Elektronik',
+            quantity: 1,
+            is_returned_checked: false,
+            returned_checked_at: null,
+            returned_checked_by: null,
+            return_condition_note: null,
+            status: 'reserved',
+          },
+          {
+            id: 8802,
+            item_id: 102,
+            item_code: 'HDMI-01',
+            item_name: 'Kabel HDMI',
+            item_category: 'Kabel',
+            quantity: 1,
+            is_returned_checked: false,
+            returned_checked_at: null,
+            returned_checked_by: null,
+            return_condition_note: null,
+            status: 'reserved',
+          },
+        ],
+      }),
+    ]);
+
+    renderWithProviders(<OrganisasiLoansPage />);
+
+    const card = await screen.findByTestId('org-loan-card-950');
+    expect(
+      within(card).getByText(/Ceklis Pengembalian Barang \(0\/2\)/i),
+    ).toBeTruthy();
+
+    // Check only the first item (Proyektor Epson LCD) and save immediately
+    const checkboxes = within(card).getAllByRole('checkbox');
+    expect(checkboxes).toHaveLength(2);
+    fireEvent.click(checkboxes[0]);
+    fireEvent.change(
+      within(card).getByLabelText(/Catatan kondisi Proyektor Epson LCD/i),
+      { target: { value: 'Baik' } },
+    );
+
+    fireEvent.click(
+      within(card).getByRole('button', { name: /Simpan Ceklis Pengembalian/i }),
+    );
+
+    await waitFor(() => {
+      const updated = getDemoRoomLoansStore().find((l) => l.id === 950);
+      expect(updated?.status).toBe('awaiting_item_return');
+      expect(updated?.items[0].is_returned_checked).toBe(true);
+      expect(updated?.items[1].is_returned_checked).toBe(false);
+    });
+
+    // Checked item immediately disappears from checklist, only Kabel HDMI remains
+    await waitFor(() => {
+      expect(within(card).getAllByRole('checkbox')).toHaveLength(1);
+    });
+    expect(
+      within(card).queryByLabelText(/Catatan kondisi Proyektor Epson LCD/i),
+    ).toBeNull();
+    expect(
+      within(card).getByLabelText(/Catatan kondisi Kabel HDMI/i),
+    ).toBeTruthy();
+    expect(
+      within(card).getByText(/Ceklis Pengembalian Barang \(1\/2\)/i),
+    ).toBeTruthy();
+  });
+
+  it('enforces max_per_loan limit per organization in catalog and basket', async () => {
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        items: [
+          ...INITIAL_LOAN_ITEMS,
+          {
+            id: 'sepeda-test',
+            code: 'SPD-03',
+            name: 'Sepeda',
+            subtitle: 'kendaraan',
+            description: 'kendaraan',
+            location: 'Ruang Logistik & Lab RPL',
+            purposeCategory: 'kegiatan',
+            categoryLabel: 'Umum',
+            mediaTone: 'sky',
+            illustration: 'projector',
+            totalStock: 6,
+            availableStock: 6,
+            condition: 'Baik',
+            maxPerLoan: {
+              pj_mahasiswa: 1,
+              organisasi_mahasiswa: 2,
+            },
+            iconClass: 'bi bi-box',
+          },
+        ],
+        records: [],
+      }),
+    );
+
+    try {
+      renderWithProviders(
+        <Routes>
+          <Route path="/organisasi" element={<OrganisasiRoomSelectionPage />} />
+        </Routes>,
+        '/organisasi?jenis=barang',
+      );
+
+      const [year, month] = getTodayIsoDate().split('-').map(Number);
+      const bookingDate = new Date(Date.UTC(year, month, 1))
+        .toISOString()
+        .slice(0, 10);
+      fireEvent.click(screen.getByRole('button', { name: 'Bulan berikutnya' }));
+      fireEvent.click(
+        screen.getByRole('button', { name: formatIsoDateId(bookingDate) }),
+      );
+      fireEvent.click(
+        screen.getByRole('button', { name: /Lanjut Pilih Fasilitas/i }),
+      );
+
+      const selectBtn = await screen.findByRole('button', {
+        name: 'Pilih Sepeda',
+      });
+      expect(
+        screen.getAllByText(/Maks\. 2\/pengajuan/i).length,
+      ).toBeGreaterThan(0);
+      fireEvent.click(selectBtn);
+
+      const plusBtn = screen.getByRole('button', {
+        name: 'Tambah Sepeda',
+      }) as HTMLButtonElement;
+      expect(plusBtn.disabled).toBe(false);
+      fireEvent.click(plusBtn);
+      expect(plusBtn.disabled).toBe(true);
+
+      const qtyInput = screen.getByLabelText(
+        'Jumlah Sepeda',
+      ) as HTMLInputElement;
+      expect(qtyInput.value).toBe('2');
+
+      fireEvent.change(qtyInput, { target: { value: '5' } });
+      expect(qtyInput.value).toBe('2');
+    } finally {
+      window.localStorage.clear();
+    }
+  });
+
+  it('reduces item available stock globally across different dates until returned or cancelled', async () => {
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        items: [
+          ...INITIAL_LOAN_ITEMS,
+          {
+            id: 'sepeda-global',
+            code: 'SPD-03',
+            name: 'Sepeda',
+            subtitle: 'kendaraan',
+            description: 'kendaraan',
+            location: 'Ruang Logistik & Lab RPL',
+            purposeCategory: 'kegiatan',
+            categoryLabel: 'Umum',
+            mediaTone: 'sky',
+            illustration: 'projector',
+            totalStock: 6,
+            availableStock: 6,
+            condition: 'Baik',
+            maxPerLoan: {
+              pj_mahasiswa: 1,
+              organisasi_mahasiswa: 3,
+            },
+            iconClass: 'bi bi-box',
+          },
+        ],
+        records: [],
+      }),
+    );
+
+    try {
+      const beforeItems = await fetchItemAvailability({
+        booking_date: '2026-12-20',
+        start_time: '08:00',
+        end_time: '10:00',
+      });
+      const sepedaBefore = beforeItems.find((i) => i.code === 'SPD-03');
+      expect(sepedaBefore?.available_quantity).toBe(6);
+
+      const created = await submitOrganizationRoomLoan({
+        event_name: 'Acara Sepeda Pertama',
+        booking_date: '2026-12-20',
+        time_input_mode: 'manual',
+        start_time: '08:00',
+        end_time: '10:00',
+        items: [
+          {
+            item_id: sepedaBefore!.id,
+            item_code: 'SPD-03',
+            item_name: 'Sepeda',
+            quantity: 3,
+          },
+        ],
+      });
+
+      const otherDateItems = await fetchItemAvailability({
+        booking_date: '2026-12-25',
+        start_time: '13:00',
+        end_time: '15:00',
+      });
+      const sepedaOnOtherDate = otherDateItems.find((i) => i.code === 'SPD-03');
+      expect(sepedaOnOtherDate?.available_quantity).toBe(3);
+
+      await cancelOrganizationRoomLoan(created.id);
+
+      const afterCancelItems = await fetchItemAvailability({
+        booking_date: '2026-12-25',
+        start_time: '13:00',
+        end_time: '15:00',
+      });
+      expect(
+        afterCancelItems.find((i) => i.code === 'SPD-03')?.available_quantity,
+      ).toBe(6);
+    } finally {
+      window.localStorage.clear();
+    }
   });
 });

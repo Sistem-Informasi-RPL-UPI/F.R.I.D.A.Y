@@ -8,6 +8,7 @@ import {
   useJadwalStore,
   type DayName,
 } from '../../../shared/jadwal';
+import { isValidTimeHHMM } from '../../../shared/lib/validation';
 import { Badge, Button, Card, FormField, Input } from '../../../shared/ui';
 
 export function SettingWaktuPage() {
@@ -31,6 +32,20 @@ export function SettingWaktuPage() {
     pengaturanWaktu.mulaiSiangJumat,
   );
   const [previewDay, setPreviewDay] = useState<DayName>('SENIN');
+  const [fieldErrors, setFieldErrors] = useState<
+    Partial<
+      Record<
+        | 'mulaiPagi'
+        | 'durasiSks'
+        | 'istirahatMulai'
+        | 'istirahatSelesai'
+        | 'mulaiPagiJumat'
+        | 'istirahatMulaiJumat'
+        | 'mulaiSiangJumat',
+        string
+      >
+    >
+  >({});
 
   const regularBreakDuration = Math.max(
     0,
@@ -75,8 +90,95 @@ export function SettingWaktuPage() {
   );
   const previewTotalPos = getTotalPosForDay(previewDay);
 
+  function validateTimeFields() {
+    const errors: Partial<
+      Record<
+        | 'mulaiPagi'
+        | 'durasiSks'
+        | 'istirahatMulai'
+        | 'istirahatSelesai'
+        | 'mulaiPagiJumat'
+        | 'istirahatMulaiJumat'
+        | 'mulaiSiangJumat',
+        string
+      >
+    > = {};
+
+    if (!Number.isInteger(durasiSks) || durasiSks < 15 || durasiSks > 120) {
+      errors.durasiSks = 'Durasi SKS harus berupa angka bulat 15–120 menit.';
+    }
+
+    if (!isValidTimeHHMM(mulaiPagi)) {
+      errors.mulaiPagi = 'Format jam mulai harus HH:MM.';
+    } else {
+      const m = timeToMinutes(mulaiPagi);
+      if (m < 300 || m > 720) {
+        errors.mulaiPagi = 'Jam mulai pagi harus antara 05:00 dan 12:00.';
+      }
+    }
+
+    if (!isValidTimeHHMM(istirahatMulai)) {
+      errors.istirahatMulai = 'Format jam mulai istirahat harus HH:MM.';
+    } else if (
+      isValidTimeHHMM(mulaiPagi) &&
+      timeToMinutes(istirahatMulai) <= timeToMinutes(mulaiPagi)
+    ) {
+      errors.istirahatMulai = 'Mulai istirahat harus setelah jam mulai pagi.';
+    }
+
+    if (!isValidTimeHHMM(istirahatSelesai)) {
+      errors.istirahatSelesai = 'Format jam selesai istirahat harus HH:MM.';
+    } else if (
+      isValidTimeHHMM(istirahatMulai) &&
+      timeToMinutes(istirahatSelesai) - timeToMinutes(istirahatMulai) < 15
+    ) {
+      errors.istirahatSelesai =
+        'Selesai istirahat minimal 15 menit setelah mulai istirahat.';
+    }
+
+    if (!isValidTimeHHMM(mulaiPagiJumat)) {
+      errors.mulaiPagiJumat = 'Format jam mulai pagi Jumat harus HH:MM.';
+    } else {
+      const m = timeToMinutes(mulaiPagiJumat);
+      if (m < 300 || m > 720) {
+        errors.mulaiPagiJumat =
+          'Jam mulai pagi Jumat harus antara 05:00 dan 12:00.';
+      }
+    }
+
+    if (!isValidTimeHHMM(istirahatMulaiJumat)) {
+      errors.istirahatMulaiJumat =
+        'Format jam mulai istirahat Jumat harus HH:MM.';
+    } else if (
+      isValidTimeHHMM(mulaiPagiJumat) &&
+      timeToMinutes(istirahatMulaiJumat) <= timeToMinutes(mulaiPagiJumat)
+    ) {
+      errors.istirahatMulaiJumat =
+        'Mulai istirahat Jumat harus setelah jam mulai pagi Jumat.';
+    }
+
+    if (!isValidTimeHHMM(mulaiSiangJumat)) {
+      errors.mulaiSiangJumat =
+        'Format jam selesai istirahat Jumat harus HH:MM.';
+    } else if (
+      isValidTimeHHMM(istirahatMulaiJumat) &&
+      timeToMinutes(mulaiSiangJumat) - timeToMinutes(istirahatMulaiJumat) < 15
+    ) {
+      errors.mulaiSiangJumat =
+        'Selesai istirahat Jumat minimal 15 menit setelah mulai istirahat Jumat.';
+    }
+
+    return errors;
+  }
+
   function handleApply(e: FormEvent) {
     e.preventDefault();
+    const nextErrors = validateTimeFields();
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors(nextErrors);
+      return;
+    }
+    setFieldErrors({});
     const res = updatePengaturanWaktu({
       durasiSks,
       mulaiPagi,
@@ -112,7 +214,7 @@ export function SettingWaktuPage() {
       <div className="sw-layout">
         <Card className="sw-card">
           <h6 className="sw-card__title">Parameter Waktu &amp; Preset</h6>
-          <form onSubmit={handleApply} className="sw-form">
+          <form onSubmit={handleApply} className="sw-form" noValidate>
             <div>
               <div
                 className="ds-field__label"
@@ -127,7 +229,13 @@ export function SettingWaktuPage() {
                     type="button"
                     size="sm"
                     variant={durasiSks === preset ? 'primary' : 'outline'}
-                    onClick={() => setDurasiSks(preset)}
+                    onClick={() => {
+                      setDurasiSks(preset);
+                      setFieldErrors((prev) => ({
+                        ...prev,
+                        durasiSks: undefined,
+                      }));
+                    }}
                   >
                     {preset}m / SKS
                   </Button>
@@ -136,24 +244,44 @@ export function SettingWaktuPage() {
             </div>
 
             <div className="sw-field-grid">
-              <FormField id="sw-mulai-pagi" label="1. Jam Mulai (Senin–Kamis)">
+              <FormField
+                id="sw-mulai-pagi"
+                label="1. Jam Mulai (Senin–Kamis)"
+                error={fieldErrors.mulaiPagi}
+              >
                 <Input
                   id="sw-mulai-pagi"
                   type="time"
                   value={mulaiPagi}
-                  onChange={(e) => setMulaiPagi(e.target.value)}
-                  required
+                  hasError={Boolean(fieldErrors.mulaiPagi)}
+                  onChange={(e) => {
+                    setMulaiPagi(e.target.value);
+                    setFieldErrors((prev) => ({
+                      ...prev,
+                      mulaiPagi: undefined,
+                    }));
+                  }}
                 />
               </FormField>
-              <FormField id="sw-durasi" label="2. Lama Waktu Tiap SKS (menit)">
+              <FormField
+                id="sw-durasi"
+                label="2. Lama Waktu Tiap SKS (menit)"
+                error={fieldErrors.durasiSks}
+              >
                 <Input
                   id="sw-durasi"
                   type="number"
                   min={15}
                   max={120}
                   value={durasiSks}
-                  onChange={(e) => setDurasiSks(Number(e.target.value))}
-                  required
+                  hasError={Boolean(fieldErrors.durasiSks)}
+                  onChange={(e) => {
+                    setDurasiSks(Number(e.target.value));
+                    setFieldErrors((prev) => ({
+                      ...prev,
+                      durasiSks: undefined,
+                    }));
+                  }}
                 />
               </FormField>
             </div>
@@ -166,22 +294,42 @@ export function SettingWaktuPage() {
                 <Badge tone="accent">{regularBreakDuration} menit</Badge>
               </div>
               <div className="sw-field-grid">
-                <FormField id="sw-istirahat-mulai" label="Mulai Istirahat">
+                <FormField
+                  id="sw-istirahat-mulai"
+                  label="Mulai Istirahat"
+                  error={fieldErrors.istirahatMulai}
+                >
                   <Input
                     id="sw-istirahat-mulai"
                     type="time"
                     value={istirahatMulai}
-                    onChange={(e) => setIstirahatMulai(e.target.value)}
-                    required
+                    hasError={Boolean(fieldErrors.istirahatMulai)}
+                    onChange={(e) => {
+                      setIstirahatMulai(e.target.value);
+                      setFieldErrors((prev) => ({
+                        ...prev,
+                        istirahatMulai: undefined,
+                      }));
+                    }}
                   />
                 </FormField>
-                <FormField id="sw-istirahat-selesai" label="Selesai Istirahat">
+                <FormField
+                  id="sw-istirahat-selesai"
+                  label="Selesai Istirahat"
+                  error={fieldErrors.istirahatSelesai}
+                >
                   <Input
                     id="sw-istirahat-selesai"
                     type="time"
                     value={istirahatSelesai}
-                    onChange={(e) => setIstirahatSelesai(e.target.value)}
-                    required
+                    hasError={Boolean(fieldErrors.istirahatSelesai)}
+                    onChange={(e) => {
+                      setIstirahatSelesai(e.target.value);
+                      setFieldErrors((prev) => ({
+                        ...prev,
+                        istirahatSelesai: undefined,
+                      }));
+                    }}
                   />
                 </FormField>
               </div>
@@ -194,35 +342,62 @@ export function SettingWaktuPage() {
                 </strong>
                 <Badge tone="accent">{fridayBreakDuration} menit</Badge>
               </div>
-              <FormField id="sw-pagi-jumat" label="Jam Mulai Pagi Jumat">
+              <FormField
+                id="sw-pagi-jumat"
+                label="Jam Mulai Pagi Jumat"
+                error={fieldErrors.mulaiPagiJumat}
+              >
                 <Input
                   id="sw-pagi-jumat"
                   type="time"
                   value={mulaiPagiJumat}
-                  onChange={(e) => setMulaiPagiJumat(e.target.value)}
-                  required
+                  hasError={Boolean(fieldErrors.mulaiPagiJumat)}
+                  onChange={(e) => {
+                    setMulaiPagiJumat(e.target.value);
+                    setFieldErrors((prev) => ({
+                      ...prev,
+                      mulaiPagiJumat: undefined,
+                    }));
+                  }}
                 />
               </FormField>
               <div className="sw-field-grid">
                 <FormField
                   id="sw-istirahat-mulai-jumat"
                   label="Mulai Istirahat Jumat"
+                  error={fieldErrors.istirahatMulaiJumat}
                 >
                   <Input
                     id="sw-istirahat-mulai-jumat"
                     type="time"
                     value={istirahatMulaiJumat}
-                    onChange={(e) => setIstirahatMulaiJumat(e.target.value)}
-                    required
+                    hasError={Boolean(fieldErrors.istirahatMulaiJumat)}
+                    onChange={(e) => {
+                      setIstirahatMulaiJumat(e.target.value);
+                      setFieldErrors((prev) => ({
+                        ...prev,
+                        istirahatMulaiJumat: undefined,
+                      }));
+                    }}
                   />
                 </FormField>
-                <FormField id="sw-siang-jumat" label="Selesai Istirahat Jumat">
+                <FormField
+                  id="sw-siang-jumat"
+                  label="Selesai Istirahat Jumat"
+                  error={fieldErrors.mulaiSiangJumat}
+                >
                   <Input
                     id="sw-siang-jumat"
                     type="time"
                     value={mulaiSiangJumat}
-                    onChange={(e) => setMulaiSiangJumat(e.target.value)}
-                    required
+                    hasError={Boolean(fieldErrors.mulaiSiangJumat)}
+                    onChange={(e) => {
+                      setMulaiSiangJumat(e.target.value);
+                      setFieldErrors((prev) => ({
+                        ...prev,
+                        mulaiSiangJumat: undefined,
+                      }));
+                    }}
                   />
                 </FormField>
               </div>

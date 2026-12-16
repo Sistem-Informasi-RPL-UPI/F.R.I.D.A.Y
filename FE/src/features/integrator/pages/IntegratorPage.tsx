@@ -15,6 +15,11 @@ import { useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import {
+  hasLetters,
+  isValidCourseCode,
+  isValidLecturerCode,
+} from '../../../shared/lib/validation';
+import {
   downloadKaprodiTemplate,
   KEBUTUHAN_RUANG_OPTIONS,
   matchesProdiFilter,
@@ -79,6 +84,14 @@ export function IntegratorPage() {
   const [mDosen2, setMDosen2] = useState('');
   const [mDosenSearch, setMDosenSearch] = useState('');
   const [mRuang, setMRuang] = useState<KebutuhanRuang>('Ruang Kelas Biasa');
+  const [manualErrors, setManualErrors] = useState<
+    Partial<
+      Record<
+        'kode' | 'nama' | 'sks' | 'semester' | 'kelas' | 'dosen1' | 'dosen2',
+        string
+      >
+    >
+  >({});
 
   // Mapping pending lecturer state (FR-M9)
   const [mappingCourse, setMappingCourse] = useState<MataKuliah | null>(null);
@@ -88,6 +101,11 @@ export function IntegratorPage() {
   const [newDosenNama, setNewDosenNama] = useState('');
   const [newDosenStatus, setNewDosenStatus] =
     useState<DosenStatus>('Dosen Tetap');
+  const [mapErrors, setMapErrors] = useState<
+    Partial<
+      Record<'mapKode1' | 'mapKode2' | 'newDosenKode' | 'newDosenNama', string>
+    >
+  >({});
 
   // Queue statistics (FR-M11)
   const stats = useMemo(() => {
@@ -178,18 +196,82 @@ export function IntegratorPage() {
     setMDosen1(dosenList[0]?.kode ?? '');
     setMDosen2('');
     setMDosenSearch('');
+    setManualErrors({});
     setManualModalOpen(true);
   }
 
   function handleSubmitManualCourse(e: FormEvent) {
     e.preventDefault();
+    const nextErrors: Partial<
+      Record<
+        'kode' | 'nama' | 'sks' | 'semester' | 'kelas' | 'dosen1' | 'dosen2',
+        string
+      >
+    > = {};
+    const cleanKode = mKode.trim().toUpperCase();
+    const cleanNama = mNama.trim();
+    const cleanSemester = mSemester.trim();
+    const cleanKelas = mKelas.trim();
+
+    if (!cleanKode) {
+      nextErrors.kode = 'Kode mata kuliah wajib diisi.';
+    } else if (!isValidCourseCode(cleanKode)) {
+      nextErrors.kode =
+        'Kode MK harus 2–20 karakter alfanumerik (contoh: RL405).';
+    }
+
+    if (!cleanNama) {
+      nextErrors.nama = 'Nama mata kuliah wajib diisi.';
+    } else if (cleanNama.length < 3) {
+      nextErrors.nama = 'Nama mata kuliah minimal 3 karakter.';
+    } else if (cleanNama.length > 120) {
+      nextErrors.nama = 'Nama mata kuliah maksimal 120 karakter.';
+    } else if (!hasLetters(cleanNama)) {
+      nextErrors.nama = 'Nama mata kuliah harus mengandung huruf.';
+    }
+
+    if (!Number.isInteger(mSks) || mSks < 1 || mSks > 6) {
+      nextErrors.sks = 'SKS harus berupa angka bulat 1–6.';
+    }
+
+    const semesterNum = Number(cleanSemester);
+    if (
+      !cleanSemester ||
+      !/^\d+$/.test(cleanSemester) ||
+      !Number.isInteger(semesterNum) ||
+      semesterNum < 1 ||
+      semesterNum > 14
+    ) {
+      nextErrors.semester = 'Semester harus berupa angka 1–14.';
+    }
+
+    if (!cleanKelas) {
+      nextErrors.kelas = 'Kelas wajib diisi.';
+    } else if (cleanKelas.length > 30) {
+      nextErrors.kelas = 'Kelas maksimal 30 karakter.';
+    }
+
+    if (!mDosen1.trim()) {
+      nextErrors.dosen1 = 'Dosen 1 wajib dipilih.';
+    }
+
+    if (mDosen2.trim() && mDosen2.trim() === mDosen1.trim()) {
+      nextErrors.dosen2 = 'Dosen 2 tidak boleh sama dengan Dosen 1.';
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setManualErrors(nextErrors);
+      return;
+    }
+    setManualErrors({});
+
     const res = addManualCourse({
       prodi: mProdi,
-      kode: mKode,
-      nama: mNama,
+      kode: cleanKode,
+      nama: cleanNama,
       sks: mSks,
-      semester: mSemester,
-      kelas: mKelas,
+      semester: cleanSemester,
+      kelas: cleanKelas,
       kodeDosen1: mDosen1,
       kodeDosen2: mDosen2 || null,
       kebutuhanRuang: mRuang,
@@ -216,10 +298,28 @@ export function IntegratorPage() {
     setMapKode2(mk.kodeDosen2 ?? '');
     setNewDosenKode('');
     setNewDosenNama(mk.rawDosen1 ?? '');
+    setMapErrors({});
   }
 
   function handleSaveMapping() {
     if (!mappingCourse) return;
+    const nextErrors: Partial<Record<'mapKode1' | 'mapKode2', string>> = {};
+    if (!mapKode1.trim()) {
+      nextErrors.mapKode1 = 'Dosen 1 wajib dipilih.';
+    }
+    if (mapKode2.trim() && mapKode2.trim() === mapKode1.trim()) {
+      nextErrors.mapKode2 = 'Dosen 2 tidak boleh sama dengan Dosen 1.';
+    }
+    if (Object.keys(nextErrors).length > 0) {
+      setMapErrors((prev) => ({ ...prev, ...nextErrors }));
+      return;
+    }
+    setMapErrors((prev) => ({
+      ...prev,
+      mapKode1: undefined,
+      mapKode2: undefined,
+    }));
+
     const res = mapPendingCourseLecturers(mappingCourse.id, {
       kodeDosen1: mapKode1,
       kodeDosen2: mapKode2 || null,
@@ -238,9 +338,49 @@ export function IntegratorPage() {
 
   function handleQuickRegisterAndMap() {
     if (!mappingCourse) return;
+    const nextErrors: Partial<
+      Record<'newDosenKode' | 'newDosenNama' | 'mapKode2', string>
+    > = {};
+    const cleanCode = newDosenKode.trim().toUpperCase();
+    const cleanName = newDosenNama.trim();
+
+    if (!cleanCode) {
+      nextErrors.newDosenKode = 'Kode dosen baru wajib diisi.';
+    } else if (!isValidLecturerCode(cleanCode)) {
+      nextErrors.newDosenKode =
+        'Kode dosen harus 2–20 karakter (huruf, angka, - atau _).';
+    } else if (dosenList.some((d) => d.kode.toUpperCase() === cleanCode)) {
+      nextErrors.newDosenKode = 'Kode dosen sudah terdaftar.';
+    }
+
+    if (!cleanName) {
+      nextErrors.newDosenNama = 'Nama dosen baru wajib diisi.';
+    } else if (cleanName.length < 3) {
+      nextErrors.newDosenNama = 'Nama dosen minimal 3 karakter.';
+    } else if (cleanName.length > 120) {
+      nextErrors.newDosenNama = 'Nama dosen maksimal 120 karakter.';
+    } else if (!hasLetters(cleanName)) {
+      nextErrors.newDosenNama = 'Nama dosen harus mengandung huruf.';
+    }
+
+    if (mapKode2.trim() && mapKode2.trim().toUpperCase() === cleanCode) {
+      nextErrors.mapKode2 = 'Dosen 2 tidak boleh sama dengan Dosen 1.';
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setMapErrors((prev) => ({ ...prev, ...nextErrors }));
+      return;
+    }
+    setMapErrors((prev) => ({
+      ...prev,
+      newDosenKode: undefined,
+      newDosenNama: undefined,
+      mapKode2: undefined,
+    }));
+
     const addRes = addDosen({
-      kode: newDosenKode,
-      nama: newDosenNama,
+      kode: cleanCode,
+      nama: cleanName,
       status: newDosenStatus,
     });
     if (!addRes.ok) {
@@ -249,13 +389,12 @@ export function IntegratorPage() {
       });
       return;
     }
-    const cleanCode = newDosenKode.trim().toUpperCase();
     mapPendingCourseLecturers(mappingCourse.id, {
       kodeDosen1: cleanCode,
       kodeDosen2: mapKode2 || null,
     });
     toast.success('Dosen Didaftarkan & Dipetakan', {
-      description: `Dosen baru ${cleanCode} (${newDosenNama}) berhasil didaftarkan dan MK ${mappingCourse.kode} masuk antrean.`,
+      description: `Dosen baru ${cleanCode} (${cleanName}) berhasil didaftarkan dan MK ${mappingCourse.kode} masuk antrean.`,
     });
     setMappingCourse(null);
   }
@@ -857,6 +996,7 @@ export function IntegratorPage() {
           </DialogHeader>
           <form
             onSubmit={handleSubmitManualCourse}
+            noValidate
             style={{
               display: 'flex',
               flexDirection: 'column',
@@ -881,36 +1021,69 @@ export function IntegratorPage() {
                 </FormField>
               </div>
               <div className="ds-col-6">
-                <FormField id="m-kode" label="Kode Mata Kuliah">
+                <FormField
+                  id="m-kode"
+                  label="Kode Mata Kuliah"
+                  error={manualErrors.kode}
+                >
                   <Input
                     id="m-kode"
                     placeholder="Contoh: RL405"
                     value={mKode}
-                    onChange={(e) => setMKode(e.target.value.toUpperCase())}
-                    required
+                    hasError={Boolean(manualErrors.kode)}
+                    onChange={(e) => {
+                      setMKode(e.target.value.toUpperCase());
+                      if (manualErrors.kode) {
+                        setManualErrors((prev) => ({
+                          ...prev,
+                          kode: undefined,
+                        }));
+                      }
+                    }}
                   />
                 </FormField>
               </div>
             </div>
 
-            <FormField id="m-nama" label="Nama Mata Kuliah">
+            <FormField
+              id="m-nama"
+              label="Nama Mata Kuliah"
+              error={manualErrors.nama}
+            >
               <Input
                 id="m-nama"
                 placeholder="Contoh: Pengujian Perangkat Lunak"
                 value={mNama}
-                onChange={(e) => setMNama(e.target.value)}
-                required
+                hasError={Boolean(manualErrors.nama)}
+                onChange={(e) => {
+                  setMNama(e.target.value);
+                  if (manualErrors.nama) {
+                    setManualErrors((prev) => ({ ...prev, nama: undefined }));
+                  }
+                }}
               />
             </FormField>
 
             <div className="ds-grid">
               <div className="ds-col-4">
-                <FormField id="m-sks" label="SKS (2–5)">
+                <FormField
+                  id="m-sks"
+                  label="SKS (2–5)"
+                  error={manualErrors.sks}
+                >
                   <select
                     id="m-sks"
-                    className="ds-select"
+                    className={`ds-select ${manualErrors.sks ? 'ds-input--error' : ''}`}
                     value={mSks}
-                    onChange={(e) => setMSks(Number(e.target.value))}
+                    onChange={(e) => {
+                      setMSks(Number(e.target.value));
+                      if (manualErrors.sks) {
+                        setManualErrors((prev) => ({
+                          ...prev,
+                          sks: undefined,
+                        }));
+                      }
+                    }}
                   >
                     {[2, 3, 4, 5].map((s) => (
                       <option key={s} value={s}>
@@ -921,23 +1094,47 @@ export function IntegratorPage() {
                 </FormField>
               </div>
               <div className="ds-col-4">
-                <FormField id="m-sem" label="Semester">
+                <FormField
+                  id="m-sem"
+                  label="Semester"
+                  error={manualErrors.semester}
+                >
                   <Input
                     id="m-sem"
                     value={mSemester}
-                    onChange={(e) => setMSemester(e.target.value)}
-                    required
+                    hasError={Boolean(manualErrors.semester)}
+                    onChange={(e) => {
+                      setMSemester(e.target.value);
+                      if (manualErrors.semester) {
+                        setManualErrors((prev) => ({
+                          ...prev,
+                          semester: undefined,
+                        }));
+                      }
+                    }}
                   />
                 </FormField>
               </div>
               <div className="ds-col-4">
-                <FormField id="m-kelas" label="Kelas (Bisa Gabungan: 3A & B)">
+                <FormField
+                  id="m-kelas"
+                  label="Kelas (Bisa Gabungan: 3A & B)"
+                  error={manualErrors.kelas}
+                >
                   <Input
                     id="m-kelas"
                     placeholder="Contoh: 3A & B"
                     value={mKelas}
-                    onChange={(e) => setMKelas(e.target.value)}
-                    required
+                    hasError={Boolean(manualErrors.kelas)}
+                    onChange={(e) => {
+                      setMKelas(e.target.value);
+                      if (manualErrors.kelas) {
+                        setManualErrors((prev) => ({
+                          ...prev,
+                          kelas: undefined,
+                        }));
+                      }
+                    }}
                   />
                 </FormField>
               </div>
@@ -954,13 +1151,25 @@ export function IntegratorPage() {
 
             <div className="ds-grid">
               <div className="ds-col-6">
-                <FormField id="m-dosen1" label="Dosen 1 (Wajib)">
+                <FormField
+                  id="m-dosen1"
+                  label="Dosen 1 (Wajib)"
+                  error={manualErrors.dosen1}
+                >
                   <select
                     id="m-dosen1"
-                    className="ds-select"
+                    className={`ds-select ${manualErrors.dosen1 ? 'ds-input--error' : ''}`}
                     value={mDosen1}
-                    onChange={(e) => setMDosen1(e.target.value)}
-                    required
+                    onChange={(e) => {
+                      setMDosen1(e.target.value);
+                      if (manualErrors.dosen1 || manualErrors.dosen2) {
+                        setManualErrors((prev) => ({
+                          ...prev,
+                          dosen1: undefined,
+                          dosen2: undefined,
+                        }));
+                      }
+                    }}
                   >
                     <option value="">-- Pilih Dosen 1 --</option>
                     {searchableDosenOptions.map((d) => (
@@ -972,12 +1181,24 @@ export function IntegratorPage() {
                 </FormField>
               </div>
               <div className="ds-col-6">
-                <FormField id="m-dosen2" label="Dosen 2 (Opsional)">
+                <FormField
+                  id="m-dosen2"
+                  label="Dosen 2 (Opsional)"
+                  error={manualErrors.dosen2}
+                >
                   <select
                     id="m-dosen2"
-                    className="ds-select"
+                    className={`ds-select ${manualErrors.dosen2 ? 'ds-input--error' : ''}`}
                     value={mDosen2}
-                    onChange={(e) => setMDosen2(e.target.value)}
+                    onChange={(e) => {
+                      setMDosen2(e.target.value);
+                      if (manualErrors.dosen2) {
+                        setManualErrors((prev) => ({
+                          ...prev,
+                          dosen2: undefined,
+                        }));
+                      }
+                    }}
                   >
                     <option value="">-- Tanpa Dosen 2 --</option>
                     {searchableDosenOptions.map((d) => (
@@ -1057,12 +1278,25 @@ export function IntegratorPage() {
               }}
             >
               <h6>Opsi 1: Petakan ke Dosen yang Sudah Terdaftar</h6>
-              <FormField id="map-d1" label="Pilih Dosen 1">
+              <FormField
+                id="map-d1"
+                label="Pilih Dosen 1"
+                error={mapErrors.mapKode1}
+              >
                 <select
                   id="map-d1"
-                  className="ds-select"
+                  className={`ds-select ${mapErrors.mapKode1 ? 'ds-input--error' : ''}`}
                   value={mapKode1}
-                  onChange={(e) => setMapKode1(e.target.value)}
+                  onChange={(e) => {
+                    setMapKode1(e.target.value);
+                    if (mapErrors.mapKode1 || mapErrors.mapKode2) {
+                      setMapErrors((prev) => ({
+                        ...prev,
+                        mapKode1: undefined,
+                        mapKode2: undefined,
+                      }));
+                    }
+                  }}
                 >
                   <option value="">-- Pilih Dosen --</option>
                   {dosenList.map((d) => (
@@ -1072,12 +1306,24 @@ export function IntegratorPage() {
                   ))}
                 </select>
               </FormField>
-              <FormField id="map-d2" label="Pilih Dosen 2 (Opsional)">
+              <FormField
+                id="map-d2"
+                label="Pilih Dosen 2 (Opsional)"
+                error={mapErrors.mapKode2}
+              >
                 <select
                   id="map-d2"
-                  className="ds-select"
+                  className={`ds-select ${mapErrors.mapKode2 ? 'ds-input--error' : ''}`}
                   value={mapKode2}
-                  onChange={(e) => setMapKode2(e.target.value)}
+                  onChange={(e) => {
+                    setMapKode2(e.target.value);
+                    if (mapErrors.mapKode2) {
+                      setMapErrors((prev) => ({
+                        ...prev,
+                        mapKode2: undefined,
+                      }));
+                    }
+                  }}
                 >
                   <option value="">-- Tanpa Dosen 2 --</option>
                   {dosenList.map((d) => (
@@ -1105,14 +1351,25 @@ export function IntegratorPage() {
               <h6>Opsi 2: Daftarkan sebagai Dosen Baru</h6>
               <div className="ds-grid">
                 <div className="ds-col-6">
-                  <FormField id="new-d-kode" label="Kode Dosen Baru">
+                  <FormField
+                    id="new-d-kode"
+                    label="Kode Dosen Baru"
+                    error={mapErrors.newDosenKode}
+                  >
                     <Input
                       id="new-d-kode"
                       placeholder="Contoh: DSN099"
                       value={newDosenKode}
-                      onChange={(e) =>
-                        setNewDosenKode(e.target.value.toUpperCase())
-                      }
+                      hasError={Boolean(mapErrors.newDosenKode)}
+                      onChange={(e) => {
+                        setNewDosenKode(e.target.value.toUpperCase());
+                        if (mapErrors.newDosenKode) {
+                          setMapErrors((prev) => ({
+                            ...prev,
+                            newDosenKode: undefined,
+                          }));
+                        }
+                      }}
                     />
                   </FormField>
                 </div>
@@ -1132,11 +1389,24 @@ export function IntegratorPage() {
                   </FormField>
                 </div>
               </div>
-              <FormField id="new-d-nama" label="Nama Dosen Baru">
+              <FormField
+                id="new-d-nama"
+                label="Nama Dosen Baru"
+                error={mapErrors.newDosenNama}
+              >
                 <Input
                   id="new-d-nama"
                   value={newDosenNama}
-                  onChange={(e) => setNewDosenNama(e.target.value)}
+                  hasError={Boolean(mapErrors.newDosenNama)}
+                  onChange={(e) => {
+                    setNewDosenNama(e.target.value);
+                    if (mapErrors.newDosenNama) {
+                      setMapErrors((prev) => ({
+                        ...prev,
+                        newDosenNama: undefined,
+                      }));
+                    }
+                  }}
                 />
               </FormField>
               <div

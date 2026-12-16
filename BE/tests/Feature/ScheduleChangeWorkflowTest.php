@@ -1187,3 +1187,158 @@ it('counts selected break slot as 1 SKS in slot mode and exposes skip_break on r
         Carbon::setTestNow();
     }
 });
+
+it('confirms and replaces upcoming temporary schedule change in the same ISO week while ignoring past ones', function (): void {
+    Carbon::setTestNow(Carbon::parse('2026-12-09 08:00:00'));
+
+    try {
+        $fixture = createScheduleChangeFixture();
+
+        // Past temporary move earlier in the same week (Monday 2026-12-07) should not block Wednesday 2026-12-09
+        ScheduleChange::query()->create([
+            'schedule_entry_id' => $fixture['entryA']->id,
+            'schedule_requirement_id' => $fixture['reqA']->id,
+            'requested_by' => $fixture['pjA']->id,
+            'change_type' => ScheduleChange::TYPE_TEMPORARY,
+            'target_room_id' => $fixture['room2']->id,
+            'target_date' => '2026-12-07',
+            'target_day_of_week' => 1,
+            'target_start_time' => '07:00:00',
+            'target_end_time' => '08:40:00',
+            'time_input_mode' => 'manual',
+            'reason' => 'Pindah sementara hari Senin yang sudah lewat',
+            'status' => ScheduleChange::STATUS_APPROVED,
+            'reviewed_by' => $fixture['admin']->id,
+            'reviewed_at' => now()->subDays(2),
+        ]);
+
+        // Create and approve an upcoming temporary move for Thursday 2026-12-10 (same ISO week)
+        $firstResponse = $this->actingAs($fixture['pjA'])
+            ->postJson('/api/v1/pj/schedule-changes', [
+                'schedule_entry_id' => $fixture['entryA']->id,
+                'change_type' => 'temporary',
+                'target_room_id' => $fixture['room2']->id,
+                'target_date' => '2026-12-10',
+                'time_input_mode' => 'manual',
+                'target_start_time' => '09:30',
+                'target_end_time' => '11:10',
+                'reason' => 'Pindah sementara Kamis awal',
+            ])
+            ->assertCreated();
+
+        $firstId = (int) $firstResponse->json('data.id');
+
+        $this->actingAs($fixture['admin'])
+            ->postJson("/api/v1/admin/schedule-changes/{$firstId}/review", [
+                'decision' => 'approved',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'approved');
+
+        // Without replace_existing_temporary, moving again on Friday 2026-12-11 (same week) returns 422
+        $this->actingAs($fixture['pjA'])
+            ->postJson('/api/v1/pj/schedule-changes', [
+                'schedule_entry_id' => $fixture['entryA']->id,
+                'change_type' => 'temporary',
+                'target_room_id' => $fixture['room2']->id,
+                'target_date' => '2026-12-11',
+                'time_input_mode' => 'manual',
+                'target_start_time' => '13:00',
+                'target_end_time' => '14:40',
+                'reason' => 'Pindah sementara Jumat tanpa konfirmasi',
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'active_temporary_date_exists');
+
+        // With replace_existing_temporary = true, cancels the Thursday approved move and creates a pending Friday move
+        $replacedResponse = $this->actingAs($fixture['pjA'])
+            ->postJson('/api/v1/pj/schedule-changes', [
+                'schedule_entry_id' => $fixture['entryA']->id,
+                'change_type' => 'temporary',
+                'target_room_id' => $fixture['room2']->id,
+                'target_date' => '2026-12-11',
+                'time_input_mode' => 'manual',
+                'target_start_time' => '13:00',
+                'target_end_time' => '14:40',
+                'reason' => 'Ubah jadwal sementara minggu ini ke Jumat',
+                'replace_existing_temporary' => true,
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.status', 'pending');
+
+        expect((int) $replacedResponse->json('data.id'))->not->toBe($firstId);
+        expect(ScheduleChange::query()->findOrFail($firstId)->status)->toBe(ScheduleChange::STATUS_CANCELLED);
+
+        // Old Thursday room block is immediately removed from room availability
+        $thursdayBlocks = $this->actingAs($fixture['pjA'])
+            ->getJson("/api/v1/rooms/{$fixture['room2']->id}/availability?date=2026-12-10")
+            ->assertOk()
+            ->json('data.blocks');
+        expect(collect($thursdayBlocks)->firstWhere('schedule_change_id', $firstId))->toBeNull();
+    } finally {
+        Carbon::setTestNow();
+    }
+});
+
+it('sets expires_at to target start date/time and expires pending requests automatically when target start passes without admin ACC', function (): void {
+    // Thursday 2026-12-17 09:00
+    Carbon::setTestNow(Carbon::parse('2026-12-17 09:00:00'));
+
+    try {
+        $fixture = createScheduleChangeFixture();
+
+        // Temporary request for tomorrow 2026-12-18 07:00-08:40 -> expires_at = 2026-12-18 07:00:00
+        $tempRes = $this->actingAs($fixture['pjA'])
+            ->postJson('/api/v1/pj/schedule-changes', [
+                'schedule_entry_id' => $fixture['entryA']->id,
+                'change_type' => 'temporary',
+                'target_room_id' => $fixture['room2']->id,
+                'target_date' => '2026-12-18',
+                'time_input_mode' => 'manual',
+                'target_start_time' => '07:00',
+                'target_end_time' => '08:40',
+                'reason' => 'Pindah besok pagi jam 7',
+            ])
+            ->assertCreated();
+
+        $tempId = (int) $tempRes->json('data.id');
+        expect(Carbon::parse($tempRes->json('data.expires_at'))->format('Y-m-d H:i:s'))->toBe('2026-12-18 07:00:00');
+
+        // Permanent request for Tuesday (day 2) 13:00-14:40 -> nearest upcoming Tuesday is 2026-12-22 13:00:00
+        $permRes = $this->actingAs($fixture['pjA'])
+            ->postJson('/api/v1/pj/schedule-changes', [
+                'schedule_entry_id' => $fixture['entryA']->id,
+                'change_type' => 'permanent',
+                'target_room_id' => $fixture['room2']->id,
+                'target_day_of_week' => 2,
+                'time_input_mode' => 'manual',
+                'target_start_time' => '13:00',
+                'target_end_time' => '14:40',
+                'reason' => 'Pindah permanen Selasa siang',
+            ])
+            ->assertCreated();
+
+        $permId = (int) $permRes->json('data.id');
+        expect(Carbon::parse($permRes->json('data.expires_at'))->format('Y-m-d H:i:s'))->toBe('2026-12-22 13:00:00');
+
+        // Still pending on 2026-12-17 23:00
+        Carbon::setTestNow(Carbon::parse('2026-12-17 23:00:00'));
+        $beforeList = $this->actingAs($fixture['pjA'])
+            ->getJson('/api/v1/pj/schedule-changes')
+            ->assertOk()
+            ->json('data');
+        expect(collect($beforeList)->firstWhere('id', $tempId)['status'])->toBe('pending');
+        expect(collect($beforeList)->firstWhere('id', $permId)['status'])->toBe('pending');
+
+        // At 2026-12-18 07:00:00, temporary request immediately becomes expired; permanent stays pending
+        Carbon::setTestNow(Carbon::parse('2026-12-18 07:00:00'));
+        $afterList = $this->actingAs($fixture['pjA'])
+            ->getJson('/api/v1/pj/schedule-changes')
+            ->assertOk()
+            ->json('data');
+        expect(collect($afterList)->firstWhere('id', $tempId)['status'])->toBe('expired');
+        expect(collect($afterList)->firstWhere('id', $permId)['status'])->toBe('pending');
+    } finally {
+        Carbon::setTestNow();
+    }
+});

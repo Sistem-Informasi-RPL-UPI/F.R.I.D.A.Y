@@ -1,4 +1,8 @@
 import { z } from 'zod';
+import {
+  isValidIndonesianPhone,
+  PHONE_ERROR_MESSAGE,
+} from '../../../shared/lib/validation';
 import { timeToMinutes } from '../../../shared/campus-map';
 
 export function createOrganizationBookingSchema(roomCapacity: number | null) {
@@ -25,6 +29,9 @@ export function createOrganizationBookingSchema(roomCapacity: number | null) {
         .string()
         .trim()
         .max(32, 'Nomor telepon maksimal 32 karakter.')
+        .refine((val) => val === '' || isValidIndonesianPhone(val), {
+          message: PHONE_ERROR_MESSAGE,
+        })
         .optional()
         .or(z.literal('')),
       event_description: z

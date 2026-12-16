@@ -12,6 +12,7 @@ class RoomLoanDeadlineService
 {
     public function __construct(
         private readonly OrganizationRoomLoanService $loanService,
+        private readonly ?ItemAvailabilityService $itemAvailabilityService = null,
     ) {}
 
     /**
@@ -77,6 +78,15 @@ class RoomLoanDeadlineService
                 ]);
 
                 $locked->itemLoans()->update(['status' => 'cancelled']);
+
+                $affectedItemIds = $locked->itemLoans
+                    ->pluck('item_id')
+                    ->map(fn ($id): int => (int) $id)
+                    ->all();
+                if ($affectedItemIds !== []) {
+                    ($this->itemAvailabilityService ?? app(ItemAvailabilityService::class))
+                        ->syncItemsAvailableStock($affectedItemIds);
+                }
 
                 return [
                     'loan' => $locked->fresh(['user', 'room', 'itemLoans']) ?? $locked,

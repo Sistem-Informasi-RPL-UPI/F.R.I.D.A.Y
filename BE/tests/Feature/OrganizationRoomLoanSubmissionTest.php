@@ -439,13 +439,13 @@ it('validates item stock availability per time range and blocks overbooking whil
         ->assertStatus(422)
         ->assertJsonPath('code', 'insufficient_item_stock');
 
-    // Non-overlapping window 13:00-16:00 on the same date has full stock (4 available)
+    // Unreturned physical units also reduce stock across other time windows until returned or cancelled
     $availAfternoon = $this->actingAs($fx['organisasiB'])
         ->getJson("/api/v1/facilities/items/availability?booking_date={$date}&start_time=13:00&end_time=16:00")
         ->assertOk();
 
     $projectorAfternoon = collect($availAfternoon->json('data'))->firstWhere('id', $fx['itemProjector']->id);
-    expect($projectorAfternoon['available_quantity'])->toBe(4);
+    expect($projectorAfternoon['available_quantity'])->toBe(1);
 
     $this->actingAs($fx['organisasiB'])
         ->postJson('/api/v1/organisasi/room-loans', [
@@ -456,12 +456,12 @@ it('validates item stock availability per time range and blocks overbooking whil
             'start_time' => '13:00',
             'end_time' => '16:00',
             'items' => [
-                ['item_id' => $fx['itemProjector']->id, 'quantity' => 4],
+                ['item_id' => $fx['itemProjector']->id, 'quantity' => 1],
             ],
         ])
         ->assertCreated();
 
-    // Cancelling Org A loan releases morning stock
+    // Cancelling Org A loan releases its 3 units (1 remains held by Org B -> 3 available)
     $loanAId = $loanAResponse->json('data.id');
     $this->actingAs($fx['organisasiA'])
         ->postJson("/api/v1/organisasi/room-loans/{$loanAId}/cancel")
@@ -472,7 +472,7 @@ it('validates item stock availability per time range and blocks overbooking whil
         ->assertOk();
 
     $projectorAfterCancel = collect($availAfterCancel->json('data'))->firstWhere('id', $fx['itemProjector']->id);
-    expect($projectorAfterCancel['available_quantity'])->toBe(4);
+    expect($projectorAfterCancel['available_quantity'])->toBe(3);
 });
 
 it('holds slots for all blocking statuses including early completed archival and releases on cancel or expire', function (): void {

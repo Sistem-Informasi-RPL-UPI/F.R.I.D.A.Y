@@ -1,6 +1,7 @@
 import { Check, Eye, FileText, X } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
+import { ApiError, shouldUseBackendApi } from '@/shared/api/client';
 import {
   Badge,
   Card,
@@ -10,6 +11,12 @@ import {
   Input,
   Pagination,
 } from '../../../shared/ui';
+import {
+  createAdminFacilityItem,
+  deleteAdminFacilityItem,
+  fetchAdminFacilityItems,
+  updateAdminFacilityItem,
+} from '../api/adminItemsApi';
 import { AdminItemCatalog } from '../components/AdminItemCatalog';
 import {
   getBorrowerLabel,
@@ -17,7 +24,7 @@ import {
   getStatusMeta,
   loadLoanState,
   saveLoanState,
-  type BorrowerType,
+  type AdminItemFormData,
   type ItemLoanRecord,
   type ItemLoanStatus,
   type LoanItem,
@@ -69,14 +76,50 @@ function formatScheduleRange(record: ItemLoanRecord): string {
 const ITEMS_PER_PAGE = 5;
 
 export function AdminPeminjamanBarangPage() {
+  const useBackend = shouldUseBackendApi();
   const [initialState] = useState(() => loadLoanState());
-  const [items, setItems] = useState<LoanItem[]>(initialState.items);
+  const [items, setItems] = useState<LoanItem[]>(() =>
+    useBackend ? [] : initialState.items,
+  );
+  const [isLoadingItems, setIsLoadingItems] = useState(useBackend);
   const [records, setRecords] = useState<ItemLoanRecord[]>(
     initialState.records,
   );
   const [search, setSearch] = useState('');
   const [orgPage, setOrgPage] = useState(1);
   const [selectedLoanId, setSelectedLoanId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!useBackend) {
+      return;
+    }
+
+    let cancelled = false;
+    fetchAdminFacilityItems()
+      .then((fetchedItems) => {
+        if (!cancelled) {
+          setItems(fetchedItems);
+        }
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          const message =
+            error instanceof ApiError
+              ? error.message
+              : 'Gagal memuat daftar barang dari server.';
+          toast.error('Gagal Memuat Inventaris', { description: message });
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsLoadingItems(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [useBackend]);
 
   const selectedRecord = selectedLoanId
     ? (records.find((record) => record.id === selectedLoanId) ?? null)
@@ -135,6 +178,63 @@ export function AdminPeminjamanBarangPage() {
     saveLoanState(nextItems, records);
   }
 
+  async function handleCreateItem(form: AdminItemFormData): Promise<boolean> {
+    try {
+      const created = await createAdminFacilityItem(form);
+      setItems((prev) =>
+        [...prev, created].sort((a, b) => a.name.localeCompare(b.name)),
+      );
+      toast.success(
+        `Barang "${created.name}" berhasil ditambahkan dan terintegrasi ke portal organisasi.`,
+      );
+      return true;
+    } catch (error) {
+      const message =
+        error instanceof ApiError
+          ? error.message
+          : 'Gagal menambahkan barang baru ke server.';
+      toast.error('Gagal Menambahkan Barang', { description: message });
+      return false;
+    }
+  }
+
+  async function handleUpdateItem(
+    item: LoanItem,
+    form: AdminItemFormData,
+  ): Promise<boolean> {
+    try {
+      const updated = await updateAdminFacilityItem(item, form);
+      setItems((prev) =>
+        prev.map((entry) => (entry.id === updated.id ? updated : entry)),
+      );
+      toast.success(`Perubahan barang "${updated.name}" berhasil disimpan.`);
+      return true;
+    } catch (error) {
+      const message =
+        error instanceof ApiError
+          ? error.message
+          : 'Gagal memperbarui data barang di server.';
+      toast.error('Gagal Memperbarui Barang', { description: message });
+      return false;
+    }
+  }
+
+  async function handleDeleteItem(item: LoanItem): Promise<boolean> {
+    try {
+      await deleteAdminFacilityItem(item.id);
+      setItems((prev) => prev.filter((entry) => entry.id !== item.id));
+      toast.success(`Barang "${item.name}" berhasil dihapus dari inventaris.`);
+      return true;
+    } catch (error) {
+      const message =
+        error instanceof ApiError
+          ? error.message
+          : 'Gagal menghapus barang dari server.';
+      toast.error('Gagal Menghapus Barang', { description: message });
+      return false;
+    }
+  }
+
   const query = search.trim().toLowerCase();
   const filtered = records.filter((record) => {
     if (!query) {
@@ -153,23 +253,9 @@ export function AdminPeminjamanBarangPage() {
     ].some((value) => value.toLowerCase().includes(query));
   });
 
-  const sections: readonly {
-    title: string;
-    role: BorrowerType;
-    loans: readonly ItemLoanRecord[];
-    page: number;
-    setPage: (page: number) => void;
-  }[] = [
-    {
-      title: 'Peminjaman dari Organisasi',
-      role: 'organisasi_mahasiswa',
-      loans: filtered.filter(
-        (item) => item.borrowerType === 'organisasi_mahasiswa',
-      ),
-      page: orgPage,
-      setPage: setOrgPage,
-    },
-  ];
+  const organizationLoans = filtered.filter(
+    (item) => item.borrowerType === 'organisasi_mahasiswa',
+  );
 
   function renderAdminActions(record: ItemLoanRecord, inModal = false) {
     return (
@@ -234,13 +320,13 @@ export function AdminPeminjamanBarangPage() {
         }}
       >
         <div>
-          <Badge tone="primary">Terintegrasi Portal Mahasiswa</Badge>
+          <Badge tone="primary">Terintegrasi Portal Organisasi</Badge>
           <h4 style={{ marginTop: '0.35rem', marginBottom: '0.25rem' }}>
             Kelola Peminjaman Barang &amp; Alat Lab
           </h4>
           <p style={{ color: 'var(--color-ink-secondary)', margin: 0 }}>
             Verifikasi pengajuan peminjaman perangkat laboratorium dari
-            mahasiswa dan pantau pengembalian stok barang.
+            organisasi mahasiswa dan pantau pengembalian stok barang.
           </p>
         </div>
 
@@ -256,12 +342,20 @@ export function AdminPeminjamanBarangPage() {
         </div>
       </header>
 
-      <AdminItemCatalog items={items} onSave={handleItemsChange} />
+      <AdminItemCatalog
+        items={items}
+        onSave={handleItemsChange}
+        onCreateItem={useBackend ? handleCreateItem : undefined}
+        onUpdateItem={useBackend ? handleUpdateItem : undefined}
+        onDeleteItem={useBackend ? handleDeleteItem : undefined}
+        isLoading={isLoadingItems}
+      />
 
-      {sections.map(({ title, role, loans, page, setPage }) => {
-        const isOrganizationTable = role === 'organisasi_mahasiswa';
+      {(() => {
+        const title = 'Peminjaman dari Organisasi';
+        const loans = organizationLoans;
         const pageCount = Math.max(1, Math.ceil(loans.length / ITEMS_PER_PAGE));
-        const safePage = Math.min(page, pageCount);
+        const safePage = Math.min(orgPage, pageCount);
         const startIndex = (safePage - 1) * ITEMS_PER_PAGE;
         const visibleLoans = loans.slice(
           startIndex,
@@ -284,16 +378,10 @@ export function AdminPeminjamanBarangPage() {
                     <thead>
                       <tr>
                         <th>No. Referensi</th>
-                        <th>
-                          {isOrganizationTable ? 'Organisasi & PJ' : 'Peminjam'}
-                        </th>
+                        <th>Organisasi &amp; Penanggung Jawab</th>
                         <th>Barang &amp; Jumlah</th>
-                        <th>
-                          {isOrganizationTable
-                            ? 'Jadwal & Kegiatan'
-                            : 'Jadwal & Ruangan'}
-                        </th>
-                        {isOrganizationTable ? <th>Dokumen Surat</th> : null}
+                        <th>Jadwal &amp; Kegiatan</th>
+                        <th>Dokumen Surat</th>
                         <th>Status</th>
                         <th>Aksi Admin</th>
                       </tr>
@@ -308,26 +396,13 @@ export function AdminPeminjamanBarangPage() {
                               <strong>{record.referenceNo}</strong>
                             </td>
                             <td>
-                              {isOrganizationTable ? (
-                                <>
-                                  <strong>
-                                    {record.namaOrganisasi ?? 'Organisasi'}
-                                  </strong>
-                                  <div className="admin-loan-cell-sub">
-                                    PJ: {record.borrowerName} (
-                                    {record.borrowerNim})
-                                  </div>
-                                </>
-                              ) : (
-                                <>
-                                  <strong>{record.borrowerName}</strong>
-                                  <div className="admin-loan-cell-sub">
-                                    NIM {record.borrowerNim} ·{' '}
-                                    {record.prodi ?? 'RPL'}{' '}
-                                    {record.kelas ? `(${record.kelas})` : ''}
-                                  </div>
-                                </>
-                              )}
+                              <strong>
+                                {record.namaOrganisasi ?? 'Organisasi'}
+                              </strong>
+                              <div className="admin-loan-cell-sub">
+                                Penanggung Jawab: {record.borrowerName} (
+                                {record.borrowerNim})
+                              </div>
                             </td>
                             <td>
                               <strong>{record.itemName}</strong>
@@ -338,33 +413,29 @@ export function AdminPeminjamanBarangPage() {
                             <td>
                               <div>{formatScheduleRange(record)}</div>
                               <div className="admin-loan-cell-sub">
-                                {isOrganizationTable
-                                  ? (record.namaKegiatan ?? '-')
-                                  : (record.ruangan ?? '-')}
+                                {record.namaKegiatan ?? '-'}
                               </div>
                             </td>
-                            {isOrganizationTable ? (
-                              <td>
-                                {record.dokumenSuratName ? (
-                                  <button
-                                    type="button"
-                                    className="admin-loan-doc-chip"
-                                    onClick={() => setSelectedLoanId(record.id)}
-                                  >
-                                    <FileText
-                                      size={14}
-                                      strokeWidth={2}
-                                      aria-hidden="true"
-                                    />
-                                    <span>{record.dokumenSuratName}</span>
-                                  </button>
-                                ) : (
-                                  <span className="admin-loan-cell-sub">
-                                    Belum ada dokumen
-                                  </span>
-                                )}
-                              </td>
-                            ) : null}
+                            <td>
+                              {record.dokumenSuratName ? (
+                                <button
+                                  type="button"
+                                  className="admin-loan-doc-chip"
+                                  onClick={() => setSelectedLoanId(record.id)}
+                                >
+                                  <FileText
+                                    size={14}
+                                    strokeWidth={2}
+                                    aria-hidden="true"
+                                  />
+                                  <span>{record.dokumenSuratName}</span>
+                                </button>
+                              ) : (
+                                <span className="admin-loan-cell-sub">
+                                  Belum ada dokumen
+                                </span>
+                              )}
+                            </td>
                             <td>
                               <Badge tone={statusMeta.tone}>
                                 {statusMeta.label}
@@ -382,7 +453,7 @@ export function AdminPeminjamanBarangPage() {
                   currentPage={safePage}
                   totalItems={loans.length}
                   pageSize={ITEMS_PER_PAGE}
-                  onPageChange={setPage}
+                  onPageChange={setOrgPage}
                   ariaLabel={`Navigasi halaman ${title}`}
                   itemLabel="pengajuan"
                 />
@@ -390,7 +461,7 @@ export function AdminPeminjamanBarangPage() {
             )}
           </Card>
         );
-      })}
+      })()}
 
       <Dialog
         open={selectedRecord !== null}
@@ -443,61 +514,34 @@ export function AdminPeminjamanBarangPage() {
             </div>
 
             <dl className="admin-loan-detail__grid">
-              {selectedRecord.borrowerType === 'pj_mahasiswa' ? (
-                <>
-                  <div>
-                    <dt>Nama Peminjam</dt>
-                    <dd>{selectedRecord.borrowerName}</dd>
-                  </div>
-                  <div>
-                    <dt>NIM</dt>
-                    <dd>{selectedRecord.borrowerNim}</dd>
-                  </div>
-                  <div>
-                    <dt>Program Studi</dt>
-                    <dd>{selectedRecord.prodi ?? 'RPL'}</dd>
-                  </div>
-                  <div>
-                    <dt>Kelas / Angkatan</dt>
-                    <dd>{selectedRecord.kelas ?? '-'}</dd>
-                  </div>
-                  <div>
-                    <dt>Ruangan Kuliah</dt>
-                    <dd>{selectedRecord.ruangan ?? '-'}</dd>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div>
-                    <dt>Nama Organisasi</dt>
-                    <dd>{selectedRecord.namaOrganisasi ?? '-'}</dd>
-                  </div>
-                  <div>
-                    <dt>Penanggung Jawab</dt>
-                    <dd>{selectedRecord.borrowerName}</dd>
-                  </div>
-                  <div>
-                    <dt>NIM</dt>
-                    <dd>{selectedRecord.borrowerNim}</dd>
-                  </div>
-                  <div>
-                    <dt>No. HP / WhatsApp</dt>
-                    <dd>{selectedRecord.contactPhone || '-'}</dd>
-                  </div>
-                  <div>
-                    <dt>Nama Kegiatan</dt>
-                    <dd>{selectedRecord.namaKegiatan ?? '-'}</dd>
-                  </div>
-                  <div>
-                    <dt>Lokasi Kegiatan</dt>
-                    <dd>{selectedRecord.lokasiKegiatan ?? '-'}</dd>
-                  </div>
-                  <div>
-                    <dt>Nomor Surat / Proposal</dt>
-                    <dd>{selectedRecord.nomorSurat ?? '-'}</dd>
-                  </div>
-                </>
-              )}
+              <div>
+                <dt>Nama Organisasi</dt>
+                <dd>{selectedRecord.namaOrganisasi ?? '-'}</dd>
+              </div>
+              <div>
+                <dt>Penanggung Jawab</dt>
+                <dd>{selectedRecord.borrowerName}</dd>
+              </div>
+              <div>
+                <dt>NIM</dt>
+                <dd>{selectedRecord.borrowerNim}</dd>
+              </div>
+              <div>
+                <dt>No. HP / WhatsApp</dt>
+                <dd>{selectedRecord.contactPhone || '-'}</dd>
+              </div>
+              <div>
+                <dt>Nama Kegiatan</dt>
+                <dd>{selectedRecord.namaKegiatan ?? '-'}</dd>
+              </div>
+              <div>
+                <dt>Lokasi Kegiatan</dt>
+                <dd>{selectedRecord.lokasiKegiatan ?? '-'}</dd>
+              </div>
+              <div>
+                <dt>Nomor Surat / Proposal</dt>
+                <dd>{selectedRecord.nomorSurat ?? '-'}</dd>
+              </div>
 
               <div>
                 <dt>Barang &amp; Jumlah</dt>
@@ -512,25 +556,23 @@ export function AdminPeminjamanBarangPage() {
               </div>
             </dl>
 
-            {selectedRecord.borrowerType === 'organisasi_mahasiswa' ? (
-              <div className="admin-loan-detail__doc">
-                <div className="admin-loan-detail__doc-icon" aria-hidden="true">
-                  <FileText size={18} strokeWidth={1.9} />
-                </div>
-                <div>
-                  <span className="admin-loan-detail__doc-label">
-                    Dokumen Surat Peminjaman
-                  </span>
-                  <strong className="admin-loan-detail__doc-name">
-                    {selectedRecord.dokumenSuratName ??
-                      'Tidak ada dokumen terunggah'}
-                  </strong>
-                </div>
-                {selectedRecord.dokumenSuratName ? (
-                  <Badge tone="primary">PDF</Badge>
-                ) : null}
+            <div className="admin-loan-detail__doc">
+              <div className="admin-loan-detail__doc-icon" aria-hidden="true">
+                <FileText size={18} strokeWidth={1.9} />
               </div>
-            ) : null}
+              <div>
+                <span className="admin-loan-detail__doc-label">
+                  Dokumen Surat Peminjaman
+                </span>
+                <strong className="admin-loan-detail__doc-name">
+                  {selectedRecord.dokumenSuratName ??
+                    'Tidak ada dokumen terunggah'}
+                </strong>
+              </div>
+              {selectedRecord.dokumenSuratName ? (
+                <Badge tone="primary">PDF</Badge>
+              ) : null}
+            </div>
 
             <div className="admin-loan-detail__note">
               <span className="admin-loan-detail__note-label">

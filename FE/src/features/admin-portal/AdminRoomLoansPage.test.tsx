@@ -11,6 +11,7 @@ import { Toaster } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authQueryKey, type AuthUser } from '../auth';
 import { setDemoRoomLoansStore, type RoomLoanItem } from '../organisasi';
+import * as adminRoomLoansApi from './api/adminRoomLoansApi';
 import { resetAdminDemoLoansFlagForTest } from './api/adminRoomLoansApi';
 import { AdminRoomLoansPage } from './pages/AdminRoomLoansPage';
 
@@ -287,5 +288,120 @@ describe('AdminRoomLoansPage (Verifikasi Arsip & Monitoring)', () => {
     expect(cardsOldestFirst[1].getAttribute('data-testid')).toBe(
       'admin-room-loan-card-602',
     );
+  });
+
+  it('labels revised documents as Dokumen Hasil Revisi, deduplicates version history, and hides version history on awaiting_item_return tab', async () => {
+    const base = makeBaseLoans()[0];
+    const currentRevDocs = [
+      {
+        ...base.documents[0],
+        id: 8003,
+        room_loan_id: 701,
+        version: 3,
+        original_filename: 'revisi-proposal-v3.pdf',
+      },
+      {
+        ...base.documents[0],
+        id: 8004,
+        room_loan_id: 701,
+        version: 4,
+        original_filename: 'revisi-lampiran-v4.pdf',
+      },
+    ];
+    const olderDocs = [
+      {
+        ...base.documents[0],
+        id: 8002,
+        room_loan_id: 701,
+        version: 2,
+        is_current: false,
+        original_filename: 'awal-lampiran-v2.pdf',
+      },
+      {
+        ...base.documents[0],
+        id: 8001,
+        room_loan_id: 701,
+        version: 1,
+        is_current: false,
+        original_filename: 'awal-proposal-v1.pdf',
+      },
+    ];
+
+    setDemoRoomLoansStore([
+      {
+        ...base,
+        id: 701,
+        event_name: 'Seminar Hasil Revisi',
+        status: 'pending_archive_verification',
+        revision_note: 'Cap kurang jelas',
+        documents: currentRevDocs,
+      },
+      {
+        ...base,
+        id: 702,
+        event_name: 'Kegiatan Menunggu Barang',
+        status: 'awaiting_item_return',
+        status_label: 'Menunggu Pengembalian Barang',
+        revision_note: 'Cap sudah diperbaiki',
+        has_items: true,
+        all_items_returned: false,
+        documents: [
+          {
+            ...base.documents[0],
+            id: 8102,
+            room_loan_id: 702,
+            version: 2,
+            original_filename: 'final-revisi-702.pdf',
+          },
+        ],
+      },
+    ]);
+
+    vi.spyOn(adminRoomLoansApi, 'fetchAdminRoomLoanDetail').mockResolvedValue({
+      ...base,
+      id: 701,
+      documents: currentRevDocs,
+      document_versions: [...currentRevDocs, ...olderDocs],
+    });
+
+    renderPage('arsip');
+
+    const revCard = await screen.findByTestId('admin-room-loan-card-701');
+    expect(
+      within(revCard).getByText('Dokumen Hasil Revisi (2 file)'),
+    ).toBeTruthy();
+    expect(within(revCard).getAllByText('Dokumen Hasil Revisi')).toHaveLength(
+      2,
+    );
+
+    fireEvent.click(
+      within(revCard).getByRole('button', { name: /Riwayat Versi/i }),
+    );
+
+    expect(
+      await within(revCard).findByText(
+        /Riwayat Dokumen Sebelumnya \(2 file\)/i,
+      ),
+    ).toBeTruthy();
+    expect(
+      within(revCard).getAllByText('Dokumen Final (Versi Sebelumnya)'),
+    ).toHaveLength(2);
+    expect(within(revCard).getAllByText('revisi-proposal-v3.pdf')).toHaveLength(
+      1,
+    );
+    expect(within(revCard).getAllByText('revisi-lampiran-v4.pdf')).toHaveLength(
+      1,
+    );
+
+    fireEvent.click(
+      screen.getByRole('tab', { name: /Menunggu Pengembalian Barang/i }),
+    );
+    const awaitingCard = await screen.findByTestId('admin-room-loan-card-702');
+    expect(
+      within(awaitingCard).getByText('Dokumen Hasil Revisi (1 file)'),
+    ).toBeTruthy();
+    expect(
+      within(awaitingCard).queryByRole('button', { name: /Riwayat Versi/i }),
+    ).toBeNull();
   });
 });

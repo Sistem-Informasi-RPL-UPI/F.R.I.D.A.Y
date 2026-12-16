@@ -11,7 +11,10 @@ import { AuthLayout } from '../components/AuthLayout';
 
 const passwordSchema = z
   .object({
-    password: z.string().min(8, 'Kata sandi minimal 8 karakter.'),
+    password: z
+      .string()
+      .min(8, 'Kata sandi minimal 8 karakter.')
+      .max(128, 'Kata sandi maksimal 128 karakter.'),
     password_confirmation: z
       .string()
       .min(1, 'Konfirmasi kata sandi wajib diisi.'),

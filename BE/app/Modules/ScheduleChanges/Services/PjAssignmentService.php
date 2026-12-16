@@ -64,7 +64,7 @@ class PjAssignmentService
 
             if (! $prodiMatches && ! $semesterMatches) {
                 throw new ScheduleChangeDomainException(
-                    "Token ini untuk mata kuliah Prodi {$course->prodi} Semester {$courseSemester}, tidak sesuai dengan profil Anda (Prodi {$student->studyProgram->code}, Semester {$studentSemester}).",
+                    "Token ini bukan berasal dari Program Studi dan Semester yang Anda pilih (Prodi {$student->studyProgram->code}, Semester {$studentSemester}).",
                     'course_prodi_and_semester_mismatch',
                     422,
                 );
@@ -72,7 +72,7 @@ class PjAssignmentService
 
             if (! $prodiMatches) {
                 throw new ScheduleChangeDomainException(
-                    "Token ini untuk mata kuliah Prodi {$course->prodi}, tidak sesuai dengan Program Studi Anda ({$student->studyProgram->code}).",
+                    "Token ini bukan berasal dari Program Studi yang Anda pilih ({$student->studyProgram->code}).",
                     'course_prodi_mismatch',
                     422,
                 );
@@ -80,7 +80,7 @@ class PjAssignmentService
 
             if (! $semesterMatches) {
                 throw new ScheduleChangeDomainException(
-                    "Token ini untuk mata kuliah Semester {$courseSemester}, tidak sesuai dengan Semester Anda (Semester {$studentSemester}).",
+                    "Token ini bukan untuk Semester yang Anda pilih (Semester {$studentSemester}).",
                     'course_semester_mismatch',
                     422,
                 );

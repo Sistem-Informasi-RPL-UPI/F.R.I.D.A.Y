@@ -1,4 +1,5 @@
 import {
+  ApiError,
   apiDownloadBlob,
   apiRequest,
   ensureCsrfCookie,
@@ -13,6 +14,12 @@ import {
   type RoomScheduleBlock,
   type RoomSummary,
 } from '../../../shared/campus-map';
+import {
+  INITIAL_LOAN_ITEMS,
+  STORAGE_KEY,
+  loadLoanState,
+  saveLoanState,
+} from '@/shared/item-loans/demoData';
 import type { AuthUser } from '../../auth';
 import { resolveOrgProfileIdentity } from '../utils/orgProfileIdentity';
 
@@ -79,6 +86,7 @@ export interface ItemAvailabilityEntry {
   total_stock: number;
   reserved_quantity: number;
   available_quantity: number;
+  max_per_loan?: number | null;
 }
 
 export interface RoomLoanItem {
@@ -615,15 +623,6 @@ export function pushDemoOrgNotification(
   ];
 }
 
-function demoTimesOverlap(
-  startA: string,
-  endA: string,
-  startB: string,
-  endB: string,
-): boolean {
-  return startA < endB && endA > startB;
-}
-
 export async function fetchOrgCalendar(month: string): Promise<RoomLoanItem[]> {
   if (!shouldUseBackendApi()) {
     return demoRoomLoansStore.filter(
@@ -642,6 +641,125 @@ export async function fetchOrgCalendar(month: string): Promise<RoomLoanItem[]> {
   return res.data;
 }
 
+const INITIAL_LOAN_ITEM_CODES = new Set(
+  INITIAL_LOAN_ITEMS.map((item) => item.code.trim().toLowerCase()),
+);
+
+function syncDemoStorageStocks(): void {
+  if (
+    typeof window === 'undefined' ||
+    !window.localStorage.getItem(STORAGE_KEY)
+  ) {
+    return;
+  }
+
+  const state = loadLoanState();
+  const reservedByCode = new Map<string, number>();
+
+  for (const loan of demoRoomLoansStore) {
+    if (loan.status === 'cancelled' || loan.status === 'expired') {
+      continue;
+    }
+
+    const loanMaxByCode = new Map<string, number>();
+    for (const entry of loan.items) {
+      if (
+        entry.is_returned_checked ||
+        entry.status === 'returned' ||
+        entry.status === 'cancelled'
+      ) {
+        continue;
+      }
+      const codeKey = (entry.item_code ?? '').trim().toLowerCase();
+      if (!codeKey) continue;
+      loanMaxByCode.set(
+        codeKey,
+        Math.max(loanMaxByCode.get(codeKey) ?? 0, entry.quantity),
+      );
+    }
+
+    for (const [codeKey, qty] of loanMaxByCode) {
+      reservedByCode.set(codeKey, (reservedByCode.get(codeKey) ?? 0) + qty);
+    }
+  }
+
+  const nextItems = state.items.map((item) => {
+    const reserved = reservedByCode.get(item.code.trim().toLowerCase()) ?? 0;
+    return {
+      ...item,
+      availableStock: Math.max(0, item.totalStock - reserved),
+    };
+  });
+
+  saveLoanState(nextItems, state.records);
+}
+
+function getEffectiveDemoItemsCatalog(): Array<{
+  id: number;
+  code: string;
+  name: string;
+  category: string;
+  description: string;
+  condition: string;
+  total_stock: number;
+  max_per_loan: number | null;
+}> {
+  const { items: storedItems } = loadLoanState();
+  const hasStoredOverride =
+    typeof window !== 'undefined' &&
+    Boolean(window.localStorage.getItem(STORAGE_KEY));
+
+  const storedByCode = new Map(
+    storedItems.map((item) => [item.code.trim().toLowerCase(), item]),
+  );
+  const baseCodes = new Set(
+    DEMO_ITEMS_CATALOG.map((item) => item.code.trim().toLowerCase()),
+  );
+
+  const mergedBase = DEMO_ITEMS_CATALOG.flatMap((base) => {
+    const codeKey = base.code.trim().toLowerCase();
+    const matched = storedByCode.get(codeKey);
+    if (matched) {
+      return [
+        {
+          ...base,
+          name: matched.name,
+          category: matched.categoryLabel || base.category,
+          description:
+            matched.description || matched.subtitle || base.description,
+          total_stock: matched.totalStock,
+          max_per_loan: hasStoredOverride
+            ? Math.max(1, matched.maxPerLoan.organisasi_mahasiswa)
+            : null,
+        },
+      ];
+    }
+
+    if (hasStoredOverride && INITIAL_LOAN_ITEM_CODES.has(codeKey)) {
+      return [];
+    }
+
+    return [{ ...base, max_per_loan: null }];
+  });
+
+  const extraItems = storedItems
+    .filter((item) => !baseCodes.has(item.code.trim().toLowerCase()))
+    .map((item, index) => ({
+      id: 1000 + index,
+      code: item.code,
+      name: item.name,
+      category: item.categoryLabel || 'Umum',
+      description: item.description || item.subtitle || '',
+      condition: 'baik',
+      total_stock: item.totalStock,
+      max_per_loan: hasStoredOverride
+        ? Math.max(1, item.maxPerLoan.organisasi_mahasiswa)
+        : null,
+    }));
+
+  return [...mergedBase, ...extraItems];
+}
+
 export async function fetchItemAvailability(params: {
   booking_date: string;
   start_time: string;
@@ -654,39 +772,30 @@ export async function fetchItemAvailability(params: {
       if (
         loan.id === params.ignore_room_loan_id ||
         loan.status === 'cancelled' ||
-        loan.status === 'expired' ||
-        !(loan.booking_dates ?? [loan.booking_date]).includes(
-          params.booking_date,
-        ) ||
-        !loan.start_time ||
-        !loan.end_time
+        loan.status === 'expired'
       ) {
         continue;
       }
-      if (
-        !demoTimesOverlap(
-          params.start_time,
-          params.end_time,
-          loan.start_time,
-          loan.end_time,
-        )
-      ) {
-        continue;
-      }
+      const loanMaxByItem = new Map<number, number>();
       for (const entry of loan.items) {
         if (
           entry.is_returned_checked ||
-          (entry.booking_date && entry.booking_date !== params.booking_date)
-        )
+          entry.status === 'returned' ||
+          entry.status === 'cancelled'
+        ) {
           continue;
-        reservedByItem.set(
+        }
+        loanMaxByItem.set(
           entry.item_id,
-          (reservedByItem.get(entry.item_id) ?? 0) + entry.quantity,
+          Math.max(loanMaxByItem.get(entry.item_id) ?? 0, entry.quantity),
         );
+      }
+      for (const [itemId, qty] of loanMaxByItem) {
+        reservedByItem.set(itemId, (reservedByItem.get(itemId) ?? 0) + qty);
       }
     }
 
-    return DEMO_ITEMS_CATALOG.map((item) => {
+    return getEffectiveDemoItemsCatalog().map((item) => {
       const reserved = reservedByItem.get(item.id) ?? 0;
       return {
         ...item,
@@ -878,15 +987,31 @@ export async function submitOrganizationRoomLoan(
     const createdList: RoomLoanItem[] = [];
     let nextId = Math.max(500, ...demoRoomLoansStore.map((item) => item.id));
 
+    const effectiveCatalog = getEffectiveDemoItemsCatalog();
+    for (const entry of payload.items ?? []) {
+      const catalog = effectiveCatalog.find((c) => c.id === entry.item_id);
+      if (
+        catalog?.max_per_loan != null &&
+        entry.quantity > catalog.max_per_loan
+      ) {
+        throw new ApiError(
+          `Jumlah barang "${catalog.name}" (${entry.quantity} unit) melebihi batas maksimal peminjaman organisasi (${catalog.max_per_loan} unit).`,
+          422,
+          'item_max_per_loan_exceeded',
+        );
+      }
+    }
+
     for (let rIdx = 0; rIdx < roomSummaries.length; rIdx++) {
       nextId += 1;
       const roomSummary = roomSummaries[rIdx];
-      const roomId = roomSummary?.id ?? payload.room_ids?.[rIdx] ?? payload.room_id ?? null;
+      const roomId =
+        roomSummary?.id ?? payload.room_ids?.[rIdx] ?? payload.room_id ?? null;
       const demoItems: RoomLoanItemEntry[] =
         rIdx === 0
           ? dates.flatMap((date, dateIndex) =>
               (payload.items ?? []).map((entry, index) => {
-                const catalog = DEMO_ITEMS_CATALOG.find(
+                const catalog = effectiveCatalog.find(
                   (c) => c.id === entry.item_id,
                 );
                 return {
@@ -898,7 +1023,8 @@ export async function submitOrganizationRoomLoan(
                   item_id: entry.item_id,
                   item_code: entry.item_code ?? catalog?.code ?? null,
                   item_name: entry.item_name ?? catalog?.name ?? 'Barang',
-                  item_category: entry.item_category ?? catalog?.category ?? null,
+                  item_category:
+                    entry.item_category ?? catalog?.category ?? null,
                   quantity: entry.quantity,
                   is_returned_checked: false,
                   returned_checked_at: null,
@@ -962,9 +1088,10 @@ export async function submitOrganizationRoomLoan(
     }
 
     demoRoomLoansStore = [...createdList, ...demoRoomLoansStore];
+    syncDemoStorageStocks();
     pushDemoOrgNotification(
       createdList[0],
-      `Pengajuan "${createdList[0].event_name}" (${createdList.length > 1 ? `${createdList.length} ruangan` : createdList[0].room?.short_code ?? createdList[0].room?.code ?? 'Barang'}) berhasil disimpan. Silakan urus tanda tangan manual lalu unggah dokumen final.`,
+      `Pengajuan "${createdList[0].event_name}" (${createdList.length > 1 ? `${createdList.length} ruangan` : (createdList[0].room?.short_code ?? createdList[0].room?.code ?? 'Barang')}) berhasil disimpan. Silakan urus tanda tangan manual lalu unggah dokumen final.`,
     );
     return createdList[0];
   }
@@ -1063,6 +1190,7 @@ export async function uploadFinalDocument(
       );
       return updated;
     });
+    syncDemoStorageStocks();
     return fetchMyRoomLoanDetail(loanId);
   }
 
@@ -1126,6 +1254,7 @@ export async function confirmLoanItemsReturn(
       }
       return updated;
     });
+    syncDemoStorageStocks();
     return fetchMyRoomLoanDetail(loanId);
   }
 
@@ -1161,6 +1290,7 @@ export async function cancelOrganizationRoomLoan(
       );
       return updated;
     });
+    syncDemoStorageStocks();
     return fetchMyRoomLoanDetail(loanId);
   }
 

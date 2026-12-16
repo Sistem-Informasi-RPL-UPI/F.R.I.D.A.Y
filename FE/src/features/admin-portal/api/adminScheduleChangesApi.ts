@@ -24,7 +24,8 @@ export const ADMIN_SCHEDULE_QUERY_KEYS = {
     status: string,
     changeType: string,
     sort: AdminScheduleSortOrder = 'newest',
-  ) => ['admin', 'schedule-changes', isMerge, status, changeType, sort] as const,
+  ) =>
+    ['admin', 'schedule-changes', isMerge, status, changeType, sort] as const,
   settings: ['admin', 'settings', 'schedule-changes'] as const,
   allPrefix: ['admin'] as const,
 };
@@ -329,6 +330,35 @@ export const DEMO_ADMIN_MERGE_REQUESTS: ScheduleChangeItem[] = [
   },
 ];
 
+export const DEMO_APPROVAL_DEADLINE_STORAGE_KEY =
+  'friday:approval_deadline_business_days';
+
+function readDemoApprovalDeadlineDays(): number {
+  try {
+    const raw = window.localStorage.getItem(DEMO_APPROVAL_DEADLINE_STORAGE_KEY);
+    if (raw) {
+      const parsed = Number.parseInt(raw, 10);
+      if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 30) {
+        return parsed;
+      }
+    }
+  } catch {
+    // Ignore storage unavailability
+  }
+  return DEMO_ADMIN_DEADLINE_SETTING.approval_deadline_business_days;
+}
+
+function writeDemoApprovalDeadlineDays(days: number): void {
+  try {
+    window.localStorage.setItem(
+      DEMO_APPROVAL_DEADLINE_STORAGE_KEY,
+      String(days),
+    );
+  } catch {
+    // Ignore storage unavailability
+  }
+}
+
 export const DEMO_ADMIN_DEADLINE_SETTING: ScheduleChangeDeadlineSetting = {
   approval_deadline_business_days: 3,
   updated_at: '2026-11-29T09:00:00+07:00',
@@ -439,8 +469,12 @@ export async function fetchAdminScheduleChanges(filters?: {
         return pendingA - pendingB;
       }
       if (pendingA === 0) {
-        const expA = a.expires_at ? Date.parse(a.expires_at) : Number.MAX_SAFE_INTEGER;
-        const expB = b.expires_at ? Date.parse(b.expires_at) : Number.MAX_SAFE_INTEGER;
+        const expA = a.expires_at
+          ? Date.parse(a.expires_at)
+          : Number.MAX_SAFE_INTEGER;
+        const expB = b.expires_at
+          ? Date.parse(b.expires_at)
+          : Number.MAX_SAFE_INTEGER;
         if (expA !== expB) return expA - expB;
       }
       return timeA !== timeB ? timeB - timeA : b.id - a.id;
@@ -504,6 +538,10 @@ export async function reviewAdminScheduleChange(
 
 export async function fetchScheduleChangeSettings(): Promise<ScheduleChangeDeadlineSetting> {
   if (!shouldUseBackendApi()) {
+    demoSettingState = {
+      ...demoSettingState,
+      approval_deadline_business_days: readDemoApprovalDeadlineDays(),
+    };
     return demoSettingState;
   }
   const res = await apiRequest<{ data: ScheduleChangeDeadlineSetting }>(
@@ -516,6 +554,7 @@ export async function updateScheduleChangeSettings(
   days: number,
 ): Promise<ScheduleChangeDeadlineSetting> {
   if (!shouldUseBackendApi()) {
+    writeDemoApprovalDeadlineDays(days);
     demoSettingState = {
       approval_deadline_business_days: days,
       updated_at: new Date().toISOString(),

@@ -73,6 +73,84 @@ class ItemAvailabilityService
     }
 
     /**
+     * Count currently active, unreturned units across all blocking/pending item loans.
+     *
+     * @param  list<int>  $itemIds
+     * @return array<int, int>
+     */
+    public function getActiveReservedQuantitiesMap(array $itemIds, ?int $ignoreRoomLoanId = null): array
+    {
+        if ($itemIds === []) {
+            return [];
+        }
+
+        $blockingStatuses = RoomLoanStatus::blockingValues();
+
+        $unifiedRows = ItemLoan::query()
+            ->selectRaw('item_loans.item_id, item_loans.room_loan_id, MAX(item_loans.quantity) as reserved_qty')
+            ->join('room_loans', 'room_loans.id', '=', 'item_loans.room_loan_id')
+            ->whereIn('item_loans.item_id', $itemIds)
+            ->whereNotNull('item_loans.room_loan_id')
+            ->whereIn('room_loans.status', $blockingStatuses)
+            ->where('item_loans.is_returned_checked', false)
+            ->whereNotIn('item_loans.status', ['cancelled', 'rejected', 'returned'])
+            ->when(
+                $ignoreRoomLoanId !== null,
+                fn ($q) => $q->where('item_loans.room_loan_id', '!=', $ignoreRoomLoanId),
+            )
+            ->groupBy('item_loans.item_id', 'item_loans.room_loan_id')
+            ->get();
+
+        $standaloneRows = ItemLoan::query()
+            ->selectRaw('item_loans.item_id, SUM(item_loans.quantity) as reserved_qty')
+            ->whereIn('item_loans.item_id', $itemIds)
+            ->whereNull('item_loans.room_loan_id')
+            ->where('item_loans.is_returned_checked', false)
+            ->whereIn('item_loans.status', ['pending', 'approved', 'borrowed', 'overdue'])
+            ->groupBy('item_loans.item_id')
+            ->get();
+
+        $result = [];
+        foreach ($unifiedRows as $row) {
+            $itemId = (int) $row->item_id;
+            $result[$itemId] = ($result[$itemId] ?? 0) + (int) $row->reserved_qty;
+        }
+        foreach ($standaloneRows as $row) {
+            $itemId = (int) $row->item_id;
+            $result[$itemId] = ($result[$itemId] ?? 0) + (int) $row->reserved_qty;
+        }
+
+        return $result;
+    }
+
+    /**
+     * Recompute and persist items.available_stock from active unreturned loans.
+     *
+     * @param  list<int>  $itemIds
+     */
+    public function syncItemsAvailableStock(array $itemIds): void
+    {
+        $uniqueIds = array_values(array_unique(array_map('intval', $itemIds)));
+        if ($uniqueIds === []) {
+            return;
+        }
+
+        $activeReserved = $this->getActiveReservedQuantitiesMap($uniqueIds);
+        $items = Item::query()
+            ->whereIn('id', $uniqueIds)
+            ->lockForUpdate()
+            ->get();
+
+        foreach ($items as $item) {
+            $reserved = $activeReserved[$item->id] ?? 0;
+            $nextAvailable = max(0, (int) $item->total_stock - $reserved);
+            if ((int) $item->available_stock !== $nextAvailable) {
+                $item->update(['available_stock' => $nextAvailable]);
+            }
+        }
+    }
+
+    /**
      * Return all active items with time-range stock availability for [startAt, endAt).
      *
      * @return list<array<string, mixed>>
@@ -87,10 +165,8 @@ class ItemAvailabilityService
             ->orderBy('name')
             ->get();
 
-        $reservedMap = $this->getReservedQuantitiesMap(
+        $reservedMap = $this->getActiveReservedQuantitiesMap(
             $items->pluck('id')->map(fn ($id): int => (int) $id)->all(),
-            $startAt,
-            $endAt,
             $ignoreRoomLoanId,
         );
 
@@ -108,6 +184,7 @@ class ItemAvailabilityService
                 'total_stock' => (int) $item->total_stock,
                 'reserved_quantity' => $reserved,
                 'available_quantity' => $available,
+                'max_per_loan' => $item->max_per_loan !== null ? (int) $item->max_per_loan : null,
             ];
         })->values()->all();
     }
@@ -152,7 +229,7 @@ class ItemAvailabilityService
             );
         }
 
-        $reservedMap = $this->getReservedQuantitiesMap($itemIds, $startAt, $endAt, $ignoreRoomLoanId);
+        $reservedMap = $this->getActiveReservedQuantitiesMap($itemIds, $ignoreRoomLoanId);
         $shortages = [];
 
         foreach ($requestedItems as $entry) {
@@ -165,6 +242,14 @@ class ItemAvailabilityService
                 throw new RoomLoanDomainException(
                     "Barang \"{$item->name}\" sedang tidak aktif untuk dipinjam.",
                     'item_unavailable',
+                    422,
+                );
+            }
+
+            if ($item->max_per_loan !== null && $requestedQty > (int) $item->max_per_loan) {
+                throw new RoomLoanDomainException(
+                    "Jumlah barang \"{$item->name}\" ({$requestedQty} unit) melebihi batas maksimal peminjaman organisasi ({$item->max_per_loan} unit).",
+                    'item_max_per_loan_exceeded',
                     422,
                 );
             }

@@ -1096,7 +1096,7 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
           schedule_entry_id: 101,
           change_type: 'temporary',
           status: 'pending',
-          target_date: '2026-12-08',
+          target_date: '2099-12-08',
           expires_at: '2099-12-08T07:00:00+07:00',
         },
       ])
@@ -1107,7 +1107,7 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
           schedule_entry_id: 101,
           change_type: 'temporary',
           status: 'cancelled',
-          target_date: '2026-12-08',
+          target_date: '2099-12-08',
         },
       ]);
     const submitChangeSpy = vi
@@ -1119,7 +1119,7 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
       buildingId: 'E',
       floor: 1,
       room: TEST_ROOM,
-      targetDate: '2026-12-08',
+      targetDate: '2099-12-08',
       initialSlotId: 1,
     };
 
@@ -1349,5 +1349,295 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
     expect(
       screen.getByRole('button', { name: /Pilih jam istirahat 12:00–13:00/i }),
     ).toBeTruthy();
+  });
+
+  it('opens confirmation dialog when replacing an upcoming approved temporary move in the same ISO week and sends replace_existing_temporary', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(
+      new Date('2026-12-09T08:00:00').getTime(),
+    );
+    vi.spyOn(pjApi, 'fetchMySchedules').mockResolvedValue([TEST_SCHEDULE_ITEM]);
+    vi.spyOn(pjApi, 'fetchRoomAvailability').mockImplementation(
+      async (_roomId, params) =>
+        pjApi.buildDemoRoomAvailability(
+          {
+            id: 22,
+            code: TEST_ROOM.code,
+            short_code: TEST_ROOM.shortCode ?? null,
+            name: TEST_ROOM.name,
+            floor: TEST_ROOM.floor,
+            capacity: TEST_ROOM.capacity,
+            room_type: TEST_ROOM.category,
+          },
+          params,
+        ),
+    );
+    vi.spyOn(pjApi, 'fetchMyScheduleChanges').mockResolvedValue([
+      {
+        ...pjApi.DEMO_MY_SCHEDULE_CHANGES[0],
+        id: 951,
+        schedule_entry_id: 101,
+        change_type: 'temporary',
+        status: 'approved',
+        target_date: '2026-12-10',
+        target_start_time: '09:30',
+        target_end_time: '11:10',
+      },
+    ]);
+    const submitChangeSpy = vi
+      .spyOn(pjApi, 'submitScheduleChange')
+      .mockResolvedValueOnce({} as never);
+
+    const routeState: PjScheduleChangeFormRouteState = {
+      scheduleEntryId: 101,
+      buildingId: 'E',
+      floor: 1,
+      room: TEST_ROOM,
+      targetDate: '2026-12-11',
+      initialSlotId: 1,
+    };
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    render(
+      <QueryClientProvider client={client}>
+        <JadwalProvider>
+          <MemoryRouter
+            initialEntries={[
+              { pathname: '/pj/ruangan/ajukan', state: routeState },
+            ]}
+          >
+            <Routes>
+              <Route
+                path="/pj/ruangan/ajukan"
+                element={<PjScheduleChangeFormPage />}
+              />
+              <Route path="/pj/riwayat" element={<div>Halaman Riwayat</div>} />
+            </Routes>
+          </MemoryRouter>
+        </JadwalProvider>
+      </QueryClientProvider>,
+    );
+
+    expect(
+      await screen.findByText(/dalam minggu yang sama pada tanggal/i),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: /Lihat & Batalkan di Riwayat/i }),
+    ).toBeTruthy();
+
+    await screen.findByRole('button', { name: /07:00–07:50/i });
+    fireEvent.change(screen.getByLabelText('Alasan Pengajuan Perubahan'), {
+      target: { value: 'Pindah lagi di minggu yang sama ke Jumat' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Kirim Pengajuan/i }));
+
+    const dialog = await screen.findByRole('alertdialog', {
+      name: /Konfirmasi Ubah Jadwal Sementara/i,
+    });
+    expect(dialog.textContent).toContain('2026-12-10');
+    expect(dialog.textContent).toContain('dihapus dari Denah dan Mind Mapping');
+    expect(submitChangeSpy).not.toHaveBeenCalled();
+
+    fireEvent.click(
+      within(dialog).getByRole('button', {
+        name: /Ya, Ubah Jadwal Sementara/i,
+      }),
+    );
+
+    await waitFor(() => {
+      expect(submitChangeSpy).toHaveBeenCalledTimes(1);
+    });
+    expect(submitChangeSpy.mock.calls[0]?.[0]).toMatchObject({
+      schedule_entry_id: 101,
+      change_type: 'temporary',
+      target_date: '2026-12-11',
+      replace_existing_temporary: true,
+    });
+  });
+
+  it('opens confirmation dialog when replacing an upcoming pending temporary move in the same ISO week', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(
+      new Date('2026-12-09T08:00:00').getTime(),
+    );
+    vi.spyOn(pjApi, 'fetchMySchedules').mockResolvedValue([TEST_SCHEDULE_ITEM]);
+    vi.spyOn(pjApi, 'fetchRoomAvailability').mockImplementation(
+      async (_roomId, params) =>
+        pjApi.buildDemoRoomAvailability(
+          {
+            id: 22,
+            code: TEST_ROOM.code,
+            short_code: TEST_ROOM.shortCode ?? null,
+            name: TEST_ROOM.name,
+            floor: TEST_ROOM.floor,
+            capacity: TEST_ROOM.capacity,
+            room_type: TEST_ROOM.category,
+          },
+          params,
+        ),
+    );
+    vi.spyOn(pjApi, 'fetchMyScheduleChanges').mockResolvedValue([
+      {
+        ...pjApi.DEMO_MY_SCHEDULE_CHANGES[0],
+        id: 952,
+        schedule_entry_id: 101,
+        change_type: 'temporary',
+        status: 'pending',
+        target_date: '2026-12-10',
+        target_start_time: '09:30',
+        target_end_time: '11:10',
+        expires_at: '2099-12-10T07:00:00+07:00',
+      },
+    ]);
+    const submitChangeSpy = vi
+      .spyOn(pjApi, 'submitScheduleChange')
+      .mockResolvedValueOnce({} as never);
+
+    const routeState: PjScheduleChangeFormRouteState = {
+      scheduleEntryId: 101,
+      buildingId: 'E',
+      floor: 1,
+      room: TEST_ROOM,
+      targetDate: '2026-12-11',
+      initialSlotId: 1,
+    };
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    render(
+      <QueryClientProvider client={client}>
+        <JadwalProvider>
+          <MemoryRouter
+            initialEntries={[
+              { pathname: '/pj/ruangan/ajukan', state: routeState },
+            ]}
+          >
+            <Routes>
+              <Route
+                path="/pj/ruangan/ajukan"
+                element={<PjScheduleChangeFormPage />}
+              />
+              <Route path="/pj/riwayat" element={<div>Halaman Riwayat</div>} />
+            </Routes>
+          </MemoryRouter>
+        </JadwalProvider>
+      </QueryClientProvider>,
+    );
+
+    await screen.findByRole('button', { name: /07:00–07:50/i });
+    fireEvent.change(screen.getByLabelText('Alasan Pengajuan Perubahan'), {
+      target: { value: 'Ganti pengajuan pending di minggu sama' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Kirim Pengajuan/i }));
+
+    const dialog = await screen.findByRole('alertdialog', {
+      name: /Konfirmasi Ubah Jadwal Sementara/i,
+    });
+    fireEvent.click(
+      within(dialog).getByRole('button', {
+        name: /Ya, Ubah Jadwal Sementara/i,
+      }),
+    );
+
+    await waitFor(() => {
+      expect(submitChangeSpy).toHaveBeenCalledTimes(1);
+    });
+    expect(submitChangeSpy.mock.calls[0]?.[0]).toMatchObject({
+      target_date: '2026-12-11',
+      replace_existing_temporary: true,
+    });
+  });
+
+  it('does not trigger same-week warning or confirmation dialog for past approved temporary moves', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(
+      new Date('2026-12-09T08:00:00').getTime(),
+    );
+    vi.spyOn(pjApi, 'fetchMySchedules').mockResolvedValue([TEST_SCHEDULE_ITEM]);
+    vi.spyOn(pjApi, 'fetchRoomAvailability').mockImplementation(
+      async (_roomId, params) =>
+        pjApi.buildDemoRoomAvailability(
+          {
+            id: 22,
+            code: TEST_ROOM.code,
+            short_code: TEST_ROOM.shortCode ?? null,
+            name: TEST_ROOM.name,
+            floor: TEST_ROOM.floor,
+            capacity: TEST_ROOM.capacity,
+            room_type: TEST_ROOM.category,
+          },
+          params,
+        ),
+    );
+    vi.spyOn(pjApi, 'fetchMyScheduleChanges').mockResolvedValue([
+      {
+        ...pjApi.DEMO_MY_SCHEDULE_CHANGES[0],
+        id: 953,
+        schedule_entry_id: 101,
+        change_type: 'temporary',
+        status: 'approved',
+        target_date: '2026-12-07',
+        target_start_time: '07:00',
+        target_end_time: '08:40',
+      },
+    ]);
+    const submitChangeSpy = vi
+      .spyOn(pjApi, 'submitScheduleChange')
+      .mockResolvedValueOnce({} as never);
+
+    const routeState: PjScheduleChangeFormRouteState = {
+      scheduleEntryId: 101,
+      buildingId: 'E',
+      floor: 1,
+      room: TEST_ROOM,
+      targetDate: '2026-12-10',
+      initialSlotId: 1,
+    };
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    render(
+      <QueryClientProvider client={client}>
+        <JadwalProvider>
+          <MemoryRouter
+            initialEntries={[
+              { pathname: '/pj/ruangan/ajukan', state: routeState },
+            ]}
+          >
+            <Routes>
+              <Route
+                path="/pj/ruangan/ajukan"
+                element={<PjScheduleChangeFormPage />}
+              />
+              <Route path="/pj/riwayat" element={<div>Halaman Riwayat</div>} />
+            </Routes>
+          </MemoryRouter>
+        </JadwalProvider>
+      </QueryClientProvider>,
+    );
+
+    await screen.findByRole('button', { name: /07:00–07:50/i });
+    expect(screen.queryByText(/dalam minggu yang sama/i)).toBeNull();
+    fireEvent.change(screen.getByLabelText('Alasan Pengajuan Perubahan'), {
+      target: { value: 'Ajukan setelah jadwal Senin berlalu' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Kirim Pengajuan/i }));
+
+    await waitFor(() => {
+      expect(submitChangeSpy).toHaveBeenCalledTimes(1);
+    });
+    expect(
+      screen.queryByRole('alertdialog', {
+        name: /Konfirmasi Ubah Jadwal Sementara/i,
+      }),
+    ).toBeNull();
+    expect(submitChangeSpy.mock.calls[0]?.[0]).not.toHaveProperty(
+      'replace_existing_temporary',
+      true,
+    );
   });
 });

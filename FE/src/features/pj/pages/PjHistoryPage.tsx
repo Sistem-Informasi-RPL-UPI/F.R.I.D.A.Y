@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  AlertTriangle,
   Archive,
   ArrowRight,
   Calendar,
@@ -51,7 +52,9 @@ import { PjNotificationPanel } from '../components/PjNotificationPanel';
 import {
   formatIsoDateId,
   formatIsoDateTimeId,
+  getEffectiveScheduleChangeStatus,
   getScheduleChangeStatusMeta,
+  needsOfflineAcademicConfirmation,
 } from '../utils/scheduleSlotHelpers';
 
 const NOTIF_FILTER_TYPES = ['schedule_change', 'schedule_run'] as const;
@@ -88,6 +91,7 @@ export function PjHistoryPage() {
   const [cancelTarget, setCancelTarget] = useState<ScheduleChangeItem | null>(
     null,
   );
+  const [nowMs] = useState(() => Date.now());
 
   const historyQuery = useQuery({
     queryKey: [...PJ_QUERY_KEYS.scheduleChanges, statusFilter, typeFilter],
@@ -105,8 +109,9 @@ export function PjHistoryPage() {
     let approved = 0;
     let ended = 0;
     for (const item of changes) {
-      if (item.status === 'pending') pending += 1;
-      else if (item.status === 'approved') approved += 1;
+      const effectiveStatus = getEffectiveScheduleChangeStatus(item, nowMs);
+      if (effectiveStatus === 'pending') pending += 1;
+      else if (effectiveStatus === 'approved') approved += 1;
       else ended += 1;
     }
     return {
@@ -115,7 +120,7 @@ export function PjHistoryPage() {
       approved,
       ended,
     };
-  }, [changes]);
+  }, [changes, nowMs]);
 
   const cancelMutation = useMutation({
     mutationFn: (id: number) => cancelScheduleChange(id),
@@ -309,8 +314,16 @@ export function PjHistoryPage() {
       ) : (
         <div className="pj-history-list">
           {changes.map((item) => {
-            const statusMeta = getScheduleChangeStatusMeta(item.status);
-            const canCancel = item.status === 'pending';
+            const effectiveStatus = getEffectiveScheduleChangeStatus(
+              item,
+              nowMs,
+            );
+            const statusMeta = getScheduleChangeStatusMeta(effectiveStatus);
+            const canCancel = effectiveStatus === 'pending';
+            const showThreeDayWarning = needsOfflineAcademicConfirmation(
+              item,
+              nowMs,
+            );
 
             return (
               <article
@@ -505,15 +518,44 @@ export function PjHistoryPage() {
                   </div>
                 )}
 
-                {item.status === 'pending' && item.expires_at && (
-                  <Alert tone="warning" className="mt-1">
-                    <Clock aria-hidden="true" />
+                {effectiveStatus === 'expired' ? (
+                  <Alert tone="danger" role="alert" className="mt-1">
+                    <AlertTriangle aria-hidden="true" />
                     <span>
-                      Tenggat ACC hingga{' '}
-                      <strong>{formatIsoDateTimeId(item.expires_at)}</strong>{' '}
-                      (otomatis kedaluwarsa jika terlewat).
+                      Pengajuan ini telah kedaluwarsa karena belum disetujui
+                      Admin hingga melewati tanggal dan jam tujuan yang dipilih.
+                      Silakan datang langsung (offline) ke bagian Akademik untuk
+                      konfirmasi atau ajukan ulang perubahan jadwal.
                     </span>
                   </Alert>
+                ) : showThreeDayWarning ? (
+                  <Alert tone="danger" role="alert" className="mt-1">
+                    <AlertTriangle aria-hidden="true" />
+                    <span>
+                      Pengajuan ini belum disetujui Admin dalam jangka waktu 3
+                      hari. Harap segera datang langsung (offline) ke bagian
+                      Akademik supaya segera di-ACC sebelum tenggat{' '}
+                      {item.expires_at ? (
+                        <strong>{formatIsoDateTimeId(item.expires_at)}</strong>
+                      ) : (
+                        'jadwal dimulai'
+                      )}
+                      .
+                    </span>
+                  </Alert>
+                ) : (
+                  effectiveStatus === 'pending' &&
+                  item.expires_at && (
+                    <Alert tone="warning" className="mt-1">
+                      <Clock aria-hidden="true" />
+                      <span>
+                        Tenggat ACC hingga{' '}
+                        <strong>{formatIsoDateTimeId(item.expires_at)}</strong>{' '}
+                        (otomatis kedaluwarsa jika melewati tanggal dan jam
+                        mulai tujuan tanpa ACC Admin).
+                      </span>
+                    </Alert>
+                  )
                 )}
 
                 {item.status === 'rejected' && item.rejection_reason && (

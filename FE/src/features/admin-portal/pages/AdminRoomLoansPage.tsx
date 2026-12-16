@@ -126,7 +126,15 @@ function extractErrorMessage(err: unknown, fallback: string): string {
   return fallback;
 }
 
-function LoanDocumentRow({ doc }: { doc: RoomLoanDocumentItem }) {
+function LoanDocumentRow({
+  doc,
+  labelOverride,
+  variant = 'final',
+}: {
+  doc: RoomLoanDocumentItem;
+  labelOverride?: string;
+  variant?: 'final' | 'revised' | 'history';
+}) {
   const handleOpen = async (inline: boolean) => {
     try {
       await openRoomLoanDocument(doc, inline);
@@ -135,11 +143,18 @@ function LoanDocumentRow({ doc }: { doc: RoomLoanDocumentItem }) {
     }
   };
 
+  const modifierClass =
+    variant === 'revised'
+      ? 'admin-rl-doc-item--revised'
+      : variant === 'history'
+        ? 'admin-rl-doc-item--history'
+        : 'admin-rl-doc-item--highlight';
+
   return (
-    <div className="admin-rl-doc-item admin-rl-doc-item--highlight">
+    <div className={`admin-rl-doc-item ${modifierClass}`}>
       <div className="admin-rl-doc-item__info">
         <span className="admin-rl-doc-item__type">
-          {doc.document_type_label}
+          {labelOverride ?? doc.document_type_label}
         </span>
         <span className="admin-rl-doc-item__name" title={doc.original_filename}>
           {doc.original_filename}
@@ -229,18 +244,41 @@ function AdminLoanCard({
   });
 
   const handleRequestRevision = () => {
-    if (!revisionNote.trim()) {
+    const trimmed = revisionNote.trim();
+    if (!trimmed) {
       setNoteError('Catatan revisi wajib diisi.');
+      return;
+    }
+    if (trimmed.length < 10) {
+      setNoteError(
+        'Catatan revisi minimal 10 karakter agar alasan jelas bagi Ormawa.',
+      );
+      return;
+    }
+    if (trimmed.length > 500) {
+      setNoteError('Catatan revisi maksimal 500 karakter.');
       return;
     }
     setNoteError(null);
     verifyMutation.mutate({
       decision: 'needs_revision',
-      revision_note: revisionNote.trim(),
+      revision_note: trimmed,
     });
   };
 
   const versionDocs = detailQuery.data?.document_versions ?? [];
+  const isRevisedDocumentSet =
+    Boolean(loan.revision_note) ||
+    loan.documents.some((doc) => doc.version > loan.documents.length);
+  const currentDocIds = new Set(loan.documents.map((doc) => doc.id));
+  const previousVersionDocs = versionDocs.filter(
+    (doc) => !currentDocIds.has(doc.id),
+  );
+  const canShowVersionHistory = loan.status !== 'awaiting_item_return';
+  const activeDocLabel = isRevisedDocumentSet
+    ? 'Dokumen Hasil Revisi'
+    : 'Dokumen Final';
+  const activeDocVariant = isRevisedDocumentSet ? 'revised' : 'final';
 
   return (
     <article
@@ -352,15 +390,15 @@ function AdminLoanCard({
                       ? ` • ${item.return_condition_note}`
                       : ''}
                   </span>
-                  </div>
+                </div>
                 <Badge tone={item.is_returned_checked ? 'success' : 'accent'}>
                   {item.is_returned_checked
                     ? 'Sudah Dikembalikan'
                     : 'Belum Dikembalikan'}
                 </Badge>
-                </div>
+              </div>
             ))}
-            </div>
+          </div>
         </div>
       )}
 
@@ -380,23 +418,25 @@ function AdminLoanCard({
       <div className="admin-rl-doc-section">
         <div className="admin-rl-doc-section__header">
           <h4 className="admin-rl-doc-section__title">
-            Dokumen Final
+            {activeDocLabel}
             {loan.documents.length > 0
               ? ` (${loan.documents.length} file)`
               : ''}
           </h4>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            aria-expanded={showVersions}
-            onClick={() => setShowVersions((prev) => !prev)}
-          >
-            <FileText size={13} aria-hidden="true" />
-            <span>
-              {showVersions ? 'Sembunyikan Riwayat' : 'Riwayat Versi'}
-            </span>
-          </Button>
+          {canShowVersionHistory && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-expanded={showVersions}
+              onClick={() => setShowVersions((prev) => !prev)}
+            >
+              <FileText size={13} aria-hidden="true" />
+              <span>
+                {showVersions ? 'Sembunyikan Riwayat' : 'Riwayat Versi'}
+              </span>
+            </Button>
+          )}
         </div>
 
         {loan.documents.length === 0 ? (
@@ -406,12 +446,17 @@ function AdminLoanCard({
         ) : (
           <div className="admin-rl-doc-grid">
             {loan.documents.map((doc) => (
-              <LoanDocumentRow key={doc.id} doc={doc} />
+              <LoanDocumentRow
+                key={doc.id}
+                doc={doc}
+                labelOverride={activeDocLabel}
+                variant={activeDocVariant}
+              />
             ))}
-            </div>
+          </div>
         )}
 
-        {showVersions && (
+        {canShowVersionHistory && showVersions && (
           <div className="admin-rl-version-history">
             {detailQuery.isLoading ? (
               <div
@@ -439,18 +484,28 @@ function AdminLoanCard({
                   <span>Coba Lagi</span>
                 </Button>
               </Alert>
-            ) : versionDocs.length === 0 ? (
+            ) : previousVersionDocs.length === 0 ? (
               <p className="admin-rl-description">
-                Belum ada riwayat versi tambahan.
+                Belum ada riwayat versi sebelumnya.
               </p>
             ) : (
-              <div className="admin-rl-doc-grid">
-                {versionDocs.map((doc) => (
-                  <LoanDocumentRow key={doc.id} doc={doc} />
-                ))}
+              <>
+                <p className="admin-rl-version-history__title">
+                  Riwayat Dokumen Sebelumnya ({previousVersionDocs.length} file)
+                </p>
+                <div className="admin-rl-doc-grid">
+                  {previousVersionDocs.map((doc) => (
+                    <LoanDocumentRow
+                      key={doc.id}
+                      doc={doc}
+                      labelOverride="Dokumen Final (Versi Sebelumnya)"
+                      variant="history"
+                    />
+                  ))}
                 </div>
+              </>
             )}
-            </div>
+          </div>
         )}
       </div>
 
@@ -488,7 +543,7 @@ function AdminLoanCard({
               <RotateCcw size={14} aria-hidden="true" />
               <span>Minta Revisi</span>
             </Button>
-            </div>
+          </div>
 
           {showRevisionForm && (
             <div className="admin-rl-inline-panel admin-rl-inline-panel--warning">
@@ -504,6 +559,7 @@ function AdminLoanCard({
                   id={`archive-rev-${loan.id}`}
                   placeholder="Contoh: Cap Akademik atau tanda tangan basah Sapras belum jelas/terlampir."
                   value={revisionNote}
+                  maxLength={500}
                   hasError={Boolean(noteError)}
                   onChange={(e) => {
                     setRevisionNote(e.target.value);
@@ -538,8 +594,8 @@ function AdminLoanCard({
                 >
                   Batal
                 </Button>
-                </div>
               </div>
+            </div>
           )}
         </>
       )}
@@ -675,7 +731,7 @@ export function AdminRoomLoansPage() {
               ruangan, daftar barang, dan status pengembalian. Verifikasi
               dokumen final dilakukan oleh Bagian Arsip atau Admin Utama.
             </span>
-            </div>
+          </div>
         </Alert>
       )}
 

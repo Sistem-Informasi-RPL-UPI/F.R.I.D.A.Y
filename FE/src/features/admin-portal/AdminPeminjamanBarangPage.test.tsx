@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fetchItemAvailability } from '@/features/organisasi/api/organisasiApi';
 import {
   INITIAL_LOAN_ITEMS,
   STORAGE_KEY,
@@ -9,7 +10,12 @@ import { AdminPeminjamanBarangPage } from './pages/AdminPeminjamanBarangPage';
 
 describe('AdminPeminjamanBarangPage', () => {
   beforeEach(() => {
+    vi.stubEnv('VITE_API_ORIGIN', '');
     window.localStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it('shows only Organisasi table with Dokumen Surat column and opens full detail via Lihat Selengkapnya', () => {
@@ -304,6 +310,47 @@ describe('AdminPeminjamanBarangPage', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull();
     // Item should be removed from inventory
     expect(screen.queryByText('Kabel HDMI')).toBeNull();
+  });
+
+  it('omits PJ limit option in item dialog and syncs newly added item to Organisasi catalog', async () => {
+    render(<AdminPeminjamanBarangPage />);
+
+    fireEvent.click(screen.getByRole('button', { name: /tambah barang/i }));
+
+    await screen.findByLabelText(/nama barang/i);
+    expect(screen.queryByLabelText(/PJ Mahasiswa/i)).toBeNull();
+    expect(screen.getByLabelText(/Organisasi \(maks\. unit\)/i)).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText(/nama barang/i), {
+      target: { value: 'Sepeda' },
+    });
+    fireEvent.change(screen.getByLabelText(/kode inventaris/i), {
+      target: { value: 'SPD-03' },
+    });
+    fireEvent.change(screen.getByLabelText(/total stok/i), {
+      target: { value: '6' },
+    });
+    fireEvent.change(screen.getByLabelText(/Organisasi \(maks\. unit\)/i), {
+      target: { value: '2' },
+    });
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /simpan barang baru/i }),
+    );
+
+    expect(screen.getByText('Sepeda')).toBeTruthy();
+
+    const orgItems = await fetchItemAvailability({
+      booking_date: '2026-12-20',
+      start_time: '08:00',
+      end_time: '10:00',
+    });
+    const sepeda = orgItems.find((item) => item.code === 'SPD-03');
+    expect(sepeda).toBeTruthy();
+    expect(sepeda?.name).toBe('Sepeda');
+    expect(sepeda?.total_stock).toBe(6);
+    expect(sepeda?.available_quantity).toBe(6);
+    expect(sepeda?.max_per_loan).toBe(2);
   });
 
   it('shows out-of-stock status badge', () => {

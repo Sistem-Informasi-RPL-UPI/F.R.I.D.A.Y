@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
+  hasLetters,
+  isValidIndonesianPhone,
+  isValidNim,
+  isValidTimeHHMM,
+  NIM_ERROR_MESSAGE,
+  PHONE_ERROR_MESSAGE,
+} from '@/shared/lib/validation';
+import {
   DEMO_VERIFIED_USERS,
   generateReferenceNo,
   getAvailableStockForDate,
@@ -345,37 +353,81 @@ export function useLoanBasket(verifiedRole: BorrowerType = 'pj_mahasiswa') {
     }
 
     if (verifiedRole === 'pj_mahasiswa') {
-      if (!detailValues.kelas.trim()) {
+      const kelas = detailValues.kelas.trim();
+      if (!kelas) {
         validationErrors.kelas = 'Kelas wajib diisi.';
+      } else if (kelas.length < 2) {
+        validationErrors.kelas = 'Kelas minimal 2 karakter.';
+      } else if (kelas.length > 60) {
+        validationErrors.kelas = 'Kelas maksimal 60 karakter.';
       }
 
-      if (!detailValues.ruangan.trim()) {
+      const ruangan = detailValues.ruangan.trim();
+      if (!ruangan) {
         validationErrors.ruangan = 'Ruangan kuliah wajib diisi.';
+      } else if (ruangan.length < 2) {
+        validationErrors.ruangan = 'Ruangan kuliah minimal 2 karakter.';
+      } else if (ruangan.length > 60) {
+        validationErrors.ruangan = 'Ruangan kuliah maksimal 60 karakter.';
       }
     } else {
-      if (!detailValues.penanggungJawab.trim()) {
+      const pjName = detailValues.penanggungJawab.trim();
+      if (!pjName) {
         validationErrors.penanggungJawab = 'Nama penanggung jawab wajib diisi.';
+      } else if (pjName.length < 3) {
+        validationErrors.penanggungJawab =
+          'Nama penanggung jawab minimal 3 karakter.';
+      } else if (pjName.length > 120) {
+        validationErrors.penanggungJawab =
+          'Nama penanggung jawab maksimal 120 karakter.';
+      } else if (!hasLetters(pjName)) {
+        validationErrors.penanggungJawab =
+          'Nama penanggung jawab harus mengandung huruf.';
       }
 
-      if (!detailValues.nimPenanggungJawab.trim()) {
+      const nim = detailValues.nimPenanggungJawab.trim();
+      if (!nim) {
         validationErrors.nimPenanggungJawab = 'NIM wajib diisi.';
+      } else if (!isValidNim(nim)) {
+        validationErrors.nimPenanggungJawab = NIM_ERROR_MESSAGE;
       }
 
-      if (!detailValues.contactPhone.trim()) {
+      const phone = detailValues.contactPhone.trim();
+      if (!phone) {
         validationErrors.contactPhone = 'Nomor HP / WhatsApp wajib diisi.';
+      } else if (!isValidIndonesianPhone(phone)) {
+        validationErrors.contactPhone = PHONE_ERROR_MESSAGE;
       }
 
-      if (!detailValues.namaKegiatan.trim()) {
+      const namaKegiatan = detailValues.namaKegiatan.trim();
+      if (!namaKegiatan) {
         validationErrors.namaKegiatan = 'Nama kegiatan wajib diisi.';
+      } else if (namaKegiatan.length < 3) {
+        validationErrors.namaKegiatan = 'Nama kegiatan minimal 3 karakter.';
+      } else if (namaKegiatan.length > 180) {
+        validationErrors.namaKegiatan = 'Nama kegiatan maksimal 180 karakter.';
       }
 
-      if (!detailValues.lokasiKegiatan.trim()) {
+      const lokasiKegiatan = detailValues.lokasiKegiatan.trim();
+      if (!lokasiKegiatan) {
         validationErrors.lokasiKegiatan = 'Lokasi kegiatan wajib diisi.';
+      } else if (lokasiKegiatan.length < 3) {
+        validationErrors.lokasiKegiatan = 'Lokasi kegiatan minimal 3 karakter.';
+      } else if (lokasiKegiatan.length > 150) {
+        validationErrors.lokasiKegiatan =
+          'Lokasi kegiatan maksimal 150 karakter.';
       }
 
-      if (!detailValues.nomorSurat.trim()) {
+      const nomorSurat = detailValues.nomorSurat.trim();
+      if (!nomorSurat) {
         validationErrors.nomorSurat =
           'Nomor surat / proposal kegiatan wajib diisi.';
+      } else if (nomorSurat.length < 3) {
+        validationErrors.nomorSurat =
+          'Nomor surat / proposal minimal 3 karakter.';
+      } else if (nomorSurat.length > 80) {
+        validationErrors.nomorSurat =
+          'Nomor surat / proposal maksimal 80 karakter.';
       }
 
       if (!detailValues.dokumenSurat) {
@@ -395,13 +447,18 @@ export function useLoanBasket(verifiedRole: BorrowerType = 'pj_mahasiswa') {
 
     if (!detailValues.jamMulai) {
       validationErrors.jamMulai = 'Jam mulai wajib diisi.';
+    } else if (!isValidTimeHHMM(detailValues.jamMulai)) {
+      validationErrors.jamMulai = 'Format jam mulai harus HH:MM.';
     }
 
     if (!detailValues.jamSelesai) {
       validationErrors.jamSelesai = 'Jam selesai wajib diisi.';
+    } else if (!isValidTimeHHMM(detailValues.jamSelesai)) {
+      validationErrors.jamSelesai = 'Format jam selesai harus HH:MM.';
     } else if (verifiedRole === 'pj_mahasiswa') {
       if (
         detailValues.jamMulai &&
+        isValidTimeHHMM(detailValues.jamMulai) &&
         detailValues.jamSelesai <= detailValues.jamMulai
       ) {
         validationErrors.jamSelesai =
@@ -410,6 +467,7 @@ export function useLoanBasket(verifiedRole: BorrowerType = 'pj_mahasiswa') {
     } else if (
       detailValues.tanggalPinjam &&
       detailValues.jamMulai &&
+      isValidTimeHHMM(detailValues.jamMulai) &&
       detailValues.tanggalKembali &&
       detailValues.jamSelesai
     ) {

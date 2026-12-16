@@ -382,24 +382,45 @@ function ReturnItemsChecklistBox({ loan }: { loan: RoomLoanItem }) {
     return init;
   });
 
+  const pendingItems = loan.items.filter((item) => !item.is_returned_checked);
+  const savedReturnedCount = loan.items.length - pendingItems.length;
+  const newlyCheckedCount = pendingItems.filter((item) =>
+    Boolean(checkedMap[item.id]),
+  ).length;
+  const checkedCount = savedReturnedCount + newlyCheckedCount;
+
   const returnMutation = useMutation({
     mutationFn: () =>
       confirmLoanItemsReturn(
         loan.id,
-        loan.items.map((item) => ({
-          item_loan_id: item.id,
-          is_returned_checked: Boolean(checkedMap[item.id]),
-          return_condition_note: notesMap[item.id]?.trim() || null,
-        })),
+        loan.items.map((item) =>
+          item.is_returned_checked
+            ? {
+                item_loan_id: item.id,
+                is_returned_checked: true,
+                return_condition_note: item.return_condition_note ?? null,
+              }
+            : {
+                item_loan_id: item.id,
+                is_returned_checked: Boolean(checkedMap[item.id]),
+                return_condition_note: notesMap[item.id]?.trim() || null,
+              },
+        ),
       ),
     onSuccess: (updated) => {
       toast.success(
         updated.status === 'completed'
           ? 'Seluruh barang ditandai sudah dikembalikan. Pengajuan selesai dan masuk arsip digital.'
-          : 'Daftar pengembalian barang berhasil diperbarui.',
+          : 'Barang yang diceklis tersimpan sebagai sudah dikembalikan.',
       );
       void queryClient.invalidateQueries({
         queryKey: ['organisasi', 'room-loans'],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ['organisasi', 'item-availability'],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ['admin', 'room-loans'],
       });
       void queryClient.invalidateQueries({
         queryKey: ORGANISASI_QUERY_KEYS.notifications,
@@ -414,7 +435,9 @@ function ReturnItemsChecklistBox({ loan }: { loan: RoomLoanItem }) {
     },
   });
 
-  const checkedCount = loan.items.filter((i) => checkedMap[i.id]).length;
+  if (pendingItems.length === 0) {
+    return null;
+  }
 
   return (
     <div className="org-action-box">
@@ -426,13 +449,13 @@ function ReturnItemsChecklistBox({ loan }: { loan: RoomLoanItem }) {
       </div>
 
       <p className="org-action-box__desc">
-        Dokumen final sudah terverifikasi Bagian Arsip. Centang seluruh barang
-        yang sudah dikembalikan setelah kegiatan selesai agar pengajuan resmi
-        berstatus <strong>Selesai</strong>.
+        Dokumen final sudah terverifikasi Bagian Arsip. Anda dapat mencentang
+        barang satu per satu atau bertahap; barang yang sudah disimpan akan
+        langsung tercatat di Admin dan hilang dari daftar ceklis ini.
       </p>
 
       <div className="org-return-checklist">
-        {loan.items.map((item) => (
+        {pendingItems.map((item) => (
           <div key={item.id} className="org-return-checklist__row">
             <label className="org-return-checklist__check">
               <input
@@ -470,7 +493,7 @@ function ReturnItemsChecklistBox({ loan }: { loan: RoomLoanItem }) {
         <Button
           variant="primary"
           size="sm"
-          disabled={returnMutation.isPending}
+          disabled={returnMutation.isPending || newlyCheckedCount === 0}
           onClick={() => returnMutation.mutate()}
         >
           {returnMutation.isPending ? (
@@ -533,6 +556,9 @@ export function OrganisasiLoansPage() {
       );
       void queryClient.invalidateQueries({
         queryKey: ['organisasi', 'room-loans'],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ['organisasi', 'item-availability'],
       });
       void queryClient.invalidateQueries({
         queryKey: ['organisasi', 'calendar'],
@@ -751,41 +777,46 @@ export function OrganisasiLoansPage() {
       </div>
 
       {/* Workspace 2 Kolom: Daftar Pengajuan (kiri) + Notifikasi (kanan) */}
-      <div className="org-loans-workspace">
-        <div className="org-loans-main">
-          <div className="org-loans-toolbar">
-            <span className="org-loans-toolbar__summary">
-              Daftar Pengajuan ({sortedLoans.length} · {expandedCount} Terbuka,{' '}
-              {collapsedCount} Terlipat)
-            </span>
+      <div
+        className={clsx(
+          'org-loans-workspace',
+          expandedCount === 0 && 'org-loans-workspace--all-collapsed',
+        )}
+      >
+        <div className="org-loans-toolbar">
+          <span className="org-loans-toolbar__summary">
+            Daftar Pengajuan ({sortedLoans.length} · {expandedCount} Terbuka,{' '}
+            {collapsedCount} Terlipat)
+          </span>
 
-            <div className="org-sort-control">
-              <Select
-                value={sortOrder}
-                onValueChange={(value) =>
-                  setSortOrder(value === 'oldest' ? 'oldest' : 'newest')
-                }
+          <div className="org-sort-control">
+            <Select
+              value={sortOrder}
+              onValueChange={(value) =>
+                setSortOrder(value === 'oldest' ? 'oldest' : 'newest')
+              }
+            >
+              <SelectTrigger
+                aria-label="Urutkan pengajuan"
+                className="org-sort-control__trigger"
               >
-                <SelectTrigger
-                  aria-label="Urutkan pengajuan"
-                  className="org-sort-control__trigger"
-                >
-                  <span className="org-sort-control__label">
-                    <ArrowUpDown size={14} aria-hidden="true" />
-                    <span>Urutkan:</span>
-                    <SelectValue>
-                      {sortOrder === 'oldest' ? 'Terlama' : 'Terbaru'}
-                    </SelectValue>
-                  </span>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="newest">Terbaru</SelectItem>
-                  <SelectItem value="oldest">Terlama</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+                <span className="org-sort-control__label">
+                  <ArrowUpDown size={14} aria-hidden="true" />
+                  <span>Urutkan:</span>
+                  <SelectValue>
+                    {sortOrder === 'oldest' ? 'Terlama' : 'Terbaru'}
+                  </SelectValue>
+                </span>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="newest">Terbaru</SelectItem>
+                <SelectItem value="oldest">Terlama</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
+        </div>
 
+        <div className="org-loans-main">
           {loansQuery.isLoading ? (
             <Card>
               <div className="org-loading-box">

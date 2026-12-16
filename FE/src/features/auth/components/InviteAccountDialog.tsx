@@ -25,6 +25,10 @@ import {
   Text,
 } from '@/shared/ui';
 import {
+  isValidIndonesianPhone,
+  PHONE_ERROR_MESSAGE,
+} from '@/shared/lib/validation';
+import {
   ApiError,
   apiRequest,
   ensureCsrfCookie,
@@ -88,6 +92,7 @@ function createInviteSchema(role: ManagedAccountRole) {
             .string()
             .trim()
             .min(1, 'Nama lengkap wajib diisi.')
+            .min(2, 'Nama lengkap minimal 2 karakter.')
             .max(255, 'Nama maksimal 255 karakter.'),
     email: z
       .string()
@@ -97,7 +102,13 @@ function createInviteSchema(role: ManagedAccountRole) {
       .refine((val) => z.email().safeParse(val).success, {
         message: 'Masukkan alamat email yang valid.',
       }),
-    phone: z.string().trim().max(24, 'Nomor kontak maksimal 24 karakter.'),
+    phone: z
+      .string()
+      .trim()
+      .max(24, 'Nomor kontak maksimal 24 karakter.')
+      .refine((val) => val === '' || isValidIndonesianPhone(val), {
+        message: PHONE_ERROR_MESSAGE,
+      }),
     nim_nip: z.string().trim().max(32, 'NIP maksimal 32 karakter.'),
     organization_code:
       role === 'organization'
@@ -126,7 +137,10 @@ function createInviteSchema(role: ManagedAccountRole) {
     contact_phone: z
       .string()
       .trim()
-      .max(24, 'Telepon kontak maksimal 24 karakter.'),
+      .max(24, 'Telepon kontak maksimal 24 karakter.')
+      .refine((val) => val === '' || isValidIndonesianPhone(val), {
+        message: PHONE_ERROR_MESSAGE,
+      }),
   });
 }
 

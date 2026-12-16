@@ -13,6 +13,10 @@ import {
 import { useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import {
+  hasLetters,
+  isValidLecturerCode,
+} from '../../../shared/lib/validation';
+import {
   parseDosenFile,
   useJadwalStore,
   type Dosen,
@@ -49,6 +53,10 @@ export function KelolaDosenPage() {
   const [kodeInput, setKodeInput] = useState('');
   const [namaInput, setNamaInput] = useState('');
   const [statusInput, setStatusInput] = useState<DosenStatus>('Dosen Tetap');
+  const [formErrors, setFormErrors] = useState<{
+    kode?: string;
+    nama?: string;
+  }>({});
 
   const [confirmDeleteTarget, setConfirmDeleteTarget] = useState<{
     dosen: Dosen;
@@ -89,6 +97,7 @@ export function KelolaDosenPage() {
     setKodeInput('');
     setNamaInput('');
     setStatusInput('Dosen Tetap');
+    setFormErrors({});
   }
 
   function handleStartEdit(d: Dosen) {
@@ -96,10 +105,50 @@ export function KelolaDosenPage() {
     setKodeInput(d.kode);
     setNamaInput(d.nama);
     setStatusInput(d.status);
+    setFormErrors({});
+  }
+
+  function validateDosenForm(): { kode?: string; nama?: string } {
+    const errors: { kode?: string; nama?: string } = {};
+    const cleanKode = kodeInput.trim().toUpperCase();
+    const cleanNama = namaInput.trim();
+
+    if (!cleanKode) {
+      errors.kode = 'Kode dosen wajib diisi.';
+    } else if (!isValidLecturerCode(cleanKode)) {
+      errors.kode = 'Kode dosen harus 2–20 karakter (huruf, angka, - atau _).';
+    } else {
+      const duplicate = dosenList.some(
+        (d) =>
+          d.kode.toUpperCase() === cleanKode &&
+          d.kode.toUpperCase() !== (editingKode ?? '').toUpperCase(),
+      );
+      if (duplicate) {
+        errors.kode = 'Kode dosen sudah terdaftar.';
+      }
+    }
+
+    if (!cleanNama) {
+      errors.nama = 'Nama lengkap dosen wajib diisi.';
+    } else if (cleanNama.length < 3) {
+      errors.nama = 'Nama dosen minimal 3 karakter.';
+    } else if (cleanNama.length > 120) {
+      errors.nama = 'Nama dosen maksimal 120 karakter.';
+    } else if (!hasLetters(cleanNama)) {
+      errors.nama = 'Nama dosen harus mengandung huruf.';
+    }
+
+    return errors;
   }
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    const nextErrors = validateDosenForm();
+    if (Object.keys(nextErrors).length > 0) {
+      setFormErrors(nextErrors);
+      return;
+    }
+    setFormErrors({});
     if (editingKode) {
       const res = updateDosen(editingKode, {
         kode: kodeInput,
@@ -285,7 +334,7 @@ export function KelolaDosenPage() {
           </h6>
         </div>
 
-        <form onSubmit={handleSubmit} className="kd-form-grid">
+        <form onSubmit={handleSubmit} className="kd-form-grid" noValidate>
           <div className="kd-field">
             <label htmlFor="dosen-kode" className="kd-field__label">
               Kode Dosen (Wajib, Unik)
@@ -293,12 +342,22 @@ export function KelolaDosenPage() {
             <input
               id="dosen-kode"
               type="text"
-              className="kd-input"
+              className={`kd-input ${formErrors.kode ? 'ds-input--error' : ''}`}
               placeholder="Contoh: DSN005"
               value={kodeInput}
-              onChange={(e) => setKodeInput(e.target.value.toUpperCase())}
-              required
+              aria-invalid={Boolean(formErrors.kode)}
+              onChange={(e) => {
+                setKodeInput(e.target.value.toUpperCase());
+                if (formErrors.kode) {
+                  setFormErrors((prev) => ({ ...prev, kode: undefined }));
+                }
+              }}
             />
+            {formErrors.kode ? (
+              <span className="ds-field__error" role="alert">
+                {formErrors.kode}
+              </span>
+            ) : null}
           </div>
 
           <div className="kd-field">
@@ -308,12 +367,22 @@ export function KelolaDosenPage() {
             <input
               id="dosen-nama"
               type="text"
-              className="kd-input"
+              className={`kd-input ${formErrors.nama ? 'ds-input--error' : ''}`}
               placeholder="Contoh: Dr. Ahmad Fauzi, M.Kom."
               value={namaInput}
-              onChange={(e) => setNamaInput(e.target.value)}
-              required
+              aria-invalid={Boolean(formErrors.nama)}
+              onChange={(e) => {
+                setNamaInput(e.target.value);
+                if (formErrors.nama) {
+                  setFormErrors((prev) => ({ ...prev, nama: undefined }));
+                }
+              }}
             />
+            {formErrors.nama ? (
+              <span className="ds-field__error" role="alert">
+                {formErrors.nama}
+              </span>
+            ) : null}
           </div>
 
           <div className="kd-field">

@@ -13,6 +13,7 @@ class Item extends Model
         'description',
         'total_stock',
         'available_stock',
+        'max_per_loan',
         'condition',
         'is_active',
     ];
@@ -22,6 +23,7 @@ class Item extends Model
         return [
             'total_stock' => 'integer',
             'available_stock' => 'integer',
+            'max_per_loan' => 'integer',
             'is_active' => 'boolean',
         ];
     }

@@ -11,7 +11,7 @@ Route::middleware(['auth:sanctum', 'active.account'])->prefix('facilities')->nam
     Route::get('/items', [ItemController::class, 'index'])->name('items.index');
     Route::get('/items/availability', [ItemController::class, 'availability'])->name('items.availability');
 
-    Route::middleware('role:super_admin,sarpras')->group(function (): void {
+    Route::middleware('role:super_admin,admin,sarpras')->group(function (): void {
         Route::post('/buildings', [BuildingController::class, 'store'])->name('buildings.store');
         Route::patch('/buildings/{building}', [BuildingController::class, 'update'])->name('buildings.update');
         Route::delete('/buildings/{building}', [BuildingController::class, 'destroy'])->name('buildings.destroy');

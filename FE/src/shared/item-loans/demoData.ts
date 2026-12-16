@@ -2,6 +2,8 @@ import type { BadgeTone } from '../ui';
 
 export type BorrowerType = 'pj_mahasiswa' | 'organisasi_mahasiswa';
 export type LoanPurposeCategory = 'kuliah' | 'kegiatan';
+import { isValidInventoryCode } from '../lib/validation';
+
 export type LoanItemId =
   'hdmi' | 'proyektor' | 'terminal_listrik' | 'kamera' | 'tripod' | 'speaker';
 export type ItemLoanStatus =
@@ -723,6 +725,9 @@ export interface AdminItemFormErrors {
   code?: string;
   totalStock?: string;
   subtitle?: string;
+  description?: string;
+  location?: string;
+  maxPerLoanOrg?: string;
 }
 
 export function createNewLoanItem(
@@ -782,27 +787,67 @@ export function validateAdminItemForm(
   currentItemCode?: string,
 ): AdminItemFormErrors {
   const errors: AdminItemFormErrors = {};
+  const trimmedName = formData.name.trim();
+  const trimmedCode = formData.code.trim();
+  const trimmedSubtitle = formData.subtitle.trim();
+  const trimmedDescription = formData.description.trim();
+  const trimmedLocation = formData.location.trim();
 
-  if (!formData.name.trim()) {
+  if (!trimmedName) {
     errors.name = 'Nama barang wajib diisi.';
+  } else if (trimmedName.length < 3) {
+    errors.name = 'Nama barang minimal 3 karakter.';
+  } else if (trimmedName.length > 100) {
+    errors.name = 'Nama barang maksimal 100 karakter.';
   }
 
-  if (!formData.code.trim()) {
+  if (!trimmedCode) {
     errors.code = 'Kode inventaris wajib diisi.';
+  } else if (!isValidInventoryCode(trimmedCode)) {
+    errors.code =
+      'Kode inventaris harus 2–30 karakter (huruf, angka, -, _, atau /).';
   } else if (
-    existingCodes.includes(formData.code.trim()) &&
-    formData.code.trim() !== currentItemCode
+    existingCodes.some(
+      (code) => code.trim().toLowerCase() === trimmedCode.toLowerCase(),
+    ) &&
+    trimmedCode.toLowerCase() !== (currentItemCode ?? '').trim().toLowerCase()
   ) {
     errors.code = 'Kode inventaris sudah digunakan. Gunakan kode lain.';
   }
 
+  if (trimmedSubtitle.length > 120) {
+    errors.subtitle = 'Subjudul / spesifikasi maksimal 120 karakter.';
+  }
+
+  if (trimmedDescription.length > 500) {
+    errors.description = 'Deskripsi maksimal 500 karakter.';
+  }
+
+  if (!trimmedLocation) {
+    errors.location = 'Lokasi penyimpanan wajib diisi.';
+  } else if (trimmedLocation.length < 3) {
+    errors.location = 'Lokasi penyimpanan minimal 3 karakter.';
+  } else if (trimmedLocation.length > 120) {
+    errors.location = 'Lokasi penyimpanan maksimal 120 karakter.';
+  }
+
   const parsedStock = Number(formData.totalStock);
-  if (
-    !formData.totalStock.toString().trim() ||
-    !Number.isInteger(parsedStock) ||
-    parsedStock <= 0
-  ) {
+  const stockValid =
+    Boolean(formData.totalStock.toString().trim()) &&
+    Number.isInteger(parsedStock) &&
+    parsedStock > 0;
+  if (!stockValid) {
     errors.totalStock = 'Stok total harus angka bulat positif.';
+  } else if (parsedStock > 9999) {
+    errors.totalStock = 'Stok total maksimal 9999 unit.';
+  }
+
+  const orgLimit = formData.maxPerLoan.organisasi_mahasiswa;
+  if (!Number.isInteger(orgLimit) || orgLimit < 1) {
+    errors.maxPerLoanOrg = 'Batas pinjam Organisasi minimal 1 unit.';
+  } else if (stockValid && orgLimit > parsedStock) {
+    errors.maxPerLoanOrg =
+      'Batas pinjam Organisasi tidak boleh melebihi stok total.';
   }
 
   return errors;

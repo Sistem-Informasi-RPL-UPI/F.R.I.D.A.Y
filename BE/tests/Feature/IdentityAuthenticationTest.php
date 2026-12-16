@@ -740,20 +740,24 @@ it('rejects course token claim when student academic profile is incomplete or mi
         'semester' => 5,
     ]);
 
-    $this->actingAs($rplStudent)
+    $prodiMismatchResponse = $this->actingAs($rplStudent)
         ->postJson('/api/v1/pj/claim-token', ['token' => $pgpaudSem5Course->pjmk_token])
         ->assertUnprocessable()
-        ->assertJsonPath('code', 'course_prodi_mismatch');
+        ->assertJsonPath('code', 'course_prodi_mismatch')
+        ->assertJsonPath('message', 'Token ini bukan berasal dari Program Studi yang Anda pilih (RPL).');
+    expect($prodiMismatchResponse->json('message'))->not->toContain('PGPAUD');
 
     $this->actingAs($rplStudent)
         ->postJson('/api/v1/pj/claim-token', ['token' => $rplSem3Course->pjmk_token])
         ->assertUnprocessable()
-        ->assertJsonPath('code', 'course_semester_mismatch');
+        ->assertJsonPath('code', 'course_semester_mismatch')
+        ->assertJsonPath('message', 'Token ini bukan untuk Semester yang Anda pilih (Semester 5).');
 
-    $this->actingAs($rplStudent)
+    $bothMismatchResponse = $this->actingAs($rplStudent)
         ->postJson('/api/v1/pj/claim-token', ['token' => $pgpaudSem1Course->pjmk_token])
         ->assertUnprocessable()
         ->assertJsonPath('code', 'course_prodi_and_semester_mismatch');
+    expect($bothMismatchResponse->json('message'))->not->toContain('PGPAUD');
 
     $this->actingAs($rplStudent)
         ->postJson('/api/v1/pj/claim-token', ['token' => $rplSem5Course->pjmk_token])

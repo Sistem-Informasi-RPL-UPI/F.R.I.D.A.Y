@@ -87,14 +87,26 @@ function toFormData(item: LoanItem): AdminItemFormData {
 export interface AdminItemCatalogProps {
   items: LoanItem[];
   onSave: (items: LoanItem[]) => void;
+  onCreateItem?: (form: AdminItemFormData) => Promise<boolean>;
+  onUpdateItem?: (item: LoanItem, form: AdminItemFormData) => Promise<boolean>;
+  onDeleteItem?: (item: LoanItem) => Promise<boolean>;
+  isLoading?: boolean;
 }
 
-export function AdminItemCatalog({ items, onSave }: AdminItemCatalogProps) {
+export function AdminItemCatalog({
+  items,
+  onSave,
+  onCreateItem,
+  onUpdateItem,
+  onDeleteItem,
+  isLoading = false,
+}: AdminItemCatalogProps) {
   const [itemSearch, setItemSearch] = useState('');
   const [modalMode, setModalMode] = useState<AdminItemFormMode | null>(null);
   const [form, setForm] = useState<AdminItemFormData | null>(null);
   const [errors, setErrors] = useState<AdminItemFormErrors>({});
   const [itemToDelete, setItemToDelete] = useState<LoanItem | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const query = itemSearch.trim().toLowerCase();
   const filtered = query
@@ -112,7 +124,14 @@ export function AdminItemCatalog({ items, onSave }: AdminItemCatalogProps) {
     0,
   );
 
-  const ERROR_FIELDS = ['name', 'code', 'totalStock', 'subtitle'] as const;
+  const ERROR_FIELDS = [
+    'name',
+    'code',
+    'totalStock',
+    'subtitle',
+    'description',
+    'location',
+  ] as const;
   type AdminItemErrorField = (typeof ERROR_FIELDS)[number];
 
   function updateField<K extends keyof AdminItemFormData>(
@@ -123,9 +142,24 @@ export function AdminItemCatalog({ items, onSave }: AdminItemCatalogProps) {
     if ((ERROR_FIELDS as readonly string[]).includes(field)) {
       const errorField = field as AdminItemErrorField;
       setErrors((prev) => {
-        if (!prev[errorField]) return prev;
+        if (
+          !prev[errorField] &&
+          !(field === 'totalStock' && prev.maxPerLoanOrg)
+        ) {
+          return prev;
+        }
         const next = { ...prev };
         delete next[errorField];
+        if (field === 'totalStock') {
+          delete next.maxPerLoanOrg;
+        }
+        return next;
+      });
+    } else if (field === 'maxPerLoan') {
+      setErrors((prev) => {
+        if (!prev.maxPerLoanOrg) return prev;
+        const next = { ...prev };
+        delete next.maxPerLoanOrg;
         return next;
       });
     }
@@ -164,8 +198,8 @@ export function AdminItemCatalog({ items, onSave }: AdminItemCatalogProps) {
     setErrors({});
   }
 
-  function submitForm() {
-    if (!form || !modalMode) {
+  async function submitForm() {
+    if (!form || !modalMode || isSubmitting) {
       return;
     }
 
@@ -182,12 +216,38 @@ export function AdminItemCatalog({ items, onSave }: AdminItemCatalogProps) {
     }
 
     if (modalMode.type === 'create') {
+      if (onCreateItem) {
+        setIsSubmitting(true);
+        try {
+          const ok = await onCreateItem(form);
+          if (ok) {
+            closeModal();
+          }
+        } finally {
+          setIsSubmitting(false);
+        }
+        return;
+      }
+
       const newItem = createNewLoanItem(form, existingCodes);
       if (!newItem) {
         return;
       }
       onSave([...items, newItem]);
     } else {
+      if (onUpdateItem) {
+        setIsSubmitting(true);
+        try {
+          const ok = await onUpdateItem(modalMode.item, form);
+          if (ok) {
+            closeModal();
+          }
+        } finally {
+          setIsSubmitting(false);
+        }
+        return;
+      }
+
       const updated = updateExistingLoanItem(modalMode.item, form);
       onSave(items.map((item) => (item.id === updated.id ? updated : item)));
     }
@@ -204,8 +264,21 @@ export function AdminItemCatalog({ items, onSave }: AdminItemCatalogProps) {
     setItemToDelete(target);
   }
 
-  function confirmDeleteItem() {
-    if (!itemToDelete) {
+  async function confirmDeleteItem() {
+    if (!itemToDelete || isSubmitting) {
+      return;
+    }
+
+    if (onDeleteItem) {
+      setIsSubmitting(true);
+      try {
+        const ok = await onDeleteItem(itemToDelete);
+        if (ok) {
+          setItemToDelete(null);
+        }
+      } finally {
+        setIsSubmitting(false);
+      }
       return;
     }
 
@@ -272,7 +345,14 @@ export function AdminItemCatalog({ items, onSave }: AdminItemCatalogProps) {
           </div>
         </div>
 
-        {filtered.length === 0 ? (
+        {isLoading ? (
+          <Alert tone="info">
+            <AlertTitle>Memuat inventaris barang...</AlertTitle>
+            <AlertDescription>
+              Sedang mengambil daftar barang peminjaman terbaru dari server.
+            </AlertDescription>
+          </Alert>
+        ) : filtered.length === 0 ? (
           <Alert tone="info">
             <AlertTitle>Belum ada barang yang cocok</AlertTitle>
             <AlertDescription>
@@ -395,7 +475,7 @@ export function AdminItemCatalog({ items, onSave }: AdminItemCatalogProps) {
               </DialogTitle>
               <DialogDescription>
                 {modalMode.type === 'create'
-                  ? 'Tambah jenis barang baru agar tersedia untuk pengajuan peminjaman mahasiswa dan organisasi.'
+                  ? 'Tambah jenis barang baru agar tersedia untuk pengajuan peminjaman organisasi mahasiswa.'
                   : 'Perbarui informasi barang, termasuk stok total dan batas pinjam. Stok tersedia menyesuaikan selisih stok total.'}
               </DialogDescription>
               <button
@@ -436,6 +516,7 @@ export function AdminItemCatalog({ items, onSave }: AdminItemCatalogProps) {
                   id="admin-item-name"
                   placeholder="cth: Kabel VGA 3 meter"
                   value={form.name}
+                  hasError={Boolean(errors.name)}
                   onChange={(e) => updateField('name', e.target.value)}
                 />
               </FormField>
@@ -449,6 +530,7 @@ export function AdminItemCatalog({ items, onSave }: AdminItemCatalogProps) {
                   id="admin-item-code"
                   placeholder="cth: INV-VGA-02"
                   value={form.code}
+                  hasError={Boolean(errors.code)}
                   onChange={(e) => updateField('code', e.target.value)}
                 />
               </FormField>
@@ -462,23 +544,34 @@ export function AdminItemCatalog({ items, onSave }: AdminItemCatalogProps) {
                   id="admin-item-subtitle"
                   placeholder="cth: VGA full-HD · kabel 3 meter"
                   value={form.subtitle}
+                  hasError={Boolean(errors.subtitle)}
                   onChange={(e) => updateField('subtitle', e.target.value)}
                 />
               </FormField>
 
-              <FormField id="admin-item-description" label="Deskripsi">
+              <FormField
+                id="admin-item-description"
+                label="Deskripsi"
+                error={errors.description}
+              >
                 <Textarea
                   id="admin-item-description"
                   placeholder="Deskripsi singkat kegunaan barang..."
                   value={form.description}
+                  hasError={Boolean(errors.description)}
                   onChange={(e) => updateField('description', e.target.value)}
                 />
               </FormField>
 
-              <FormField id="admin-item-location" label="Lokasi Penyimpanan">
+              <FormField
+                id="admin-item-location"
+                label="Lokasi Penyimpanan *"
+                error={errors.location}
+              >
                 <Input
                   id="admin-item-location"
                   value={form.location}
+                  hasError={Boolean(errors.location)}
                   onChange={(e) => updateField('location', e.target.value)}
                 />
               </FormField>
@@ -493,39 +586,26 @@ export function AdminItemCatalog({ items, onSave }: AdminItemCatalogProps) {
                   inputMode="numeric"
                   placeholder="cth: 4"
                   value={String(form.totalStock)}
+                  hasError={Boolean(errors.totalStock)}
                   onChange={(e) => updateField('totalStock', e.target.value)}
                 />
               </FormField>
 
               <div className="admin-item-catalog-form__limits">
                 <span className="admin-item-catalog-form__limits-label">
-                  Batas Pinjam per Jenis Peminjam
+                  Batas Pinjam Organisasi
                 </span>
                 <div className="admin-item-catalog-form__limits-row">
                   <FormField
-                    id="admin-item-limit-pj"
-                    label="PJ Mahasiswa (maks. unit)"
-                  >
-                    <Input
-                      id="admin-item-limit-pj"
-                      inputMode="numeric"
-                      value={String(form.maxPerLoan.pj_mahasiswa)}
-                      onChange={(e) =>
-                        updateField('maxPerLoan', {
-                          ...form.maxPerLoan,
-                          pj_mahasiswa: Number(e.target.value) || 0,
-                        })
-                      }
-                    />
-                  </FormField>
-                  <FormField
                     id="admin-item-limit-org"
                     label="Organisasi (maks. unit)"
+                    error={errors.maxPerLoanOrg}
                   >
                     <Input
                       id="admin-item-limit-org"
                       inputMode="numeric"
                       value={String(form.maxPerLoan.organisasi_mahasiswa)}
+                      hasError={Boolean(errors.maxPerLoanOrg)}
                       onChange={(e) =>
                         updateField('maxPerLoan', {
                           ...form.maxPerLoan,
@@ -536,16 +616,27 @@ export function AdminItemCatalog({ items, onSave }: AdminItemCatalogProps) {
                   </FormField>
                 </div>
                 <span className="admin-item-catalog-form__limits-hint">
-                  Batas maksimal unit yang dapat dipinjam dalam satu pengajuan.
+                  Batas maksimal unit yang dapat dipinjam organisasi dalam satu
+                  pengajuan.
                 </span>
               </div>
             </div>
 
             <DialogFooter className="admin-item-catalog-modal__footer">
-              <Button variant="outline" size="sm" onClick={closeModal}>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={closeModal}
+                disabled={isSubmitting}
+              >
                 Batal
               </Button>
-              <Button variant="primary" size="sm" onClick={submitForm}>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => void submitForm()}
+                disabled={isSubmitting}
+              >
                 <Save size={15} strokeWidth={2.2} aria-hidden="true" />
                 {modalMode.type === 'create'
                   ? 'Simpan Barang Baru'
@@ -570,7 +661,7 @@ export function AdminItemCatalog({ items, onSave }: AdminItemCatalogProps) {
         tone="destructive"
         confirmLabel="Ya, Hapus Barang"
         cancelLabel="Batal"
-        onConfirm={confirmDeleteItem}
+        onConfirm={() => void confirmDeleteItem()}
       />
     </>
   );

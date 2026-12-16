@@ -31,6 +31,12 @@ import {
   Text,
   Textarea,
 } from '@/shared/ui';
+import {
+  isValidIndonesianPhone,
+  isValidNim,
+  NIM_ERROR_MESSAGE,
+  PHONE_ERROR_MESSAGE,
+} from '@/shared/lib/validation';
 import { ApiError } from '../../../shared/api/client';
 import {
   updateProfile,
@@ -122,6 +128,7 @@ function createBiodataSchema(
       .string()
       .trim()
       .min(1, 'Nama lengkap wajib diisi.')
+      .min(2, 'Nama lengkap minimal 2 karakter.')
       .max(255, 'Nama maksimal 255 karakter.'),
     nim_nip: requireNim
       ? z
@@ -129,6 +136,9 @@ function createBiodataSchema(
           .trim()
           .min(1, 'NIM wajib diisi untuk akun PJ Mata Kuliah.')
           .max(32, 'NIM maksimal 32 karakter.')
+          .refine((val) => !requireFullStudentBiodata || isValidNim(val), {
+            message: NIM_ERROR_MESSAGE,
+          })
       : z.string().trim().max(32, 'NIM/NIP maksimal 32 karakter.'),
     study_program_id: requireFullStudentBiodata
       ? z.string().refine((val) => val !== '' && val !== NONE_SELECT_VALUE, {
@@ -167,7 +177,16 @@ function createBiodataSchema(
             .min(1, 'Nomor telepon/WhatsApp wajib diisi.')
             .min(8, 'Nomor telepon/WhatsApp minimal 8 digit.')
             .max(24, 'Nomor telepon maksimal 24 karakter.')
-        : z.string().trim().max(24, 'Nomor telepon maksimal 24 karakter.'),
+            .refine(isValidIndonesianPhone, {
+              message: PHONE_ERROR_MESSAGE,
+            })
+        : z
+            .string()
+            .trim()
+            .max(24, 'Nomor telepon maksimal 24 karakter.')
+            .refine((val) => val === '' || isValidIndonesianPhone(val), {
+              message: PHONE_ERROR_MESSAGE,
+            }),
     address: requireFullStudentBiodata
       ? z
           .string()
@@ -202,7 +221,10 @@ function createBiodataSchema(
     contact_phone: z
       .string()
       .trim()
-      .max(24, 'Telepon kontak maksimal 24 karakter.'),
+      .max(24, 'Telepon kontak maksimal 24 karakter.')
+      .refine((val) => val === '' || isValidIndonesianPhone(val), {
+        message: PHONE_ERROR_MESSAGE,
+      }),
   });
 }
 

@@ -652,7 +652,9 @@ export function OrganisasiRoomSelectionPage() {
   function handleUpdateItemQty(itemId: number, qty: number) {
     const entry = itemAvailabilityMap.get(itemId);
     const maxAvail = entry ? entry.available_quantity : 999;
-    const clamped = Math.max(1, Math.min(qty || 1, Math.max(1, maxAvail)));
+    const maxLimit = entry?.max_per_loan ?? maxAvail;
+    const effectiveMax = Math.min(maxAvail, maxLimit);
+    const clamped = Math.max(1, Math.min(qty || 1, Math.max(1, effectiveMax)));
     setSelectedItems((prev) =>
       prev.map((item) =>
         item.item_id === itemId ? { ...item, quantity: clamped } : item,
@@ -716,6 +718,12 @@ export function OrganisasiRoomSelectionPage() {
       if (avail && sel.quantity > avail.available_quantity) {
         setSelectionError(
           `Jumlah "${avail.name}" (${sel.quantity}) melebihi stok tersedia (${avail.available_quantity} unit).`,
+        );
+        return;
+      }
+      if (avail?.max_per_loan != null && sel.quantity > avail.max_per_loan) {
+        setSelectionError(
+          `Jumlah "${avail.name}" (${sel.quantity}) melebihi batas maksimal peminjaman (${avail.max_per_loan} unit per pengajuan).`,
         );
         return;
       }
@@ -837,6 +845,9 @@ export function OrganisasiRoomSelectionPage() {
         }),
         queryClient.invalidateQueries({
           queryKey: ['organisasi', 'room-loans'],
+        }),
+        queryClient.invalidateQueries({
+          queryKey: ['organisasi', 'item-availability'],
         }),
         queryClient.invalidateQueries({
           queryKey: ORGANISASI_QUERY_KEYS.notifications,

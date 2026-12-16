@@ -156,10 +156,13 @@ class ScheduleChangeService
                     );
                 }
 
-                $hasActiveTempOnDate = ScheduleChange::query()
+                $weekStart = $targetDate->copy()->startOfWeek(Carbon::MONDAY)->toDateString();
+                $weekEnd = $targetDate->copy()->endOfWeek(Carbon::SUNDAY)->toDateString();
+
+                $sameWeekTempChanges = ScheduleChange::query()
                     ->where('schedule_entry_id', $entry->id)
                     ->where('change_type', ScheduleChange::TYPE_TEMPORARY)
-                    ->whereDate('target_date', $targetDateString)
+                    ->whereBetween('target_date', [$weekStart, $weekEnd])
                     ->where(function ($q): void {
                         $q->where('status', ScheduleChange::STATUS_APPROVED)
                             ->orWhere(function ($pendingQ): void {
@@ -170,14 +173,24 @@ class ScheduleChangeService
                                     });
                             });
                     })
-                    ->exists();
+                    ->lockForUpdate()
+                    ->get()
+                    ->filter(fn (ScheduleChange $item): bool => $this->isUpcomingTemporaryChange($item, now()));
 
-                if ($hasActiveTempOnDate) {
-                    throw new ScheduleChangeDomainException(
-                        'Anda sudah memiliki pengajuan pindah sementara untuk mata kuliah ini pada tanggal tersebut. Batalkan pengajuan sebelumnya terlebih dahulu di Riwayat Perubahan Jadwal jika ingin mengubah ruangan atau jam.',
-                        'active_temporary_date_exists',
-                        422,
-                    );
+                if ($sameWeekTempChanges->isNotEmpty()) {
+                    if (empty($payload['replace_existing_temporary'])) {
+                        throw new ScheduleChangeDomainException(
+                            'Anda sudah memiliki jadwal pindah sementara yang aktif/menunggu ACC untuk mata kuliah ini pada minggu yang sama. Konfirmasi penggantian jadwal atau batalkan pengajuan sebelumnya di Riwayat Perubahan Jadwal.',
+                            'active_temporary_date_exists',
+                            422,
+                        );
+                    }
+
+                    foreach ($sameWeekTempChanges as $oldTempChange) {
+                        $oldTempChange->update([
+                            'status' => ScheduleChange::STATUS_CANCELLED,
+                        ]);
+                    }
                 }
             }
 
@@ -247,11 +260,13 @@ class ScheduleChangeService
                 );
             }
 
-            $deadlineDays = SystemSetting::getApprovalDeadlineBusinessDays();
-            $expiresAt = $this->businessDayCalculator->addBusinessDays(now(), $deadlineDays);
-            if ($changeType === ScheduleChange::TYPE_TEMPORARY) {
-                $expiresAt = $this->capTemporaryExpiry($expiresAt, $targetDate, $startTime);
-            }
+            $expiresAt = $this->computeTargetStartExpiry(
+                changeType: $changeType,
+                targetDate: $targetDate,
+                targetDayOfWeek: $targetDayOfWeek,
+                startTime: $startTime,
+                now: now(),
+            );
 
             $createData = [
                 'schedule_entry_id' => $entry->id,
@@ -806,6 +821,46 @@ class ScheduleChangeService
         return [$startTime, $endTime, $mode, $resolvedSkipBreak];
     }
 
+    public function expireOverduePending(?int $userId = null): int
+    {
+        $query = ScheduleChange::query()
+            ->where('status', ScheduleChange::STATUS_PENDING)
+            ->whereNotNull('expires_at')
+            ->where('expires_at', '<=', now());
+
+        if ($userId !== null) {
+            $query->where('requested_by', $userId);
+        }
+
+        return $query->update([
+            'status' => ScheduleChange::STATUS_EXPIRED,
+        ]);
+    }
+
+    private function computeTargetStartExpiry(
+        string $changeType,
+        ?CarbonInterface $targetDate,
+        int $targetDayOfWeek,
+        string $startTime,
+        CarbonInterface $now,
+    ): Carbon {
+        if ($changeType === ScheduleChange::TYPE_TEMPORARY && $targetDate !== null) {
+            return Carbon::parse($targetDate->toDateString().' '.$startTime);
+        }
+
+        $candidate = Carbon::instance($now)
+            ->startOfDay()
+            ->setTimeFromTimeString($startTime);
+        $daysAhead = ($targetDayOfWeek - $candidate->dayOfWeekIso + 7) % 7;
+        $candidate->addDays($daysAhead);
+
+        if ($candidate->lte($now)) {
+            $candidate->addWeek();
+        }
+
+        return $candidate;
+    }
+
     private function capTemporaryExpiry(Carbon $expiresAt, ?CarbonInterface $targetDate, string $startTime): Carbon
     {
         if ($targetDate === null) {
@@ -890,6 +945,28 @@ class ScheduleChangeService
         }
 
         return $total;
+    }
+
+    private function isUpcomingTemporaryChange(ScheduleChange $change, CarbonInterface $now): bool
+    {
+        if ($change->target_date === null) {
+            return false;
+        }
+
+        $dateStr = $change->target_date->toDateString();
+        $todayStr = $now->toDateString();
+
+        if ($dateStr > $todayStr) {
+            return true;
+        }
+
+        if ($dateStr < $todayStr) {
+            return false;
+        }
+
+        $endTime = $this->availabilityService->normalizeTime((string) ($change->target_end_time ?? '23:59:59'));
+
+        return $endTime > $now->format('H:i:s');
     }
 
     private function notifyRequesterStatus(ScheduleChange $change): void

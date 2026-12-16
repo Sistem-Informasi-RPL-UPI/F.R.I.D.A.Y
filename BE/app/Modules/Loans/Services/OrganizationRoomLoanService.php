@@ -192,6 +192,12 @@ class OrganizationRoomLoanService
                 }
             }
 
+            if ($requestedItems !== []) {
+                $this->itemAvailabilityService->syncItemsAvailableStock(
+                    array_map(fn (array $entry): int => (int) $entry['item_id'], $requestedItems),
+                );
+            }
+
             return $loan->load($this->defaultRelations());
         });
 
@@ -347,6 +353,12 @@ class OrganizationRoomLoanService
                 }
 
                 $createdLoans->push($loan->load($this->defaultRelations()));
+            }
+
+            if ($requestedItems !== []) {
+                $this->itemAvailabilityService->syncItemsAvailableStock(
+                    array_map(fn (array $entry): int => (int) $entry['item_id'], $requestedItems),
+                );
             }
 
             return $createdLoans;
@@ -602,6 +614,10 @@ class OrganizationRoomLoanService
                 $wasCompleted = true;
             }
 
+            $this->itemAvailabilityService->syncItemsAvailableStock(
+                $refreshedItems->pluck('item_id')->map(fn ($id): int => (int) $id)->all(),
+            );
+
             return $locked->fresh($this->defaultRelations()) ?? $locked;
         });
 
@@ -649,6 +665,10 @@ class OrganizationRoomLoanService
             ]);
 
             $locked->itemLoans()->update(['status' => 'cancelled']);
+
+            $this->itemAvailabilityService->syncItemsAvailableStock(
+                $locked->itemLoans->pluck('item_id')->map(fn ($id): int => (int) $id)->all(),
+            );
 
             return $locked->fresh($this->defaultRelations()) ?? $locked;
         });

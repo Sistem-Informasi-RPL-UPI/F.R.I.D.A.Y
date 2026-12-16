@@ -3,12 +3,14 @@ import { toast } from 'sonner';
 import {
   ALL_DAYS,
   getDosenDayTimeWindow,
+  timeToMinutes,
   useJadwalStore,
   WORK_DAYS,
   type DailyTimeWindow,
   type DayName,
   type Dosen,
 } from '../../../shared/jadwal';
+import { isValidTimeHHMM } from '../../../shared/lib/validation';
 import {
   Badge,
   Button,
@@ -44,6 +46,10 @@ export function KetersediaanDosenPage() {
   const [daySchedules, setDaySchedules] = useState<
     Record<DayName, DailyTimeWindow>
   >(createDefaultDaySchedules);
+  const [daysError, setDaysError] = useState<string | null>(null);
+  const [dayTimeErrors, setDayTimeErrors] = useState<
+    Partial<Record<DayName, string>>
+  >({});
 
   const filteredList = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -74,12 +80,15 @@ export function KetersediaanDosenPage() {
       nextSchedules[day] = getDosenDayTimeWindow(d.ketersediaan, day);
     }
     setDaySchedules(nextSchedules);
+    setDaysError(null);
+    setDayTimeErrors({});
   }
 
   function toggleDay(day: DayName) {
     setSelectedDays((prev) =>
       prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day],
     );
+    setDaysError(null);
   }
 
   function applyPresetToAllActiveDays(start: string, end: string) {
@@ -91,6 +100,7 @@ export function KetersediaanDosenPage() {
       }
       return next;
     });
+    setDayTimeErrors({});
   }
 
   function updateDayTime(
@@ -105,6 +115,12 @@ export function KetersediaanDosenPage() {
         [field]: value,
       },
     }));
+    setDayTimeErrors((prev) => {
+      if (!prev[day]) return prev;
+      const next = { ...prev };
+      delete next[day];
+      return next;
+    });
   }
 
   function setDayPreset(day: DayName, start: string, end: string) {
@@ -112,11 +128,46 @@ export function KetersediaanDosenPage() {
       ...prev,
       [day]: { startTime: start, endTime: end },
     }));
+    setDayTimeErrors((prev) => {
+      if (!prev[day]) return prev;
+      const next = { ...prev };
+      delete next[day];
+      return next;
+    });
   }
 
   function handleSaveModal() {
     if (!activeDosen) return;
+    if (selectedDays.length === 0) {
+      setDaysError('Pilih minimal 1 hari mengajar.');
+      return;
+    }
+
     const orderedDays = ALL_DAYS.filter((day) => selectedDays.includes(day));
+    const nextTimeErrors: Partial<Record<DayName, string>> = {};
+
+    for (const day of orderedDays) {
+      const { startTime, endTime } = daySchedules[day];
+      if (!isValidTimeHHMM(startTime) || !isValidTimeHHMM(endTime)) {
+        nextTimeErrors[day] = 'Format jam tidak valid (gunakan HH:MM).';
+        continue;
+      }
+      const startMin = timeToMinutes(startTime);
+      const endMin = timeToMinutes(endTime);
+      if (startMin < 420 || endMin > 1080) {
+        nextTimeErrors[day] =
+          'Rentang jam mengajar harus berada di dalam jam operasional 07:00–18:00.';
+      } else if (endMin - startMin < 30) {
+        nextTimeErrors[day] =
+          'Jam selesai harus lebih besar minimal 30 menit dari jam mulai.';
+      }
+    }
+
+    if (Object.keys(nextTimeErrors).length > 0) {
+      setDayTimeErrors(nextTimeErrors);
+      return;
+    }
+
     const jamPerHari: Partial<Record<DayName, DailyTimeWindow>> = {};
     for (const day of orderedDays) {
       jamPerHari[day] = daySchedules[day];
@@ -421,21 +472,30 @@ export function KetersediaanDosenPage() {
                 <Button
                   size="sm"
                   variant="outline"
-                  onClick={() => setSelectedDays([...WORK_DAYS])}
+                  onClick={() => {
+                    setSelectedDays([...WORK_DAYS]);
+                    setDaysError(null);
+                  }}
                 >
                   Senin–Jumat
                 </Button>
                 <Button
                   size="sm"
                   variant="outline"
-                  onClick={() => setSelectedDays(['SENIN', 'RABU', 'JUMAT'])}
+                  onClick={() => {
+                    setSelectedDays(['SENIN', 'RABU', 'JUMAT']);
+                    setDaysError(null);
+                  }}
                 >
                   Senin, Rabu, Jumat
                 </Button>
                 <Button
                   size="sm"
                   variant="outline"
-                  onClick={() => setSelectedDays(['SELASA', 'KAMIS'])}
+                  onClick={() => {
+                    setSelectedDays(['SELASA', 'KAMIS']);
+                    setDaysError(null);
+                  }}
                 >
                   Selasa &amp; Kamis
                 </Button>
@@ -456,6 +516,15 @@ export function KetersediaanDosenPage() {
                   );
                 })}
               </div>
+              {daysError ? (
+                <span
+                  className="ds-field__error"
+                  role="alert"
+                  style={{ display: 'block', marginTop: '0.4rem' }}
+                >
+                  {daysError}
+                </span>
+              ) : null}
             </div>
 
             <div style={{ marginBottom: '1rem' }}>
@@ -528,83 +597,105 @@ export function KetersediaanDosenPage() {
                   {ALL_DAYS.filter((day) => selectedDays.includes(day)).map(
                     (day) => {
                       const dw = daySchedules[day];
+                      const timeError = dayTimeErrors[day];
                       return (
                         <div
                           key={day}
                           style={{
                             display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            flexWrap: 'wrap',
-                            gap: '0.5rem',
+                            flexDirection: 'column',
+                            gap: '0.35rem',
                             padding: '0.5rem 0.65rem',
                             borderRadius: 'var(--radius-sm)',
                             backgroundColor: 'var(--color-surface-muted)',
-                            border: '1px solid var(--color-border)',
+                            border: timeError
+                              ? '1px solid var(--color-danger)'
+                              : '1px solid var(--color-border)',
                           }}
                         >
-                          <strong
-                            style={{ minWidth: '72px', fontSize: '0.85rem' }}
-                          >
-                            {day}
-                          </strong>
                           <div
                             style={{
                               display: 'flex',
                               alignItems: 'center',
-                              gap: '0.4rem',
-                              flex: '1 1 220px',
+                              justifyContent: 'space-between',
+                              flexWrap: 'wrap',
+                              gap: '0.5rem',
                             }}
                           >
-                            <Input
-                              aria-label={`Jam mulai ${day}`}
-                              type="time"
-                              value={dw.startTime}
-                              onChange={(e) =>
-                                updateDayTime(day, 'startTime', e.target.value)
-                              }
-                            />
-                            <span style={{ color: 'var(--color-ink-muted)' }}>
-                              –
+                            <strong
+                              style={{ minWidth: '72px', fontSize: '0.85rem' }}
+                            >
+                              {day}
+                            </strong>
+                            <div
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '0.4rem',
+                                flex: '1 1 220px',
+                              }}
+                            >
+                              <Input
+                                aria-label={`Jam mulai ${day}`}
+                                type="time"
+                                value={dw.startTime}
+                                hasError={Boolean(timeError)}
+                                onChange={(e) =>
+                                  updateDayTime(
+                                    day,
+                                    'startTime',
+                                    e.target.value,
+                                  )
+                                }
+                              />
+                              <span style={{ color: 'var(--color-ink-muted)' }}>
+                                –
+                              </span>
+                              <Input
+                                aria-label={`Jam selesai ${day}`}
+                                type="time"
+                                value={dw.endTime}
+                                hasError={Boolean(timeError)}
+                                onChange={(e) =>
+                                  updateDayTime(day, 'endTime', e.target.value)
+                                }
+                              />
+                            </div>
+                            <div style={{ display: 'flex', gap: '0.25rem' }}>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() =>
+                                  setDayPreset(day, '07:00', '12:00')
+                                }
+                              >
+                                Pagi
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() =>
+                                  setDayPreset(day, '13:00', '18:00')
+                                }
+                              >
+                                Siang
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() =>
+                                  setDayPreset(day, '07:00', '18:00')
+                                }
+                              >
+                                Penuh
+                              </Button>
+                            </div>
+                          </div>
+                          {timeError ? (
+                            <span className="ds-field__error" role="alert">
+                              {timeError}
                             </span>
-                            <Input
-                              aria-label={`Jam selesai ${day}`}
-                              type="time"
-                              value={dw.endTime}
-                              onChange={(e) =>
-                                updateDayTime(day, 'endTime', e.target.value)
-                              }
-                            />
-                          </div>
-                          <div style={{ display: 'flex', gap: '0.25rem' }}>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() =>
-                                setDayPreset(day, '07:00', '12:00')
-                              }
-                            >
-                              Pagi
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() =>
-                                setDayPreset(day, '13:00', '18:00')
-                              }
-                            >
-                              Siang
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() =>
-                                setDayPreset(day, '07:00', '18:00')
-                              }
-                            >
-                              Penuh
-                            </Button>
-                          </div>
+                          ) : null}
                         </div>
                       );
                     },

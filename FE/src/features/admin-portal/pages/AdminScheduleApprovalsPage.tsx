@@ -12,8 +12,6 @@ import {
   Loader2,
   MapPin,
   MessageSquareText,
-  Save,
-  Settings2,
   ShieldAlert,
   StickyNote,
   UserCheck,
@@ -36,8 +34,6 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-  FormField,
-  Input,
   Select,
   SelectContent,
   SelectItem,
@@ -63,16 +59,12 @@ import {
 import {
   ADMIN_SCHEDULE_QUERY_KEYS,
   fetchAdminScheduleChanges,
-  fetchScheduleChangeSettings,
   reviewAdminScheduleChange,
-  updateScheduleChangeSettings,
   type AdminScheduleSortOrder,
 } from '../api/adminScheduleChangesApi';
 import {
   adminScheduleRejectionSchema,
-  deadlineSettingsSchema,
   type AdminScheduleRejectionFormValues,
-  type DeadlineSettingsFormValues,
 } from '../schemas/adminScheduleSchemas';
 import '../styles/adminScheduleApprovals.css';
 
@@ -579,11 +571,6 @@ export function AdminScheduleApprovalsPage() {
     enabled: isSarpras,
   });
 
-  const settingsQuery = useQuery({
-    queryKey: ADMIN_SCHEDULE_QUERY_KEYS.settings,
-    queryFn: fetchScheduleChangeSettings,
-  });
-
   const changeList = useMemo(
     () => changesQuery.data ?? [],
     [changesQuery.data],
@@ -627,9 +614,8 @@ export function AdminScheduleApprovalsPage() {
     () => ({
       pendingChanges: changeList.filter((i) => i.status === 'pending').length,
       approvedCount: changeList.filter((i) => i.status === 'approved').length,
-      deadlineDays: settingsQuery.data?.approval_deadline_business_days ?? 3,
     }),
-    [changeList, settingsQuery.data?.approval_deadline_business_days],
+    [changeList],
   );
 
   const reviewChangeMutation = useMutation({
@@ -670,38 +656,6 @@ export function AdminScheduleApprovalsPage() {
         err instanceof ApiError
           ? err.message
           : 'Gagal memproses persetujuan perubahan jadwal.';
-      toast.error(msg);
-    },
-  });
-
-  const settingsFormValues = useMemo<DeadlineSettingsFormValues>(
-    () => ({
-      approval_deadline_business_days:
-        settingsQuery.data?.approval_deadline_business_days ?? 3,
-    }),
-    [settingsQuery.data?.approval_deadline_business_days],
-  );
-
-  const settingsForm = useForm<DeadlineSettingsFormValues>({
-    resolver: zodResolver(deadlineSettingsSchema),
-    values: settingsFormValues,
-  });
-
-  const updateSettingsMutation = useMutation({
-    mutationFn: (days: number) => updateScheduleChangeSettings(days),
-    onSuccess: (updated) => {
-      toast.success(
-        `Batas waktu ACC diperbarui menjadi ${updated.approval_deadline_business_days} hari kerja.`,
-      );
-      void queryClient.invalidateQueries({
-        queryKey: ADMIN_SCHEDULE_QUERY_KEYS.settings,
-      });
-    },
-    onError: (err) => {
-      const msg =
-        err instanceof ApiError
-          ? err.message
-          : 'Gagal menyimpan pengaturan batas hari kerja.';
       toast.error(msg);
     },
   });
@@ -879,14 +833,6 @@ export function AdminScheduleApprovalsPage() {
           <span className="admin-sc-kpi-card__label">Disetujui</span>
           <span className="admin-sc-kpi-card__value">{kpi.approvedCount}</span>
         </div>
-        <div className="admin-sc-kpi-card">
-          <span className="admin-sc-kpi-card__label">
-            Batas Waktu ACC Aktif
-          </span>
-          <span className="admin-sc-kpi-card__value">
-            {kpi.deadlineDays} Hari Kerja
-          </span>
-        </div>
       </section>
 
       <Tabs defaultValue="schedule-changes">
@@ -904,10 +850,6 @@ export function AdminScheduleApprovalsPage() {
           <TabsTrigger value="room-mapping" className="admin-sc-tab-trigger">
             <Building2 size={16} aria-hidden="true" />
             <span>Denah &amp; Okupansi Ruangan</span>
-          </TabsTrigger>
-          <TabsTrigger value="settings" className="admin-sc-tab-trigger">
-            <Settings2 size={16} aria-hidden="true" />
-            <span>Pengaturan Tenggat ACC</span>
           </TabsTrigger>
         </TabsList>
 
@@ -1078,107 +1020,6 @@ export function AdminScheduleApprovalsPage() {
         {/* Tab 2: Pemetaan Visual & Okupansi Ruangan */}
         <TabsContent value="room-mapping" className="admin-sc-tab-panel">
           <RoomMappingBoard />
-        </TabsContent>
-
-        {/* Tab 3: Pengaturan Tenggat ACC */}
-        <TabsContent value="settings" className="admin-sc-tab-panel">
-          <Card>
-            <h4 style={{ margin: '0 0 var(--space-2)' }}>
-              Pengaturan Batas Waktu Persetujuan (Hari Kerja)
-            </h4>
-            <p
-              style={{
-                margin: '0 0 var(--space-4)',
-                color: 'var(--color-ink-secondary)',
-                fontSize: '0.9375rem',
-              }}
-            >
-              Menentukan batas waktu (Senin–Jumat) bagi admin untuk merespons
-              pengajuan perubahan jadwal kuliah. Pengingat otomatis dikirim pada
-              setengah tenggat waktu, lalu pengajuan kedaluwarsa jika melewati
-              batas.
-            </p>
-
-            <form
-              className="admin-sc-settings-form"
-              onSubmit={settingsForm.handleSubmit((values) => {
-                updateSettingsMutation.mutate(
-                  values.approval_deadline_business_days,
-                );
-              })}
-              noValidate
-            >
-              <FormField
-                id="approval_deadline_business_days"
-                label="Batas Hari Kerja Persetujuan (1–30 Hari Kerja)"
-                error={
-                  settingsForm.formState.errors.approval_deadline_business_days
-                    ?.message
-                }
-              >
-                <Input
-                  id="approval_deadline_business_days"
-                  type="number"
-                  min={1}
-                  max={30}
-                  required
-                  hasError={Boolean(
-                    settingsForm.formState.errors
-                      .approval_deadline_business_days,
-                  )}
-                  {...settingsForm.register('approval_deadline_business_days', {
-                    valueAsNumber: true,
-                  })}
-                />
-              </FormField>
-
-              <p
-                style={{
-                  margin: 0,
-                  fontSize: 'var(--text-body-sm-size)',
-                  color: 'var(--color-ink-muted)',
-                }}
-              >
-                Hari kerja dihitung Senin s.d. Jumat. Nilai awal sistem adalah 3
-                hari kerja.
-              </p>
-
-              {settingsQuery.data && (
-                <div
-                  style={{
-                    fontSize: 'var(--text-body-sm-size)',
-                    color: 'var(--color-ink-muted)',
-                  }}
-                >
-                  Pembaruan terakhir:{' '}
-                  {formatIsoDateTimeId(settingsQuery.data.updated_at)}
-                  {settingsQuery.data.updated_by
-                    ? ` oleh ${settingsQuery.data.updated_by.name}`
-                    : ''}
-                </div>
-              )}
-
-              <div>
-                <Button
-                  type="submit"
-                  variant="primary"
-                  size="md"
-                  disabled={updateSettingsMutation.isPending}
-                >
-                  {updateSettingsMutation.isPending ? (
-                    <Loader2
-                      size={16}
-                      className="admin-sc-spin"
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <Save size={16} aria-hidden="true" />
-                  )}
-                  <span>Simpan Pengaturan Batas Hari</span>
-                </Button>
-              </div>
-            </form>
-          </Card>
         </TabsContent>
       </Tabs>
 

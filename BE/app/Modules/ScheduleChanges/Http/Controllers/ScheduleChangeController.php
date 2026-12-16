@@ -21,6 +21,8 @@ class ScheduleChangeController extends Controller
 
     public function pjIndex(Request $request): AnonymousResourceCollection
     {
+        $this->service->expireOverduePending($request->user()->id);
+
         $validated = $request->validate([
             'status' => ['nullable', 'string', 'in:pending,approved,rejected,cancelled,expired'],
             'change_type' => ['nullable', 'string', 'in:temporary,permanent'],
@@ -108,6 +110,8 @@ class ScheduleChangeController extends Controller
 
     public function adminIndex(Request $request): AnonymousResourceCollection
     {
+        $this->service->expireOverduePending();
+
         $validated = $request->validate([
             'status' => ['nullable', 'string', 'in:pending,approved,rejected,cancelled,expired'],
             'change_type' => ['nullable', 'string', 'in:temporary,permanent'],

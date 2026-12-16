@@ -19,6 +19,11 @@ import {
   type StudyProgramSummary,
 } from '../../../shared/campus-map';
 import type { AuthUser } from '../../auth';
+import {
+  computeTargetStartExpiryIso,
+  getIsoWeekKey,
+  isUpcomingTemporaryChange,
+} from '../utils/scheduleSlotHelpers';
 
 export type {
   AcademicPeriodSummary,
@@ -188,6 +193,7 @@ export interface SubmitScheduleChangePayload {
   reason?: string | null;
   notes?: string | null;
   skip_break?: boolean;
+  replace_existing_temporary?: boolean;
 }
 
 export interface AppNotificationItem {
@@ -672,7 +678,15 @@ export async function submitScheduleChange(
       effective_from: null,
       effective_until: null,
       rejection_reason: null,
-      expires_at: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString(),
+      expires_at: computeTargetStartExpiryIso(
+        payload.change_type,
+        payload.target_date ?? null,
+        payload.change_type === 'permanent'
+          ? dayNum
+          : schedule.effective_slot.day_of_week,
+        payload.target_start_time ?? '07:00',
+        Date.now(),
+      ),
       midpoint_reminded_at: null,
       reviewed_at: null,
       created_at: new Date().toISOString(),
@@ -706,6 +720,27 @@ export async function submitScheduleChange(
       host_class: null,
       reviewer: null,
     };
+    if (
+      payload.change_type === 'temporary' &&
+      payload.replace_existing_temporary &&
+      payload.target_date
+    ) {
+      const targetWeekKey = getIsoWeekKey(payload.target_date);
+      const nowMs = Date.now();
+      demoScheduleChangesState = demoScheduleChangesState.map((item) => {
+        if (
+          item.schedule_entry_id === payload.schedule_entry_id &&
+          item.change_type === 'temporary' &&
+          item.target_date &&
+          getIsoWeekKey(item.target_date) === targetWeekKey &&
+          isUpcomingTemporaryChange(item, nowMs) &&
+          (item.status === 'approved' || item.status === 'pending')
+        ) {
+          return { ...item, status: 'cancelled' };
+        }
+        return item;
+      });
+    }
     demoScheduleChangesState = [created, ...demoScheduleChangesState];
     return created;
   }
@@ -797,6 +832,27 @@ export async function submitMergeRequest(
       host_class: { id: 2, name: '5B', student_count: 34 },
       reviewer: null,
     };
+    if (
+      payload.change_type === 'temporary' &&
+      payload.replace_existing_temporary &&
+      payload.target_date
+    ) {
+      const targetWeekKey = getIsoWeekKey(payload.target_date);
+      const nowMs = Date.now();
+      demoScheduleChangesState = demoScheduleChangesState.map((item) => {
+        if (
+          item.schedule_entry_id === payload.schedule_entry_id &&
+          item.change_type === 'temporary' &&
+          item.target_date &&
+          getIsoWeekKey(item.target_date) === targetWeekKey &&
+          isUpcomingTemporaryChange(item, nowMs) &&
+          (item.status === 'approved' || item.status === 'pending')
+        ) {
+          return { ...item, status: 'cancelled' };
+        }
+        return item;
+      });
+    }
     demoScheduleChangesState = [created, ...demoScheduleChangesState];
     return created;
   }

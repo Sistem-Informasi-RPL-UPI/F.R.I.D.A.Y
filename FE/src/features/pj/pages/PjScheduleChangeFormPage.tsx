@@ -79,7 +79,9 @@ import {
   DAY_OPTIONS,
   deriveTimeRangeFromSlots,
   formatIsoDateToDayOfWeek,
+  getIsoWeekKey,
   getNextWorkingIsoDate,
+  isUpcomingTemporaryChange,
 } from '../utils/scheduleSlotHelpers';
 
 export interface PjScheduleChangeFormRouteState {
@@ -360,6 +362,12 @@ export function PjScheduleChangeFormPage() {
           queryClient.invalidateQueries({
             queryKey: ['pj', 'room-availability'],
           }),
+          queryClient.invalidateQueries({
+            queryKey: ['mapping-board'],
+          }),
+          queryClient.invalidateQueries({
+            queryKey: ['shared', 'jadwal', 'scheduled-courses'],
+          }),
         ]);
         navigate('/pj/riwayat');
       }}
@@ -417,6 +425,9 @@ function PjScheduleChangeFormInner({
   const [serverError, setServerError] = useState<string | null>(null);
   const [pendingBreakSubmit, setPendingBreakSubmit] =
     useState<ScheduleChangeFormValues | null>(null);
+  const [pendingReplaceSubmit, setPendingReplaceSubmit] =
+    useState<ScheduleChangeFormValues | null>(null);
+  const [nowMs] = useState(() => Date.now());
 
   const {
     control,
@@ -455,34 +466,56 @@ function PjScheduleChangeFormInner({
     retry: false,
   });
 
-  const blockingExistingChange = useMemo(() => {
+  const { blockingPermanentChange, sameWeekTempChange } = useMemo(() => {
     const list = myScheduleChangesQuery.data ?? [];
-    const nowMs = Date.now();
-    return (
-      list.find((item) => {
-        if (item.schedule_entry_id !== scheduleItem.schedule_entry_id) {
-          return false;
-        }
-        const isUnexpiredPending =
-          item.status === 'pending' &&
-          (!item.expires_at || new Date(item.expires_at).getTime() > nowMs);
+    const targetWeekKey =
+      changeType === 'temporary' ? getIsoWeekKey(targetDate) : '';
 
-        if (changeType === 'temporary') {
-          return (
-            item.change_type === 'temporary' &&
-            item.target_date === targetDate &&
-            (item.status === 'approved' || isUnexpiredPending)
-          );
-        }
+    let permanentMatch = null;
+    let tempMatch = null;
 
-        return item.change_type === 'permanent' && isUnexpiredPending;
-      }) ?? null
-    );
+    for (const item of list) {
+      if (item.schedule_entry_id !== scheduleItem.schedule_entry_id) {
+        continue;
+      }
+      const isUnexpiredPending =
+        item.status === 'pending' &&
+        (!item.expires_at || new Date(item.expires_at).getTime() > nowMs);
+
+      if (
+        changeType === 'permanent' &&
+        item.change_type === 'permanent' &&
+        isUnexpiredPending &&
+        !permanentMatch
+      ) {
+        permanentMatch = item;
+      }
+
+      if (
+        changeType === 'temporary' &&
+        targetWeekKey &&
+        item.change_type === 'temporary' &&
+        item.target_date &&
+        getIsoWeekKey(item.target_date) === targetWeekKey &&
+        (item.status === 'approved' || isUnexpiredPending) &&
+        isUpcomingTemporaryChange(item, nowMs)
+      ) {
+        if (!tempMatch || item.status === 'approved') {
+          tempMatch = item;
+        }
+      }
+    }
+
+    return {
+      blockingPermanentChange: permanentMatch,
+      sameWeekTempChange: tempMatch,
+    };
   }, [
     myScheduleChangesQuery.data,
     scheduleItem.schedule_entry_id,
     changeType,
     targetDate,
+    nowMs,
   ]);
 
   const availabilityQuery = useQuery<RoomAvailabilityResponse>({
@@ -865,6 +898,7 @@ function PjScheduleChangeFormInner({
 
   function buildPayload(
     values: ScheduleChangeFormValues,
+    replaceExistingTemporary = false,
   ): SubmitScheduleChangePayload {
     const isTemp = values.change_type === 'temporary';
     return {
@@ -883,16 +917,22 @@ function PjScheduleChangeFormInner({
       reason: values.reason?.trim() ?? '',
       notes: values.notes?.trim() ? values.notes.trim() : null,
       skip_break: Boolean(values.skip_break),
+      ...(replaceExistingTemporary ? { replace_existing_temporary: true } : {}),
     };
   }
 
-  async function executeSubmit(values: ScheduleChangeFormValues) {
-    const payload = buildPayload(values);
+  async function executeSubmit(
+    values: ScheduleChangeFormValues,
+    replaceExistingTemporary = false,
+  ) {
+    const payload = buildPayload(values, replaceExistingTemporary);
 
     try {
       await submitScheduleChange(payload);
       toast.success(
-        'Pengajuan perubahan jadwal berhasil dikirim dan menunggu ACC admin.',
+        replaceExistingTemporary
+          ? 'Jadwal sementara sebelumnya dibatalkan dan pengajuan pindah sementara baru berhasil dikirim untuk menunggu ACC admin.'
+          : 'Pengajuan perubahan jadwal berhasil dikirim dan menunggu ACC admin.',
       );
       await onSuccess(
         room,
@@ -920,11 +960,9 @@ function PjScheduleChangeFormInner({
       toast.error(msg);
       return;
     }
-    if (blockingExistingChange) {
+    if (blockingPermanentChange) {
       const msg =
-        values.change_type === 'temporary'
-          ? 'Anda sudah memiliki pengajuan pindah sementara untuk tanggal tersebut. Batalkan pengajuan sebelumnya di Riwayat Perubahan Jadwal terlebih dahulu.'
-          : 'Masih ada pengajuan pindah permanen yang menunggu ACC admin untuk jadwal ini. Batalkan pengajuan sebelumnya terlebih dahulu.';
+        'Masih ada pengajuan pindah permanen yang menunggu ACC admin untuk jadwal ini. Batalkan pengajuan sebelumnya terlebih dahulu.';
       setServerError(msg);
       toast.error(msg);
       return;
@@ -971,7 +1009,12 @@ function PjScheduleChangeFormInner({
       }
     }
 
-    await executeSubmit(values);
+    if (values.change_type === 'temporary' && sameWeekTempChange) {
+      setPendingReplaceSubmit(values);
+      return;
+    }
+
+    await executeSubmit(values, false);
   }
 
   function onFormInvalid(formErrors: FieldErrors<ScheduleChangeFormValues>) {
@@ -1112,7 +1155,7 @@ function PjScheduleChangeFormInner({
         </Alert>
       )}
 
-      {blockingExistingChange && (
+      {(blockingPermanentChange || sameWeekTempChange) && (
         <Alert tone="warning" role="alert">
           <div
             style={{
@@ -1124,17 +1167,26 @@ function PjScheduleChangeFormInner({
             }}
           >
             <span>
-              {changeType === 'temporary' ? (
+              {sameWeekTempChange ? (
                 <>
                   Anda sudah memiliki pengajuan{' '}
                   <strong>pindah sementara</strong> (
-                  {blockingExistingChange.status === 'pending'
+                  {sameWeekTempChange.status === 'pending'
                     ? 'Menunggu ACC Admin'
-                    : 'Sudah Disetujui'}
-                  ) untuk mata kuliah ini pada tanggal{' '}
-                  <strong className="pj-mono">{targetDate}</strong>. Jika ingin
-                  mengubah ruangan atau jam, batalkan pengajuan sebelumnya
-                  terlebih dahulu di <strong>Riwayat Perubahan Jadwal</strong>.
+                    : 'Sudah Disetujui Admin'}
+                  ) dalam minggu yang sama pada tanggal{' '}
+                  <strong className="pj-mono">
+                    {sameWeekTempChange.target_date}
+                  </strong>{' '}
+                  (
+                  {sameWeekTempChange.target_room?.short_code ??
+                    sameWeekTempChange.target_room?.code ??
+                    'Ruangan'}{' '}
+                  • {sameWeekTempChange.target_start_time}–
+                  {sameWeekTempChange.target_end_time} WIB). Anda dapat
+                  membatalkannya lewat <strong>Riwayat Perubahan Jadwal</strong>{' '}
+                  atau langsung kirim pengajuan ini untuk menggantinya lewat
+                  konfirmasi.
                 </>
               ) : (
                 <>
@@ -1740,11 +1792,114 @@ function PjScheduleChangeFormInner({
                 const values = pendingBreakSubmit;
                 setPendingBreakSubmit(null);
                 if (values) {
-                  void executeSubmit(values);
+                  if (
+                    values.change_type === 'temporary' &&
+                    sameWeekTempChange
+                  ) {
+                    setPendingReplaceSubmit(values);
+                  } else {
+                    void executeSubmit(values, false);
+                  }
                 }
               }}
             >
               Ya, Tetap Ajukan
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={Boolean(pendingReplaceSubmit)}
+        onOpenChange={(open) => {
+          if (!open) setPendingReplaceSubmit(null);
+        }}
+      >
+        <AlertDialogContent className="pj-break-dialog">
+          <AlertDialogHeader className="pj-break-dialog__header">
+            <div className="pj-break-dialog__icon" aria-hidden="true">
+              <AlertTriangle size={22} />
+            </div>
+            <div className="pj-break-dialog__titles">
+              <AlertDialogTitle>
+                Konfirmasi Ubah Jadwal Sementara
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                {sameWeekTempChange?.status === 'approved'
+                  ? 'Mata kuliah ini sudah memiliki jadwal pindah sementara yang disetujui admin pada minggu yang sama.'
+                  : 'Mata kuliah ini sudah memiliki pengajuan pindah sementara yang menunggu ACC admin pada minggu yang sama.'}
+              </AlertDialogDescription>
+            </div>
+          </AlertDialogHeader>
+
+          <div className="pj-break-dialog__body">
+            {sameWeekTempChange ? (
+              <div className="pj-break-dialog__summary">
+                <div className="pj-break-dialog__row">
+                  <span className="pj-break-dialog__label">
+                    Jadwal Sementara Sebelumnya (
+                    {sameWeekTempChange.status === 'approved'
+                      ? 'Disetujui Admin'
+                      : 'Menunggu ACC'}
+                    )
+                  </span>
+                  <span className="pj-break-dialog__value">
+                    <span className="pj-mono">
+                      {sameWeekTempChange.target_date} •{' '}
+                      {sameWeekTempChange.target_start_time}–
+                      {sameWeekTempChange.target_end_time} WIB
+                    </span>{' '}
+                    • Ruang{' '}
+                    <strong className="pj-mono">
+                      {sameWeekTempChange.target_room?.short_code ??
+                        sameWeekTempChange.target_room?.code ??
+                        '-'}
+                    </strong>
+                  </span>
+                </div>
+                <div className="pj-break-dialog__row">
+                  <span className="pj-break-dialog__label">Pengajuan Baru</span>
+                  <span className="pj-break-dialog__value">
+                    <span className="pj-mono">
+                      {pendingReplaceSubmit?.target_date ?? targetDate} •{' '}
+                      {pendingReplaceSubmit?.target_start_time ??
+                        startTimeValue}
+                      –{pendingReplaceSubmit?.target_end_time ?? endTimeValue}{' '}
+                      WIB
+                    </span>{' '}
+                    • Ruang{' '}
+                    <strong className="pj-mono">
+                      {room.shortCode ?? room.code}
+                    </strong>
+                  </span>
+                </div>
+              </div>
+            ) : null}
+
+            <p className="pj-break-dialog__question">
+              {sameWeekTempChange?.status === 'approved'
+                ? 'Jika Anda melanjutkan, jadwal pindah sementara sebelumnya akan dihapus dari Denah dan Mind Mapping, lalu digantikan oleh pengajuan baru yang harus menunggu ACC admin kembali. Apakah Anda yakin ingin mengubahnya?'
+                : 'Jika Anda melanjutkan, pengajuan pindah sementara sebelumnya akan dibatalkan dan digantikan oleh pengajuan baru yang menunggu ACC admin. Apakah Anda yakin ingin mengubahnya?'}
+            </p>
+          </div>
+
+          <AlertDialogFooter className="pj-break-dialog__footer">
+            <AlertDialogCancel onClick={() => setPendingReplaceSubmit(null)}>
+              Batal
+            </AlertDialogCancel>
+            <Button
+              type="button"
+              variant="primary"
+              size="md"
+              onClick={() => {
+                const values = pendingReplaceSubmit;
+                setPendingReplaceSubmit(null);
+                if (values) {
+                  void executeSubmit(values, true);
+                }
+              }}
+            >
+              Ya, Ubah Jadwal Sementara
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>

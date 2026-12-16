@@ -121,8 +121,12 @@ describe('AdminScheduleApprovalsPage', () => {
     });
   });
 
-  it('switches to Denah & Okupansi Ruangan and Pengaturan Tenggat ACC tabs cleanly', async () => {
+  it('switches to Denah & Okupansi Ruangan tab cleanly and omits Pengaturan Tenggat ACC tab', async () => {
     renderPage();
+
+    expect(
+      screen.queryByRole('tab', { name: /Pengaturan Tenggat ACC/i }),
+    ).toBeNull();
 
     activateTab(/Denah & Okupansi Ruangan/i);
     await waitFor(() => {
@@ -130,11 +134,6 @@ describe('AdminScheduleApprovalsPage', () => {
         screen.getByRole('tabpanel', { name: /Denah & Okupansi Ruangan/i }),
       ).toBeTruthy();
     });
-
-    activateTab(/Pengaturan Tenggat ACC/i);
-    expect(
-      await screen.findByLabelText(/Batas Hari Kerja Persetujuan/i),
-    ).toBeTruthy();
   });
 
   it('displays Monitoring Jadwal Ormawa for sarpras role instead of PJ class schedules', async () => {

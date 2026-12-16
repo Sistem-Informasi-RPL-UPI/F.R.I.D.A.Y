@@ -12,15 +12,24 @@ use Illuminate\Http\Response;
 
 class ItemController extends Controller
 {
-    public function index(Request $request): JsonResponse
+    public function index(Request $request, ItemAvailabilityService $itemAvailabilityService): JsonResponse
     {
-        $query = Item::query()->orderBy('name');
+        $items = Item::query()->orderBy('name')->get();
+        $activeReserved = $itemAvailabilityService->getActiveReservedQuantitiesMap(
+            $items->pluck('id')->map(fn ($id): int => (int) $id)->all(),
+        );
+
+        $items->each(function (Item $item) use ($activeReserved): void {
+            $item->available_stock = max(0, (int) $item->total_stock - ($activeReserved[$item->id] ?? 0));
+        });
 
         if ($request->boolean('available_only')) {
-            $query->where('is_active', true)->where('available_stock', '>', 0);
+            $items = $items->filter(
+                fn (Item $item): bool => $item->is_active && (int) $item->available_stock > 0,
+            )->values();
         }
 
-        return response()->json(['data' => $query->get()]);
+        return response()->json(['data' => $items]);
     }
 
     public function availability(Request $request, ItemAvailabilityService $itemAvailabilityService): JsonResponse
@@ -50,9 +59,19 @@ class ItemController extends Controller
             'description' => ['nullable', 'string'],
             'total_stock' => ['required', 'integer', 'min:0'],
             'available_stock' => ['nullable', 'integer', 'min:0'],
+            'max_per_loan' => ['nullable', 'integer', 'min:1'],
             'condition' => ['string', 'in:baik,rusak_ringan,rusak_berat'],
             'is_active' => ['boolean'],
         ]);
+
+        if (isset($data['max_per_loan']) && (int) $data['max_per_loan'] > (int) $data['total_stock']) {
+            return response()->json([
+                'message' => 'Batas pinjam organisasi tidak boleh melebihi stok total.',
+                'errors' => [
+                    'max_per_loan' => ['Batas pinjam organisasi tidak boleh melebihi stok total.'],
+                ],
+            ], 422);
+        }
 
         $data['available_stock'] = $data['available_stock'] ?? $data['total_stock'];
         $item = Item::query()->create($data);
@@ -60,7 +79,7 @@ class ItemController extends Controller
         return response()->json(['data' => $item], 201);
     }
 
-    public function update(Request $request, Item $item): JsonResponse
+    public function update(Request $request, Item $item, ItemAvailabilityService $itemAvailabilityService): JsonResponse
     {
         $data = $request->validate([
             'code' => ['sometimes', 'string', 'max:32', 'unique:items,code,'.$item->id],
@@ -69,13 +88,32 @@ class ItemController extends Controller
             'description' => ['nullable', 'string'],
             'total_stock' => ['sometimes', 'integer', 'min:0'],
             'available_stock' => ['sometimes', 'integer', 'min:0'],
+            'max_per_loan' => ['nullable', 'integer', 'min:1'],
             'condition' => ['string', 'in:baik,rusak_ringan,rusak_berat'],
             'is_active' => ['boolean'],
         ]);
 
+        $effectiveTotalStock = array_key_exists('total_stock', $data)
+            ? (int) $data['total_stock']
+            : (int) $item->total_stock;
+
+        if (isset($data['max_per_loan']) && (int) $data['max_per_loan'] > $effectiveTotalStock) {
+            return response()->json([
+                'message' => 'Batas pinjam organisasi tidak boleh melebihi stok total.',
+                'errors' => [
+                    'max_per_loan' => ['Batas pinjam organisasi tidak boleh melebihi stok total.'],
+                ],
+            ], 422);
+        }
+
+        if (array_key_exists('total_stock', $data) && ! array_key_exists('available_stock', $data)) {
+            $activeReserved = $itemAvailabilityService->getActiveReservedQuantitiesMap([(int) $item->id]);
+            $data['available_stock'] = max(0, $effectiveTotalStock - ($activeReserved[(int) $item->id] ?? 0));
+        }
+
         $item->update($data);
 
-        return response()->json(['data' => $item]);
+        return response()->json(['data' => $item->fresh() ?? $item]);
     }
 
     public function destroy(Item $item): Response

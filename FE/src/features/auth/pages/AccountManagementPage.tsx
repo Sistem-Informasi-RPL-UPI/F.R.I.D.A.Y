@@ -10,6 +10,7 @@ import {
 import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/shared/components';
+import { isValidUniversityDomain } from '../../../shared/lib/validation';
 import {
   ApiError,
   apiRequest,
@@ -95,6 +96,7 @@ export function AccountManagementPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [actionError, setActionError] = useState<string | null>(null);
   const [domainError, setDomainError] = useState<string | null>(null);
+  const [domainFieldError, setDomainFieldError] = useState<string | null>(null);
   const [resendingUserId, setResendingUserId] = useState<number | null>(null);
   const [accountToDelete, setAccountToDelete] = useState<AuthUser | null>(null);
 
@@ -126,6 +128,7 @@ export function AccountManagementPage() {
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: domainKey });
       setDomainError(null);
+      setDomainFieldError(null);
       domainFormRef.current?.reset();
       toast.success('Domain universitas berhasil ditambahkan.');
     },
@@ -307,15 +310,37 @@ export function AccountManagementPage() {
   function submitDomain(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     setDomainError(null);
+    setDomainFieldError(null);
     const domain = new FormData(event.currentTarget).get('domain');
-    if (typeof domain === 'string') {
-      const normalized = domain.toLowerCase().trim();
-      if (!normalized) {
-        setDomainError('Nama domain universitas wajib diisi.');
-        return;
-      }
-      addDomainMutation.mutate(normalized);
+    if (typeof domain !== 'string') {
+      setDomainFieldError('Nama domain universitas wajib diisi.');
+      return;
     }
+    const normalized = domain.toLowerCase().trim();
+    if (!normalized) {
+      setDomainFieldError('Nama domain universitas wajib diisi.');
+      return;
+    }
+    if (/[@/\s]/.test(normalized) || /^https?:\/\//.test(normalized)) {
+      setDomainFieldError(
+        'Masukkan nama domain saja tanpa @, spasi, atau protokol (contoh: student.upi.edu).',
+      );
+      return;
+    }
+    if (!isValidUniversityDomain(normalized)) {
+      setDomainFieldError(
+        'Format domain tidak valid (contoh: upi.edu atau student.upi.edu).',
+      );
+      return;
+    }
+    const isDuplicate = (domains.data?.data ?? []).some(
+      (item) => item.domain.toLowerCase() === normalized,
+    );
+    if (isDuplicate) {
+      setDomainFieldError('Domain ini sudah terdaftar dalam whitelist.');
+      return;
+    }
+    addDomainMutation.mutate(normalized);
   }
 
   function resetFilters(): void {
@@ -668,17 +693,27 @@ export function AccountManagementPage() {
             ref={domainFormRef}
             onSubmit={submitDomain}
             className="acc-domain-form"
+            noValidate
           >
             <div className="acc-domain-form__field">
-              <FormField id="university-domain" label="Domain email">
+              <FormField
+                id="university-domain"
+                label="Domain email"
+                error={domainFieldError ?? undefined}
+              >
                 <Input
                   id="university-domain"
                   name="domain"
                   className="acc-input-mono"
                   placeholder="student.upi.edu"
-                  required
                   maxLength={253}
+                  hasError={Boolean(domainFieldError)}
                   disabled={isDomainMutating}
+                  onChange={() => {
+                    if (domainFieldError) {
+                      setDomainFieldError(null);
+                    }
+                  }}
                 />
               </FormField>
             </div>
