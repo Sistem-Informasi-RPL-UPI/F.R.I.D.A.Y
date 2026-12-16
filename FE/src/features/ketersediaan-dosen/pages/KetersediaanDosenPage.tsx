@@ -9,7 +9,17 @@ import {
   type DayName,
   type Dosen,
 } from '../../../shared/jadwal';
-import { Alert, Badge, Button, Card, Input } from '../../../shared/ui';
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  Input,
+} from '../../../shared/ui';
 
 type FilterMode = 'ALL' | 'CUSTOM' | 'FLEXIBLE' | 'LUAR';
 
@@ -380,12 +390,19 @@ export function KetersediaanDosenPage() {
       </div>
 
       {/* FR-K4: Modal Pengaturan Ketersediaan Dosen */}
-      {activeDosen && (
-        <div className="ds-modal-backdrop" role="dialog" aria-modal="true">
-          <div className="ds-modal">
-            <h5>
-              Atur Ketersediaan — {activeDosen.kode} ({activeDosen.nama})
-            </h5>
+      <Dialog
+        open={activeDosen !== null}
+        onOpenChange={(open) => {
+          if (!open) setActiveDosen(null);
+        }}
+      >
+        {activeDosen ? (
+          <DialogContent className="max-w-xl">
+            <DialogHeader>
+              <DialogTitle>
+                Atur Ketersediaan — {activeDosen.kode} ({activeDosen.nama})
+              </DialogTitle>
+            </DialogHeader>
 
             {modalError && (
               <div style={{ marginBottom: '1rem' }}>
@@ -658,9 +675,9 @@ export function KetersediaanDosenPage() {
                 </Button>
               </div>
             </div>
-          </div>
-        </div>
-      )}
+          </DialogContent>
+        ) : null}
+      </Dialog>
     </div>
   );
 }

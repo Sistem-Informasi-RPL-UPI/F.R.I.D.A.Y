@@ -25,14 +25,16 @@ import { toast } from 'sonner';
 import { ApiError } from '../../../shared/api/client';
 import {
   Alert,
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
   Badge,
   Button,
   Card,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
   Select,
   SelectContent,
   SelectItem,
@@ -118,7 +120,9 @@ export function PjHistoryPage() {
   const cancelMutation = useMutation({
     mutationFn: (id: number) => cancelScheduleChange(id),
     onSuccess: () => {
-      toast.success('Pengajuan perubahan jadwal berhasil dibatalkan dan slot dilepas.');
+      toast.success(
+        'Pengajuan perubahan jadwal berhasil dibatalkan dan slot dilepas.',
+      );
       setCancelTarget(null);
       void queryClient.invalidateQueries({
         queryKey: PJ_QUERY_KEYS.scheduleChanges,
@@ -143,8 +147,8 @@ export function PjHistoryPage() {
     <div className="pj-page">
       <div className="pj-toolbar-row">
         <p className="pj-page-subtitle">
-          Pantau status pengajuan perpindahan jadwal permanen &amp; sementara yang
-          diajukan untuk kelas Anda.
+          Pantau status pengajuan perpindahan jadwal permanen &amp; sementara
+          yang diajukan untuk kelas Anda.
         </p>
         <Link to="/pj/ruangan">
           <Button variant="primary" size="sm">
@@ -329,7 +333,10 @@ export function PjHistoryPage() {
                         <Users size={13} aria-hidden="true" />
                         <span>Kelas {item.student_class?.name ?? '-'}</span>
                       </span>
-                      <span className="pj-history-card__meta-sep" aria-hidden="true">
+                      <span
+                        className="pj-history-card__meta-sep"
+                        aria-hidden="true"
+                      >
                         •
                       </span>
                       <span className="pj-history-card__meta-chip">
@@ -499,41 +506,32 @@ export function PjHistoryPage() {
                 )}
 
                 {item.status === 'pending' && item.expires_at && (
-                  <div
-                    className="pj-history-card__notice pj-history-card__notice--warning"
-                    role="status"
-                  >
-                    <Clock size={15} aria-hidden="true" />
+                  <Alert tone="warning" className="mt-1">
+                    <Clock aria-hidden="true" />
                     <span>
                       Tenggat ACC hingga{' '}
                       <strong>{formatIsoDateTimeId(item.expires_at)}</strong>{' '}
                       (otomatis kedaluwarsa jika terlewat).
                     </span>
-                  </div>
+                  </Alert>
                 )}
 
                 {item.status === 'rejected' && item.rejection_reason && (
-                  <div
-                    className="pj-history-card__notice pj-history-card__notice--danger"
-                    role="status"
-                  >
-                    <ShieldAlert size={15} aria-hidden="true" />
+                  <Alert tone="danger" className="mt-1">
+                    <ShieldAlert aria-hidden="true" />
                     <span>Alasan penolakan: {item.rejection_reason}</span>
-                  </div>
+                  </Alert>
                 )}
 
                 {item.is_from_archived_run && (
-                  <div
-                    className="pj-history-card__notice pj-history-card__notice--info"
-                    role="status"
-                  >
-                    <Archive size={15} aria-hidden="true" />
+                  <Alert tone="info" className="mt-1">
+                    <Archive aria-hidden="true" />
                     <span>
                       Perubahan ini berasal dari versi jadwal yang sudah
                       diarsipkan karena ada pengesahan jadwal baru pada periode
                       yang sama.
                     </span>
-                  </div>
+                  </Alert>
                 )}
               </article>
             );
@@ -548,7 +546,7 @@ export function PjHistoryPage() {
       />
 
       {/* Dialog Konfirmasi Batalkan */}
-      <Dialog
+      <AlertDialog
         open={cancelTarget !== null}
         onOpenChange={(isOpen) => {
           if (!isOpen && !cancelMutation.isPending) {
@@ -556,18 +554,15 @@ export function PjHistoryPage() {
           }
         }}
       >
-        <DialogContent
-          className="max-w-lg"
-          showCloseButton={!cancelMutation.isPending}
-        >
-          <DialogHeader>
-            <DialogTitle>Konfirmasi Pembatalan Pengajuan</DialogTitle>
-            <DialogDescription>
+        <AlertDialogContent className="max-w-lg">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Konfirmasi Pembatalan Pengajuan</AlertDialogTitle>
+            <AlertDialogDescription>
               Pembatalan hanya dapat dilakukan selama pengajuan masih menunggu
-              persetujuan admin dan akan langsung melepas reservasi sementara slot
-              tujuan.
-            </DialogDescription>
-          </DialogHeader>
+              persetujuan admin dan akan langsung melepas reservasi sementara
+              slot tujuan.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
 
           {cancelTarget && (
             <Alert tone="warning">
@@ -591,33 +586,28 @@ export function PjHistoryPage() {
             </Alert>
           )}
 
-          <div className="pj-dialog-footer">
-            <Button
-              variant="outline"
-              size="md"
+          <AlertDialogFooter>
+            <AlertDialogCancel
               disabled={cancelMutation.isPending}
               onClick={() => setCancelTarget(null)}
             >
               Kembali
-            </Button>
+            </AlertDialogCancel>
             <Button
-              variant="danger"
-              size="md"
-              disabled={cancelMutation.isPending}
+              variant="destructive"
+              size="sm"
+              isLoading={cancelMutation.isPending}
               onClick={() => {
                 if (cancelTarget) {
                   cancelMutation.mutate(cancelTarget.id);
                 }
               }}
             >
-              {cancelMutation.isPending && (
-                <Loader2 size={15} className="pj-spin" aria-hidden="true" />
-              )}
-              <span>Ya, Batalkan Pengajuan</span>
+              Ya, Batalkan Pengajuan
             </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

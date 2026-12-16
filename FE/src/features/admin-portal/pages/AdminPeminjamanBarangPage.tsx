@@ -1,6 +1,15 @@
 import { Check, Eye, FileText, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { Badge, Card, Input, Pagination } from '../../../shared/ui';
+import { useState } from 'react';
+import { toast } from 'sonner';
+import {
+  Badge,
+  Card,
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  Input,
+  Pagination,
+} from '../../../shared/ui';
 import { AdminItemCatalog } from '../components/AdminItemCatalog';
 import {
   getBorrowerLabel,
@@ -73,23 +82,6 @@ export function AdminPeminjamanBarangPage() {
     ? (records.find((record) => record.id === selectedLoanId) ?? null)
     : null;
 
-  useEffect(() => {
-    if (!selectedRecord) {
-      return;
-    }
-
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
-        setSelectedLoanId(null);
-      }
-    }
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [selectedRecord]);
-
   function handleDecision(recordId: string, nextStatus: ItemLoanStatus): void {
     const targetRecord = records.find((record) => record.id === recordId);
     if (!targetRecord || targetRecord.status === nextStatus) {
@@ -122,6 +114,20 @@ export function AdminPeminjamanBarangPage() {
     setItems(nextItems);
     setRecords(nextRecords);
     saveLoanState(nextItems, nextRecords);
+
+    if (nextStatus === 'disetujui') {
+      toast.success('Pengajuan Disetujui', {
+        description: `Peminjaman ${targetRecord.itemName} (${targetRecord.referenceNo}) telah disetujui.`,
+      });
+    } else if (nextStatus === 'ditolak') {
+      toast.warning('Pengajuan Ditolak', {
+        description: `Peminjaman ${targetRecord.itemName} (${targetRecord.referenceNo}) telah ditolak dan stok dipulihkan.`,
+      });
+    } else if (nextStatus === 'dikembalikan') {
+      toast.success('Barang Dikembalikan', {
+        description: `Pengembalian ${targetRecord.itemName} (${targetRecord.referenceNo}) telah dicatat.`,
+      });
+    }
   }
 
   function handleItemsChange(nextItems: LoanItem[]): void {
@@ -386,17 +392,17 @@ export function AdminPeminjamanBarangPage() {
         );
       })}
 
-      {selectedRecord ? (
-        <div
-          className="ds-modal-backdrop"
-          onClick={() => setSelectedLoanId(null)}
-        >
-          <div
-            className="ds-modal admin-loan-detail-modal"
-            role="dialog"
-            aria-modal="true"
+      <Dialog
+        open={selectedRecord !== null}
+        onOpenChange={(open) => {
+          if (!open) setSelectedLoanId(null);
+        }}
+      >
+        {selectedRecord ? (
+          <DialogContent
+            showCloseButton={false}
             aria-labelledby="admin-loan-detail-title"
-            onClick={(event) => event.stopPropagation()}
+            className="admin-loan-detail-modal"
           >
             <div className="admin-loan-detail__header">
               <div>
@@ -404,12 +410,12 @@ export function AdminPeminjamanBarangPage() {
                   {selectedRecord.referenceNo} ·{' '}
                   {getBorrowerLabel(selectedRecord.borrowerType)}
                 </p>
-                <h4
+                <DialogTitle
                   id="admin-loan-detail-title"
                   className="admin-loan-detail__title"
                 >
                   Detail Pengajuan Peminjaman Barang
-                </h4>
+                </DialogTitle>
               </div>
               <button
                 type="button"
@@ -547,9 +553,9 @@ export function AdminPeminjamanBarangPage() {
                 <X size={16} strokeWidth={2} aria-hidden="true" />
               </button>
             </div>
-          </div>
-        </div>
-      ) : null}
+          </DialogContent>
+        ) : null}
+      </Dialog>
     </div>
   );
 }

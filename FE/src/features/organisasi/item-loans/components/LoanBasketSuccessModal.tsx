@@ -1,5 +1,12 @@
 import { Check } from 'lucide-react';
-import { Badge, PillButton } from '@/shared/ui';
+import {
+  Badge,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  PillButton,
+} from '@/shared/ui';
 import type { BasketSubmissionSuccess } from '../hooks/useLoanBasket';
 
 export interface LoanBasketSuccessModalProps {
@@ -14,23 +21,31 @@ export function LoanBasketSuccessModal({
   onClose,
 }: LoanBasketSuccessModalProps) {
   return (
-    <div className="ds-modal-backdrop" onClick={onClose}>
-      <div
-        className="ds-modal mhs-basket-success-modal"
-        role="dialog"
-        aria-modal="true"
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <DialogContent
+        showCloseButton={false}
         aria-labelledby="basket-success-title"
-        onClick={(event) => event.stopPropagation()}
+        className="mhs-basket-success-modal"
       >
         <div className="mhs-basket-success__icon" aria-hidden="true">
           <Check size={28} strokeWidth={2.5} aria-hidden="true" />
         </div>
 
-        <h2 id="basket-success-title" className="mhs-basket-success__title">
+        <DialogTitle
+          id="basket-success-title"
+          className="mhs-basket-success__title"
+        >
           Pengajuan Peminjaman Berhasil
-        </h2>
+        </DialogTitle>
 
-        <p className="mhs-basket-success__message">{success.message}</p>
+        <DialogDescription className="mhs-basket-success__message">
+          {success.message}
+        </DialogDescription>
 
         <div className="mhs-basket-success__details">
           <div className="mhs-basket-success__items">
@@ -51,7 +66,7 @@ export function LoanBasketSuccessModal({
             Selesai
           </PillButton>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

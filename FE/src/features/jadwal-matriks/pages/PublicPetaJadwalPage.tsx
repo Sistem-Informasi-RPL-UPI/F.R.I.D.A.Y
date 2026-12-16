@@ -40,6 +40,12 @@ import {
   Button,
   buttonVariants,
   Card,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
   Input,
 } from '../../../shared/ui';
 
@@ -1141,42 +1147,32 @@ export function PublicPetaJadwalPage() {
       </main>
 
       {/* Modal Detail Mata Kuliah (Read-Only) */}
-      {detailCourse ? (
-        <div
-          className="ds-modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          onClick={() => setDetailCourse(null)}
-        >
-          <div className="ds-modal" onClick={(e) => e.stopPropagation()}>
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                gap: 'var(--space-2)',
-                flexWrap: 'wrap',
-              }}
-            >
-              <Badge tone="primary">
-                {detailCourse.prodi} • Semester {detailCourse.semester} • Kelas{' '}
-                {detailCourse.kelas}
-              </Badge>
-              <Badge tone="success">{detailCourse.sksDisplay} SKS</Badge>
-            </div>
-
-            <h5
-              style={{
-                marginTop: 'var(--space-3)',
-                marginBottom: 'var(--space-1)',
-              }}
-            >
-              {detailCourse.kode} — {detailCourse.nama}
-            </h5>
+      <Dialog
+        open={detailCourse !== null}
+        onOpenChange={(open) => {
+          if (!open) setDetailCourse(null);
+        }}
+      >
+        {detailCourse ? (
+          <DialogContent className="max-w-lg">
+            <DialogHeader>
+              <div className="flex flex-wrap items-center gap-2 mb-1">
+                <Badge tone="primary">
+                  {detailCourse.prodi} • Semester {detailCourse.semester} •
+                  Kelas {detailCourse.kelas}
+                </Badge>
+                <Badge tone="success">{detailCourse.sksDisplay} SKS</Badge>
+              </div>
+              <DialogTitle>
+                {detailCourse.kode} — {detailCourse.nama}
+              </DialogTitle>
+              <DialogDescription>
+                Detail jadwal perkuliahan pada peta jadwal kampus.
+              </DialogDescription>
+            </DialogHeader>
 
             <div
               style={{
-                marginTop: 'var(--space-3)',
                 padding: 'var(--space-3)',
                 borderRadius: 'var(--radius-sm)',
                 backgroundColor: 'var(--color-surface-muted)',
@@ -1210,30 +1206,28 @@ export function PublicPetaJadwalPage() {
               ) : null}
             </div>
 
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'flex-end',
-                marginTop: 'var(--space-4)',
-              }}
-            >
-              <Button variant="primary" onClick={() => setDetailCourse(null)}>
+            <DialogFooter>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => setDetailCourse(null)}
+              >
                 Tutup
               </Button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+            </DialogFooter>
+          </DialogContent>
+        ) : null}
+      </Dialog>
 
       {/* Modal Detail Booking / Pindah Sementara / Acara Ormawa (Read-Only) */}
-      {detailOverlay ? (
-        <div
-          className="ds-modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          onClick={() => setDetailOverlay(null)}
-        >
-          <div className="ds-modal" onClick={(e) => e.stopPropagation()}>
+      <Dialog
+        open={detailOverlay !== null}
+        onOpenChange={(open) => {
+          if (!open) setDetailOverlay(null);
+        }}
+      >
+        {detailOverlay ? (
+          <DialogContent className="max-w-lg">
             {(() => {
               const kind = detailOverlay.bookingKind ?? 'temporary_approved';
               const isPending =
@@ -1246,54 +1240,47 @@ export function PublicPetaJadwalPage() {
 
               return (
                 <>
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      flexWrap: 'wrap',
-                      gap: 'var(--space-2)',
-                    }}
-                  >
-                    <Badge
-                      tone={
-                        isPending ? 'accent' : isOrg ? 'secondary' : 'primary'
-                      }
-                    >
-                      {detailOverlay.statusLabel ??
-                        (isPending
-                          ? 'Menunggu ACC'
-                          : isOrg
-                            ? 'Acara Ormawa'
-                            : 'Pindah Sementara')}
-                    </Badge>
-                    {detailOverlay.targetDate ? (
-                      <Badge tone="secondary">
-                        Tanggal: {detailOverlay.targetDate}
+                  <DialogHeader>
+                    <div className="flex flex-wrap items-center gap-2 mb-1">
+                      <Badge
+                        tone={
+                          isPending ? 'accent' : isOrg ? 'secondary' : 'primary'
+                        }
+                      >
+                        {detailOverlay.statusLabel ??
+                          (isPending
+                            ? 'Menunggu ACC'
+                            : isOrg
+                              ? 'Acara Ormawa'
+                              : 'Pindah Sementara')}
                       </Badge>
-                    ) : null}
-                  </div>
+                      {detailOverlay.targetDate ? (
+                        <Badge tone="secondary">
+                          Tanggal: {detailOverlay.targetDate}
+                        </Badge>
+                      ) : null}
+                    </div>
+                    <DialogTitle>
+                      {isOrg
+                        ? (detailOverlay.eventName ?? detailOverlay.courseName)
+                        : `${detailOverlay.courseCode} — ${detailOverlay.courseName}`}
+                    </DialogTitle>
+                    <DialogDescription>
+                      {isOrg
+                        ? `Kegiatan organisasi oleh ${detailOverlay.requesterName}`
+                        : 'Detail perubahan atau peminjaman sementara pada peta jadwal.'}
+                    </DialogDescription>
+                  </DialogHeader>
 
                   {isPending ? (
-                    <Alert tone="info" style={{ marginTop: 'var(--space-3)' }}>
+                    <Alert tone="info">
                       <strong>Sedang dibooking oleh {bookerLabel}</strong>
                     </Alert>
                   ) : null}
 
-                  <h5
-                    style={{
-                      marginTop: 'var(--space-3)',
-                      marginBottom: 'var(--space-1)',
-                    }}
-                  >
-                    {isOrg
-                      ? (detailOverlay.eventName ?? detailOverlay.courseName)
-                      : `${detailOverlay.courseCode} — ${detailOverlay.courseName}`}
-                  </h5>
-
                   <div
                     style={{
-                      marginTop: 'var(--space-3)',
+                      marginTop: isPending ? 'var(--space-3)' : undefined,
                       padding: 'var(--space-3)',
                       borderRadius: 'var(--radius-sm)',
                       backgroundColor: 'var(--color-surface-muted)',
@@ -1334,26 +1321,21 @@ export function PublicPetaJadwalPage() {
                     </div>
                   </div>
 
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'flex-end',
-                      marginTop: 'var(--space-4)',
-                    }}
-                  >
+                  <DialogFooter>
                     <Button
                       variant="primary"
+                      size="sm"
                       onClick={() => setDetailOverlay(null)}
                     >
                       Tutup
                     </Button>
-                  </div>
+                  </DialogFooter>
                 </>
               );
             })()}
-          </div>
-        </div>
-      ) : null}
+          </DialogContent>
+        ) : null}
+      </Dialog>
     </div>
   );
 }

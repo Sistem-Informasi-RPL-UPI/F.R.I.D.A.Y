@@ -323,10 +323,16 @@ describe('PeminjamanBarangPage', () => {
 
       // Saat pop-up konfirmasi terbuka, background tetap di Tahap 2 dan breadcrumb aktif di Tahap 3
       expect(
-        screen.getByRole('heading', { name: 'Detail Peminjaman' }),
+        screen.getByRole('heading', {
+          name: 'Detail Peminjaman',
+          hidden: true,
+        }),
       ).toBeTruthy();
       expect(
-        screen.queryByRole('heading', { name: 'Katalog Inventaris' }),
+        screen.queryByRole('heading', {
+          name: 'Katalog Inventaris',
+          hidden: true,
+        }),
       ).toBeNull();
       expect(
         within(tahapNav).getByText('Konfirmasi').getAttribute('aria-current'),
@@ -605,7 +611,10 @@ describe('PeminjamanBarangPage', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Kirim Permintaan' }));
 
       expect(
-        screen.getByRole('heading', { name: 'Detail Peminjaman' }),
+        screen.getByRole('heading', {
+          name: 'Detail Peminjaman',
+          hidden: true,
+        }),
       ).toBeTruthy();
       expect(
         within(tahapNav).getByText('Konfirmasi').getAttribute('aria-current'),

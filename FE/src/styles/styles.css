@@ -1430,30 +1430,6 @@ th[rowspan='3'].ds-matrix-corner {
   user-select: none;
 }
 
-/* Modal Dialog */
-.ds-modal-backdrop {
-  position: fixed;
-  inset: 0;
-  background-color: rgba(11, 34, 57, 0.48);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--space-4);
-  z-index: 9500;
-}
-
-.ds-modal {
-  background-color: var(--color-surface);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-lg);
-  border: 1px solid var(--color-border);
-  width: 100%;
-  max-width: 560px;
-  max-height: 90vh;
-  overflow-y: auto;
-  padding: var(--space-6);
-}
-
 .ds-table-wrap {
   overflow-x: auto;
   border: 1px solid var(--color-border);

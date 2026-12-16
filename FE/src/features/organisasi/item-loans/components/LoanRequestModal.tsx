@@ -1,6 +1,15 @@
 import type { FormEvent } from 'react';
 import { X } from 'lucide-react';
-import { Alert, Badge, FormField, Input, PillButton } from '@/shared/ui';
+import {
+  Alert,
+  Badge,
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  FormField,
+  Input,
+  PillButton,
+} from '@/shared/ui';
 import {
   getBorrowerLabel,
   getPurposeCategory,
@@ -48,13 +57,16 @@ export function LoanRequestModal({
   const isPjMahasiswa = formValues.borrowerType === 'pj_mahasiswa';
 
   return (
-    <div className="ds-modal-backdrop" onClick={onClose}>
-      <div
-        className="ds-modal mhs-loan-modal"
-        role="dialog"
-        aria-modal="true"
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <DialogContent
+        showCloseButton={false}
         aria-labelledby="loan-modal-title"
-        onClick={(event) => event.stopPropagation()}
+        className="mhs-loan-modal"
       >
         <div className="mhs-loan-modal__header">
           <div className="mhs-loan-modal__title-wrap">
@@ -62,9 +74,12 @@ export function LoanRequestModal({
               <LoanItemIcon itemId={selectedItem.id} size={20} />
             </div>
             <div className="mhs-loan-modal__header-meta">
-              <h4 id="loan-modal-title" className="mhs-loan-modal__title">
+              <DialogTitle
+                id="loan-modal-title"
+                className="mhs-loan-modal__title"
+              >
                 Formulir Peminjaman — {selectedItem.name}
-              </h4>
+              </DialogTitle>
               <Badge tone={isPjMahasiswa ? 'primary' : 'secondary'}>
                 {getBorrowerLabel(formValues.borrowerType)} •{' '}
                 {getPurposeLabel(activePurpose)}
@@ -247,7 +262,7 @@ export function LoanRequestModal({
             </PillButton>
           </div>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

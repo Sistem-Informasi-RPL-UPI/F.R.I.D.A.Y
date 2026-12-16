@@ -58,7 +58,27 @@ import {
   type RoomLoanOverlay,
   type TemporaryScheduleOverlay,
 } from '../../../shared/jadwal';
-import { Badge, Button, Card, FormField, Input } from '../../../shared/ui';
+import {
+  Alert,
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  Badge,
+  Button,
+  Card,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  FormField,
+  Input,
+} from '../../../shared/ui';
 
 function getLecturerInitials(name: string): string {
   const cleaned = name
@@ -2510,25 +2530,25 @@ export function JadwalMatriksPage() {
       )}
 
       {/* FR-S1..FR-S6: Dialog 2 Pilihan Penanganan Jam Istirahat */}
-      {pendingSplit && (
-        <div
-          className="ds-modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) {
-              setPendingSplit(null);
-            }
-          }}
-        >
-          <div className="ds-modal">
-            <Badge tone="accent">
-              Konfirmasi Jam Istirahat (Tabrak vs Pecah)
-            </Badge>
-            <h5 style={{ marginTop: '0.5rem' }}>
-              Pilih Penanganan Jam Istirahat
-            </h5>
-            <p>{pendingSplit.message}</p>
+      <AlertDialog
+        open={pendingSplit !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingSplit(null);
+        }}
+      >
+        {pendingSplit ? (
+          <AlertDialogContent className="max-w-xl">
+            <AlertDialogHeader>
+              <Badge tone="accent" className="w-fit">
+                Konfirmasi Jam Istirahat (Tabrak vs Pecah)
+              </Badge>
+              <AlertDialogTitle>
+                Pilih Penanganan Jam Istirahat
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                {pendingSplit.message}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
             <div
               style={{
                 display: 'flex',
@@ -2638,19 +2658,13 @@ export function JadwalMatriksPage() {
               </div>
             </div>
 
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'flex-end',
-                flexWrap: 'wrap',
-                gap: '0.75rem',
-              }}
-            >
-              <Button variant="outline" onClick={() => setPendingSplit(null)}>
+            <AlertDialogFooter>
+              <AlertDialogCancel onClick={() => setPendingSplit(null)}>
                 Batal
-              </Button>
+              </AlertDialogCancel>
               <Button
                 variant="secondary"
+                size="sm"
                 disabled={!pendingSplit.crashValid}
                 onClick={handleConfirmBreakCrash}
               >
@@ -2658,6 +2672,7 @@ export function JadwalMatriksPage() {
               </Button>
               <Button
                 variant="primary"
+                size="sm"
                 disabled={!pendingSplit.splitValid}
                 onClick={handleConfirmBreakSplit}
               >
@@ -2665,24 +2680,20 @@ export function JadwalMatriksPage() {
                   ? 'Ya, pecah'
                   : 'Lompat setelah istirahat'}
               </Button>
-            </div>
-          </div>
-        </div>
-      )}
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        ) : null}
+      </AlertDialog>
 
       {/* FR-X3: Modal Detail Kartu MK & Penempatan Slot */}
-      {detailCourse && (
-        <div
-          className="ds-modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) {
-              setDetailCourse(null);
-            }
-          }}
-        >
-          <div className="ds-modal mx-detail-modal">
+      <Dialog
+        open={detailCourse !== null}
+        onOpenChange={(open) => {
+          if (!open) setDetailCourse(null);
+        }}
+      >
+        {detailCourse ? (
+          <DialogContent showCloseButton={false} className="mx-detail-modal">
             <div className="mx-detail-modal__top">
               <Badge tone="primary">
                 {detailCourse.prodi} • Semester {detailCourse.semester} • Kelas{' '}
@@ -2713,9 +2724,9 @@ export function JadwalMatriksPage() {
             </div>
 
             <div className="mx-detail-modal__heading">
-              <h5 className="mx-detail-modal__title">
+              <DialogTitle className="mx-detail-modal__title">
                 {detailCourse.kode} — {detailCourse.nama}
-              </h5>
+              </DialogTitle>
               <p className="mx-detail-modal__meta">
                 Beban SKS: <strong>{detailCourse.sksDisplay} SKS</strong> •
                 Kebutuhan Ruang: <strong>{detailCourse.kebutuhanRuang}</strong>
@@ -3156,19 +3167,19 @@ export function JadwalMatriksPage() {
                 </Button>
               </div>
             </div>
-          </div>
-        </div>
-      )}
+          </DialogContent>
+        ) : null}
+      </Dialog>
 
       {/* Modal Detail Booking / Pindah Sementara / Acara Ormawa */}
-      {detailOverlay && (
-        <div
-          className="ds-modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          onClick={() => setDetailOverlay(null)}
-        >
-          <div className="ds-modal" onClick={(e) => e.stopPropagation()}>
+      <Dialog
+        open={detailOverlay !== null}
+        onOpenChange={(open) => {
+          if (!open) setDetailOverlay(null);
+        }}
+      >
+        {detailOverlay ? (
+          <DialogContent className="max-w-lg">
             {(() => {
               const kind = detailOverlay.bookingKind ?? 'temporary_approved';
               const isPending =
@@ -3181,85 +3192,57 @@ export function JadwalMatriksPage() {
 
               return (
                 <>
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      flexWrap: 'wrap',
-                      gap: '0.5rem',
-                    }}
-                  >
-                    <Badge
-                      tone={
-                        isPending ? 'accent' : isOrg ? 'secondary' : 'primary'
-                      }
-                    >
-                      {detailOverlay.statusLabel ??
-                        (isPending
-                          ? 'Menunggu ACC'
-                          : isOrg
-                            ? 'Acara Ormawa'
-                            : 'Pindah Sementara')}
-                    </Badge>
-                    {detailOverlay.targetDate ? (
-                      <Badge tone="secondary">
-                        Tanggal: {detailOverlay.targetDate}
+                  <DialogHeader>
+                    <div className="flex flex-wrap items-center gap-2 mb-1">
+                      <Badge
+                        tone={
+                          isPending ? 'accent' : isOrg ? 'secondary' : 'primary'
+                        }
+                      >
+                        {detailOverlay.statusLabel ??
+                          (isPending
+                            ? 'Menunggu ACC'
+                            : isOrg
+                              ? 'Acara Ormawa'
+                              : 'Pindah Sementara')}
                       </Badge>
-                    ) : null}
-                  </div>
+                      {detailOverlay.targetDate ? (
+                        <Badge tone="secondary">
+                          Tanggal: {detailOverlay.targetDate}
+                        </Badge>
+                      ) : null}
+                    </div>
+                    <DialogTitle>
+                      {isOrg
+                        ? (detailOverlay.eventName ?? detailOverlay.courseName)
+                        : `${detailOverlay.courseCode} — ${detailOverlay.courseName}`}
+                    </DialogTitle>
+                    <DialogDescription>
+                      {!isOrg ? (
+                        <>
+                          {detailOverlay.prodi} • Kelas{' '}
+                          <strong>
+                            {formatSemesterKelas(
+                              detailOverlay.semester,
+                              detailOverlay.kelas,
+                            )}
+                          </strong>{' '}
+                          • <strong>{detailOverlay.len} SKS</strong>
+                        </>
+                      ) : (
+                        <>
+                          Organisasi:{' '}
+                          <strong>{detailOverlay.requesterName}</strong>
+                        </>
+                      )}
+                    </DialogDescription>
+                  </DialogHeader>
 
                   {isPending ? (
-                    <div
-                      style={{
-                        marginTop: '0.75rem',
-                        padding: '0.6rem 0.75rem',
-                        borderRadius: 'var(--radius-sm)',
-                        backgroundColor: '#f5f3ff',
-                        border: '1px solid #c4b5fd',
-                        color: '#5b21b6',
-                        fontSize: 'var(--text-body-sm-size)',
-                        fontWeight: 700,
-                      }}
-                    >
+                    <Alert tone="info" className="font-semibold">
                       Sedang dibooking oleh {bookerLabel}
-                    </div>
+                    </Alert>
                   ) : null}
-
-                  <h5 style={{ marginTop: '0.75rem', marginBottom: '0.25rem' }}>
-                    {isOrg
-                      ? (detailOverlay.eventName ?? detailOverlay.courseName)
-                      : `${detailOverlay.courseCode} — ${detailOverlay.courseName}`}
-                  </h5>
-
-                  {!isOrg ? (
-                    <p
-                      style={{
-                        fontSize: 'var(--text-body-sm-size)',
-                        margin: 0,
-                        color: 'var(--color-ink-secondary)',
-                      }}
-                    >
-                      {detailOverlay.prodi} • Kelas{' '}
-                      <strong>
-                        {formatSemesterKelas(
-                          detailOverlay.semester,
-                          detailOverlay.kelas,
-                        )}
-                      </strong>{' '}
-                      • <strong>{detailOverlay.len} SKS</strong>
-                    </p>
-                  ) : (
-                    <p
-                      style={{
-                        fontSize: 'var(--text-body-sm-size)',
-                        margin: 0,
-                        color: 'var(--color-ink-secondary)',
-                      }}
-                    >
-                      Organisasi: <strong>{detailOverlay.requesterName}</strong>
-                    </p>
-                  )}
 
                   <div
                     style={{
@@ -3303,26 +3286,21 @@ export function JadwalMatriksPage() {
                     ) : null}
                   </div>
 
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'flex-end',
-                      marginTop: '1rem',
-                    }}
-                  >
+                  <DialogFooter>
                     <Button
                       variant="primary"
+                      size="sm"
                       onClick={() => setDetailOverlay(null)}
                     >
                       Tutup
                     </Button>
-                  </div>
+                  </DialogFooter>
                 </>
               );
             })()}
-          </div>
-        </div>
-      )}
+          </DialogContent>
+        ) : null}
+      </Dialog>
     </div>
   );
 }

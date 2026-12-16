@@ -27,6 +27,7 @@ import { ApiError, shouldUseBackendApi } from '../../../shared/api/client';
 import { RoomMappingBoard } from '../../../shared/campus-map';
 import { useOptionalJadwalStore } from '../../../shared/jadwal';
 import {
+  Alert,
   Badge,
   Button,
   Card,
@@ -412,26 +413,20 @@ function AdminScheduleChangeCard({
       )}
 
       {canAdminReview && item.expires_at && (
-        <div
-          className="admin-sc-card__notice admin-sc-card__notice--info"
-          role="status"
-        >
-          <Clock size={15} aria-hidden="true" />
+        <Alert tone="info">
+          <Clock aria-hidden="true" />
           <span>
             Batas waktu ACC hingga{' '}
             <strong>{formatIsoDateTimeId(item.expires_at)}</strong>.
           </span>
-        </div>
+        </Alert>
       )}
 
       {item.status === 'rejected' && item.rejection_reason && (
-        <div
-          className="admin-sc-card__notice admin-sc-card__notice--danger"
-          role="status"
-        >
-          <ShieldAlert size={15} aria-hidden="true" />
+        <Alert tone="danger">
+          <ShieldAlert aria-hidden="true" />
           <span>Alasan penolakan: {item.rejection_reason}</span>
-        </div>
+        </Alert>
       )}
     </article>
   );

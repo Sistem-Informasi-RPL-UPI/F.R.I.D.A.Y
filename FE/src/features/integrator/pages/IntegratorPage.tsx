@@ -25,11 +25,17 @@ import {
   type KebutuhanRuang,
   type MataKuliah,
 } from '../../../shared/jadwal';
+import { ConfirmDialog } from '../../../shared/components';
 import {
   Alert,
   Badge,
   Button,
   Card,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
   FormField,
   Input,
 } from '../../../shared/ui';
@@ -59,6 +65,7 @@ export function IntegratorPage() {
   const [showLabOptions, setShowLabOptions] = useState(false);
   const [showBalancingDetail, setShowBalancingDetail] = useState(false);
   const [auditDismissed, setAuditDismissed] = useState(false);
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
 
   // Manual course modal state (FR-M12)
   const [manualModalOpen, setManualModalOpen] = useState(false);
@@ -745,7 +752,7 @@ export function IntegratorPage() {
               <button
                 type="button"
                 className="int-danger-pill-btn"
-                onClick={clearAllCourses}
+                onClick={() => setConfirmClearOpen(true)}
               >
                 <Trash2 size={14} strokeWidth={2} aria-hidden="true" />
                 <span>Kosongkan Antrean</span>
@@ -822,202 +829,227 @@ export function IntegratorPage() {
         </div>
       </section>
 
+      <ConfirmDialog
+        open={confirmClearOpen}
+        onOpenChange={setConfirmClearOpen}
+        title="Kosongkan Seluruh Antrean?"
+        description={`Seluruh ${readyCourses.length} mata kuliah di antrean beserta penempatan jadwal terkait akan dihapus. Data master dosen tetap aman.`}
+        tone="destructive"
+        confirmLabel="Ya, Kosongkan Antrean"
+        cancelLabel="Batal"
+        onConfirm={() => {
+          const count = readyCourses.length;
+          clearAllCourses();
+          setConfirmClearOpen(false);
+          toast.success('Antrean Mata Kuliah Dikosongkan', {
+            description: `Seluruh ${count} mata kuliah telah dihapus dari antrean.`,
+          });
+        }}
+      />
+
       {/* FR-M12: Modal Tambah MK Manual */}
-      {manualModalOpen && (
-        <div className="ds-modal-backdrop" role="dialog" aria-modal="true">
-          <div className="ds-modal">
-            <h5>Tambah Mata Kuliah Manual</h5>
-            {manualError && (
-              <div style={{ marginBottom: '0.75rem' }}>
-                <Alert tone="danger">{manualError}</Alert>
+      <Dialog open={manualModalOpen} onOpenChange={setManualModalOpen}>
+        <DialogContent className="max-w-xl">
+          <DialogHeader>
+            <DialogTitle>Tambah Mata Kuliah Manual</DialogTitle>
+          </DialogHeader>
+          {manualError && (
+            <div style={{ marginBottom: '0.75rem' }}>
+              <Alert tone="danger">{manualError}</Alert>
+            </div>
+          )}
+          <form
+            onSubmit={handleSubmitManualCourse}
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.85rem',
+            }}
+          >
+            <div className="ds-grid">
+              <div className="ds-col-6">
+                <FormField id="m-prodi" label="Program Studi">
+                  <select
+                    id="m-prodi"
+                    className="ds-select"
+                    value={mProdi}
+                    onChange={(e) => setMProdi(e.target.value)}
+                  >
+                    {PRODI_OPTIONS.map((p) => (
+                      <option key={p} value={p}>
+                        {p}
+                      </option>
+                    ))}
+                  </select>
+                </FormField>
               </div>
-            )}
-            <form
-              onSubmit={handleSubmitManualCourse}
+              <div className="ds-col-6">
+                <FormField id="m-kode" label="Kode Mata Kuliah">
+                  <Input
+                    id="m-kode"
+                    placeholder="Contoh: RL405"
+                    value={mKode}
+                    onChange={(e) => setMKode(e.target.value.toUpperCase())}
+                    required
+                  />
+                </FormField>
+              </div>
+            </div>
+
+            <FormField id="m-nama" label="Nama Mata Kuliah">
+              <Input
+                id="m-nama"
+                placeholder="Contoh: Pengujian Perangkat Lunak"
+                value={mNama}
+                onChange={(e) => setMNama(e.target.value)}
+                required
+              />
+            </FormField>
+
+            <div className="ds-grid">
+              <div className="ds-col-4">
+                <FormField id="m-sks" label="SKS (2–5)">
+                  <select
+                    id="m-sks"
+                    className="ds-select"
+                    value={mSks}
+                    onChange={(e) => setMSks(Number(e.target.value))}
+                  >
+                    {[2, 3, 4, 5].map((s) => (
+                      <option key={s} value={s}>
+                        {s} SKS
+                      </option>
+                    ))}
+                  </select>
+                </FormField>
+              </div>
+              <div className="ds-col-4">
+                <FormField id="m-sem" label="Semester">
+                  <Input
+                    id="m-sem"
+                    value={mSemester}
+                    onChange={(e) => setMSemester(e.target.value)}
+                    required
+                  />
+                </FormField>
+              </div>
+              <div className="ds-col-4">
+                <FormField id="m-kelas" label="Kelas (Bisa Gabungan: 3A & B)">
+                  <Input
+                    id="m-kelas"
+                    placeholder="Contoh: 3A & B"
+                    value={mKelas}
+                    onChange={(e) => setMKelas(e.target.value)}
+                    required
+                  />
+                </FormField>
+              </div>
+            </div>
+
+            <FormField id="m-search-dosen" label="Filter Cepat Pilihan Dosen">
+              <Input
+                id="m-search-dosen"
+                placeholder="Ketik kode atau nama dosen..."
+                value={mDosenSearch}
+                onChange={(e) => setMDosenSearch(e.target.value)}
+              />
+            </FormField>
+
+            <div className="ds-grid">
+              <div className="ds-col-6">
+                <FormField id="m-dosen1" label="Dosen 1 (Wajib)">
+                  <select
+                    id="m-dosen1"
+                    className="ds-select"
+                    value={mDosen1}
+                    onChange={(e) => setMDosen1(e.target.value)}
+                    required
+                  >
+                    <option value="">-- Pilih Dosen 1 --</option>
+                    {searchableDosenOptions.map((d) => (
+                      <option key={d.kode} value={d.kode}>
+                        {d.kode} {d.nama} ({d.status})
+                      </option>
+                    ))}
+                  </select>
+                </FormField>
+              </div>
+              <div className="ds-col-6">
+                <FormField id="m-dosen2" label="Dosen 2 (Opsional)">
+                  <select
+                    id="m-dosen2"
+                    className="ds-select"
+                    value={mDosen2}
+                    onChange={(e) => setMDosen2(e.target.value)}
+                  >
+                    <option value="">-- Tanpa Dosen 2 --</option>
+                    {searchableDosenOptions.map((d) => (
+                      <option key={d.kode} value={d.kode}>
+                        {d.kode} {d.nama} ({d.status})
+                      </option>
+                    ))}
+                  </select>
+                </FormField>
+              </div>
+            </div>
+
+            <FormField id="m-ruang" label="Kebutuhan Ruang Kelas">
+              <select
+                id="m-ruang"
+                className="ds-select"
+                value={mRuang}
+                onChange={(e) => setMRuang(e.target.value as KebutuhanRuang)}
+              >
+                {KEBUTUHAN_RUANG_OPTIONS.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {opt}
+                  </option>
+                ))}
+              </select>
+            </FormField>
+
+            <div
               style={{
                 display: 'flex',
-                flexDirection: 'column',
-                gap: '0.85rem',
+                justifyContent: 'flex-end',
+                gap: '0.5rem',
+                marginTop: '0.5rem',
               }}
             >
-              <div className="ds-grid">
-                <div className="ds-col-6">
-                  <FormField id="m-prodi" label="Program Studi">
-                    <select
-                      id="m-prodi"
-                      className="ds-select"
-                      value={mProdi}
-                      onChange={(e) => setMProdi(e.target.value)}
-                    >
-                      {PRODI_OPTIONS.map((p) => (
-                        <option key={p} value={p}>
-                          {p}
-                        </option>
-                      ))}
-                    </select>
-                  </FormField>
-                </div>
-                <div className="ds-col-6">
-                  <FormField id="m-kode" label="Kode Mata Kuliah">
-                    <Input
-                      id="m-kode"
-                      placeholder="Contoh: RL405"
-                      value={mKode}
-                      onChange={(e) => setMKode(e.target.value.toUpperCase())}
-                      required
-                    />
-                  </FormField>
-                </div>
-              </div>
-
-              <FormField id="m-nama" label="Nama Mata Kuliah">
-                <Input
-                  id="m-nama"
-                  placeholder="Contoh: Pengujian Perangkat Lunak"
-                  value={mNama}
-                  onChange={(e) => setMNama(e.target.value)}
-                  required
-                />
-              </FormField>
-
-              <div className="ds-grid">
-                <div className="ds-col-4">
-                  <FormField id="m-sks" label="SKS (2–5)">
-                    <select
-                      id="m-sks"
-                      className="ds-select"
-                      value={mSks}
-                      onChange={(e) => setMSks(Number(e.target.value))}
-                    >
-                      {[2, 3, 4, 5].map((s) => (
-                        <option key={s} value={s}>
-                          {s} SKS
-                        </option>
-                      ))}
-                    </select>
-                  </FormField>
-                </div>
-                <div className="ds-col-4">
-                  <FormField id="m-sem" label="Semester">
-                    <Input
-                      id="m-sem"
-                      value={mSemester}
-                      onChange={(e) => setMSemester(e.target.value)}
-                      required
-                    />
-                  </FormField>
-                </div>
-                <div className="ds-col-4">
-                  <FormField id="m-kelas" label="Kelas (Bisa Gabungan: 3A & B)">
-                    <Input
-                      id="m-kelas"
-                      placeholder="Contoh: 3A & B"
-                      value={mKelas}
-                      onChange={(e) => setMKelas(e.target.value)}
-                      required
-                    />
-                  </FormField>
-                </div>
-              </div>
-
-              <FormField id="m-search-dosen" label="Filter Cepat Pilihan Dosen">
-                <Input
-                  id="m-search-dosen"
-                  placeholder="Ketik kode atau nama dosen..."
-                  value={mDosenSearch}
-                  onChange={(e) => setMDosenSearch(e.target.value)}
-                />
-              </FormField>
-
-              <div className="ds-grid">
-                <div className="ds-col-6">
-                  <FormField id="m-dosen1" label="Dosen 1 (Wajib)">
-                    <select
-                      id="m-dosen1"
-                      className="ds-select"
-                      value={mDosen1}
-                      onChange={(e) => setMDosen1(e.target.value)}
-                      required
-                    >
-                      <option value="">-- Pilih Dosen 1 --</option>
-                      {searchableDosenOptions.map((d) => (
-                        <option key={d.kode} value={d.kode}>
-                          {d.kode} {d.nama} ({d.status})
-                        </option>
-                      ))}
-                    </select>
-                  </FormField>
-                </div>
-                <div className="ds-col-6">
-                  <FormField id="m-dosen2" label="Dosen 2 (Opsional)">
-                    <select
-                      id="m-dosen2"
-                      className="ds-select"
-                      value={mDosen2}
-                      onChange={(e) => setMDosen2(e.target.value)}
-                    >
-                      <option value="">-- Tanpa Dosen 2 --</option>
-                      {searchableDosenOptions.map((d) => (
-                        <option key={d.kode} value={d.kode}>
-                          {d.kode} {d.nama} ({d.status})
-                        </option>
-                      ))}
-                    </select>
-                  </FormField>
-                </div>
-              </div>
-
-              <FormField id="m-ruang" label="Kebutuhan Ruang Kelas">
-                <select
-                  id="m-ruang"
-                  className="ds-select"
-                  value={mRuang}
-                  onChange={(e) => setMRuang(e.target.value as KebutuhanRuang)}
-                >
-                  {KEBUTUHAN_RUANG_OPTIONS.map((opt) => (
-                    <option key={opt} value={opt}>
-                      {opt}
-                    </option>
-                  ))}
-                </select>
-              </FormField>
-
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'flex-end',
-                  gap: '0.5rem',
-                  marginTop: '0.5rem',
-                }}
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setManualModalOpen(false)}
               >
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setManualModalOpen(false)}
-                >
-                  Batal
-                </Button>
-                <Button type="submit" variant="primary">
-                  Tambah ke Antrean
-                </Button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+                Batal
+              </Button>
+              <Button type="submit" variant="primary">
+                Tambah ke Antrean
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       {/* FR-M9: Modal Pemetaan / Pendaftaran Dosen untuk Baris Merah */}
-      {mappingCourse && (
-        <div className="ds-modal-backdrop" role="dialog" aria-modal="true">
-          <div className="ds-modal">
-            <h5>
-              Petakan Dosen — {mappingCourse.kode} ({mappingCourse.nama})
-            </h5>
-            <p style={{ fontSize: 'var(--text-body-sm-size)' }}>
-              Teks pada berkas:{' '}
-              <strong>{mappingCourse.rawDosen1 ?? '-'}</strong>
-              {mappingCourse.rawDosen2 ? ` / ${mappingCourse.rawDosen2}` : ''}
-            </p>
+      <Dialog
+        open={mappingCourse !== null}
+        onOpenChange={(open) => {
+          if (!open) setMappingCourse(null);
+        }}
+      >
+        {mappingCourse ? (
+          <DialogContent className="max-w-xl">
+            <DialogHeader>
+              <DialogTitle>
+                Petakan Dosen — {mappingCourse.kode} ({mappingCourse.nama})
+              </DialogTitle>
+              <DialogDescription>
+                Teks pada berkas:{' '}
+                <strong>{mappingCourse.rawDosen1 ?? '-'}</strong>
+                {mappingCourse.rawDosen2 ? ` / ${mappingCourse.rawDosen2}` : ''}
+              </DialogDescription>
+            </DialogHeader>
             {mapError && (
               <div style={{ marginBottom: '0.75rem' }}>
                 <Alert tone="danger">{mapError}</Alert>
@@ -1133,9 +1165,9 @@ export function IntegratorPage() {
                 </Button>
               </div>
             </div>
-          </div>
-        </div>
-      )}
+          </DialogContent>
+        ) : null}
+      </Dialog>
     </div>
   );
 }

@@ -35,16 +35,17 @@ import {
 import { useJadwalStore } from '../../../shared/jadwal';
 import {
   Alert,
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
   Badge,
   Button,
   Card,
   DatePicker,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
   FormField,
   Input,
   Select,
@@ -1678,24 +1679,26 @@ function PjScheduleChangeFormInner({
         </form>
       </Card>
 
-      <Dialog
+      <AlertDialog
         open={Boolean(pendingBreakSubmit)}
         onOpenChange={(open) => {
           if (!open) setPendingBreakSubmit(null);
         }}
       >
-        <DialogContent className="pj-break-dialog">
-          <DialogHeader className="pj-break-dialog__header">
+        <AlertDialogContent className="pj-break-dialog">
+          <AlertDialogHeader className="pj-break-dialog__header">
             <div className="pj-break-dialog__icon" aria-hidden="true">
               <AlertTriangle size={22} />
             </div>
             <div className="pj-break-dialog__titles">
-              <DialogTitle>Konfirmasi Penggunaan Jam Istirahat</DialogTitle>
-              <DialogDescription>
+              <AlertDialogTitle>
+                Konfirmasi Penggunaan Jam Istirahat
+              </AlertDialogTitle>
+              <AlertDialogDescription>
                 Rentang waktu yang Anda pilih melewati jam istirahat kampus.
-              </DialogDescription>
+              </AlertDialogDescription>
             </div>
-          </DialogHeader>
+          </AlertDialogHeader>
 
           <div className="pj-break-dialog__body">
             <div className="pj-break-dialog__summary">
@@ -1725,15 +1728,10 @@ function PjScheduleChangeFormInner({
             </p>
           </div>
 
-          <DialogFooter className="pj-break-dialog__footer">
-            <Button
-              type="button"
-              variant="outline"
-              size="md"
-              onClick={() => setPendingBreakSubmit(null)}
-            >
+          <AlertDialogFooter className="pj-break-dialog__footer">
+            <AlertDialogCancel onClick={() => setPendingBreakSubmit(null)}>
               Batal
-            </Button>
+            </AlertDialogCancel>
             <Button
               type="button"
               variant="primary"
@@ -1748,9 +1746,9 @@ function PjScheduleChangeFormInner({
             >
               Ya, Tetap Ajukan
             </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
