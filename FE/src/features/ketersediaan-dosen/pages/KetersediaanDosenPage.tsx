@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { toast } from 'sonner';
 import {
   ALL_DAYS,
   getDosenDayTimeWindow,
@@ -35,7 +36,6 @@ export function KetersediaanDosenPage() {
     Record<DayName, DailyTimeWindow>
   >(createDefaultDaySchedules);
   const [modalError, setModalError] = useState<string | null>(null);
-  const [savedBanner, setSavedBanner] = useState<string | null>(null);
 
   const filteredList = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -122,18 +122,18 @@ export function KetersediaanDosenPage() {
       setModalError(res.error ?? 'Pengaturan waktu tidak valid.');
       return;
     }
-    setSavedBanner(
-      `Ketersediaan mengajar ${activeDosen.kode} (${activeDosen.nama}) berhasil disimpan.`,
-    );
+    toast.success('Ketersediaan Dosen Disimpan', {
+      description: `Ketersediaan mengajar ${activeDosen.kode} (${activeDosen.nama}) berhasil disimpan.`,
+    });
     setActiveDosen(null);
   }
 
   function handleResetFlexible() {
     if (!activeDosen) return;
     updateKetersediaanDosen(activeDosen.kode, { reset: true });
-    setSavedBanner(
-      `Jadwal mengajar ${activeDosen.kode} (${activeDosen.nama}) direset ke Bebas Fleksibel (Senin–Jumat 07:00–18:00).`,
-    );
+    toast.info('Ketersediaan Direset', {
+      description: `Jadwal mengajar ${activeDosen.kode} (${activeDosen.nama}) direset ke Bebas Fleksibel (Senin–Jumat 07:00–18:00).`,
+    });
     setActiveDosen(null);
   }
 
@@ -177,8 +177,6 @@ export function KetersediaanDosenPage() {
           Sembunyikan dosen tanpa MK
         </label>
       </header>
-
-      {savedBanner && <Alert tone="success">{savedBanner}</Alert>}
 
       <Card>
         <div

@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import {
   INITIAL_LOAN_ITEMS,
   STORAGE_KEY,
@@ -283,10 +283,6 @@ describe('AdminPeminjamanBarangPage', () => {
   });
 
   it('allows deleting an item with confirmation', async () => {
-    const confirmSpy = vi
-      .spyOn(window, 'confirm')
-      .mockImplementation(() => true);
-
     render(<AdminPeminjamanBarangPage />);
 
     const deleteButtons = screen.getAllByRole('button', {
@@ -294,12 +290,20 @@ describe('AdminPeminjamanBarangPage', () => {
     });
     fireEvent.click(deleteButtons[0]);
 
-    expect(confirmSpy).toHaveBeenCalled();
+    const alertDialog = screen.getByRole('alertdialog');
+    expect(
+      within(alertDialog).getByRole('heading', {
+        name: 'Hapus Barang dari Inventaris?',
+      }),
+    ).toBeTruthy();
 
+    fireEvent.click(
+      within(alertDialog).getByRole('button', { name: 'Ya, Hapus Barang' }),
+    );
+
+    expect(screen.queryByRole('alertdialog')).toBeNull();
     // Item should be removed from inventory
     expect(screen.queryByText('Kabel HDMI')).toBeNull();
-
-    confirmSpy.mockRestore();
   });
 
   it('shows out-of-stock status badge', () => {

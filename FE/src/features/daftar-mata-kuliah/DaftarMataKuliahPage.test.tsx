@@ -1,23 +1,27 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
+import { toast } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { JadwalProvider } from '../../shared/jadwal';
+import { Toaster } from '../../shared/ui';
 import { DaftarMataKuliahPage } from './pages/DaftarMataKuliahPage';
 
-describe('DaftarMataKuliahPage — Hapus Semua Data & Bottom-Right Toast', () => {
+describe('DaftarMataKuliahPage — Hapus Semua Data & Sonner Toast', () => {
   beforeEach(() => {
     window.localStorage.clear();
   });
 
   afterEach(() => {
+    toast.dismiss();
     cleanup();
   });
 
-  it('clears all mata kuliah via confirmation modal and shows bottom-right toast notification', () => {
+  it('clears all mata kuliah via AlertDialog confirmation and shows Sonner toast notification', async () => {
     render(
       <MemoryRouter>
         <JadwalProvider>
           <DaftarMataKuliahPage />
+          <Toaster />
         </JadwalProvider>
       </MemoryRouter>,
     );
@@ -30,7 +34,9 @@ describe('DaftarMataKuliahPage — Hapus Semua Data & Bottom-Right Toast', () =>
     fireEvent.click(clearAllButton);
 
     expect(
-      screen.getByRole('dialog', { name: /Konfirmasi Hapus Semua Data/i }),
+      screen.getByRole('alertdialog', {
+        name: /Konfirmasi Hapus Semua Data/i,
+      }),
     ).toBeTruthy();
 
     const confirmButton = screen.getByRole('button', {
@@ -48,20 +54,18 @@ describe('DaftarMataKuliahPage — Hapus Semua Data & Bottom-Right Toast', () =>
     fireEvent.click(confirmButton);
 
     expect(
-      screen.queryByRole('dialog', { name: /Konfirmasi Hapus Semua Data/i }),
+      screen.queryByRole('alertdialog', {
+        name: /Konfirmasi Hapus Semua Data/i,
+      }),
     ).toBeNull();
     expect(
       screen.getByText(/Belum ada data mata kuliah di antrean jadwal/i),
     ).toBeTruthy();
 
-    const toast = screen.getByTestId('bottom-right-toast');
-    expect(toast.textContent).toContain('Data Mata Kuliah Dihapus');
-    expect(toast.textContent).toMatch(
-      /Seluruh \d+ data mata kuliah berhasil dihapus/i,
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: /Tutup notifikasi/i }));
-    expect(screen.queryByTestId('bottom-right-toast')).toBeNull();
+    expect(await screen.findByText('Data Mata Kuliah Dihapus')).toBeTruthy();
+    expect(
+      await screen.findByText(/Seluruh \d+ data mata kuliah berhasil dihapus/i),
+    ).toBeTruthy();
   });
 
   it('renders pagination controls with 10-row page size on Daftar Mata Kuliah', () => {

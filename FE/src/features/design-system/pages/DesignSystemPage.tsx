@@ -1,9 +1,13 @@
 import {
+  AlertCircle,
+  AlertTriangle,
   Building2,
   CalendarDays,
+  CheckCircle2,
   ChevronDown,
   GitBranch,
   GraduationCap,
+  Info,
   LayoutDashboard,
   MoreHorizontal,
   Plus,
@@ -1277,7 +1281,16 @@ export function DesignSystemPage() {
             11. Feedback
           </Heading>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <Alert variant="default" className="md:col-span-2">
+              <Info aria-hidden="true" />
+              <AlertTitle>Catatan Sistem (Default)</AlertTitle>
+              <AlertDescription>
+                Komponen Alert shadcn/ui mengikuti token permukaan netral saat
+                menggunakan variant=&quot;default&quot;.
+              </AlertDescription>
+            </Alert>
             <Alert tone="info">
+              <Info aria-hidden="true" />
               <AlertTitle>Informasi Jadwal</AlertTitle>
               <AlertDescription>
                 Gunakan token CSS dari tokens.css agar tampilan antar-modul
@@ -1285,18 +1298,21 @@ export function DesignSystemPage() {
               </AlertDescription>
             </Alert>
             <Alert tone="success">
+              <CheckCircle2 aria-hidden="true" />
               <AlertTitle>Pengajuan Disetujui</AlertTitle>
               <AlertDescription>
                 Surat izin ruangan telah terverifikasi oleh admin sarpras.
               </AlertDescription>
             </Alert>
             <Alert tone="warning">
+              <AlertTriangle aria-hidden="true" />
               <AlertTitle>Menunggu Verifikasi</AlertTitle>
               <AlertDescription>
                 Permohonan perubahan jadwal sedang menunggu persetujuan.
               </AlertDescription>
             </Alert>
             <Alert tone="danger">
+              <AlertCircle aria-hidden="true" />
               <AlertTitle>Konflik Ruangan</AlertTitle>
               <AlertDescription>
                 Ruangan sudah terisi oleh kelas lain pada slot jam tersebut.

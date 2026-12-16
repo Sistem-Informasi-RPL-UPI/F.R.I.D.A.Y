@@ -1,6 +1,7 @@
-import { ChevronDown, Info, Search, Trash2 } from 'lucide-react';
-import { useCallback, useMemo, useState } from 'react';
+import { AlertTriangle, ChevronDown, Info, Search, Trash2 } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { toast } from 'sonner';
 import {
   buildFilteredCoursesCsv,
   buildFilteredCoursesXlsx,
@@ -11,8 +12,17 @@ import {
 } from '../../../shared/jadwal';
 import {
   Alert,
-  BottomRightToast,
+  AlertDescription,
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
   Button,
+  Input,
+  Label,
   Pagination,
 } from '../../../shared/ui';
 
@@ -61,14 +71,6 @@ export function DaftarMataKuliahPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [confirmClearAllOpen, setConfirmClearAllOpen] = useState(false);
   const [confirmClearAllText, setConfirmClearAllText] = useState('');
-  const [toastState, setToastState] = useState<{
-    title: string;
-    description: string;
-  } | null>(null);
-
-  const handleCloseToast = useCallback(() => {
-    setToastState(null);
-  }, []);
 
   // FR-L1: Filter bersifat AND (Semester, Prodi, Ruangan, Pencarian)
   const filteredCourses = useMemo(() => {
@@ -175,8 +177,7 @@ export function DaftarMataKuliahPage() {
     clearAllCourses();
     setConfirmClearAllOpen(false);
     setConfirmClearAllText('');
-    setToastState({
-      title: 'Data Mata Kuliah Dihapus',
+    toast.success('Data Mata Kuliah Dihapus', {
       description: `Seluruh ${deletedCount} data mata kuliah berhasil dihapus dari daftar dan peta jadwal.`,
     });
   }
@@ -493,66 +494,59 @@ export function DaftarMataKuliahPage() {
         />
       </section>
 
-      {confirmClearAllOpen && (
-        <div
-          className="ds-modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="dmk-clear-all-title"
-          onClick={handleCloseClearAllModal}
-        >
-          <div className="ds-modal" onClick={(e) => e.stopPropagation()}>
-            <h5 id="dmk-clear-all-title">Konfirmasi Hapus Semua Data</h5>
-            <p>
+      <AlertDialog
+        open={confirmClearAllOpen}
+        onOpenChange={(open) => {
+          if (!open) handleCloseClearAllModal();
+        }}
+      >
+        <AlertDialogContent className="max-w-lg">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Konfirmasi Hapus Semua Data</AlertDialogTitle>
+            <AlertDialogDescription>
               Anda akan menghapus seluruh{' '}
               <strong>{courses.length} data mata kuliah</strong> dari daftar
               mata kuliah dan peta jadwal.
-            </p>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="space-y-4">
             <Alert tone="warning">
-              Tindakan ini akan mengosongkan seluruh antrean mata kuliah serta
-              penempatan jadwal pada Matriks Mind Mapping. Data master dosen
-              tetap aman dan tidak ikut terhapus.
+              <AlertTriangle aria-hidden="true" />
+              <AlertDescription>
+                Tindakan ini akan mengosongkan seluruh antrean mata kuliah serta
+                penempatan jadwal pada Matriks Mind Mapping. Data master dosen
+                tetap aman dan tidak ikut terhapus.
+              </AlertDescription>
             </Alert>
-            <div className="kd-field" style={{ marginTop: 'var(--space-3)' }}>
-              <label
-                htmlFor="dmk-confirm-clear-all-input"
-                className="kd-field__label"
-              >
+            <div className="space-y-2">
+              <Label htmlFor="dmk-confirm-clear-all-input">
                 Ketik <strong>{DELETE_CONFIRM_PHRASE}</strong> untuk konfirmasi
-              </label>
-              <input
+              </Label>
+              <Input
                 id="dmk-confirm-clear-all-input"
                 type="text"
-                className="kd-input"
                 placeholder={DELETE_CONFIRM_PHRASE}
                 value={confirmClearAllText}
                 onChange={(e) => setConfirmClearAllText(e.target.value)}
                 autoComplete="off"
               />
             </div>
-            <div className="kd-modal-actions">
-              <Button variant="outline" onClick={handleCloseClearAllModal}>
-                Batal
-              </Button>
-              <Button
-                variant="danger"
-                onClick={handleConfirmClearAll}
-                disabled={confirmClearAllText.trim() !== DELETE_CONFIRM_PHRASE}
-              >
-                Ya, Hapus Semua Data
-              </Button>
-            </div>
           </div>
-        </div>
-      )}
-
-      <BottomRightToast
-        open={toastState !== null}
-        tone="success"
-        title={toastState?.title ?? ''}
-        description={toastState?.description}
-        onClose={handleCloseToast}
-      />
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={handleCloseClearAllModal}>
+              Batal
+            </AlertDialogCancel>
+            <Button
+              variant="destructive"
+              size="sm"
+              onClick={handleConfirmClearAll}
+              disabled={confirmClearAllText.trim() !== DELETE_CONFIRM_PHRASE}
+            >
+              Ya, Hapus Semua Data
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

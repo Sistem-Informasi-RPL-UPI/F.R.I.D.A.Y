@@ -6,6 +6,8 @@ import {
   AccordionContent,
   AccordionItem,
   AccordionTrigger,
+  Alert,
+  AlertDescription,
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -15,6 +17,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   AlertDialogTrigger,
+  AlertTitle,
   Button,
   Checkbox,
   DatePicker,
@@ -241,5 +244,39 @@ describe('FRIDAY UI Primitives (Base UI + Tailwind)', () => {
     );
     expect(screen.getByTestId('selected-iso').textContent).toBe('');
     expect(screen.queryByRole('dialog', { name: 'Pilih tanggal' })).toBeNull();
+  });
+
+  it('renders shadcn Alert with data-slot, variant/tone styles, and semantic roles', () => {
+    render(
+      <div>
+        <Alert tone="info">
+          <AlertTitle>Info Jadwal</AlertTitle>
+          <AlertDescription>Detail informasi</AlertDescription>
+        </Alert>
+        <Alert variant="default">
+          <AlertTitle>Catatan Netral</AlertTitle>
+          <AlertDescription>Detail default</AlertDescription>
+        </Alert>
+        <Alert tone="danger">
+          <AlertTitle>Konflik</AlertTitle>
+          <AlertDescription>Slot terisi</AlertDescription>
+        </Alert>
+        <Alert variant="destructive" role="status">
+          <AlertTitle>Override Role</AlertTitle>
+          <AlertDescription>Tetap status</AlertDescription>
+        </Alert>
+      </div>,
+    );
+
+    const statuses = screen.getAllByRole('status');
+    expect(statuses).toHaveLength(3);
+    expect(statuses[0].getAttribute('data-slot')).toBe('alert');
+    expect(statuses[0].textContent).toContain('Info Jadwal');
+    expect(statuses[1].textContent).toContain('Catatan Netral');
+    expect(statuses[2].textContent).toContain('Override Role');
+
+    const alert = screen.getByRole('alert');
+    expect(alert.getAttribute('data-slot')).toBe('alert');
+    expect(alert.textContent).toContain('Konflik');
   });
 });

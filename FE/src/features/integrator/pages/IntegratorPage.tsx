@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { toast } from 'sonner';
 import {
   downloadKaprodiTemplate,
   KEBUTUHAN_RUANG_OPTIONS,
@@ -58,10 +59,6 @@ export function IntegratorPage() {
   const [showLabOptions, setShowLabOptions] = useState(false);
   const [showBalancingDetail, setShowBalancingDetail] = useState(false);
   const [auditDismissed, setAuditDismissed] = useState(false);
-  const [feedback, setFeedback] = useState<{
-    tone: 'info' | 'success' | 'warning' | 'danger';
-    text: string;
-  } | null>(null);
 
   // Manual course modal state (FR-M12)
   const [manualModalOpen, setManualModalOpen] = useState(false);
@@ -164,10 +161,12 @@ export function IntegratorPage() {
       totalAutoDosen > 0
         ? `, serta ${totalAutoDosen} dosen baru otomatis terdaftar ke Kelola Dosen`
         : '';
-    setFeedback({
-      tone: 'success',
-      text: `Ringkasan Unggah (${files.length} berkas): ${totalAccepted} MK langsung masuk antrean siap generate${autoDosenNote}${totalRejected > 0 ? ` (${totalRejected} baris duplikat/ditolak)` : ''}.`,
-    });
+    const summaryText = `Ringkasan Unggah (${files.length} berkas): ${totalAccepted} MK langsung masuk antrean siap generate${autoDosenNote}${totalRejected > 0 ? ` (${totalRejected} baris duplikat/ditolak)` : ''}.`;
+    if (totalAccepted === 0 && totalRejected > 0) {
+      toast.warning('Unggah Berkas Selesai', { description: summaryText });
+    } else {
+      toast.success('Unggah Berkas Berhasil', { description: summaryText });
+    }
   }
 
   function handleOpenManualModal() {
@@ -200,9 +199,8 @@ export function IntegratorPage() {
     setManualModalOpen(false);
     setMKode('');
     setMNama('');
-    setFeedback({
-      tone: 'success',
-      text: `Berhasil menambahkan ${res.createdCount} baris mata kuliah ke antrean.`,
+    toast.success('Mata Kuliah Ditambahkan', {
+      description: `Berhasil menambahkan ${res.createdCount} baris mata kuliah ke antrean.`,
     });
   }
 
@@ -225,9 +223,8 @@ export function IntegratorPage() {
       setMapError(res.error ?? 'Gagal memetakan dosen.');
       return;
     }
-    setFeedback({
-      tone: 'success',
-      text: `Mata kuliah ${mappingCourse.kode} (${mappingCourse.kelas}) berhasil dipetakan dan masuk antrean siap generate.`,
+    toast.success('Dosen Berhasil Dipetakan', {
+      description: `Mata kuliah ${mappingCourse.kode} (${mappingCourse.kelas}) berhasil dipetakan dan masuk antrean siap generate.`,
     });
     setMappingCourse(null);
   }
@@ -248,9 +245,8 @@ export function IntegratorPage() {
       kodeDosen1: cleanCode,
       kodeDosen2: mapKode2 || null,
     });
-    setFeedback({
-      tone: 'success',
-      text: `Dosen baru ${cleanCode} (${newDosenNama}) berhasil didaftarkan dan MK ${mappingCourse.kode} masuk antrean.`,
+    toast.success('Dosen Didaftarkan & Dipetakan', {
+      description: `Dosen baru ${cleanCode} (${newDosenNama}) berhasil didaftarkan dan MK ${mappingCourse.kode} masuk antrean.`,
     });
     setMappingCourse(null);
   }
@@ -259,9 +255,8 @@ export function IntegratorPage() {
     const audit = generateSchedule();
     setAuditDismissed(false);
     setShowBalancingDetail(false);
-    setFeedback({
-      tone: 'success',
-      text: `Generate jadwal selesai: ${audit.scheduled_count} MK terjadwal otomatis di Ruang 1–22, ${audit.parked_count} MK diparkir, ${audit.conflicts_count} bentrok.`,
+    toast.success('Generate Jadwal Selesai', {
+      description: `${audit.scheduled_count} MK terjadwal otomatis di Ruang 1–22, ${audit.parked_count} MK diparkir, ${audit.conflicts_count} bentrok.`,
     });
   }
 
@@ -412,8 +407,6 @@ export function IntegratorPage() {
           agar pencocokan dosen berjalan otomatis.
         </Alert>
       )}
-
-      {feedback && <Alert tone={feedback.tone}>{feedback.text}</Alert>}
 
       {/* FR-M3: Chip berkas yang diunggah */}
       {uploadedFiles.length > 0 && (
@@ -635,9 +628,8 @@ export function IntegratorPage() {
               variant="primary"
               onClick={() => {
                 const res = autoRegisterAllPendingLecturers();
-                setFeedback({
-                  tone: 'success',
-                  text: `Berhasil mendaftarkan ${res.registeredLecturersCount} dosen baru secara otomatis dan memasukkan ${res.resolvedCoursesCount} mata kuliah ke antrean siap generate!`,
+                toast.success('Dosen Baru Didaftarkan', {
+                  description: `Berhasil mendaftarkan ${res.registeredLecturersCount} dosen baru secara otomatis dan memasukkan ${res.resolvedCoursesCount} mata kuliah ke antrean siap generate!`,
                 });
               }}
             >

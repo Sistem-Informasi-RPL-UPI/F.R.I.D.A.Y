@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { toast } from 'sonner';
 import { apiRequest, ApiError } from '../../../shared/api/client';
 import { Alert, Badge, Button, Card } from '../../../shared/ui';
 
@@ -14,7 +15,6 @@ interface ScheduleRun {
 export function SchedulingPage() {
   const [runs, setRuns] = useState<ScheduleRun[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
 
   function loadRuns() {
     apiRequest<{ data: ScheduleRun[] }>('/api/v1/scheduling/runs')
@@ -34,15 +34,14 @@ export function SchedulingPage() {
 
   async function handleApprove(runId: number) {
     setError(null);
-    setMessage(null);
     try {
       await apiRequest(`/api/v1/scheduling/runs/${runId}/approve`, {
         method: 'POST',
       });
-      setMessage(`Jadwal #${runId} berhasil disetujui.`);
+      toast.success(`Jadwal #${runId} berhasil disetujui.`);
       loadRuns();
     } catch (err) {
-      setError(
+      toast.error(
         err instanceof ApiError ? err.message : 'Gagal menyetujui jadwal.',
       );
     }
@@ -59,7 +58,6 @@ export function SchedulingPage() {
       </header>
 
       {error ? <Alert tone="warning">{error}</Alert> : null}
-      {message ? <Alert tone="success">{message}</Alert> : null}
 
       <Card>
         <h6>Riwayat Generate Jadwal</h6>

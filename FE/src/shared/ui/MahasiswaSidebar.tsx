@@ -12,8 +12,19 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
-import { type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router';
+import { toast } from 'sonner';
+import { Alert, AlertDescription, AlertTitle } from './Alert';
+import { Button } from './Button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from './Dialog';
 import { useSidebarIndicator } from './useSidebarIndicator';
 
 export interface MahasiswaSidebarProps {
@@ -73,6 +84,7 @@ export function MahasiswaSidebar({
     location.pathname,
     isOrganisasiOnly,
   ]);
+  const [helpDialogOpen, setHelpDialogOpen] = useState(false);
   const basePrefix = rolePrefix ? `/${rolePrefix}` : '';
 
   const navItems: readonly SidebarNavItem[] = isOrganisasiOnly
@@ -228,11 +240,7 @@ export function MahasiswaSidebar({
             <button
               type="button"
               className="mhs-help-card__btn"
-              onClick={() =>
-                alert(
-                  'Pusat Bantuan Akademik RPL: hubungi helpdesk@rpl.upi.edu',
-                )
-              }
+              onClick={() => setHelpDialogOpen(true)}
             >
               Pusat Bantuan
             </button>
@@ -243,13 +251,47 @@ export function MahasiswaSidebar({
           <button
             type="button"
             className="mhs-sidebar__logout-btn"
-            onClick={onLogout ?? (() => alert('Sesi Anda telah diakhiri.'))}
+            onClick={
+              onLogout ?? (() => toast.info('Sesi Anda telah diakhiri.'))
+            }
           >
             <LogOut size={18} strokeWidth={1.9} aria-hidden="true" />
             <span>Keluar</span>
           </button>
         )}
       </div>
+
+      <Dialog open={helpDialogOpen} onOpenChange={setHelpDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Pusat Bantuan Akademik RPL</DialogTitle>
+            <DialogDescription>
+              Hubungi tim layanan akademik apabila membutuhkan bantuan terkait
+              jadwal atau peminjaman.
+            </DialogDescription>
+          </DialogHeader>
+          <Alert tone="info">
+            <HelpCircle aria-hidden="true" />
+            <AlertTitle>Kontak Layanan</AlertTitle>
+            <AlertDescription>
+              Kirim pertanyaan ke email{' '}
+              <strong className="font-semibold text-ink-primary">
+                helpdesk@rpl.upi.edu
+              </strong>
+              .
+            </AlertDescription>
+          </Alert>
+          <DialogFooter>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => setHelpDialogOpen(false)}
+            >
+              Tutup
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </aside>
   );
 }

@@ -43,7 +43,7 @@ export function AlertDialogContent({
         <BaseAlertDialog.Popup
           data-slot="alert-dialog-content"
           className={cn(
-            'relative w-full max-w-md rounded-[var(--radius-lg)] border border-border bg-surface p-6 text-ink-primary shadow-lg outline-none transition-all duration-200 data-[starting-style]:scale-95 data-[starting-style]:opacity-0 data-[ending-style]:scale-95 data-[ending-style]:opacity-0',
+            'relative w-full max-w-md rounded-[var(--radius-lg)] border border-border bg-surface p-6 text-ink-primary shadow-[var(--shadow-lg)] outline-none transition-all duration-200 data-[starting-style]:scale-95 data-[starting-style]:opacity-0 data-[ending-style]:scale-95 data-[ending-style]:opacity-0',
             className,
           )}
           {...props}

@@ -2,13 +2,11 @@ import {
   AlertCircle,
   BookOpen,
   Calendar,
-  CheckCircle2,
   ChevronDown,
   Clock,
   Download,
   FileCode2,
   FileSpreadsheet,
-  Info,
   Moon,
   MoreVertical,
   RotateCcw,
@@ -27,6 +25,7 @@ import {
 } from 'react';
 
 import { useSearchParams } from 'react-router';
+import { toast } from 'sonner';
 import {
   ALL_DAYS,
   buildDayTimeSlots,
@@ -250,8 +249,20 @@ export function JadwalMatriksPage() {
   const [prodiFilter, setProdiFilter] = useState<string>('ALL');
   const [detailOverlay, setDetailOverlay] =
     useState<TemporaryScheduleOverlay | null>(null);
-  const [matrixMessage, setMatrixMessage] = useState<string | null>(null);
+  const prevUndoMsgRef = useRef<string | null>(lastUndoMessage);
+  const suppressNextUndoToastRef = useRef(false);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
+
+  useEffect(() => {
+    if (lastUndoMessage && lastUndoMessage !== prevUndoMsgRef.current) {
+      if (suppressNextUndoToastRef.current) {
+        suppressNextUndoToastRef.current = false;
+      } else {
+        toast.info(lastUndoMessage);
+      }
+    }
+    prevUndoMsgRef.current = lastUndoMessage;
+  }, [lastUndoMessage]);
   const [showFilterOptions, setShowFilterOptions] = useState(false);
   const exportMenuRef = useRef<HTMLDivElement | null>(null);
 
@@ -761,42 +772,47 @@ export function JadwalMatriksPage() {
 
   function handleConfirmBreakSplit() {
     if (!pendingSplit || !pendingSplit.splitValid) return;
+    suppressNextUndoToastRef.current = true;
     const res = placeCourse(
       pendingSplit.course.id,
       pendingSplit.splitProposal,
       true,
     );
     if (!res.valid) {
+      suppressNextUndoToastRef.current = false;
       setFloatingAlert(
         res.reason ?? 'Gagal memecah mata kuliah di jam istirahat.',
       );
     } else {
       setFloatingAlert(null);
-      setMatrixMessage(
-        pendingSplit.splitProposal.length > 1
-          ? `MK ${pendingSplit.course.kode} dipecah sebelum & sesudah istirahat.`
-          : `MK ${pendingSplit.course.kode} dilompati dan ditempatkan setelah istirahat.`,
-      );
+      toast.success('Jadwal Dipecah di Jam Istirahat', {
+        description:
+          pendingSplit.splitProposal.length > 1
+            ? `MK ${pendingSplit.course.kode} dipecah sebelum & sesudah istirahat.`
+            : `MK ${pendingSplit.course.kode} dilompati dan ditempatkan setelah istirahat.`,
+      });
     }
     setPendingSplit(null);
   }
 
   function handleConfirmBreakCrash() {
     if (!pendingSplit || !pendingSplit.crashValid) return;
+    suppressNextUndoToastRef.current = true;
     const res = placeCourse(
       pendingSplit.course.id,
       pendingSplit.crashProposal,
       true,
     );
     if (!res.valid) {
+      suppressNextUndoToastRef.current = false;
       setFloatingAlert(
         res.reason ?? 'Gagal menempatkan mata kuliah menabrak jam istirahat.',
       );
     } else {
       setFloatingAlert(null);
-      setMatrixMessage(
-        `MK ${pendingSplit.course.kode} ditempatkan menabrak jam istirahat (istirahat dihitung 1 SKS).`,
-      );
+      toast.success('Jadwal Ditempatkan', {
+        description: `MK ${pendingSplit.course.kode} ditempatkan menabrak jam istirahat (istirahat dihitung 1 SKS).`,
+      });
     }
     setPendingSplit(null);
   }
@@ -1565,9 +1581,9 @@ export function JadwalMatriksPage() {
               className="mx-btn mx-btn--primary"
               onClick={() => {
                 const audit = generateSchedule();
-                setMatrixMessage(
-                  `Generate jadwal selesai: ${audit.scheduled_count} MK terjadwal otomatis di Ruang 1–22, ${audit.parked_count} MK diparkir, ${audit.conflicts_count} bentrok.`,
-                );
+                toast.success('Generate Jadwal Selesai', {
+                  description: `${audit.scheduled_count} MK terjadwal otomatis di Ruang 1–22, ${audit.parked_count} MK diparkir, ${audit.conflicts_count} bentrok.`,
+                });
               }}
               disabled={readyCourses.length === 0}
             >
@@ -1658,38 +1674,6 @@ export function JadwalMatriksPage() {
           </button>
         </div>
       </header>
-
-      {matrixMessage && (
-        <div
-          className="mx-status-strip mx-status-strip--success"
-          role="status"
-          aria-live="polite"
-        >
-          <span
-            className="mx-status-strip__icon mx-status-strip__icon--success"
-            aria-hidden="true"
-          >
-            <CheckCircle2 size={14} strokeWidth={2.4} />
-          </span>
-          <span className="mx-status-strip__text">{matrixMessage}</span>
-          <button
-            type="button"
-            className="mx-status-strip__close"
-            aria-label="Tutup notifikasi"
-            onClick={() => setMatrixMessage(null)}
-          >
-            <X size={14} strokeWidth={2.2} aria-hidden="true" />
-          </button>
-        </div>
-      )}
-      {lastUndoMessage && (
-        <div className="mx-status-strip" role="status" aria-live="polite">
-          <span className="mx-status-strip__icon" aria-hidden="true">
-            <Info size={14} strokeWidth={2.2} />
-          </span>
-          <span className="mx-status-strip__text">{lastUndoMessage}</span>
-        </div>
-      )}
 
       {/* FR-X4: Panel Parkir di Atas Matriks */}
       <Card
@@ -2944,6 +2928,7 @@ export function JadwalMatriksPage() {
                                 : 'outline'
                             }
                             onClick={() => {
+                              suppressNextUndoToastRef.current = true;
                               const res =
                                 hint.kind === 'relocate' && hint.relocateTarget
                                   ? relocateAndPlace(
@@ -2982,13 +2967,21 @@ export function JadwalMatriksPage() {
                               if (res.valid) {
                                 setDetailCourse(null);
                                 setFloatingAlert(null);
-                                setMatrixMessage(
+                                toast.success(
                                   hint.kind === 'relocate' &&
                                     hint.relocateTarget
-                                    ? `Relokasi berhasil: ${detailCourse.kode} masuk ke ${hint.day} ${hint.roomKode} Pos ${hint.pos}, dan ${hint.displacedSummary} pindah ke ${hint.relocateTarget.day} ${hint.relocateTarget.roomKode} Pos ${hint.relocateTarget.pos}.`
-                                    : `MK ${detailCourse.kode} ditempatkan di ${hint.day} ${hint.roomKode} Pos ${hint.pos}.`,
+                                    ? 'Relokasi Berhasil'
+                                    : 'Slot Berhasil Ditempatkan',
+                                  {
+                                    description:
+                                      hint.kind === 'relocate' &&
+                                      hint.relocateTarget
+                                        ? `${detailCourse.kode} masuk ke ${hint.day} ${hint.roomKode} Pos ${hint.pos}, dan ${hint.displacedSummary} pindah ke ${hint.relocateTarget.day} ${hint.relocateTarget.roomKode} Pos ${hint.relocateTarget.pos}.`
+                                        : `MK ${detailCourse.kode} ditempatkan di ${hint.day} ${hint.roomKode} Pos ${hint.pos}.`,
+                                  },
                                 );
                               } else {
+                                suppressNextUndoToastRef.current = false;
                                 setFloatingAlert(
                                   res.reason ?? 'Gagal menempatkan slot.',
                                 );

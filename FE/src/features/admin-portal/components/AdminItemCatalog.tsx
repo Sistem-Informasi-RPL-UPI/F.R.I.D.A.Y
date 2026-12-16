@@ -7,6 +7,8 @@ import {
   X,
 } from 'lucide-react';
 import { useState } from 'react';
+import { toast } from 'sonner';
+import { ConfirmDialog } from '@/shared/components';
 import {
   Alert,
   AlertDescription,
@@ -92,6 +94,7 @@ export function AdminItemCatalog({ items, onSave }: AdminItemCatalogProps) {
   const [modalMode, setModalMode] = useState<AdminItemFormMode | null>(null);
   const [form, setForm] = useState<AdminItemFormData | null>(null);
   const [errors, setErrors] = useState<AdminItemFormErrors>({});
+  const [itemToDelete, setItemToDelete] = useState<LoanItem | null>(null);
 
   const query = itemSearch.trim().toLowerCase();
   const filtered = query
@@ -194,16 +197,23 @@ export function AdminItemCatalog({ items, onSave }: AdminItemCatalogProps) {
 
   function removeItem(itemId: string) {
     const target = items.find((item) => item.id === itemId);
-    if (
-      !target ||
-      !window.confirm(
-        `Hapus barang "${target.name}" dari inventaris peminjaman?`,
-      )
-    ) {
+    if (!target) {
       return;
     }
 
-    onSave(items.filter((item) => item.id !== itemId));
+    setItemToDelete(target);
+  }
+
+  function confirmDeleteItem() {
+    if (!itemToDelete) {
+      return;
+    }
+
+    onSave(items.filter((item) => item.id !== itemToDelete.id));
+    toast.success(
+      `Barang "${itemToDelete.name}" berhasil dihapus dari inventaris.`,
+    );
+    setItemToDelete(null);
   }
 
   return (
@@ -545,6 +555,23 @@ export function AdminItemCatalog({ items, onSave }: AdminItemCatalogProps) {
           </DialogContent>
         ) : null}
       </Dialog>
+
+      <ConfirmDialog
+        open={itemToDelete !== null}
+        onOpenChange={(open) => {
+          if (!open) setItemToDelete(null);
+        }}
+        title="Hapus Barang dari Inventaris?"
+        description={
+          itemToDelete
+            ? `Barang "${itemToDelete.name}" (${itemToDelete.code}) akan dihapus permanen dari inventaris peminjaman.`
+            : undefined
+        }
+        tone="destructive"
+        confirmLabel="Ya, Hapus Barang"
+        cancelLabel="Batal"
+        onConfirm={confirmDeleteItem}
+      />
     </>
   );
 }

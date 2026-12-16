@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
+import { toast } from 'sonner';
 import {
   buildDayTimeSlots,
   getMorningMaxPos,
@@ -7,14 +8,7 @@ import {
   useJadwalStore,
   type DayName,
 } from '../../../shared/jadwal';
-import {
-  Alert,
-  Badge,
-  Button,
-  Card,
-  FormField,
-  Input,
-} from '../../../shared/ui';
+import { Badge, Button, Card, FormField, Input } from '../../../shared/ui';
 
 export function SettingWaktuPage() {
   const { pengaturanWaktu, updatePengaturanWaktu } = useJadwalStore();
@@ -37,10 +31,6 @@ export function SettingWaktuPage() {
     pengaturanWaktu.mulaiSiangJumat,
   );
   const [previewDay, setPreviewDay] = useState<DayName>('SENIN');
-  const [feedback, setFeedback] = useState<{
-    tone: 'success' | 'danger';
-    text: string;
-  } | null>(null);
 
   const regularBreakDuration = Math.max(
     0,
@@ -98,15 +88,13 @@ export function SettingWaktuPage() {
       mulaiSiangJumat,
     });
     if (!res.ok) {
-      setFeedback({
-        tone: 'danger',
-        text: res.error ?? 'Gagal menyimpan pengaturan waktu.',
+      toast.error('Gagal Menyimpan Pengaturan', {
+        description: res.error ?? 'Gagal menyimpan pengaturan waktu.',
       });
       return;
     }
-    setFeedback({
-      tone: 'success',
-      text: `Setting waktu diterapkan: mulai ${mulaiPagi}, ${durasiSks} menit/SKS, istirahat ${istirahatMulai}–${istirahatSelesai} (Jumat ${istirahatMulaiJumat}–${mulaiSiangJumat}). Seluruh label jam di Matriks Mind Mapping, Panel Parkir, dan Daftar Mata Kuliah telah diperbarui.`,
+    toast.success('Pengaturan Waktu Diterapkan', {
+      description: `Mulai ${mulaiPagi}, ${durasiSks} menit/SKS, istirahat ${istirahatMulai}–${istirahatSelesai} (Jumat ${istirahatMulaiJumat}–${mulaiSiangJumat}). Seluruh label jam di Matriks Mind Mapping, Panel Parkir, dan Daftar Mata Kuliah telah diperbarui.`,
     });
   }
 
@@ -120,8 +108,6 @@ export function SettingWaktuPage() {
           rentang jam istirahat (mulai sampai selesai).
         </p>
       </header>
-
-      {feedback && <Alert tone={feedback.tone}>{feedback.text}</Alert>}
 
       <div className="sw-layout">
         <Card className="sw-card">

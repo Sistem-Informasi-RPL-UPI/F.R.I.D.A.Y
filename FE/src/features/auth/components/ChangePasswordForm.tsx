@@ -3,6 +3,7 @@ import { useMutation } from '@tanstack/react-query';
 import { Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useForm } from 'react-hook-form';
+import { toast } from 'sonner';
 import { z } from 'zod';
 import { ApiError } from '../../../shared/api/client';
 import { Alert, Button, FormField, Input } from '../../../shared/ui';
@@ -62,16 +63,12 @@ export function ChangePasswordForm({ onCancel }: { onCancel: () => void }) {
     onSuccess: () => {
       form.reset();
       setVisibleFields({});
+      toast.success('Kata sandi berhasil diperbarui.');
     },
   });
 
   return (
     <div className="flex flex-col gap-4">
-      {mutation.isSuccess ? (
-        <Alert tone="success" role="status">
-          Kata sandi berhasil diperbarui.
-        </Alert>
-      ) : null}
       {mutation.isError ? (
         <Alert tone="danger" role="alert">
           {mutation.error instanceof ApiError

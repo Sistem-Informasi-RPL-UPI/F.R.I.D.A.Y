@@ -1,4 +1,5 @@
 import {
+  AlertTriangle,
   Briefcase,
   CalendarCheck2,
   ChevronDown,
@@ -9,13 +10,8 @@ import {
   Star,
   Users,
 } from 'lucide-react';
-import {
-  useCallback,
-  useMemo,
-  useState,
-  type ChangeEvent,
-  type FormEvent,
-} from 'react';
+import { useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import { toast } from 'sonner';
 import {
   parseDosenFile,
   useJadwalStore,
@@ -24,10 +20,18 @@ import {
 } from '../../../shared/jadwal';
 import {
   Alert,
-  BottomRightToast,
+  AlertDescription,
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
   Button,
+  Input,
+  Label,
   Pagination,
-  type BottomRightToastTone,
 } from '../../../shared/ui';
 
 const DELETE_CONFIRM_PHRASE = 'Hapus data ini';
@@ -51,16 +55,6 @@ export function KelolaDosenPage() {
     affectedCount: number;
   } | null>(null);
   const [confirmDeleteText, setConfirmDeleteText] = useState('');
-
-  const [toastState, setToastState] = useState<{
-    tone: BottomRightToastTone;
-    title: string;
-    description: string;
-  } | null>(null);
-
-  const handleCloseToast = useCallback(() => {
-    setToastState(null);
-  }, []);
 
   const stats = useMemo(() => {
     const total = dosenList.length;
@@ -113,20 +107,19 @@ export function KelolaDosenPage() {
         status: statusInput,
       });
       if (!res.ok) {
-        setToastState({
-          tone: 'danger',
-          title: 'Gagal Mengubah Dosen',
+        toast.error('Gagal Mengubah Dosen', {
           description: res.error ?? 'Gagal mengubah data dosen.',
         });
         return;
       }
-      setToastState({
-        tone: res.warning ? 'warning' : 'success',
-        title: 'Data Dosen Diperbarui',
-        description:
-          res.warning ??
-          `Data dosen ${kodeInput.trim().toUpperCase()} berhasil diperbarui.`,
-      });
+      const updateDesc =
+        res.warning ??
+        `Data dosen ${kodeInput.trim().toUpperCase()} berhasil diperbarui.`;
+      if (res.warning) {
+        toast.warning('Data Dosen Diperbarui', { description: updateDesc });
+      } else {
+        toast.success('Data Dosen Diperbarui', { description: updateDesc });
+      }
       resetForm();
     } else {
       const res = addDosen({
@@ -135,20 +128,19 @@ export function KelolaDosenPage() {
         status: statusInput,
       });
       if (!res.ok) {
-        setToastState({
-          tone: 'danger',
-          title: 'Gagal Menambah Dosen',
+        toast.error('Gagal Menambah Dosen', {
           description: res.error ?? 'Gagal menambah dosen.',
         });
         return;
       }
-      setToastState({
-        tone: res.warning ? 'warning' : 'success',
-        title: 'Data Dosen Ditambahkan',
-        description:
-          res.warning ??
-          `Dosen ${kodeInput.trim().toUpperCase()} (${namaInput.trim()}) berhasil ditambahkan.`,
-      });
+      const addDesc =
+        res.warning ??
+        `Dosen ${kodeInput.trim().toUpperCase()} (${namaInput.trim()}) berhasil ditambahkan.`;
+      if (res.warning) {
+        toast.warning('Data Dosen Ditambahkan', { description: addDesc });
+      } else {
+        toast.success('Data Dosen Ditambahkan', { description: addDesc });
+      }
       resetForm();
     }
   }
@@ -174,14 +166,15 @@ export function KelolaDosenPage() {
     deleteDosen(dosen.kode, true);
     setConfirmDeleteTarget(null);
     setConfirmDeleteText('');
-    setToastState({
-      tone: affectedCount > 0 ? 'warning' : 'success',
-      title: 'Data Dosen Dihapus',
-      description:
-        affectedCount > 0
-          ? `Dosen ${dosen.kode} (${dosen.nama}) dihapus dan dikosongkan pada ${affectedCount} mata kuliah.`
-          : `Dosen ${dosen.kode} (${dosen.nama}) telah dihapus.`,
-    });
+    const deleteDesc =
+      affectedCount > 0
+        ? `Dosen ${dosen.kode} (${dosen.nama}) dihapus dan dikosongkan pada ${affectedCount} mata kuliah.`
+        : `Dosen ${dosen.kode} (${dosen.nama}) telah dihapus.`;
+    if (affectedCount > 0) {
+      toast.warning('Data Dosen Dihapus', { description: deleteDesc });
+    } else {
+      toast.success('Data Dosen Dihapus', { description: deleteDesc });
+    }
   }
 
   async function handleFileImport(e: ChangeEvent<HTMLInputElement>) {
@@ -194,15 +187,14 @@ export function KelolaDosenPage() {
         result.duplicateCount > 0
           ? ` (${result.duplicateCount} kode duplikat dilewati tanpa menimpa data: ${result.duplicates.slice(0, 5).join(', ')})`
           : '';
-      setToastState({
-        tone: result.duplicateCount > 0 ? 'warning' : 'success',
-        title: 'Impor Data Dosen Selesai',
-        description: `Impor ${file.name} selesai: ${result.importedCount} dosen baru ditambahkan${dupText}.`,
-      });
+      const importDesc = `Impor ${file.name} selesai: ${result.importedCount} dosen baru ditambahkan${dupText}.`;
+      if (result.duplicateCount > 0) {
+        toast.warning('Impor Data Dosen Selesai', { description: importDesc });
+      } else {
+        toast.success('Impor Data Dosen Selesai', { description: importDesc });
+      }
     } catch {
-      setToastState({
-        tone: 'danger',
-        title: 'Gagal Mengimpor Dosen',
+      toast.error('Gagal Mengimpor Dosen', {
         description:
           'Gagal membaca berkas impor dosen. Pastikan format .xlsx atau .csv sesuai.',
       });
@@ -510,63 +502,68 @@ export function KelolaDosenPage() {
       </section>
 
       {/* Modal Konfirmasi Hapus Dosen dengan Verifikasi Ketik */}
-      {confirmDeleteTarget && (
-        <div
-          className="ds-modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="kd-delete-dosen-title"
-          onClick={handleCloseDeleteModal}
-        >
-          <div className="ds-modal" onClick={(e) => e.stopPropagation()}>
-            <h5 id="kd-delete-dosen-title">Konfirmasi Hapus Dosen</h5>
-            <p>
-              Anda akan menghapus data dosen{' '}
-              <strong>
-                {confirmDeleteTarget.dosen.kode} —{' '}
-                {confirmDeleteTarget.dosen.nama}
-              </strong>
+      <AlertDialog
+        open={confirmDeleteTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) handleCloseDeleteModal();
+        }}
+      >
+        {confirmDeleteTarget ? (
+          <AlertDialogContent className="max-w-lg">
+            <AlertDialogHeader>
+              <AlertDialogTitle>Konfirmasi Hapus Dosen</AlertDialogTitle>
+              <AlertDialogDescription>
+                Anda akan menghapus data dosen{' '}
+                <strong>
+                  {confirmDeleteTarget.dosen.kode} —{' '}
+                  {confirmDeleteTarget.dosen.nama}
+                </strong>
+                {confirmDeleteTarget.affectedCount > 0 ? (
+                  <>
+                    {' '}
+                    yang saat ini masih mengampu{' '}
+                    <strong>
+                      {confirmDeleteTarget.affectedCount} mata kuliah
+                    </strong>
+                  </>
+                ) : null}
+                .
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <div className="space-y-4">
               {confirmDeleteTarget.affectedCount > 0 ? (
-                <>
-                  {' '}
-                  yang saat ini masih mengampu{' '}
-                  <strong>
-                    {confirmDeleteTarget.affectedCount} mata kuliah
-                  </strong>
-                </>
+                <Alert tone="warning">
+                  <AlertTriangle aria-hidden="true" />
+                  <AlertDescription>
+                    Jika dihapus, kolom dosen pada{' '}
+                    {confirmDeleteTarget.affectedCount} mata kuliah terdampak
+                    akan dikosongkan dan perlu dipetakan ulang sebelum generate
+                    jadwal.
+                  </AlertDescription>
+                </Alert>
               ) : null}
-              .
-            </p>
-            {confirmDeleteTarget.affectedCount > 0 ? (
-              <Alert tone="warning">
-                Jika dihapus, kolom dosen pada{' '}
-                {confirmDeleteTarget.affectedCount} mata kuliah terdampak akan
-                dikosongkan dan perlu dipetakan ulang sebelum generate jadwal.
-              </Alert>
-            ) : null}
-            <div className="kd-field" style={{ marginTop: 'var(--space-3)' }}>
-              <label
-                htmlFor="kd-confirm-delete-input"
-                className="kd-field__label"
-              >
-                Ketik <strong>{DELETE_CONFIRM_PHRASE}</strong> untuk konfirmasi
-              </label>
-              <input
-                id="kd-confirm-delete-input"
-                type="text"
-                className="kd-input"
-                placeholder={DELETE_CONFIRM_PHRASE}
-                value={confirmDeleteText}
-                onChange={(e) => setConfirmDeleteText(e.target.value)}
-                autoComplete="off"
-              />
+              <div className="space-y-2">
+                <Label htmlFor="kd-confirm-delete-input">
+                  Ketik <strong>{DELETE_CONFIRM_PHRASE}</strong> untuk
+                  konfirmasi
+                </Label>
+                <Input
+                  id="kd-confirm-delete-input"
+                  type="text"
+                  placeholder={DELETE_CONFIRM_PHRASE}
+                  value={confirmDeleteText}
+                  onChange={(e) => setConfirmDeleteText(e.target.value)}
+                  autoComplete="off"
+                />
+              </div>
             </div>
-            <div className="kd-modal-actions">
-              <Button variant="outline" onClick={handleCloseDeleteModal}>
+            <AlertDialogFooter>
+              <AlertDialogCancel onClick={handleCloseDeleteModal}>
                 Batal
-              </Button>
+              </AlertDialogCancel>
               <Button
-                variant="danger"
+                variant="destructive"
+                size="sm"
                 onClick={handleConfirmForceDelete}
                 disabled={confirmDeleteText.trim() !== DELETE_CONFIRM_PHRASE}
               >
@@ -574,18 +571,10 @@ export function KelolaDosenPage() {
                   ? 'Hapus & Kosongkan Dosen MK'
                   : 'Hapus Dosen'}
               </Button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      <BottomRightToast
-        open={toastState !== null}
-        tone={toastState?.tone ?? 'success'}
-        title={toastState?.title ?? ''}
-        description={toastState?.description}
-        onClose={handleCloseToast}
-      />
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        ) : null}
+      </AlertDialog>
     </div>
   );
 }

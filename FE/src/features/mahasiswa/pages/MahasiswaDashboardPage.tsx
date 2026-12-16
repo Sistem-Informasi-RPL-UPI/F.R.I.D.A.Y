@@ -13,8 +13,22 @@ import {
   Settings,
   type LucideIcon,
 } from 'lucide-react';
+import { useState } from 'react';
 import { Link, useLocation } from 'react-router';
-import { Badge, Button, Card } from '../../../shared/ui';
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+  Badge,
+  Button,
+  Card,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../../../shared/ui';
 import { useCurrentUser } from '../../auth';
 import { PjClaimForm } from '../../pj';
 
@@ -33,6 +47,7 @@ export function MahasiswaDashboardPage() {
   const location = useLocation();
   const isOrganisasi = location.pathname.startsWith('/organisasi');
   const { data: user } = useCurrentUser(!isOrganisasi);
+  const [serviceHoursOpen, setServiceHoursOpen] = useState(false);
 
   if (!isOrganisasi && user?.role === 'student') {
     const assignment = user.active_pj_assignment;
@@ -127,8 +142,8 @@ export function MahasiswaDashboardPage() {
                 {assignment.course_name ?? 'Mata Kuliah'}
               </h3>
               <p className="pj-active-course-card__note">
-                Hari, jam, dan ruangan tampil otomatis begitu jadwal tersedia
-                di Data Mata Kuliah.
+                Hari, jam, dan ruangan tampil otomatis begitu jadwal tersedia di
+                Data Mata Kuliah.
               </p>
             </div>
             <div className="pj-active-course-card__action">
@@ -508,11 +523,7 @@ export function MahasiswaDashboardPage() {
                 <button
                   type="button"
                   className="mhs-info-item__link-btn"
-                  onClick={() =>
-                    alert(
-                      'Jam Layanan: Senin-Kamis 08.00-16.00 WIB, Jumat 08.00-15.00 WIB.',
-                    )
-                  }
+                  onClick={() => setServiceHoursOpen(true)}
                 >
                   Baca selengkapnya
                 </button>
@@ -536,6 +547,34 @@ export function MahasiswaDashboardPage() {
           </div>
         </section>
       </div>
+
+      <Dialog open={serviceHoursOpen} onOpenChange={setServiceHoursOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Jam Layanan Administrasi Akademik</DialogTitle>
+            <DialogDescription>
+              Informasi jadwal operasional layanan administrasi Program Studi
+              RPL.
+            </DialogDescription>
+          </DialogHeader>
+          <Alert tone="info">
+            <Clock aria-hidden="true" />
+            <AlertTitle>Jadwal Operasional</AlertTitle>
+            <AlertDescription>
+              Senin–Kamis: 08.00–16.00 WIB • Jumat: 08.00–15.00 WIB
+            </AlertDescription>
+          </Alert>
+          <DialogFooter>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => setServiceHoursOpen(false)}
+            >
+              Mengerti
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

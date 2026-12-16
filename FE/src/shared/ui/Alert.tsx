@@ -6,15 +6,22 @@ export type AlertTone = 'info' | 'success' | 'warning' | 'danger';
 export type AlertVariant =
   'default' | 'info' | 'success' | 'warning' | 'destructive';
 
-const alertVariants = cva(
-  'ds-alert rounded-[var(--radius-md)] border border-border border-l-4 p-4 text-[length:var(--text-body-md-size)] text-ink-primary shadow-sm',
+type AlertStyleKey = 'default' | AlertTone;
+
+export const alertVariants = cva(
+  'relative w-full rounded-[var(--radius-md)] border px-4 py-3 text-[length:var(--text-body-sm-size)] leading-[var(--text-body-sm-lh)] shadow-xs has-[>svg]:grid has-[>svg]:grid-cols-[1rem_1fr] has-[>svg]:gap-x-3 has-[>svg]:gap-y-1 has-[>svg]:items-start [&>svg]:size-4 [&>svg]:translate-y-0.5 [&>svg]:shrink-0 [&>svg]:text-current has-[>svg]:[&>*:not(svg)]:col-start-2',
   {
     variants: {
       tone: {
-        info: 'ds-alert--info border-l-info bg-info-soft',
-        success: 'ds-alert--success border-l-success bg-success-soft',
-        warning: 'ds-alert--warning border-l-warning bg-warning-soft',
-        danger: 'ds-alert--danger border-l-danger bg-danger-soft',
+        default:
+          'border-border bg-card text-card-foreground [&_[data-slot=alert-description]]:text-ink-secondary',
+        info: 'border-info/25 bg-info-soft/80 text-ink-primary [&>svg]:text-info [&_[data-slot=alert-title]]:text-info',
+        success:
+          'border-success/25 bg-success-soft/80 text-ink-primary [&>svg]:text-success [&_[data-slot=alert-title]]:text-success',
+        warning:
+          'border-warning/30 bg-warning-soft/80 text-ink-primary [&>svg]:text-warning [&_[data-slot=alert-title]]:text-warning',
+        danger:
+          'border-danger/25 bg-danger-soft/80 text-danger [&>svg]:text-danger [&_[data-slot=alert-title]]:text-danger [&_[data-slot=alert-description]]:text-danger/90',
       },
     },
     defaultVariants: {
@@ -23,8 +30,8 @@ const alertVariants = cva(
   },
 );
 
-const VARIANT_TO_TONE: Record<AlertVariant, AlertTone> = {
-  default: 'info',
+const VARIANT_TO_STYLE: Record<AlertVariant, AlertStyleKey> = {
+  default: 'default',
   info: 'info',
   success: 'success',
   warning: 'warning',
@@ -40,17 +47,19 @@ export interface AlertProps extends HTMLAttributes<HTMLDivElement> {
 export function Alert({
   tone,
   variant,
+  role,
   className,
   children,
   ...props
 }: AlertProps) {
-  const resolvedTone = tone ?? (variant ? VARIANT_TO_TONE[variant] : 'info');
+  const resolvedStyle: AlertStyleKey =
+    tone ?? (variant ? VARIANT_TO_STYLE[variant] : 'info');
 
   return (
     <div
-      role="status"
+      role={role ?? (resolvedStyle === 'danger' ? 'alert' : 'status')}
       data-slot="alert"
-      className={cn(alertVariants({ tone: resolvedTone }), className)}
+      className={cn(alertVariants({ tone: resolvedStyle }), className)}
       {...props}
     >
       {children}
@@ -66,7 +75,7 @@ export function AlertTitle({
     <div
       data-slot="alert-title"
       className={cn(
-        'font-heading text-[length:var(--text-body-md-size)] font-bold text-ink-primary mb-1',
+        'font-heading text-[length:var(--text-body-sm-size)] leading-snug font-semibold tracking-[-0.01em] text-ink-primary mb-0.5 flex items-center gap-1.5',
         className,
       )}
       {...props}
@@ -82,7 +91,7 @@ export function AlertDescription({
     <div
       data-slot="alert-description"
       className={cn(
-        'text-[length:var(--text-body-sm-size)] text-ink-secondary',
+        'text-[length:var(--text-body-sm-size)] leading-[var(--text-body-sm-lh)] text-ink-secondary [&_p]:leading-relaxed',
         className,
       )}
       {...props}

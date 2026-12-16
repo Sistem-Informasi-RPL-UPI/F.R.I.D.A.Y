@@ -1,21 +1,25 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { toast } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { JadwalProvider } from '../../shared/jadwal';
+import { Toaster } from '../../shared/ui';
 import { KelolaDosenPage } from './pages/KelolaDosenPage';
 
-describe('KelolaDosenPage — Bottom-Right Toast & Typed Delete Confirmation', () => {
+describe('KelolaDosenPage — Sonner Toast & Typed AlertDialog Delete Confirmation', () => {
   beforeEach(() => {
     window.localStorage.clear();
   });
 
   afterEach(() => {
+    toast.dismiss();
     cleanup();
   });
 
-  it('shows bottom-right toast when adding a lecturer and requires typing "Hapus data ini" to delete', () => {
+  it('shows Sonner toast when adding a lecturer and requires typing "Hapus data ini" to delete', async () => {
     render(
       <JadwalProvider>
         <KelolaDosenPage />
+        <Toaster />
       </JadwalProvider>,
     );
 
@@ -27,15 +31,18 @@ describe('KelolaDosenPage — Bottom-Right Toast & Typed Delete Confirmation', (
     });
     fireEvent.click(screen.getByRole('button', { name: /Tambah Dosen/i }));
 
-    const addToast = screen.getByTestId('bottom-right-toast');
-    expect(addToast.textContent).toContain('Data Dosen Ditambahkan');
-    expect(addToast.textContent).toContain('DS99');
+    expect(await screen.findByText('Data Dosen Ditambahkan')).toBeTruthy();
+    expect(
+      await screen.findByText(
+        /Dosen DS99 \(Dr\. Uji Coba, M\.T\.\) berhasil ditambahkan/i,
+      ),
+    ).toBeTruthy();
 
     const deleteButtons = screen.getAllByRole('button', { name: /^Hapus$/i });
     fireEvent.click(deleteButtons[deleteButtons.length - 1]!);
 
     expect(
-      screen.getByRole('dialog', { name: /Konfirmasi Hapus Dosen/i }),
+      screen.getByRole('alertdialog', { name: /Konfirmasi Hapus Dosen/i }),
     ).toBeTruthy();
 
     const confirmDeleteBtn = screen.getByRole('button', {
@@ -50,10 +57,9 @@ describe('KelolaDosenPage — Bottom-Right Toast & Typed Delete Confirmation', (
     fireEvent.click(confirmDeleteBtn);
 
     expect(
-      screen.queryByRole('dialog', { name: /Konfirmasi Hapus Dosen/i }),
+      screen.queryByRole('alertdialog', { name: /Konfirmasi Hapus Dosen/i }),
     ).toBeNull();
-    const deleteToast = screen.getByTestId('bottom-right-toast');
-    expect(deleteToast.textContent).toContain('Data Dosen Dihapus');
+    expect(await screen.findByText('Data Dosen Dihapus')).toBeTruthy();
   });
 
   it('paginates daftar dosen at 10 rows per page and navigates to next page', () => {
