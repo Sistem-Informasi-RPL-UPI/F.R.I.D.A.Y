@@ -14,6 +14,7 @@ import { setDemoRoomLoansStore, type RoomLoanItem } from '../organisasi';
 import * as adminRoomLoansApi from './api/adminRoomLoansApi';
 import { resetAdminDemoLoansFlagForTest } from './api/adminRoomLoansApi';
 import { AdminRoomLoansPage } from './pages/AdminRoomLoansPage';
+import * as jadwalExporters from '@/shared/jadwal';
 
 function makeBaseLoans(): RoomLoanItem[] {
   return [
@@ -403,5 +404,57 @@ describe('AdminRoomLoansPage (Verifikasi Arsip & Monitoring)', () => {
     expect(
       within(awaitingCard).queryByRole('button', { name: /Riwayat Versi/i }),
     ).toBeNull();
+  });
+
+  it('exports weekly and monthly CSV reports from AdminRoomLoansPage', async () => {
+    const today = new Date();
+    const todayIso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    const downloadSpy = vi
+      .spyOn(jadwalExporters, 'triggerBlobDownload')
+      .mockImplementation(() => {});
+
+    setDemoRoomLoansStore([
+      {
+        ...makeBaseLoans()[0],
+        id: 801,
+        booking_date: todayIso,
+        event_name: 'Rapat Koordinasi Mingguan',
+      },
+    ]);
+
+    renderPage('super_admin');
+    await screen.findByTestId('admin-room-loan-card-801');
+
+    const exportBtn = screen.getByRole('button', {
+      name: /Export Report Peminjaman Ruangan & Arsip/i,
+    });
+    fireEvent.click(exportBtn);
+
+    const weeklyItem = await screen.findByRole('menuitem', {
+      name: /Report Mingguan/i,
+    });
+    expect(
+      screen.getByRole('menuitem', { name: /Report Bulanan/i }),
+    ).toBeTruthy();
+
+    fireEvent.click(weeklyItem);
+    expect(downloadSpy).toHaveBeenCalledTimes(1);
+    const [csvContent, fileName] = downloadSpy.mock.calls[0]!;
+    expect(String(csvContent)).toContain('Rapat Koordinasi Mingguan');
+    expect(String(fileName)).toMatch(
+      /^report-peminjaman-ruangan-arsip-mingguan-.*\.csv$/,
+    );
+
+    fireEvent.click(exportBtn);
+    const monthlyItem = await screen.findByRole('menuitem', {
+      name: /Report Bulanan/i,
+    });
+    fireEvent.click(monthlyItem);
+    expect(downloadSpy).toHaveBeenCalledTimes(2);
+    expect(String(downloadSpy.mock.calls[1]![1])).toMatch(
+      /^report-peminjaman-ruangan-arsip-bulanan-.*\.csv$/,
+    );
+
+    downloadSpy.mockRestore();
   });
 });

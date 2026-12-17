@@ -1248,6 +1248,22 @@
   user-select: none;
 }
 
+.rmb-floorplan-svg--marquee-enabled {
+  user-select: none;
+}
+
+.rmb-floorplan-svg--dragging {
+  cursor: crosshair;
+}
+
+.rmb-floorplan-marquee {
+  fill: color-mix(in srgb, var(--color-primary) 14%, transparent);
+  stroke: var(--color-primary);
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+  pointer-events: none;
+}
+
 .rmb-floorplan-room {
   cursor: pointer;
   outline: none;
@@ -1400,6 +1416,12 @@
 
 .rmb-floorplan-room--hovered .rmb-floorplan-room__box {
   fill: var(--color-primary-soft);
+  stroke-width: 2.5;
+}
+
+.rmb-floorplan-room--marquee-preview .rmb-floorplan-room__box {
+  fill: var(--color-primary-soft);
+  stroke: var(--color-primary);
   stroke-width: 2.5;
 }
 

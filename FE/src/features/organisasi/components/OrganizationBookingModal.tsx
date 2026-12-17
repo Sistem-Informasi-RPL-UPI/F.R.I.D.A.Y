@@ -52,6 +52,8 @@ import {
   type SubmitOrgRoomLoanPayload,
 } from '../api/organisasiApi';
 import {
+  ORG_ROOM_BOOKING_MAX_TIME,
+  ORG_ROOM_BOOKING_MIN_TIME,
   createOrganizationBookingSchema,
   type OrganizationBookingFormValues,
 } from '../schemas/organisasiRoomLoanSchema';
@@ -166,7 +168,10 @@ function OrganizationBookingModalContent({
     /^\d{4}-\d{2}-\d{2}$/.test(watchedDate ?? '') &&
     /^\d{2}:\d{2}$/.test(effectiveTimeRange.start) &&
     /^\d{2}:\d{2}$/.test(effectiveTimeRange.end) &&
-    effectiveTimeRange.end > effectiveTimeRange.start;
+    effectiveTimeRange.end > effectiveTimeRange.start &&
+    (!room ||
+      (effectiveTimeRange.start >= ORG_ROOM_BOOKING_MIN_TIME &&
+        effectiveTimeRange.end <= ORG_ROOM_BOOKING_MAX_TIME));
 
   const itemAvailabilityQuery = useQuery({
     queryKey: ORGANISASI_QUERY_KEYS.itemAvailability(
@@ -625,6 +630,8 @@ function OrganizationBookingModalContent({
               <TimePicker
                 id="org-start-time"
                 ariaLabel="Jam Mulai (HH:MM)"
+                minTime={room ? ORG_ROOM_BOOKING_MIN_TIME : undefined}
+                maxTime={room ? ORG_ROOM_BOOKING_MAX_TIME : undefined}
                 value={watchedStart ?? '09:00'}
                 minuteStep={1}
                 hasError={Boolean(errors.start_time)}
@@ -645,6 +652,8 @@ function OrganizationBookingModalContent({
               <TimePicker
                 id="org-end-time"
                 ariaLabel="Jam Selesai (HH:MM)"
+                minTime={room ? ORG_ROOM_BOOKING_MIN_TIME : undefined}
+                maxTime={room ? ORG_ROOM_BOOKING_MAX_TIME : undefined}
                 value={watchedEnd ?? '11:00'}
                 minuteStep={1}
                 hasError={Boolean(errors.end_time)}

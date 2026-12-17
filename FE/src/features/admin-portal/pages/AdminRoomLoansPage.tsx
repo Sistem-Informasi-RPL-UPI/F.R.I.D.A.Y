@@ -63,6 +63,8 @@ import {
   fetchAdminRoomLoans,
   verifyArchiveRoomLoan,
 } from '../api/adminRoomLoansApi';
+import { AdminReportExportMenu } from '../components/AdminReportExportMenu';
+import { exportRoomLoansReportCsv } from '../utils/adminReportExport';
 import '../styles/adminRoomLoans.css';
 
 type AdminLoanTab =
@@ -711,15 +713,22 @@ export function AdminRoomLoansPage() {
           </p>
         </div>
 
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => void loansQuery.refetch()}
-        >
-          <RefreshCw size={14} aria-hidden="true" />
-          <span>Muat Ulang</span>
-        </Button>
+        <div className="admin-rl-header__actions">
+          <AdminReportExportMenu
+            reportTitle="Peminjaman Ruangan & Arsip"
+            disabled={loansQuery.isLoading}
+            onExport={(period) => exportRoomLoansReportCsv(allLoans, period)}
+          />
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void loansQuery.refetch()}
+          >
+            <RefreshCw size={14} aria-hidden="true" />
+            <span>Muat Ulang</span>
+          </Button>
+        </div>
       </header>
 
       {!canVerifyArchive && (

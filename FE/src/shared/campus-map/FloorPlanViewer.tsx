@@ -1,5 +1,14 @@
 import clsx from 'clsx';
-import type { KeyboardEvent, ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from 'react';
 import { Button } from '../ui';
 import type {
   BookableRoom,
@@ -18,6 +27,7 @@ export interface FloorPlanViewerProps {
   restrictedRoomIds?: ReadonlySet<string>;
   restrictionLabel?: string;
   selectedRoomId: string | null;
+  selectedRoomIds?: ReadonlySet<string>;
   hoveredRoomId: string | null;
   onHoverRoom: (roomId: string | null) => void;
   onSelectRoom: (room: BookableRoom) => void;
@@ -26,6 +36,9 @@ export interface FloorPlanViewerProps {
   headerSubtitle?: string;
   hideSelectedBar?: boolean;
   highlightedRoomIds?: ReadonlySet<string>;
+  enableMarqueeSelect?: boolean;
+  onMarqueeSelectRooms?: (rooms: BookableRoom[]) => void;
+  multiSelectMode?: boolean;
 }
 
 type DoorEdge = 'bottom-right' | 'bottom-left' | 'top-right' | 'top-left';
@@ -89,6 +102,149 @@ function getFoldingWallPoints(
   return points.join(' ');
 }
 
+interface FloorRoomRect {
+  room: BookableRoom;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+interface MarqueeBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+interface MarqueeDragState {
+  startClientX: number;
+  startClientY: number;
+  startSvgX: number;
+  startSvgY: number;
+  currentSvgX: number;
+  currentSvgY: number;
+  active: boolean;
+}
+
+const MARQUEE_ACTIVATION_PX = 8;
+
+function computeFloorRoomRects(
+  layout: FloorPlanLayout,
+  roomByCode: ReadonlyMap<string, BookableRoom>,
+  restrictedRoomIds?: ReadonlySet<string>,
+): FloorRoomRect[] {
+  const rects: FloorRoomRect[] = [];
+  const isAllowed = (room: BookableRoom | undefined): room is BookableRoom =>
+    Boolean(room && !room.learningOnly && !restrictedRoomIds?.has(room.id));
+
+  if (layout.kind === 'single-wing') {
+    const leftPositions = [32, 224];
+    layout.leftWingRoomCodes.forEach((code, index) => {
+      const room = roomByCode.get(code);
+      if (isAllowed(room)) {
+        rects.push({
+          room,
+          x: leftPositions[index] ?? 32,
+          y: 34,
+          width: 188,
+          height: 176,
+        });
+      }
+    });
+
+    const rightPositions = [548, 740];
+    layout.rightWingRoomCodes.forEach((code, index) => {
+      const room = roomByCode.get(code);
+      if (isAllowed(room)) {
+        rects.push({
+          room,
+          x: rightPositions[index] ?? 548,
+          y: 34,
+          width: 188,
+          height: 176,
+        });
+      }
+    });
+    return rects;
+  }
+
+  layout.topLeftSlots.forEach((slot, idx) => {
+    if (slot.kind !== 'room') return;
+    const room = roomByCode.get(slot.roomCode);
+    if (isAllowed(room)) {
+      rects.push({
+        room,
+        x: idx === 0 ? 28 : 216,
+        y: 28,
+        width: 182,
+        height: 160,
+      });
+    }
+  });
+
+  if (layout.topRightSlot.kind === 'room') {
+    const room = roomByCode.get(layout.topRightSlot.roomCode);
+    if (isAllowed(room)) {
+      rects.push({
+        room,
+        x: 658,
+        y: 28,
+        width: 274,
+        height: 160,
+      });
+    }
+  }
+
+  if (layout.centerRoomCode) {
+    const centerRoom = roomByCode.get(layout.centerRoomCode);
+    if (isAllowed(centerRoom)) {
+      rects.push({
+        room: centerRoom,
+        x: 248,
+        y: 208,
+        width: 464,
+        height: 108,
+      });
+    }
+  }
+
+  const gap = 6;
+  const totalFlex = layout.bottomSlots.reduce(
+    (sum, slot) => sum + slot.flex,
+    0,
+  );
+  const usableWidth = 904 - gap * (layout.bottomSlots.length - 1);
+  let cursorX = 28;
+  for (const slot of layout.bottomSlots) {
+    const slotWidth = (slot.flex / totalFlex) * usableWidth;
+    const slotX = cursorX;
+    cursorX += slotWidth + gap;
+    if (slot.kind !== 'room') continue;
+    const room = roomByCode.get(slot.roomCode);
+    if (isAllowed(room)) {
+      rects.push({
+        room,
+        x: slotX,
+        y: 336,
+        width: slotWidth,
+        height: 180,
+      });
+    }
+  }
+
+  return rects;
+}
+
+function rectsIntersect(a: MarqueeBox, b: MarqueeBox): boolean {
+  return (
+    a.x < b.x + b.width &&
+    a.x + a.width > b.x &&
+    a.y < b.y + b.height &&
+    a.y + a.height > b.y
+  );
+}
+
 interface RoomSlotProps {
   room: BookableRoom;
   x: number;
@@ -100,6 +256,7 @@ interface RoomSlotProps {
   hasFoldingWallRight?: boolean;
   subZones?: readonly string[];
   isSelected: boolean;
+  isMarqueePreview?: boolean;
   isHovered: boolean;
   isOccupied: boolean;
   sessionCount?: number;
@@ -123,6 +280,7 @@ function FloorPlanRoomSlot({
   hasFoldingWallRight = false,
   subZones,
   isSelected,
+  isMarqueePreview = false,
   isHovered,
   isOccupied,
   sessionCount = 0,
@@ -172,6 +330,9 @@ function FloorPlanRoomSlot({
       className={clsx(
         'rmb-floorplan-room',
         isSelected && 'rmb-floorplan-room--selected',
+        isMarqueePreview &&
+          !isSelected &&
+          'rmb-floorplan-room--marquee-preview',
         isHovered &&
           !isSelected &&
           !isRestricted &&
@@ -551,6 +712,7 @@ export function FloorPlanViewer({
   restrictedRoomIds,
   restrictionLabel = 'Khusus Pembelajaran',
   selectedRoomId,
+  selectedRoomIds,
   hoveredRoomId,
   onHoverRoom,
   onSelectRoom,
@@ -559,9 +721,17 @@ export function FloorPlanViewer({
   headerSubtitle,
   hideSelectedBar = false,
   highlightedRoomIds,
+  enableMarqueeSelect = false,
+  onMarqueeSelectRooms,
+  multiSelectMode = false,
 }: FloorPlanViewerProps) {
-  const roomByCode = new Map(rooms.map((r) => [r.code, r]));
+  const roomByCode = useMemo(
+    () => new Map(rooms.map((r) => [r.code, r])),
+    [rooms],
+  );
   const selectedRoom = rooms.find((r) => r.id === selectedRoomId) ?? null;
+  const isRoomSelected = (roomId: string) =>
+    Boolean(selectedRoomIds?.has(roomId) || selectedRoomId === roomId);
 
   const isCourtyard = layout.kind === 'courtyard';
   const hasUtilityOrNonBookable =
@@ -574,6 +744,150 @@ export function FloorPlanViewer({
         ].some((slot) => slot.kind === 'non-bookable');
 
   const svgHeight = isCourtyard ? 546 : layout.utilityRoom ? 406 : 244;
+
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const suppressNextClickRef = useRef(false);
+  const marqueeDragRef = useRef<MarqueeDragState | null>(null);
+  const [marqueeDrag, setMarqueeDrag] = useState<MarqueeDragState | null>(null);
+
+  const floorRoomRects = useMemo(
+    () => computeFloorRoomRects(layout, roomByCode, restrictedRoomIds),
+    [layout, roomByCode, restrictedRoomIds],
+  );
+
+  const marqueeRect = useMemo<MarqueeBox | null>(() => {
+    if (!marqueeDrag?.active) return null;
+    const x = Math.min(marqueeDrag.startSvgX, marqueeDrag.currentSvgX);
+    const y = Math.min(marqueeDrag.startSvgY, marqueeDrag.currentSvgY);
+    const width = Math.abs(marqueeDrag.currentSvgX - marqueeDrag.startSvgX);
+    const height = Math.abs(marqueeDrag.currentSvgY - marqueeDrag.startSvgY);
+    return { x, y, width, height };
+  }, [marqueeDrag]);
+
+  const marqueePreviewIds = useMemo(() => {
+    if (!marqueeRect) return new Set<string>();
+    return new Set(
+      floorRoomRects
+        .filter((entry) => rectsIntersect(marqueeRect, entry))
+        .map((entry) => entry.room.id),
+    );
+  }, [floorRoomRects, marqueeRect]);
+
+  const clientToSvgPoint = useCallback(
+    (clientX: number, clientY: number) => {
+      const svgEl = svgRef.current;
+      if (!svgEl) return null;
+      const rect = svgEl.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return null;
+      const x = Math.max(
+        0,
+        Math.min(960, ((clientX - rect.left) / rect.width) * 960),
+      );
+      const y = Math.max(
+        0,
+        Math.min(svgHeight, ((clientY - rect.top) / rect.height) * svgHeight),
+      );
+      return { x, y };
+    },
+    [svgHeight],
+  );
+
+  const handleRoomClick = useCallback(
+    (room: BookableRoom) => {
+      if (suppressNextClickRef.current) {
+        suppressNextClickRef.current = false;
+        return;
+      }
+      onSelectRoom(room);
+    },
+    [onSelectRoom],
+  );
+
+  const handleSvgPointerDown = (event: ReactPointerEvent<SVGSVGElement>) => {
+    if (!enableMarqueeSelect) return;
+    if (event.button !== 0 || event.pointerType === 'touch') return;
+    const pt = clientToSvgPoint(event.clientX, event.clientY);
+    if (!pt) return;
+    suppressNextClickRef.current = false;
+    const initialState: MarqueeDragState = {
+      startClientX: event.clientX,
+      startClientY: event.clientY,
+      startSvgX: pt.x,
+      startSvgY: pt.y,
+      currentSvgX: pt.x,
+      currentSvgY: pt.y,
+      active: false,
+    };
+    marqueeDragRef.current = initialState;
+    setMarqueeDrag(initialState);
+  };
+
+  const isMarqueeArmed = marqueeDrag !== null;
+
+  useEffect(() => {
+    if (!isMarqueeArmed) return;
+
+    function handleWindowPointerMove(event: PointerEvent) {
+      const pt = clientToSvgPoint(event.clientX, event.clientY);
+      const prev = marqueeDragRef.current;
+      if (!pt || !prev) return;
+      const dist = Math.hypot(
+        event.clientX - prev.startClientX,
+        event.clientY - prev.startClientY,
+      );
+      const nextState: MarqueeDragState = {
+        ...prev,
+        currentSvgX: pt.x,
+        currentSvgY: pt.y,
+        active: prev.active || dist >= MARQUEE_ACTIVATION_PX,
+      };
+      marqueeDragRef.current = nextState;
+      setMarqueeDrag(nextState);
+    }
+
+    function handleWindowPointerEnd(event: PointerEvent) {
+      const prev = marqueeDragRef.current;
+      marqueeDragRef.current = null;
+      setMarqueeDrag(null);
+      if (!prev) return;
+
+      const endPt = clientToSvgPoint(event.clientX, event.clientY);
+      const finalX = endPt?.x ?? prev.currentSvgX;
+      const finalY = endPt?.y ?? prev.currentSvgY;
+      const dist = Math.hypot(
+        event.clientX - prev.startClientX,
+        event.clientY - prev.startClientY,
+      );
+      const wasActive = prev.active || dist >= MARQUEE_ACTIVATION_PX;
+      if (wasActive && event.type === 'pointerup') {
+        const box: MarqueeBox = {
+          x: Math.min(prev.startSvgX, finalX),
+          y: Math.min(prev.startSvgY, finalY),
+          width: Math.abs(finalX - prev.startSvgX),
+          height: Math.abs(finalY - prev.startSvgY),
+        };
+        const matchedRooms = floorRoomRects
+          .filter((entry) => rectsIntersect(box, entry))
+          .map((entry) => entry.room);
+        suppressNextClickRef.current = true;
+        window.setTimeout(() => {
+          suppressNextClickRef.current = false;
+        }, 0);
+        if (matchedRooms.length > 0) {
+          onMarqueeSelectRooms?.(matchedRooms);
+        }
+      }
+    }
+
+    window.addEventListener('pointermove', handleWindowPointerMove);
+    window.addEventListener('pointerup', handleWindowPointerEnd);
+    window.addEventListener('pointercancel', handleWindowPointerEnd);
+    return () => {
+      window.removeEventListener('pointermove', handleWindowPointerMove);
+      window.removeEventListener('pointerup', handleWindowPointerEnd);
+      window.removeEventListener('pointercancel', handleWindowPointerEnd);
+    };
+  }, [isMarqueeArmed, clientToSvgPoint, floorRoomRects, onMarqueeSelectRooms]);
 
   function renderCourtyardSlot(
     slot: CourtyardSlot,
@@ -599,7 +913,8 @@ export function FloorPlanViewer({
           hasFoldingWallLeft={slot.hasFoldingWallLeft}
           hasFoldingWallRight={slot.hasFoldingWallRight}
           subZones={slot.subZones}
-          isSelected={selectedRoomId === room.id}
+          isSelected={isRoomSelected(room.id)}
+          isMarqueePreview={marqueePreviewIds.has(room.id)}
           isHovered={hoveredRoomId === room.id}
           isOccupied={
             room.jadwalRoomId !== undefined &&
@@ -615,7 +930,7 @@ export function FloorPlanViewer({
             highlightedRoomIds && highlightedRoomIds.has(room.id),
           )}
           onHoverRoom={onHoverRoom}
-          onSelectRoom={onSelectRoom}
+          onSelectRoom={handleRoomClick}
           onOpenBooking={onOpenBooking}
         />
       );
@@ -747,10 +1062,16 @@ export function FloorPlanViewer({
 
       <div className="rmb-floorplan-viewport">
         <svg
+          ref={svgRef}
           viewBox={`0 0 960 ${svgHeight}`}
-          className="rmb-floorplan-svg"
+          className={clsx(
+            'rmb-floorplan-svg',
+            enableMarqueeSelect && 'rmb-floorplan-svg--marquee-enabled',
+            marqueeDrag?.active && 'rmb-floorplan-svg--dragging',
+          )}
           role="group"
           aria-label={`Tata letak ruangan ${building.name} Lantai ${floorNumber}`}
+          onPointerDown={handleSvgPointerDown}
         >
           <defs>
             <pattern
@@ -804,7 +1125,8 @@ export function FloorPlanViewer({
                     y={34}
                     width={188}
                     height={176}
-                    isSelected={selectedRoomId === room.id}
+                    isSelected={isRoomSelected(room.id)}
+                    isMarqueePreview={marqueePreviewIds.has(room.id)}
                     isHovered={hoveredRoomId === room.id}
                     isOccupied={
                       room.jadwalRoomId !== undefined &&
@@ -820,7 +1142,7 @@ export function FloorPlanViewer({
                       highlightedRoomIds && highlightedRoomIds.has(room.id),
                     )}
                     onHoverRoom={onHoverRoom}
-                    onSelectRoom={onSelectRoom}
+                    onSelectRoom={handleRoomClick}
                     onOpenBooking={onOpenBooking}
                   />
                 );
@@ -906,7 +1228,8 @@ export function FloorPlanViewer({
                     y={34}
                     width={188}
                     height={176}
-                    isSelected={selectedRoomId === room.id}
+                    isSelected={isRoomSelected(room.id)}
+                    isMarqueePreview={marqueePreviewIds.has(room.id)}
                     isHovered={hoveredRoomId === room.id}
                     isOccupied={
                       room.jadwalRoomId !== undefined &&
@@ -922,7 +1245,7 @@ export function FloorPlanViewer({
                       highlightedRoomIds && highlightedRoomIds.has(room.id),
                     )}
                     onHoverRoom={onHoverRoom}
-                    onSelectRoom={onSelectRoom}
+                    onSelectRoom={handleRoomClick}
                     onOpenBooking={onOpenBooking}
                   />
                 );
@@ -1156,7 +1479,10 @@ export function FloorPlanViewer({
                     );
                   }
 
-                  const isCenterSelected = selectedRoomId === centerRoom.id;
+                  const isCenterSelected = isRoomSelected(centerRoom.id);
+                  const isCenterMarqueePreview = marqueePreviewIds.has(
+                    centerRoom.id,
+                  );
                   const isCenterHovered = hoveredRoomId === centerRoom.id;
                   const centerSessionCount =
                     roomSessionCountById?.get(centerRoom.id) ?? 0;
@@ -1182,6 +1508,9 @@ export function FloorPlanViewer({
                       className={clsx(
                         'rmb-floorplan-room',
                         isCenterSelected && 'rmb-floorplan-room--selected',
+                        isCenterMarqueePreview &&
+                          !isCenterSelected &&
+                          'rmb-floorplan-room--marquee-preview',
                         isCenterHovered &&
                           !isCenterSelected &&
                           'rmb-floorplan-room--hovered',
@@ -1189,7 +1518,7 @@ export function FloorPlanViewer({
                         isCenterDimmed && 'rmb-floorplan-room--dimmed',
                         isCenterMatch && 'rmb-floorplan-room--search-match',
                       )}
-                      onClick={() => onSelectRoom(centerRoom)}
+                      onClick={() => handleRoomClick(centerRoom)}
                       onDoubleClick={() => onOpenBooking(centerRoom)}
                       onMouseEnter={() => onHoverRoom(centerRoom.id)}
                       onMouseLeave={() => onHoverRoom(null)}
@@ -1350,6 +1679,17 @@ export function FloorPlanViewer({
               })()}
             </>
           )}
+          {marqueeRect && (
+            <rect
+              data-testid="floorplan-marquee-rect"
+              className="rmb-floorplan-marquee"
+              x={marqueeRect.x}
+              y={marqueeRect.y}
+              width={marqueeRect.width}
+              height={marqueeRect.height}
+              rx="8"
+            />
+          )}
         </svg>
       </div>
 
@@ -1372,7 +1712,9 @@ export function FloorPlanViewer({
                 />
                 <span>Ada Jadwal Kuliah</span>
               </span>
-              {!hideSelectedBar && (
+              {(!hideSelectedBar ||
+                multiSelectMode ||
+                (selectedRoomIds && selectedRoomIds.size > 0)) && (
                 <span className="rmb-map-legend__item">
                   <span
                     className="rmb-map-legend__swatch rmb-map-legend__swatch--selected"
