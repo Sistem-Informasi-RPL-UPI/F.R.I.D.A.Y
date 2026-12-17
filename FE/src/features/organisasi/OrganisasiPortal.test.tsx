@@ -1503,6 +1503,11 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
     );
 
     await screen.findByTestId('org-profile-identity-card');
+    const attendeeInput = screen.getByLabelText(
+      /Jumlah Peserta/i,
+    ) as HTMLInputElement;
+    expect(Number(attendeeInput.max)).toBeGreaterThanOrEqual(120);
+    fireEvent.change(attendeeInput, { target: { value: '120' } });
     fireEvent.change(screen.getByLabelText(/Nama Kegiatan/i), {
       target: { value: 'Festival Ormawa Multi Ruang' },
     });
@@ -1518,6 +1523,7 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
       expect(
         store.every((l) => l.event_name === 'Festival Ormawa Multi Ruang'),
       ).toBe(true);
+      expect(store[0].attendee_count).toBe(120);
     });
   });
 });
