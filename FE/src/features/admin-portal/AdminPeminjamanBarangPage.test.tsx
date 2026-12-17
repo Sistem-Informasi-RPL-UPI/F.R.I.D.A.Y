@@ -1,9 +1,10 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchItemAvailability } from '@/features/organisasi/api/organisasiApi';
 import {
   INITIAL_LOAN_ITEMS,
   STORAGE_KEY,
+  notifyItemStockChanged,
   type ItemLoanRecord,
 } from '@/shared/item-loans/demoData';
 import { AdminPeminjamanBarangPage } from './pages/AdminPeminjamanBarangPage';
@@ -459,5 +460,105 @@ describe('AdminPeminjamanBarangPage', () => {
     );
 
     downloadSpy.mockRestore();
+  });
+
+  it('restores item available stock according to borrowed quantity after admin marks loan returned', () => {
+    const baseItem = {
+      ...INITIAL_LOAN_ITEMS[0],
+      totalStock: 10,
+      availableStock: 7,
+    };
+    const activeLoan: ItemLoanRecord = {
+      id: 'org-stock-restore-1',
+      referenceNo: 'PB-ORG-777',
+      itemId: baseItem.id,
+      itemCode: baseItem.code,
+      itemName: baseItem.name,
+      quantity: 3,
+      borrowerType: 'organisasi_mahasiswa',
+      purposeCategory: 'kegiatan_ormawa',
+      namaPeminjam: 'Dina Larasati',
+      nim: '2309988',
+      noHp: '081234567890',
+      namaOrganisasi: 'HIMARPL',
+      namaKegiatan: 'Pelatihan React',
+      lokasiKegiatan: 'Lab RPL',
+      nomorSurat: '077/SU/HIMARPL/XII/2026',
+      dokumenSuratName: 'surat-pelatihan.pdf',
+      tanggalPinjam: '2026-12-17',
+      tanggalKembali: '2026-12-17',
+      jamMulai: '08:00',
+      jamSelesai: '12:00',
+      status: 'disetujui',
+      createdAt: '2026-12-17T07:00:00Z',
+    };
+
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        items: [baseItem],
+        records: [activeLoan],
+      }),
+    );
+
+    render(<AdminPeminjamanBarangPage />);
+
+    const catalogTable = screen.getByRole('table', {
+      name: 'Daftar Barang Dapat Dipinjam',
+    });
+    expect(within(catalogTable).getByText('7 / 10 unit')).toBeTruthy();
+
+    const orgTable = screen.getByRole('table', {
+      name: 'Peminjaman dari Organisasi',
+    });
+    fireEvent.click(
+      within(orgTable).getByRole('button', { name: 'Tandai Dikembalikan' }),
+    );
+
+    expect(within(catalogTable).getByText('10 / 10 unit')).toBeTruthy();
+  });
+
+  it('auto-refreshes item stock when external stock changes occur', () => {
+    const baseItem = {
+      ...INITIAL_LOAN_ITEMS[0],
+      totalStock: 10,
+      availableStock: 10,
+    };
+
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ items: [baseItem], records: [] }),
+    );
+
+    render(<AdminPeminjamanBarangPage />);
+
+    const catalogTable = screen.getByRole('table', {
+      name: 'Daftar Barang Dapat Dipinjam',
+    });
+    expect(within(catalogTable).getByText('10 / 10 unit')).toBeTruthy();
+
+    // Simulate another tab/page updating stock in storage and firing stock-change event
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        items: [{ ...baseItem, availableStock: 6 }],
+        records: [],
+      }),
+    );
+    fireEvent(window, new Event('focus'));
+    expect(within(catalogTable).getByText('6 / 10 unit')).toBeTruthy();
+
+    // Simulate stock restored and notified via custom event
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        items: [{ ...baseItem, availableStock: 9 }],
+        records: [],
+      }),
+    );
+    act(() => {
+      notifyItemStockChanged();
+    });
+    expect(within(catalogTable).getByText('9 / 10 unit')).toBeTruthy();
   });
 });

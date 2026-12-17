@@ -772,6 +772,7 @@ export async function fetchItemAvailability(params: {
     for (const loan of demoRoomLoansStore) {
       if (
         loan.id === params.ignore_room_loan_id ||
+        loan.status === 'completed' ||
         loan.status === 'cancelled' ||
         loan.status === 'expired'
       ) {

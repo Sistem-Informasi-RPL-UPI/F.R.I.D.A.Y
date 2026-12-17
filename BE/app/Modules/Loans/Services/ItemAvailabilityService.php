@@ -84,14 +84,14 @@ class ItemAvailabilityService
             return [];
         }
 
-        $blockingStatuses = RoomLoanStatus::blockingValues();
+        $holdingStatuses = RoomLoanStatus::holdingValues();
 
         $unifiedRows = ItemLoan::query()
             ->selectRaw('item_loans.item_id, item_loans.room_loan_id, MAX(item_loans.quantity) as reserved_qty')
             ->join('room_loans', 'room_loans.id', '=', 'item_loans.room_loan_id')
             ->whereIn('item_loans.item_id', $itemIds)
             ->whereNotNull('item_loans.room_loan_id')
-            ->whereIn('room_loans.status', $blockingStatuses)
+            ->whereIn('room_loans.status', $holdingStatuses)
             ->where('item_loans.is_returned_checked', false)
             ->whereNotIn('item_loans.status', ['cancelled', 'rejected', 'returned'])
             ->when(

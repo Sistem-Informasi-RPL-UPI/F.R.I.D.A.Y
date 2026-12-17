@@ -495,6 +495,12 @@ class OrganizationRoomLoanService
                     'expires_at' => null,
                     'midpoint_reminded_at' => null,
                 ]);
+
+                if ($hasItems) {
+                    $this->itemAvailabilityService->syncItemsAvailableStock(
+                        $locked->itemLoans->pluck('item_id')->map(fn ($id): int => (int) $id)->all(),
+                    );
+                }
             } elseif ($decision === 'needs_revision') {
                 $trimmed = trim((string) $revisionNote);
                 if ($trimmed === '') {

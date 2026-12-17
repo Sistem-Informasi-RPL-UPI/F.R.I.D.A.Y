@@ -1,5 +1,5 @@
 import { Check, Eye, FileText, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { ApiError, shouldUseBackendApi } from '@/shared/api/client';
 import {
@@ -21,6 +21,8 @@ import { AdminItemCatalog } from '../components/AdminItemCatalog';
 import { AdminReportExportMenu } from '../components/AdminReportExportMenu';
 import { exportItemLoansReportCsv } from '../utils/adminReportExport';
 import {
+  ITEM_STOCK_CHANGED_EVENT,
+  STORAGE_KEY,
   getBorrowerLabel,
   getPurposeLabel,
   getStatusMeta,
@@ -76,6 +78,7 @@ function formatScheduleRange(record: ItemLoanRecord): string {
 }
 
 const ITEMS_PER_PAGE = 5;
+const AUTO_REFRESH_INTERVAL_MS = 10_000;
 
 export function AdminPeminjamanBarangPage() {
   const useBackend = shouldUseBackendApi();
@@ -90,38 +93,125 @@ export function AdminPeminjamanBarangPage() {
   const [search, setSearch] = useState('');
   const [orgPage, setOrgPage] = useState(1);
   const [selectedLoanId, setSelectedLoanId] = useState<string | null>(null);
+  const isMountedRef = useRef(true);
+  const isRefreshingRef = useRef(false);
 
   useEffect(() => {
-    if (!useBackend) {
-      return;
-    }
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
-    let cancelled = false;
-    fetchAdminFacilityItems()
-      .then((fetchedItems) => {
-        if (!cancelled) {
+  const refreshBackendItems = useCallback(
+    async (options?: { silent?: boolean }) => {
+      if (!useBackend || isRefreshingRef.current) {
+        return;
+      }
+      isRefreshingRef.current = true;
+      try {
+        const fetchedItems = await fetchAdminFacilityItems();
+        if (isMountedRef.current) {
           setItems(fetchedItems);
         }
-      })
-      .catch((error) => {
-        if (!cancelled) {
+      } catch (error) {
+        if (isMountedRef.current && !options?.silent) {
           const message =
             error instanceof ApiError
               ? error.message
               : 'Gagal memuat daftar barang dari server.';
           toast.error('Gagal Memuat Inventaris', { description: message });
         }
-      })
-      .finally(() => {
-        if (!cancelled) {
+      } finally {
+        isRefreshingRef.current = false;
+        if (isMountedRef.current) {
           setIsLoadingItems(false);
         }
-      });
+      }
+    },
+    [useBackend],
+  );
+
+  const syncLocalLoanState = useCallback(() => {
+    const latest = loadLoanState();
+    if (!useBackend) {
+      setItems(latest.items);
+    }
+    setRecords(latest.records);
+  }, [useBackend]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (useBackend) {
+      fetchAdminFacilityItems()
+        .then((fetchedItems) => {
+          if (!cancelled) {
+            setItems(fetchedItems);
+          }
+        })
+        .catch((error) => {
+          if (!cancelled) {
+            const message =
+              error instanceof ApiError
+                ? error.message
+                : 'Gagal memuat daftar barang dari server.';
+            toast.error('Gagal Memuat Inventaris', { description: message });
+          }
+        })
+        .finally(() => {
+          if (!cancelled) {
+            setIsLoadingItems(false);
+          }
+        });
+    }
+
+    const triggerAutoRefresh = () => {
+      if (useBackend) {
+        void refreshBackendItems({ silent: true });
+      } else {
+        syncLocalLoanState();
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        triggerAutoRefresh();
+      }
+    };
+
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === null || event.key === STORAGE_KEY) {
+        syncLocalLoanState();
+        if (useBackend) {
+          void refreshBackendItems({ silent: true });
+        }
+      }
+    };
+
+    const handleStockEvent = () => {
+      triggerAutoRefresh();
+    };
+
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        triggerAutoRefresh();
+      }
+    }, AUTO_REFRESH_INTERVAL_MS);
+
+    window.addEventListener('focus', triggerAutoRefresh);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('storage', handleStorage);
+    window.addEventListener(ITEM_STOCK_CHANGED_EVENT, handleStockEvent);
 
     return () => {
       cancelled = true;
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', triggerAutoRefresh);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('storage', handleStorage);
+      window.removeEventListener(ITEM_STOCK_CHANGED_EVENT, handleStockEvent);
     };
-  }, [useBackend]);
+  }, [useBackend, refreshBackendItems, syncLocalLoanState]);
 
   const selectedRecord = selectedLoanId
     ? (records.find((record) => record.id === selectedLoanId) ?? null)
@@ -138,9 +228,11 @@ export function AdminPeminjamanBarangPage() {
     const shouldRestoreStock =
       wasActive && (nextStatus === 'ditolak' || nextStatus === 'dikembalikan');
 
+    const targetCodeNorm = targetRecord.itemCode.trim().toLowerCase();
     const nextItems = shouldRestoreStock
       ? items.map((item) =>
-          item.id === targetRecord.itemId
+          item.id === targetRecord.itemId ||
+          item.code.trim().toLowerCase() === targetCodeNorm
             ? {
                 ...item,
                 availableStock: Math.min(
@@ -170,7 +262,7 @@ export function AdminPeminjamanBarangPage() {
       });
     } else if (nextStatus === 'dikembalikan') {
       toast.success('Barang Dikembalikan', {
-        description: `Pengembalian ${targetRecord.itemName} (${targetRecord.referenceNo}) telah dicatat.`,
+        description: `Pengembalian ${targetRecord.itemName} (${targetRecord.referenceNo}) telah dicatat dan stok dipulihkan.`,
       });
     }
   }
@@ -189,6 +281,7 @@ export function AdminPeminjamanBarangPage() {
       toast.success(
         `Barang "${created.name}" berhasil ditambahkan dan terintegrasi ke portal organisasi.`,
       );
+      void refreshBackendItems({ silent: true });
       return true;
     } catch (error) {
       const message =
@@ -210,6 +303,7 @@ export function AdminPeminjamanBarangPage() {
         prev.map((entry) => (entry.id === updated.id ? updated : entry)),
       );
       toast.success(`Perubahan barang "${updated.name}" berhasil disimpan.`);
+      void refreshBackendItems({ silent: true });
       return true;
     } catch (error) {
       const message =
@@ -226,6 +320,7 @@ export function AdminPeminjamanBarangPage() {
       await deleteAdminFacilityItem(item.id);
       setItems((prev) => prev.filter((entry) => entry.id !== item.id));
       toast.success(`Barang "${item.name}" berhasil dihapus dari inventaris.`);
+      void refreshBackendItems({ silent: true });
       return true;
     } catch (error) {
       const message =

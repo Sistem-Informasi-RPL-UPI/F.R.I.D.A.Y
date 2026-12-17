@@ -122,6 +122,14 @@ export const PRODI_OPTIONS = [
 ] as const;
 
 export const STORAGE_KEY = 'friday_peminjaman_barang_v1';
+export const ITEM_STOCK_CHANGED_EVENT = 'friday:item-stock-changed';
+
+export function notifyItemStockChanged(): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  window.dispatchEvent(new CustomEvent(ITEM_STOCK_CHANGED_EVENT));
+}
 
 export const INITIAL_LOAN_ITEMS: readonly LoanItem[] = [
   {
@@ -707,6 +715,7 @@ export function saveLoanState(
       STORAGE_KEY,
       JSON.stringify({ items, records }),
     );
+    notifyItemStockChanged();
   } catch {
     // Abaikan kegagalan storage (mis. quota penuh atau mode privat)
   }

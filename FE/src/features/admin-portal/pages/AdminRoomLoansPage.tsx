@@ -63,6 +63,7 @@ import {
   fetchAdminRoomLoans,
   verifyArchiveRoomLoan,
 } from '../api/adminRoomLoansApi';
+import { notifyItemStockChanged } from '@/shared/item-loans/demoData';
 import { AdminReportExportMenu } from '../components/AdminReportExportMenu';
 import { exportRoomLoansReportCsv } from '../utils/adminReportExport';
 import '../styles/adminRoomLoans.css';
@@ -230,6 +231,7 @@ function AdminLoanCard({
       void queryClient.invalidateQueries({
         queryKey: ['organisasi'],
       });
+      notifyItemStockChanged();
       toast.success(
         updated.status === 'completed'
           ? `"${loan.event_name}" terverifikasi dan resmi masuk arsip digital.`
