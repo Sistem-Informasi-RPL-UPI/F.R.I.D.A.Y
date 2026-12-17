@@ -9,6 +9,11 @@ import {
   FormField,
   Input,
   PillButton,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
 } from '@/shared/ui';
 import {
   getBorrowerLabel,
@@ -129,23 +134,39 @@ export function LoanRequestModal({
                   readOnly
                 />
               ) : (
-                <select
-                  id="loan-item-select"
-                  className={`ds-select ${errors.itemId ? 'ds-input--error' : ''}`}
+                <Select
                   value={formValues.itemId}
-                  onChange={(e) => onItemChange(e.target.value as LoanItemId)}
+                  onValueChange={(val) => {
+                    if (val) onItemChange(val as LoanItemId);
+                  }}
                 >
-                  {items.map((item) => (
-                    <option
-                      key={item.id}
-                      value={item.id}
-                      disabled={item.availableStock === 0}
-                    >
-                      {item.name} ({item.code}) — Sisa {item.availableStock}{' '}
-                      unit
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger
+                    id="loan-item-select"
+                    aria-label="Barang yang Dipinjam *"
+                    className={errors.itemId ? 'border-danger' : undefined}
+                  >
+                    <SelectValue>
+                      {(val: string | null) => {
+                        const matched = items.find((item) => item.id === val);
+                        return matched
+                          ? `${matched.name} (${matched.code}) — Sisa ${matched.availableStock} unit`
+                          : '';
+                      }}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {items.map((item) => (
+                      <SelectItem
+                        key={item.id}
+                        value={item.id}
+                        disabled={item.availableStock === 0}
+                      >
+                        {item.name} ({item.code}) — Sisa {item.availableStock}{' '}
+                        unit
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               )}
             </FormField>
 

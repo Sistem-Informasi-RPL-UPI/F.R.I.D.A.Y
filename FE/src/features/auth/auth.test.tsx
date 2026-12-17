@@ -1359,4 +1359,92 @@ describe('Identity authentication, route guards, and auth pages', () => {
       ),
     ).toBeTruthy();
   });
+
+  it('requires program studi and semester in edit mode for PJ/student accounts and omits Belum dipilih option', async () => {
+    const studyPrograms = [
+      {
+        id: 1,
+        code: 'RPL',
+        name: 'Rekayasa Perangkat Lunak',
+        degree: 'S1',
+      },
+      {
+        id: 2,
+        code: 'PGSD',
+        name: 'Pendidikan Guru Sekolah Dasar',
+        degree: 'S1',
+      },
+    ];
+    const queryClient = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+        mutations: { retry: false },
+      },
+    });
+    const onDemoSubmit = vi.fn();
+
+    const pjUserWithoutAcademic = makeUser({
+      role: 'pj_mata_kuliah',
+      name: 'Alya Rahmadani',
+      nim_nip: '2301099',
+      study_program_id: null,
+      study_program: null,
+      semester: null,
+      phone: '081234567890',
+    });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <ProfileBiodataForm
+            user={pjUserWithoutAcademic}
+            mode="edit"
+            studyPrograms={studyPrograms}
+            isLive={false}
+            onSaved={() => {}}
+            onDemoSubmit={onDemoSubmit}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(
+      screen.getByText('Program Studi').closest('label')?.textContent,
+    ).toContain('*');
+    expect(
+      screen.getByText('Semester').closest('label')?.textContent,
+    ).toContain('*');
+
+    fireEvent.click(screen.getByLabelText(/Program Studi/i));
+    expect(
+      await screen.findByRole('option', {
+        name: 'Rekayasa Perangkat Lunak (S1)',
+      }),
+    ).toBeTruthy();
+    expect(screen.queryByRole('option', { name: 'Belum dipilih' })).toBeNull();
+    fireEvent.keyDown(document.activeElement ?? document.body, {
+      key: 'Escape',
+    });
+
+    fireEvent.click(screen.getByLabelText(/^Semester/i));
+    expect(
+      await screen.findByRole('option', { name: 'Semester 1' }),
+    ).toBeTruthy();
+    expect(screen.queryByRole('option', { name: 'Belum dipilih' })).toBeNull();
+    fireEvent.keyDown(document.activeElement ?? document.body, {
+      key: 'Escape',
+    });
+
+    fireEvent.change(screen.getByLabelText(/Nomor Telepon/i), {
+      target: { value: '081234567899' },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Simpan Perubahan/i }));
+
+    expect(
+      await screen.findByText('Program studi wajib dipilih.'),
+    ).toBeTruthy();
+    expect(screen.getByText('Semester wajib dipilih.')).toBeTruthy();
+    expect(onDemoSubmit).not.toHaveBeenCalled();
+  });
 });

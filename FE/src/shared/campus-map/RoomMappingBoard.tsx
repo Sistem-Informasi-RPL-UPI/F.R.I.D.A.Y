@@ -14,7 +14,18 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useMemo, useState } from 'react';
 import { shouldUseBackendApi } from '../api/client';
 import { useJadwalStore } from '../jadwal';
-import { Badge, Button, Card, DatePicker, Input } from '../ui';
+import {
+  Badge,
+  Button,
+  Card,
+  DatePicker,
+  Input,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../ui';
 import {
   BOOKABLE_BUILDINGS,
   buildBookableRooms,
@@ -420,27 +431,45 @@ export function RoomMappingBoard({
                 )}
               </div>
 
-              <select
-                aria-label="Pilih lantai pemetaan"
-                className="rmb-floorplan-floor-select"
-                value={selectedFloor}
-                onChange={(e) => {
-                  setSelectedFloor(Number(e.target.value));
+              <Select
+                value={String(selectedFloor)}
+                onValueChange={(val) => {
+                  if (!val) return;
+                  setSelectedFloor(Number(val));
                   setSelectedRoomId(null);
                   setSearchQuery('');
                 }}
               >
-                {selectedBuilding.floors.map((f) => {
-                  const count = buildingRooms.filter(
-                    (r) => r.floor === f.floorNumber,
-                  ).length;
-                  return (
-                    <option key={f.floorNumber} value={f.floorNumber}>
-                      Lantai {f.floorNumber} ({count} Ruang)
-                    </option>
-                  );
-                })}
-              </select>
+                <SelectTrigger
+                  aria-label="Pilih lantai pemetaan"
+                  className="min-h-9 w-auto min-w-[180px] text-[length:var(--text-body-sm-size)]"
+                >
+                  <SelectValue>
+                    {(val: string | null) => {
+                      const floorNum = Number(val);
+                      const count = buildingRooms.filter(
+                        (r) => r.floor === floorNum,
+                      ).length;
+                      return `Lantai ${floorNum} (${count} Ruang)`;
+                    }}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {selectedBuilding.floors.map((f) => {
+                    const count = buildingRooms.filter(
+                      (r) => r.floor === f.floorNumber,
+                    ).length;
+                    return (
+                      <SelectItem
+                        key={f.floorNumber}
+                        value={String(f.floorNumber)}
+                      >
+                        Lantai {f.floorNumber} ({count} Ruang)
+                      </SelectItem>
+                    );
+                  })}
+                </SelectContent>
+              </Select>
             </div>
           }
         />

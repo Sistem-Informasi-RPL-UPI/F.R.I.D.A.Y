@@ -2,7 +2,6 @@ import {
   AlertTriangle,
   Briefcase,
   CalendarCheck2,
-  ChevronDown,
   CloudUpload,
   Plus,
   Search,
@@ -36,6 +35,11 @@ import {
   Input,
   Label,
   Pagination,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
 } from '../../../shared/ui';
 
 const DELETE_CONFIRM_PHRASE = 'Hapus data ini';
@@ -389,23 +393,20 @@ export function KelolaDosenPage() {
             <label htmlFor="dosen-status" className="kd-field__label">
               Status Dosen
             </label>
-            <div className="kd-select-wrap">
-              <select
-                id="dosen-status"
-                className="kd-select"
-                value={statusInput}
-                onChange={(e) => setStatusInput(e.target.value as DosenStatus)}
-              >
-                <option value="Dosen Tetap">Dosen Tetap</option>
-                <option value="Dosen Luar">Dosen Luar</option>
-              </select>
-              <ChevronDown
-                size={16}
-                strokeWidth={2}
-                className="kd-select-wrap__chevron"
-                aria-hidden="true"
-              />
-            </div>
+            <Select
+              value={statusInput}
+              onValueChange={(val) => {
+                if (val) setStatusInput(val as DosenStatus);
+              }}
+            >
+              <SelectTrigger id="dosen-status" aria-label="Status Dosen">
+                <SelectValue>{(val: string | null) => val ?? ''}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="Dosen Tetap">Dosen Tetap</SelectItem>
+                <SelectItem value="Dosen Luar">Dosen Luar</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
 
           <div className="kd-form-actions">

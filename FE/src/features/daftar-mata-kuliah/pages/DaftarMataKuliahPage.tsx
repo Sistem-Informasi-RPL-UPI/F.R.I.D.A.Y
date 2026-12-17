@@ -1,4 +1,4 @@
-import { AlertTriangle, ChevronDown, Info, Search, Trash2 } from 'lucide-react';
+import { AlertTriangle, Info, Search, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { toast } from 'sonner';
@@ -24,6 +24,13 @@ import {
   Input,
   Label,
   Pagination,
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
 } from '../../../shared/ui';
 
 function renderDosenCell(
@@ -266,84 +273,101 @@ export function DaftarMataKuliahPage() {
             <label htmlFor="f-semester" className="dmk-field__label">
               Filter Semester
             </label>
-            <div className="dmk-select-wrap">
-              <select
-                id="f-semester"
-                className="dmk-select"
-                value={semesterFilter}
-                onChange={(e) => {
-                  setSemesterFilter(e.target.value);
+            <Select
+              value={semesterFilter}
+              onValueChange={(val) => {
+                if (val) {
+                  setSemesterFilter(val);
                   setCurrentPage(1);
-                }}
-              >
-                <option value="ALL">Semua Semester (1–8)</option>
+                }
+              }}
+            >
+              <SelectTrigger id="f-semester" aria-label="Filter Semester">
+                <SelectValue>
+                  {(val: string | null) =>
+                    !val || val === 'ALL'
+                      ? 'Semua Semester (1–8)'
+                      : `Semester ${val}`
+                  }
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">Semua Semester (1–8)</SelectItem>
                 {['1', '2', '3', '4', '5', '6', '7', '8'].map((s) => (
-                  <option key={s} value={s}>
+                  <SelectItem key={s} value={s}>
                     Semester {s}
-                  </option>
+                  </SelectItem>
                 ))}
-              </select>
-              <ChevronDown
-                size={16}
-                strokeWidth={2}
-                className="dmk-select-wrap__chevron"
-                aria-hidden="true"
-              />
-            </div>
+              </SelectContent>
+            </Select>
           </div>
 
           <div className="dmk-field">
             <label htmlFor="f-ruangan" className="dmk-field__label">
               Filter Ruangan
             </label>
-            <div className="dmk-select-wrap">
-              <select
-                id="f-ruangan"
-                className="dmk-select"
-                value={roomFilter}
-                onChange={(e) => {
-                  setRoomFilter(e.target.value);
+            <Select
+              value={roomFilter}
+              onValueChange={(val) => {
+                if (val) {
+                  setRoomFilter(val);
                   setCurrentPage(1);
-                }}
-              >
-                <option value="ALL">Semua Ruangan</option>
-                <option value="UNASSIGNED">Belum Dapat Ruang (Parkir)</option>
-                <option value="ONLINE">Online / Daring</option>
-                <optgroup label="Gedung B (1–18)">
+                }
+              }}
+            >
+              <SelectTrigger id="f-ruangan" aria-label="Filter Ruangan">
+                <SelectValue>
+                  {(val: string | null) => {
+                    if (!val || val === 'ALL') return 'Semua Ruangan';
+                    if (val === 'UNASSIGNED')
+                      return 'Belum Dapat Ruang (Parkir)';
+                    if (val === 'ONLINE') return 'Online / Daring';
+                    const matched = rooms.find((r) => String(r.id) === val);
+                    if (!matched) return 'Semua Ruangan';
+                    return matched.gedung === 'Smart Class & Lab'
+                      ? `#${matched.urutan} — ${matched.kode} (${matched.label})`
+                      : `#${matched.urutan} — ${matched.kode}`;
+                  }}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">Semua Ruangan</SelectItem>
+                <SelectItem value="UNASSIGNED">
+                  Belum Dapat Ruang (Parkir)
+                </SelectItem>
+                <SelectItem value="ONLINE">Online / Daring</SelectItem>
+                <SelectGroup>
+                  <SelectLabel>Gedung B (1–18)</SelectLabel>
                   {rooms
                     .filter((r) => r.gedung === 'Gedung B')
                     .map((r) => (
-                      <option key={r.id} value={String(r.id)}>
+                      <SelectItem key={r.id} value={String(r.id)}>
                         #{r.urutan} — {r.kode}
-                      </option>
+                      </SelectItem>
                     ))}
-                </optgroup>
-                <optgroup label="Gedung E (19–22)">
+                </SelectGroup>
+                <SelectGroup>
+                  <SelectLabel>Gedung E (19–22)</SelectLabel>
                   {rooms
                     .filter((r) => r.gedung === 'Gedung E')
                     .map((r) => (
-                      <option key={r.id} value={String(r.id)}>
+                      <SelectItem key={r.id} value={String(r.id)}>
                         #{r.urutan} — {r.kode}
-                      </option>
+                      </SelectItem>
                     ))}
-                </optgroup>
-                <optgroup label="Smart Class & Lab (23–37)">
+                </SelectGroup>
+                <SelectGroup>
+                  <SelectLabel>Smart Class &amp; Lab (23–37)</SelectLabel>
                   {rooms
                     .filter((r) => r.gedung === 'Smart Class & Lab')
                     .map((r) => (
-                      <option key={r.id} value={String(r.id)}>
+                      <SelectItem key={r.id} value={String(r.id)}>
                         #{r.urutan} — {r.kode} ({r.label})
-                      </option>
+                      </SelectItem>
                     ))}
-                </optgroup>
-              </select>
-              <ChevronDown
-                size={16}
-                strokeWidth={2}
-                className="dmk-select-wrap__chevron"
-                aria-hidden="true"
-              />
-            </div>
+                </SelectGroup>
+              </SelectContent>
+            </Select>
           </div>
 
           <div className="dmk-field">

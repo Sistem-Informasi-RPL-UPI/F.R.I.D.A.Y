@@ -72,6 +72,9 @@ export function PengaturanAkunPage() {
             ? prev.study_program
             : null);
       }
+      if (input.semester !== undefined) {
+        updated.semester = input.semester;
+      }
       if (input.remove_avatar) {
         updated.avatar_url = null;
       }

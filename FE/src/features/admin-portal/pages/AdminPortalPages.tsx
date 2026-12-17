@@ -26,7 +26,17 @@ import { Link } from 'react-router';
 import { useAuth } from '../../auth';
 import { formatIsoDateId } from '../../../shared/campus-map';
 import { useJadwalStore } from '../../../shared/jadwal';
-import { Alert, Badge, Button, Card } from '../../../shared/ui';
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../../../shared/ui';
 import { getRoomLoanStatusMeta } from '../../organisasi';
 import {
   ADMIN_ROOM_LOANS_QUERY_KEYS,
@@ -367,26 +377,26 @@ function SuperAdminDashboard() {
               <h3 className="adm-card__title">Analitik Akademik</h3>
             </div>
 
-            <div className="adm-select-pill">
-              <select
+            <Select
+              value={selectedSemester}
+              onValueChange={(val) => {
+                if (val) setSelectedSemester(val);
+              }}
+            >
+              <SelectTrigger
                 aria-label="Pilih Semester Analitik"
-                value={selectedSemester}
-                onChange={(e) => setSelectedSemester(e.target.value)}
-                className="adm-select-pill__native"
+                className="min-h-9 w-auto min-w-[180px] rounded-[var(--radius-pill)] px-3.5 py-1.5 text-[length:var(--text-body-sm-size)] font-medium"
               >
+                <SelectValue>{(val: string | null) => val ?? ''}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
                 {Object.keys(ACADEMIC_ANALYTICS_BY_SEMESTER).map((sem) => (
-                  <option key={sem} value={sem}>
+                  <SelectItem key={sem} value={sem}>
                     {sem}
-                  </option>
+                  </SelectItem>
                 ))}
-              </select>
-              <ChevronDown
-                size={14}
-                strokeWidth={2.2}
-                className="adm-select-pill__chevron"
-                aria-hidden="true"
-              />
-            </div>
+              </SelectContent>
+            </Select>
           </div>
 
           <div className="adm-chart__legend">
@@ -528,31 +538,28 @@ function SuperAdminDashboard() {
           </div>
 
           <div className="adm-data-card__actions">
-            <div className="adm-select-pill adm-select-pill--with-icon">
-              <Filter
-                size={14}
-                strokeWidth={2}
-                className="adm-select-pill__lead-icon"
-                aria-hidden="true"
-              />
-              <select
+            <Select
+              value={categoryFilter}
+              onValueChange={(val) => {
+                if (val) setCategoryFilter(val);
+              }}
+            >
+              <SelectTrigger
                 aria-label="Filter Kategori Data"
-                value={categoryFilter}
-                onChange={(e) => setCategoryFilter(e.target.value)}
-                className="adm-select-pill__native"
+                className="min-h-9 w-auto min-w-[160px] rounded-[var(--radius-pill)] px-3.5 py-1.5 text-[length:var(--text-body-sm-size)] font-medium"
               >
-                <option value="Semua Data">Semua Data</option>
-                <option value="Akademik">Akademik</option>
-                <option value="Sarana">Sarana</option>
-                <option value="Ormawa">Ormawa</option>
-              </select>
-              <ChevronDown
-                size={14}
-                strokeWidth={2.2}
-                className="adm-select-pill__chevron"
-                aria-hidden="true"
-              />
-            </div>
+                <span className="inline-flex items-center gap-2">
+                  <Filter size={14} strokeWidth={2} aria-hidden="true" />
+                  <SelectValue>{(val: string | null) => val ?? ''}</SelectValue>
+                </span>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="Semua Data">Semua Data</SelectItem>
+                <SelectItem value="Akademik">Akademik</SelectItem>
+                <SelectItem value="Sarana">Sarana</SelectItem>
+                <SelectItem value="Ormawa">Ormawa</SelectItem>
+              </SelectContent>
+            </Select>
 
             <button
               type="button"
@@ -1091,10 +1098,7 @@ export function ArsipDashboard({
                 : 'Belum ada dokumen baru menunggu verifikasi saat ini'}
             </p>
           </div>
-          <Link
-            to={loansBasePath}
-            className="mhs-card__action-link"
-          >
+          <Link to={loansBasePath} className="mhs-card__action-link">
             Buka semua
           </Link>
         </div>

@@ -36,6 +36,11 @@ import {
   DialogTitle,
   FormField,
   Input,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
 } from '../../../shared/ui';
 import type { AuthUser } from '../../auth';
 import {
@@ -397,9 +402,7 @@ function OrganizationBookingModalContent({
             {(() => {
               const dayLabel = getIndonesianDayNameFromDate(watchedDate);
               const formattedDate = formatIsoDateId(watchedDate);
-              return dayLabel
-                ? `${dayLabel}, ${formattedDate}`
-                : formattedDate;
+              return dayLabel ? `${dayLabel}, ${formattedDate}` : formattedDate;
             })()}
           </div>
         </div>
@@ -660,27 +663,39 @@ function OrganizationBookingModalContent({
           ) : (
             <>
               <div className="org-item-picker-controls">
-                <select
-                  aria-label="Pilih barang"
-                  className="org-select-input"
-                  value={pickerItemId}
-                  onChange={(e) => {
-                    setPickerItemId(e.target.value);
+                <Select
+                  value={pickerItemId || null}
+                  onValueChange={(val) => {
+                    setPickerItemId(val ?? '');
                     setPickerQty(1);
                   }}
                 >
-                  <option value="">-- Pilih barang tersedia --</option>
-                  {availableOptionsToAdd.map((entry) => (
-                    <option
-                      key={entry.id}
-                      value={entry.id}
-                      disabled={entry.available_quantity < 1}
-                    >
-                      {entry.name} ({entry.code}) — Tersedia:{' '}
-                      {entry.available_quantity}/{entry.total_stock}
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger aria-label="Pilih barang">
+                    <SelectValue placeholder="Pilih barang tersedia">
+                      {(val: string | null) => {
+                        if (!val) return 'Pilih barang tersedia';
+                        const entry = availableOptionsToAdd.find(
+                          (item) => String(item.id) === val,
+                        );
+                        return entry
+                          ? `${entry.name} (${entry.code}) — Tersedia: ${entry.available_quantity}/${entry.total_stock}`
+                          : 'Pilih barang tersedia';
+                      }}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {availableOptionsToAdd.map((entry) => (
+                      <SelectItem
+                        key={entry.id}
+                        value={String(entry.id)}
+                        disabled={entry.available_quantity < 1}
+                      >
+                        {entry.name} ({entry.code}) — Tersedia:{' '}
+                        {entry.available_quantity}/{entry.total_stock}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
 
                 <Input
                   type="number"

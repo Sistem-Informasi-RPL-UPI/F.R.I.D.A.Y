@@ -43,7 +43,14 @@ import {
   DialogTitle,
   FormField,
   Input,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
 } from '../../../shared/ui';
+
+const NO_DOSEN2_VALUE = '__none__';
 
 export function IntegratorPage() {
   const navigate = useNavigate();
@@ -1006,18 +1013,25 @@ export function IntegratorPage() {
             <div className="ds-grid">
               <div className="ds-col-6">
                 <FormField id="m-prodi" label="Program Studi">
-                  <select
-                    id="m-prodi"
-                    className="ds-select"
+                  <Select
                     value={mProdi}
-                    onChange={(e) => setMProdi(e.target.value)}
+                    onValueChange={(val) => {
+                      if (val) setMProdi(val);
+                    }}
                   >
-                    {PRODI_OPTIONS.map((p) => (
-                      <option key={p} value={p}>
-                        {p}
-                      </option>
-                    ))}
-                  </select>
+                    <SelectTrigger id="m-prodi" aria-label="Program Studi">
+                      <SelectValue>
+                        {(val: string | null) => val ?? ''}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {PRODI_OPTIONS.map((p) => (
+                        <SelectItem key={p} value={p}>
+                          {p}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </FormField>
               </div>
               <div className="ds-col-6">
@@ -1071,26 +1085,37 @@ export function IntegratorPage() {
                   label="SKS (2–5)"
                   error={manualErrors.sks}
                 >
-                  <select
-                    id="m-sks"
-                    className={`ds-select ${manualErrors.sks ? 'ds-input--error' : ''}`}
-                    value={mSks}
-                    onChange={(e) => {
-                      setMSks(Number(e.target.value));
-                      if (manualErrors.sks) {
-                        setManualErrors((prev) => ({
-                          ...prev,
-                          sks: undefined,
-                        }));
+                  <Select
+                    value={String(mSks)}
+                    onValueChange={(val) => {
+                      if (val) {
+                        setMSks(Number(val));
+                        if (manualErrors.sks) {
+                          setManualErrors((prev) => ({
+                            ...prev,
+                            sks: undefined,
+                          }));
+                        }
                       }
                     }}
                   >
-                    {[2, 3, 4, 5].map((s) => (
-                      <option key={s} value={s}>
-                        {s} SKS
-                      </option>
-                    ))}
-                  </select>
+                    <SelectTrigger
+                      id="m-sks"
+                      aria-label="SKS (2–5)"
+                      className={manualErrors.sks ? 'border-danger' : undefined}
+                    >
+                      <SelectValue>
+                        {(val: string | null) => (val ? `${val} SKS` : '')}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {[2, 3, 4, 5].map((s) => (
+                        <SelectItem key={s} value={String(s)}>
+                          {s} SKS
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </FormField>
               </div>
               <div className="ds-col-4">
@@ -1156,12 +1181,10 @@ export function IntegratorPage() {
                   label="Dosen 1 (Wajib)"
                   error={manualErrors.dosen1}
                 >
-                  <select
-                    id="m-dosen1"
-                    className={`ds-select ${manualErrors.dosen1 ? 'ds-input--error' : ''}`}
-                    value={mDosen1}
-                    onChange={(e) => {
-                      setMDosen1(e.target.value);
+                  <Select
+                    value={mDosen1 || null}
+                    onValueChange={(val) => {
+                      setMDosen1(val ?? '');
                       if (manualErrors.dosen1 || manualErrors.dosen2) {
                         setManualErrors((prev) => ({
                           ...prev,
@@ -1171,13 +1194,29 @@ export function IntegratorPage() {
                       }
                     }}
                   >
-                    <option value="">-- Pilih Dosen 1 --</option>
-                    {searchableDosenOptions.map((d) => (
-                      <option key={d.kode} value={d.kode}>
-                        {d.kode} {d.nama} ({d.status})
-                      </option>
-                    ))}
-                  </select>
+                    <SelectTrigger
+                      id="m-dosen1"
+                      aria-label="Dosen 1 (Wajib)"
+                      className={
+                        manualErrors.dosen1 ? 'border-danger' : undefined
+                      }
+                    >
+                      <SelectValue placeholder="Pilih Dosen 1">
+                        {(val: string | null) => {
+                          if (!val) return 'Pilih Dosen 1';
+                          const d = dosenList.find((item) => item.kode === val);
+                          return d ? `${d.kode} ${d.nama} (${d.status})` : val;
+                        }}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {searchableDosenOptions.map((d) => (
+                        <SelectItem key={d.kode} value={d.kode}>
+                          {d.kode} {d.nama} ({d.status})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </FormField>
               </div>
               <div className="ds-col-6">
@@ -1186,12 +1225,10 @@ export function IntegratorPage() {
                   label="Dosen 2 (Opsional)"
                   error={manualErrors.dosen2}
                 >
-                  <select
-                    id="m-dosen2"
-                    className={`ds-select ${manualErrors.dosen2 ? 'ds-input--error' : ''}`}
-                    value={mDosen2}
-                    onChange={(e) => {
-                      setMDosen2(e.target.value);
+                  <Select
+                    value={mDosen2 || NO_DOSEN2_VALUE}
+                    onValueChange={(val) => {
+                      setMDosen2(!val || val === NO_DOSEN2_VALUE ? '' : val);
                       if (manualErrors.dosen2) {
                         setManualErrors((prev) => ({
                           ...prev,
@@ -1200,30 +1237,55 @@ export function IntegratorPage() {
                       }
                     }}
                   >
-                    <option value="">-- Tanpa Dosen 2 --</option>
-                    {searchableDosenOptions.map((d) => (
-                      <option key={d.kode} value={d.kode}>
-                        {d.kode} {d.nama} ({d.status})
-                      </option>
-                    ))}
-                  </select>
+                    <SelectTrigger
+                      id="m-dosen2"
+                      aria-label="Dosen 2 (Opsional)"
+                      className={
+                        manualErrors.dosen2 ? 'border-danger' : undefined
+                      }
+                    >
+                      <SelectValue placeholder="Tanpa Dosen 2">
+                        {(val: string | null) => {
+                          if (!val || val === NO_DOSEN2_VALUE)
+                            return 'Tanpa Dosen 2';
+                          const d = dosenList.find((item) => item.kode === val);
+                          return d ? `${d.kode} ${d.nama} (${d.status})` : val;
+                        }}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={NO_DOSEN2_VALUE}>
+                        Tanpa Dosen 2
+                      </SelectItem>
+                      {searchableDosenOptions.map((d) => (
+                        <SelectItem key={d.kode} value={d.kode}>
+                          {d.kode} {d.nama} ({d.status})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </FormField>
               </div>
             </div>
 
             <FormField id="m-ruang" label="Kebutuhan Ruang Kelas">
-              <select
-                id="m-ruang"
-                className="ds-select"
+              <Select
                 value={mRuang}
-                onChange={(e) => setMRuang(e.target.value as KebutuhanRuang)}
+                onValueChange={(val) => {
+                  if (val) setMRuang(val as KebutuhanRuang);
+                }}
               >
-                {KEBUTUHAN_RUANG_OPTIONS.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger id="m-ruang" aria-label="Kebutuhan Ruang Kelas">
+                  <SelectValue>{(val: string | null) => val ?? ''}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {KEBUTUHAN_RUANG_OPTIONS.map((opt) => (
+                    <SelectItem key={opt} value={opt}>
+                      {opt}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </FormField>
 
             <div
@@ -1283,12 +1345,10 @@ export function IntegratorPage() {
                 label="Pilih Dosen 1"
                 error={mapErrors.mapKode1}
               >
-                <select
-                  id="map-d1"
-                  className={`ds-select ${mapErrors.mapKode1 ? 'ds-input--error' : ''}`}
-                  value={mapKode1}
-                  onChange={(e) => {
-                    setMapKode1(e.target.value);
+                <Select
+                  value={mapKode1 || null}
+                  onValueChange={(val) => {
+                    setMapKode1(val ?? '');
                     if (mapErrors.mapKode1 || mapErrors.mapKode2) {
                       setMapErrors((prev) => ({
                         ...prev,
@@ -1298,25 +1358,37 @@ export function IntegratorPage() {
                     }
                   }}
                 >
-                  <option value="">-- Pilih Dosen --</option>
-                  {dosenList.map((d) => (
-                    <option key={d.kode} value={d.kode}>
-                      {d.kode} {d.nama} ({d.status})
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger
+                    id="map-d1"
+                    aria-label="Pilih Dosen 1"
+                    className={mapErrors.mapKode1 ? 'border-danger' : undefined}
+                  >
+                    <SelectValue placeholder="Pilih Dosen">
+                      {(val: string | null) => {
+                        if (!val) return 'Pilih Dosen';
+                        const d = dosenList.find((item) => item.kode === val);
+                        return d ? `${d.kode} ${d.nama} (${d.status})` : val;
+                      }}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {dosenList.map((d) => (
+                      <SelectItem key={d.kode} value={d.kode}>
+                        {d.kode} {d.nama} ({d.status})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </FormField>
               <FormField
                 id="map-d2"
                 label="Pilih Dosen 2 (Opsional)"
                 error={mapErrors.mapKode2}
               >
-                <select
-                  id="map-d2"
-                  className={`ds-select ${mapErrors.mapKode2 ? 'ds-input--error' : ''}`}
-                  value={mapKode2}
-                  onChange={(e) => {
-                    setMapKode2(e.target.value);
+                <Select
+                  value={mapKode2 || NO_DOSEN2_VALUE}
+                  onValueChange={(val) => {
+                    setMapKode2(!val || val === NO_DOSEN2_VALUE ? '' : val);
                     if (mapErrors.mapKode2) {
                       setMapErrors((prev) => ({
                         ...prev,
@@ -1325,13 +1397,31 @@ export function IntegratorPage() {
                     }
                   }}
                 >
-                  <option value="">-- Tanpa Dosen 2 --</option>
-                  {dosenList.map((d) => (
-                    <option key={d.kode} value={d.kode}>
-                      {d.kode} {d.nama} ({d.status})
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger
+                    id="map-d2"
+                    aria-label="Pilih Dosen 2 (Opsional)"
+                    className={mapErrors.mapKode2 ? 'border-danger' : undefined}
+                  >
+                    <SelectValue placeholder="Tanpa Dosen 2">
+                      {(val: string | null) => {
+                        if (!val || val === NO_DOSEN2_VALUE)
+                          return 'Tanpa Dosen 2';
+                        const d = dosenList.find((item) => item.kode === val);
+                        return d ? `${d.kode} ${d.nama} (${d.status})` : val;
+                      }}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NO_DOSEN2_VALUE}>
+                      Tanpa Dosen 2
+                    </SelectItem>
+                    {dosenList.map((d) => (
+                      <SelectItem key={d.kode} value={d.kode}>
+                        {d.kode} {d.nama} ({d.status})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </FormField>
               <Button variant="primary" onClick={handleSaveMapping}>
                 Simpan Pemetaan Dosen
@@ -1375,17 +1465,22 @@ export function IntegratorPage() {
                 </div>
                 <div className="ds-col-6">
                   <FormField id="new-d-status" label="Status">
-                    <select
-                      id="new-d-status"
-                      className="ds-select"
+                    <Select
                       value={newDosenStatus}
-                      onChange={(e) =>
-                        setNewDosenStatus(e.target.value as DosenStatus)
-                      }
+                      onValueChange={(val) => {
+                        if (val) setNewDosenStatus(val as DosenStatus);
+                      }}
                     >
-                      <option value="Dosen Tetap">Dosen Tetap</option>
-                      <option value="Dosen Luar">Dosen Luar</option>
-                    </select>
+                      <SelectTrigger id="new-d-status" aria-label="Status">
+                        <SelectValue>
+                          {(val: string | null) => val ?? ''}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="Dosen Tetap">Dosen Tetap</SelectItem>
+                        <SelectItem value="Dosen Luar">Dosen Luar</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </FormField>
                 </div>
               </div>

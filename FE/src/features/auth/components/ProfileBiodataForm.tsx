@@ -50,7 +50,6 @@ import {
 } from '../data/accountRoles';
 import { ProfilePhotoUpload } from './ProfilePhotoUpload';
 
-const NONE_SELECT_VALUE = '__none__';
 const SEMESTER_OPTIONS = ['1', '2', '3', '4', '5', '6', '7', '8'] as const;
 
 export interface ProfileBiodataFormProps {
@@ -120,6 +119,7 @@ function getInitialName(user: AuthUser, mode: 'complete' | 'edit'): string {
 function createBiodataSchema(
   role: ManagedAccountRole,
   requireNim: boolean,
+  requireStudentAcademicFields: boolean,
   requireFullStudentBiodata: boolean,
   todayIso: string,
 ) {
@@ -140,15 +140,11 @@ function createBiodataSchema(
             message: NIM_ERROR_MESSAGE,
           })
       : z.string().trim().max(32, 'NIM/NIP maksimal 32 karakter.'),
-    study_program_id: requireFullStudentBiodata
-      ? z.string().refine((val) => val !== '' && val !== NONE_SELECT_VALUE, {
-          message: 'Program studi wajib dipilih.',
-        })
+    study_program_id: requireStudentAcademicFields
+      ? z.string().trim().min(1, 'Program studi wajib dipilih.')
       : z.string(),
-    semester: requireFullStudentBiodata
-      ? z.string().refine((val) => val !== '' && val !== NONE_SELECT_VALUE, {
-          message: 'Semester wajib dipilih.',
-        })
+    semester: requireStudentAcademicFields
+      ? z.string().trim().min(1, 'Semester wajib dipilih.')
       : z.string(),
     gender: requireFullStudentBiodata
       ? z.string().refine((val) => val === 'L' || val === 'P', {
@@ -238,12 +234,11 @@ function buildFormDefaults(
   return {
     name: getInitialName(user, mode),
     nim_nip: user.nim_nip ?? '',
-    study_program_id:
-      studyProgramId !== null ? String(studyProgramId) : NONE_SELECT_VALUE,
+    study_program_id: studyProgramId !== null ? String(studyProgramId) : '',
     semester:
       user.semester !== null && user.semester !== undefined
         ? String(user.semester)
-        : NONE_SELECT_VALUE,
+        : '',
     gender: user.gender ?? '',
     birth_date: user.birth_date ?? '',
     phone: user.phone ?? '',
@@ -278,6 +273,8 @@ export function ProfileBiodataForm({
   const isLockedStudentAcademicProfile =
     mode === 'edit' && normalizedRole === 'student' && hasApprovedPjAssignment;
   const requireNim = normalizedRole === 'student' && !isLockedAcademicIdentity;
+  const requireStudentAcademicFields =
+    normalizedRole === 'student' && !isLockedStudentAcademicProfile;
   const requireFullStudentBiodata =
     mode === 'complete' && normalizedRole === 'student';
   const todayIso = useMemo(() => getTodayIsoDate(), []);
@@ -295,10 +292,17 @@ export function ProfileBiodataForm({
       createBiodataSchema(
         normalizedRole,
         requireNim,
+        requireStudentAcademicFields,
         requireFullStudentBiodata,
         todayIso,
       ),
-    [normalizedRole, requireFullStudentBiodata, requireNim, todayIso],
+    [
+      normalizedRole,
+      requireFullStudentBiodata,
+      requireNim,
+      requireStudentAcademicFields,
+      todayIso,
+    ],
   );
 
   const form = useForm<ProfileBiodataValues>({
@@ -408,13 +412,11 @@ export function ProfileBiodataForm({
       }
       if (!isLockedStudentAcademicProfile) {
         payload.study_program_id =
-          values.study_program_id !== NONE_SELECT_VALUE
+          values.study_program_id !== ''
             ? Number(values.study_program_id)
             : null;
         payload.semester =
-          values.semester !== NONE_SELECT_VALUE
-            ? Number(values.semester)
-            : null;
+          values.semester !== '' ? Number(values.semester) : null;
       }
     } else if (normalizedRole !== 'organization') {
       payload.nim_nip = values.nim_nip.trim() || null;
@@ -637,11 +639,7 @@ export function ProfileBiodataForm({
             <>
               <FormField
                 id={`${idPrefix}-study-program`}
-                label={
-                  requireFullStudentBiodata
-                    ? 'Program Studi *'
-                    : 'Program Studi'
-                }
+                label="Program Studi *"
                 hint={
                   isLockedStudentAcademicProfile
                     ? 'Program studi terkunci karena Anda sudah terdaftar sebagai PJ Mata Kuliah aktif.'
@@ -654,9 +652,9 @@ export function ProfileBiodataForm({
                   name="study_program_id"
                   render={({ field }) => (
                     <Select
-                      value={field.value}
+                      value={field.value || null}
                       onValueChange={(value) => {
-                        field.onChange(value ?? NONE_SELECT_VALUE);
+                        field.onChange(value ?? '');
                       }}
                       disabled={isSubmitting || isLockedStudentAcademicProfile}
                     >
@@ -666,8 +664,8 @@ export function ProfileBiodataForm({
                       >
                         <SelectValue placeholder="Pilih program studi">
                           {(value: string | null) => {
-                            if (!value || value === NONE_SELECT_VALUE) {
-                              return 'Belum dipilih';
+                            if (!value) {
+                              return 'Pilih program studi';
                             }
                             const matched = availableStudyPrograms.find(
                               (item) => String(item.id) === value,
@@ -679,9 +677,6 @@ export function ProfileBiodataForm({
                         </SelectValue>
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value={NONE_SELECT_VALUE}>
-                          Belum dipilih
-                        </SelectItem>
                         {availableStudyPrograms.map((prodi) => (
                           <SelectItem key={prodi.id} value={String(prodi.id)}>
                             {prodi.name}
@@ -696,7 +691,7 @@ export function ProfileBiodataForm({
 
               <FormField
                 id={`${idPrefix}-semester`}
-                label={requireFullStudentBiodata ? 'Semester *' : 'Semester'}
+                label="Semester *"
                 hint={
                   isLockedStudentAcademicProfile
                     ? 'Semester terkunci karena Anda sudah terdaftar sebagai PJ Mata Kuliah aktif.'
@@ -709,9 +704,9 @@ export function ProfileBiodataForm({
                   name="semester"
                   render={({ field }) => (
                     <Select
-                      value={field.value}
+                      value={field.value || null}
                       onValueChange={(value) => {
-                        field.onChange(value ?? NONE_SELECT_VALUE);
+                        field.onChange(value ?? '');
                       }}
                       disabled={isSubmitting || isLockedStudentAcademicProfile}
                     >
@@ -721,17 +716,14 @@ export function ProfileBiodataForm({
                       >
                         <SelectValue placeholder="Pilih semester">
                           {(value: string | null) => {
-                            if (!value || value === NONE_SELECT_VALUE) {
-                              return 'Belum dipilih';
+                            if (!value) {
+                              return 'Pilih semester';
                             }
                             return `Semester ${value}`;
                           }}
                         </SelectValue>
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value={NONE_SELECT_VALUE}>
-                          Belum dipilih
-                        </SelectItem>
                         {SEMESTER_OPTIONS.map((sem) => (
                           <SelectItem key={sem} value={sem}>
                             Semester {sem}

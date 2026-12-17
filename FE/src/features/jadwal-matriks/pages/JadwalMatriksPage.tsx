@@ -78,6 +78,13 @@ import {
   DialogTitle,
   FormField,
   Input,
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
 } from '../../../shared/ui';
 
 function getLecturerInitials(name: string): string {
@@ -3011,12 +3018,11 @@ export function JadwalMatriksPage() {
               )}
               <div className="mx-detail-modal__slot-grid">
                 <FormField id="q-day" label="Hari">
-                  <select
-                    id="q-day"
-                    className="ds-select"
+                  <Select
                     value={quickDay}
-                    onChange={(e) => {
-                      const nextDay = e.target.value as DayName;
+                    onValueChange={(val) => {
+                      if (!val) return;
+                      const nextDay = val as DayName;
                       setQuickDay(nextDay);
                       if (!isKbkRoom(quickRoom)) {
                         setQuickPos((prev) =>
@@ -3025,21 +3031,27 @@ export function JadwalMatriksPage() {
                       }
                     }}
                   >
-                    {ALL_DAYS.map((d) => (
-                      <option key={d} value={d}>
-                        {d}
-                      </option>
-                    ))}
-                  </select>
+                    <SelectTrigger id="q-day" aria-label="Hari">
+                      <SelectValue>
+                        {(val: string | null) => val ?? ''}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {ALL_DAYS.map((d) => (
+                        <SelectItem key={d} value={d}>
+                          {d}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </FormField>
 
                 <FormField id="q-room" label="Ruangan (1–48) / KBK Online">
-                  <select
-                    id="q-room"
-                    className="ds-select"
-                    value={quickRoom}
-                    onChange={(e) => {
-                      const nextRoom = Number(e.target.value);
+                  <Select
+                    value={String(quickRoom)}
+                    onValueChange={(val) => {
+                      if (!val) return;
+                      const nextRoom = Number(val);
                       setQuickRoom(nextRoom);
                       if (isKbkRoom(nextRoom)) {
                         setQuickPos((prev) =>
@@ -3054,21 +3066,45 @@ export function JadwalMatriksPage() {
                       }
                     }}
                   >
-                    <optgroup label="Ruang Fisik (1–48)">
-                      {rooms.map((r) => (
-                        <option key={r.id} value={r.id}>
-                          #{r.urutan} {r.kode} ({r.label})
-                        </option>
-                      ))}
-                    </optgroup>
-                    <optgroup label="KBK Malam Online (19:00–21:30)">
-                      {KBK_ONLINE_ROOMS.map((r) => (
-                        <option key={r.id} value={r.id}>
-                          {r.kode} ({r.label})
-                        </option>
-                      ))}
-                    </optgroup>
-                  </select>
+                    <SelectTrigger
+                      id="q-room"
+                      aria-label="Ruangan (1–48) / KBK Online"
+                    >
+                      <SelectValue>
+                        {(val: string | null) => {
+                          if (!val) return '';
+                          const phys = rooms.find((r) => String(r.id) === val);
+                          if (phys)
+                            return `#${phys.urutan} ${phys.kode} (${phys.label})`;
+                          const kbk = KBK_ONLINE_ROOMS.find(
+                            (r) => String(r.id) === val,
+                          );
+                          if (kbk) return `${kbk.kode} (${kbk.label})`;
+                          return val;
+                        }}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        <SelectLabel>Ruang Fisik (1–48)</SelectLabel>
+                        {rooms.map((r) => (
+                          <SelectItem key={r.id} value={String(r.id)}>
+                            #{r.urutan} {r.kode} ({r.label})
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                      <SelectGroup>
+                        <SelectLabel>
+                          KBK Malam Online (19:00–21:30)
+                        </SelectLabel>
+                        {KBK_ONLINE_ROOMS.map((r) => (
+                          <SelectItem key={r.id} value={String(r.id)}>
+                            {r.kode} ({r.label})
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
                 </FormField>
 
                 <FormField
@@ -3079,50 +3115,76 @@ export function JadwalMatriksPage() {
                       : `Pos Awal (1–${getTotalPosForDay(quickDay)})`
                   }
                 >
-                  <select
-                    id="q-pos"
-                    className="ds-select"
-                    value={quickPos}
-                    onChange={(e) => setQuickPos(Number(e.target.value))}
+                  <Select
+                    value={String(quickPos)}
+                    onValueChange={(val) => {
+                      if (val !== null) setQuickPos(Number(val));
+                    }}
                   >
-                    {isKbkRoom(quickRoom)
-                      ? kbkNightSlots.map((ns) => {
-                          const p = ns.pos ?? KBK_POS_START;
-                          return (
-                            <option key={p} value={p}>
-                              Malam M{p - KBK_POS_START + 1} ({ns.label})
-                            </option>
-                          );
-                        })
-                      : (() => {
-                          const morningMax = getMorningMaxPos(
-                            quickDay,
-                            pengaturanWaktu,
-                          );
-                          const totalPos = getTotalPosForDay(quickDay);
-                          const options = [];
-                          for (let p = 1; p <= morningMax; p++) {
-                            options.push(
-                              <option key={p} value={p}>
-                                Pos {p}
-                              </option>,
+                    <SelectTrigger
+                      id="q-pos"
+                      aria-label={
+                        isKbkRoom(quickRoom)
+                          ? 'Pos Awal Malam (M1–M3)'
+                          : `Pos Awal (1–${getTotalPosForDay(quickDay)})`
+                      }
+                    >
+                      <SelectValue>
+                        {(val: string | null) => {
+                          if (val === null) return '';
+                          const p = Number(val);
+                          if (isKbkRoom(quickRoom)) {
+                            const matched = kbkNightSlots.find(
+                              (ns) => (ns.pos ?? KBK_POS_START) === p,
                             );
+                            return matched
+                              ? `Malam M${p - KBK_POS_START + 1} (${matched.label})`
+                              : `Malam M${p - KBK_POS_START + 1}`;
                           }
-                          options.push(
-                            <option key="break" value={0}>
-                              Istirahat (1 SKS)
-                            </option>,
-                          );
-                          for (let p = morningMax + 1; p <= totalPos; p++) {
-                            options.push(
-                              <option key={p} value={p}>
-                                Pos {p}
-                              </option>,
+                          return p === 0 ? 'Istirahat (1 SKS)' : `Pos ${p}`;
+                        }}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {isKbkRoom(quickRoom)
+                        ? kbkNightSlots.map((ns) => {
+                            const p = ns.pos ?? KBK_POS_START;
+                            return (
+                              <SelectItem key={p} value={String(p)}>
+                                Malam M{p - KBK_POS_START + 1} ({ns.label})
+                              </SelectItem>
                             );
-                          }
-                          return options;
-                        })()}
-                  </select>
+                          })
+                        : (() => {
+                            const morningMax = getMorningMaxPos(
+                              quickDay,
+                              pengaturanWaktu,
+                            );
+                            const totalPos = getTotalPosForDay(quickDay);
+                            const options = [];
+                            for (let p = 1; p <= morningMax; p++) {
+                              options.push(
+                                <SelectItem key={p} value={String(p)}>
+                                  Pos {p}
+                                </SelectItem>,
+                              );
+                            }
+                            options.push(
+                              <SelectItem key="break" value="0">
+                                Istirahat (1 SKS)
+                              </SelectItem>,
+                            );
+                            for (let p = morningMax + 1; p <= totalPos; p++) {
+                              options.push(
+                                <SelectItem key={p} value={String(p)}>
+                                  Pos {p}
+                                </SelectItem>,
+                              );
+                            }
+                            return options;
+                          })()}
+                    </SelectContent>
+                  </Select>
                 </FormField>
               </div>
             </div>
