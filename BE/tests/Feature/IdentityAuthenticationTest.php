@@ -258,7 +258,7 @@ it('assigns a verified student to the class token before a schedule exists', fun
         'semester' => '5',
         'kelas' => '3B',
     ]);
-    $this->actingAs($student)->postJson($claimEndpoint, ['token' => $secondClass->pjmk_token])
+    $secondClaim = $this->actingAs($student)->postJson($claimEndpoint, ['token' => $secondClass->pjmk_token])
         ->assertCreated()
         ->assertJsonPath('data.mata_kuliah.id', $secondClass->id);
     $this->getJson('/api/v1/auth/me')->assertOk()
@@ -285,6 +285,32 @@ it('assigns a verified student to the class token before a schedule exists', fun
 
     $admin = User::factory()->create(['role' => 'super_admin']);
     $this->actingAs($admin)->getJson('/api/v1/mata-kuliah')->assertOk()->assertSee($class->pjmk_token);
+
+    $firstAssignmentId = $claim->json('data.id');
+    $secondAssignmentId = $secondClaim->json('data.id');
+    $releaseOwn = "/api/v1/pj/assignments/{$firstAssignmentId}";
+    $releaseAsAdmin = "/api/v1/admin/pj-assignments/{$secondAssignmentId}";
+
+    $this->actingAs($otherStudent)->deleteJson($releaseOwn)->assertNotFound();
+    $this->deleteJson($releaseAsAdmin)->assertForbidden();
+    $this->actingAs($student)->deleteJson($releaseOwn)->assertNoContent();
+    $this->deleteJson($releaseOwn)->assertNotFound();
+    $this->getJson('/api/v1/auth/me')->assertOk()
+        ->assertJsonCount(1, 'data.active_pj_assignments')
+        ->assertJsonPath('data.active_pj_assignments.0.id', $secondAssignmentId);
+    $this->getJson($scheduleEndpoint)->assertExactJson(['data' => []]);
+
+    $this->actingAs($admin)->deleteJson($releaseAsAdmin)->assertNoContent();
+    $this->actingAs($student)->getJson('/api/v1/auth/me')->assertOk()
+        ->assertJsonCount(0, 'data.active_pj_assignments')
+        ->assertJsonPath('data.active_pj_assignment', null);
+
+    $this->actingAs($otherStudent)->postJson($claimEndpoint, ['token' => $class->pjmk_token])
+        ->assertCreated()
+        ->assertJsonPath('data.mata_kuliah.id', $class->id);
+    $this->postJson($claimEndpoint, ['token' => $secondClass->pjmk_token])
+        ->assertCreated()
+        ->assertJsonPath('data.mata_kuliah.id', $secondClass->id);
 });
 
 it('activates invited PJ Mata Kuliah accounts via a single password setup email', function (): void {

@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../shared/api/client';
@@ -219,7 +225,7 @@ describe('PJ Token Claim & Schedule Flow', () => {
     expect(dialog.textContent).toContain('Lengkapi Biodata Profil');
   });
 
-  it('supports multiple active PJ assignments and opens Tambah Mata Kuliah modal', async () => {
+  it('adds and releases PJ assignments individually from Jadwal Saya', async () => {
     vi.spyOn(apiClientModule, 'shouldUseBackendApi').mockReturnValue(true);
     vi.spyOn(pjApi, 'fetchClaimedCourseSchedule').mockResolvedValue([]);
 
@@ -258,6 +264,15 @@ describe('PJ Token Claim & Schedule Flow', () => {
       active_pj_assignment: firstAssignment,
       active_pj_assignments: [firstAssignment, secondAssignment],
     });
+    const releaseSpy = vi
+      .spyOn(pjApi, 'releasePjAssignment')
+      .mockResolvedValue(undefined);
+    vi.spyOn(apiClientModule, 'apiRequest').mockResolvedValue({
+      data: makeStudent({
+        active_pj_assignment: secondAssignment,
+        active_pj_assignments: [secondAssignment],
+      }),
+    });
 
     renderWithClient(<PjMySchedulesPage />, ['/pj/jadwal'], multiCourseStudent);
 
@@ -279,5 +294,28 @@ describe('PJ Token Claim & Schedule Flow', () => {
     const dialog = await screen.findByRole('dialog');
     expect(dialog.textContent).toContain('Tambah Mata Kuliah');
     expect(screen.getByLabelText('Token Mata Kuliah')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Batal' }));
+
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: 'Lepas Status PJ untuk Verifikasi dan Validasi Perangkat Lunak kelas 3A',
+      }),
+    );
+    const confirmation = await screen.findByRole('alertdialog');
+    fireEvent.click(
+      within(confirmation).getByRole('button', { name: 'Lepas Status PJ' }),
+    );
+
+    await waitFor(() => {
+      expect(releaseSpy.mock.calls.map(([id]) => id)).toEqual([
+        firstAssignment.id,
+      ]);
+      expect(
+        screen.queryByRole('heading', { name: firstAssignment.course_name }),
+      ).toBeNull();
+    });
+    expect(
+      screen.getByRole('heading', { name: secondAssignment.course_name }),
+    ).toBeTruthy();
   });
 });
