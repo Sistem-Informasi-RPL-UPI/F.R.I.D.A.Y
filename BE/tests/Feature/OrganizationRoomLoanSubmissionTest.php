@@ -74,9 +74,10 @@ it('reserves multiple dates under a single application with one final document',
         ->assertJsonPath('details.booking_date', $dates[1]);
     expect(RoomLoan::query()->where('user_id', $fx['organisasiB']->id)->count())->toBe(0);
 
+    $padding = str_repeat('A', 160 * 1024);
     $file = UploadedFile::fake()->createWithContent(
         'final.pdf',
-        "%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF",
+        "%PDF-1.4\n1 0 obj\n<<>>\nendobj\n{$padding}\ntrailer\n<<>>\n%%EOF",
     );
     $this->actingAs($fx['organisasiA'])
         ->postJson("/api/v1/organisasi/room-loans/{$loanId}/final-document", ['final_file' => $file])

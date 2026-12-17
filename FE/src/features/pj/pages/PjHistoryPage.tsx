@@ -529,7 +529,7 @@ export function PjHistoryPage() {
                     </span>
                   </Alert>
                 ) : showThreeDayWarning ? (
-                  <Alert tone="danger" role="alert" className="mt-1">
+                  <Alert tone="warning" role="alert" className="mt-1">
                     <AlertTriangle aria-hidden="true" />
                     <span>
                       Pengajuan ini belum disetujui Admin dalam jangka waktu 3

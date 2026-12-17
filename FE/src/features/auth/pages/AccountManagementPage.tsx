@@ -4,6 +4,7 @@ import {
   Loader2,
   RotateCcw,
   Search,
+  Trash2,
   UserPlus,
   Users,
 } from 'lucide-react';
@@ -99,6 +100,8 @@ export function AccountManagementPage() {
   const [domainFieldError, setDomainFieldError] = useState<string | null>(null);
   const [resendingUserId, setResendingUserId] = useState<number | null>(null);
   const [accountToDelete, setAccountToDelete] = useState<AuthUser | null>(null);
+  const [assignmentToRelease, setAssignmentToRelease] =
+    useState<AuthActivePjAssignment | null>(null);
 
   const accounts = useQuery({
     queryKey: accountKey,
@@ -246,10 +249,32 @@ export function AccountManagementPage() {
     },
   });
 
+  const releaseAssignment = useMutation({
+    mutationFn: async (assignmentId: number) => {
+      await ensureCsrfCookie();
+      await apiRequest<void>(`/api/v1/admin/pj-assignments/${assignmentId}`, {
+        method: 'DELETE',
+      });
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: accountKey });
+      setAssignmentToRelease(null);
+      toast.success('Penugasan PJ berhasil dihapus.');
+    },
+    onError: (error) => {
+      toast.error(
+        error instanceof ApiError
+          ? error.message
+          : 'Penugasan PJ tidak dapat dihapus.',
+      );
+    },
+  });
+
   const isAccountMutating =
     statusMutation.isPending ||
     resendInviteMutation.isPending ||
-    deleteAccountMutation.isPending;
+    deleteAccountMutation.isPending ||
+    releaseAssignment.isPending;
 
   const allAccounts = useMemo(() => accounts.data?.data ?? [], [accounts.data]);
 
@@ -587,6 +612,25 @@ export function AccountManagementPage() {
                                           ? ` (${course.class_name})`
                                           : ''}
                                       </span>
+                                      {course.status === 'approved' ? (
+                                        <Button
+                                          type="button"
+                                          variant="ghost"
+                                          size="icon"
+                                          className="text-danger hover:text-danger"
+                                          title="Hapus PJ"
+                                          aria-label={`Hapus PJ untuk ${course.course_name ?? 'mata kuliah'}${course.class_name ? ` kelas ${course.class_name}` : ''} dari akun ${user.name}`}
+                                          disabled={isAccountMutating}
+                                          onClick={() =>
+                                            setAssignmentToRelease(course)
+                                          }
+                                        >
+                                          <Trash2
+                                            size={16}
+                                            aria-hidden="true"
+                                          />
+                                        </Button>
+                                      ) : null}
                                     </div>
                                   ))}
                                 </div>
@@ -823,6 +867,29 @@ export function AccountManagementPage() {
         onConfirm={() => {
           if (accountToDelete) {
             deleteAccountMutation.mutate(accountToDelete.id);
+          }
+        }}
+      />
+
+      <ConfirmDialog
+        open={assignmentToRelease !== null}
+        onOpenChange={(open) => {
+          if (!open && !releaseAssignment.isPending) {
+            setAssignmentToRelease(null);
+          }
+        }}
+        title="Hapus penugasan PJ?"
+        description={
+          assignmentToRelease
+            ? `Penugasan PJ untuk ${assignmentToRelease.course_name ?? 'mata kuliah ini'}${assignmentToRelease.class_name ? ` (kelas ${assignmentToRelease.class_name})` : ''} akan dilepas.${assignmentToRelease.mata_kuliah_id ? ' Token kelas ini bisa dipakai oleh PJ lain.' : ''}`
+            : undefined
+        }
+        tone="destructive"
+        confirmLabel="Hapus PJ"
+        isLoading={releaseAssignment.isPending}
+        onConfirm={() => {
+          if (assignmentToRelease) {
+            releaseAssignment.mutate(assignmentToRelease.id);
           }
         }}
       />

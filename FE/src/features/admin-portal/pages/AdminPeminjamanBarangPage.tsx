@@ -18,6 +18,8 @@ import {
   updateAdminFacilityItem,
 } from '../api/adminItemsApi';
 import { AdminItemCatalog } from '../components/AdminItemCatalog';
+import { AdminReportExportMenu } from '../components/AdminReportExportMenu';
+import { exportItemLoansReportCsv } from '../utils/adminReportExport';
 import {
   getBorrowerLabel,
   getPurposeLabel,
@@ -330,15 +332,28 @@ export function AdminPeminjamanBarangPage() {
           </p>
         </div>
 
-        <div style={{ minWidth: '260px' }}>
-          <Input
-            placeholder="Cari peminjam, organisasi, barang, atau dokumen..."
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setOrgPage(1);
-            }}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 'var(--space-3)',
+            flexWrap: 'wrap',
+          }}
+        >
+          <AdminReportExportMenu
+            reportTitle="Peminjaman Barang"
+            onExport={(period) => exportItemLoansReportCsv(records, period)}
           />
+          <div style={{ minWidth: '260px' }}>
+            <Input
+              placeholder="Cari peminjam, organisasi, barang, atau dokumen..."
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setOrgPage(1);
+              }}
+            />
+          </div>
         </div>
       </header>
 

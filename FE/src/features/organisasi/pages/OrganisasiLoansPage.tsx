@@ -290,13 +290,13 @@ function UploadFinalDocumentBox({ loan }: { loan: RoomLoanItem }) {
           className="org-file-field__label"
         >
           {isRevision ? 'Unggah Ulang Dokumen Final' : 'Unggah Dokumen Final'}{' '}
-          (PDF, JPG, PNG, atau ZIP — Bisa lebih dari 1 file, Maks. 10 MB/file)
+          (PDF only — Bisa lebih dari 1 file, Min. 150 KB, Maks. 1 MB/file)
         </label>
         <input
           id={`final-doc-${loan.id}`}
           type="file"
           multiple
-          accept=".pdf,.jpg,.jpeg,.png,.zip,application/pdf,image/jpeg,image/png,application/zip,application/x-zip-compressed"
+          accept=".pdf,application/pdf"
           className="org-file-input"
           onChange={(e) => {
             handleFilesChange(e.target.files);

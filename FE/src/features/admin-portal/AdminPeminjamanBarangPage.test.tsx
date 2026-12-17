@@ -7,6 +7,7 @@ import {
   type ItemLoanRecord,
 } from '@/shared/item-loans/demoData';
 import { AdminPeminjamanBarangPage } from './pages/AdminPeminjamanBarangPage';
+import * as jadwalExporters from '@/shared/jadwal';
 
 describe('AdminPeminjamanBarangPage', () => {
   beforeEach(() => {
@@ -386,5 +387,77 @@ describe('AdminPeminjamanBarangPage', () => {
 
     // Should show "Stok Habis" for the HDMI item
     expect(screen.getByText('Stok Habis')).toBeTruthy();
+  });
+
+  it('exports weekly and monthly CSV reports from AdminPeminjamanBarangPage', async () => {
+    const today = new Date();
+    const todayIso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    const downloadSpy = vi
+      .spyOn(jadwalExporters, 'triggerBlobDownload')
+      .mockImplementation(() => {});
+
+    const sampleRecord: ItemLoanRecord = {
+      id: 'org-report-1',
+      referenceNo: 'PB-ORG-901',
+      itemId: INITIAL_LOAN_ITEMS[0].id,
+      itemCode: INITIAL_LOAN_ITEMS[0].code,
+      itemName: INITIAL_LOAN_ITEMS[0].name,
+      quantity: 2,
+      borrowerType: 'organisasi_mahasiswa',
+      purposeCategory: 'kegiatan_ormawa',
+      namaPeminjam: 'Raka Pratama',
+      nim: '2301234',
+      noHp: '081234567890',
+      namaOrganisasi: 'HIMARPL',
+      namaKegiatan: 'Workshop Desain UI',
+      lokasiKegiatan: 'Aula Kampus',
+      nomorSurat: '050/SU/HIMARPL/XII/2026',
+      dokumenSuratName: 'surat-workshop.pdf',
+      tanggalPinjam: todayIso,
+      tanggalKembali: todayIso,
+      jamMulai: '08:00',
+      jamSelesai: '12:00',
+      status: 'disetujui',
+      createdAt: `${todayIso}T07:00:00Z`,
+    };
+
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ items: INITIAL_LOAN_ITEMS, records: [sampleRecord] }),
+    );
+
+    render(<AdminPeminjamanBarangPage />);
+
+    const exportBtn = screen.getByRole('button', {
+      name: /Export Report Peminjaman Barang/i,
+    });
+    fireEvent.click(exportBtn);
+
+    const weeklyItem = await screen.findByRole('menuitem', {
+      name: /Report Mingguan/i,
+    });
+    expect(
+      screen.getByRole('menuitem', { name: /Report Bulanan/i }),
+    ).toBeTruthy();
+
+    fireEvent.click(weeklyItem);
+    expect(downloadSpy).toHaveBeenCalledTimes(1);
+    const [csvContent, fileName] = downloadSpy.mock.calls[0]!;
+    expect(String(csvContent)).toContain('Workshop Desain UI');
+    expect(String(fileName)).toMatch(
+      /^report-peminjaman-barang-mingguan-.*\.csv$/,
+    );
+
+    fireEvent.click(exportBtn);
+    const monthlyItem = await screen.findByRole('menuitem', {
+      name: /Report Bulanan/i,
+    });
+    fireEvent.click(monthlyItem);
+    expect(downloadSpy).toHaveBeenCalledTimes(2);
+    expect(String(downloadSpy.mock.calls[1]![1])).toMatch(
+      /^report-peminjaman-barang-bulanan-.*\.csv$/,
+    );
+
+    downloadSpy.mockRestore();
   });
 });

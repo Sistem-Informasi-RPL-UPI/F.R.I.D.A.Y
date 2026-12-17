@@ -16,6 +16,7 @@ use App\Modules\ScheduleChanges\Services\RoomAvailabilityService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Http\Response;
 
 class PjAssignmentController extends Controller
 {
@@ -175,6 +176,20 @@ class PjAssignmentController extends Controller
         return (new PjAssignmentResource($assignment))
             ->response()
             ->setStatusCode(201);
+    }
+
+    public function releaseOwn(Request $request, PjAssignment $pjAssignment): Response
+    {
+        abort_unless((int) $pjAssignment->user_id === (int) $request->user()->id, 404);
+
+        return $this->release($pjAssignment);
+    }
+
+    public function release(PjAssignment $pjAssignment): Response
+    {
+        $this->service->release($pjAssignment);
+
+        return response()->noContent();
     }
 
     public function adminIndex(Request $request): AnonymousResourceCollection

@@ -540,16 +540,9 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
     const fileInput901 = within(card901).getByLabelText(
       /Unggah Dokumen Final/i,
     ) as HTMLInputElement;
-    fireEvent.change(fileInput901, {
-      target: {
-        files: [
-          new File(['%PDF-1.4\n%%EOF'], 'final-901.pdf', {
-            type: 'application/pdf',
-          }),
-        ],
-      },
-    });
-    // Adding a second file across a separate selection appends instead of replacing
+    const validPdfBody = `%PDF-1.4\n${'A'.repeat(160 * 1024)}\n%%EOF`;
+
+    // Rejects non-PDF, too small (<150 KB), and too large (>1 MB)
     fireEvent.change(fileInput901, {
       target: {
         files: [
@@ -559,8 +552,55 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
         ],
       },
     });
+    expect(within(card901).getByRole('alert').textContent).toContain('PDF');
+
+    fireEvent.change(fileInput901, {
+      target: {
+        files: [
+          new File(['%PDF-1.4\n%%EOF'], 'terlalu-kecil.pdf', {
+            type: 'application/pdf',
+          }),
+        ],
+      },
+    });
+    expect(within(card901).getByRole('alert').textContent).toContain('150 KB');
+
+    fireEvent.change(fileInput901, {
+      target: {
+        files: [
+          new File(
+            [`%PDF-1.4\n${'A'.repeat(1100 * 1024)}\n%%EOF`],
+            'terlalu-besar.pdf',
+            {
+              type: 'application/pdf',
+            },
+          ),
+        ],
+      },
+    });
+    expect(within(card901).getByRole('alert').textContent).toContain('1 MB');
+
+    fireEvent.change(fileInput901, {
+      target: {
+        files: [
+          new File([validPdfBody], 'final-901.pdf', {
+            type: 'application/pdf',
+          }),
+        ],
+      },
+    });
+    // Adding a second PDF across a separate selection appends instead of replacing
+    fireEvent.change(fileInput901, {
+      target: {
+        files: [
+          new File([validPdfBody], 'lampiran-901.pdf', {
+            type: 'application/pdf',
+          }),
+        ],
+      },
+    });
     expect(within(card901).getByText('final-901.pdf')).toBeTruthy();
-    expect(within(card901).getByText('lampiran-901.png')).toBeTruthy();
+    expect(within(card901).getByText('lampiran-901.pdf')).toBeTruthy();
     fireEvent.click(
       within(card901).getByRole('button', { name: /Unggah Dokumen Final/i }),
     );
@@ -585,7 +625,7 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
     fireEvent.change(fileInput902, {
       target: {
         files: [
-          new File(['%PDF-1.4\n%%EOF'], 'final-902-revisi.pdf', {
+          new File([validPdfBody], 'final-902-revisi.pdf', {
             type: 'application/pdf',
           }),
         ],
@@ -1211,6 +1251,55 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
     } finally {
       window.localStorage.clear();
     }
+  });
+
+  it('restricts Ormawa room booking time pickers to 06:00–18:00 WIB', async () => {
+    renderWithProviders(
+      <Routes>
+        <Route path="/organisasi" element={<OrganisasiRoomSelectionPage />} />
+      </Routes>,
+      '/organisasi',
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /Lanjut Pilih Fasilitas/i }),
+    );
+    fireEvent.click(await screen.findByTestId('map-building-E'));
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: /Lanjut Pilih Lantai & Denah/i,
+      }),
+    );
+    fireEvent.click(await screen.findByTestId('floorplan-room-20.4E.01.000'));
+    expect(await screen.findByText('Timeline Jam Nyata')).toBeTruthy();
+
+    const startTimeBtn = screen.getByRole('button', {
+      name: 'Jam Mulai (HH:MM)',
+    });
+    fireEvent.click(startTimeBtn);
+    const startDialog = await screen.findByRole('dialog', {
+      name: 'Pilih waktu',
+    });
+    const hourGroup = within(startDialog).getByRole('group', {
+      name: 'Pilih jam',
+    });
+
+    expect(within(hourGroup).getByRole('button', { name: '06' })).toBeTruthy();
+    expect(within(hourGroup).getByRole('button', { name: '18' })).toBeTruthy();
+    expect(within(hourGroup).queryByRole('button', { name: '05' })).toBeNull();
+    expect(within(hourGroup).queryByRole('button', { name: '19' })).toBeNull();
+
+    // Selecting 18 restricts minutes to 00 only (max 18:00)
+    fireEvent.click(within(hourGroup).getByRole('button', { name: '18' }));
+    const minuteGroup = within(startDialog).getByRole('group', {
+      name: 'Pilih menit',
+    });
+    expect(
+      within(minuteGroup).getByRole('button', { name: '00' }),
+    ).toBeTruthy();
+    expect(
+      within(minuteGroup).queryByRole('button', { name: '01' }),
+    ).toBeNull();
   });
 
   it('keeps user on floor plan in multi-room mode when clicking Tambah / Ganti Ruangan and proceeds with all selected rooms', async () => {
