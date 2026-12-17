@@ -10,6 +10,14 @@
 
 ---
 
+## Panduan pemeliharaan jadwal
+
+- Di [modul jadwal React](FE/src/shared/jadwal/), gunakan `generateSchedule.ts` untuk algoritma penjadwalan, `placement.ts` untuk validasi slot, dan `store.tsx` untuk perubahan state, undo, dan sinkronisasi. Halaman publik dan admin memakai [logika overlay yang sama](FE/src/features/jadwal-matriks/pages/matrixOverlay.ts).
+- Di [modul Penjadwalan Laravel](BE/app/Modules/Penjadwalan/Services/), `CourseSyncService` menyimpan mata kuliah dan segmennya. `JadwalStateBuilder` menyusun respons jadwal. Transaksi tetap dimulai di controller.
+- Di [modul perubahan jadwal](BE/app/Modules/ScheduleChanges/Services/), query jadwal dan pinjaman ruang dipisahkan dari pemeriksaan bentrok. Notifikasi ditangani oleh `ScheduleChangeNotifier`.
+- Pertahankan urutan impor di [styles.css](FE/src/styles/styles.css) dan berkas CSS utama tiap portal. Perubahan urutan dapat memengaruhi tampilan.
+- Jalankan `npm run check` dan `npm run test:e2e` dari `FE/`. Jalankan `composer run check` dari `BE/` dengan MySQL khusus `friday_test` sesuai panduan setup.
+
 ## Mulai dari Sini
 
 - **[Panduan Setup](docs/setup/README.md):** Pilih setup Backend, Frontend, atau keduanya beserta prasyaratnya.

@@ -1,0 +1,116 @@
+/* Global Save/Download Dialog (Design System v2.0 tokens) */
+.ds-download-modal {
+  max-width: 520px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.ds-download-modal__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.ds-download-modal__title {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 1.08rem;
+  font-weight: 700;
+  color: var(--color-ink-primary);
+}
+
+.ds-download-modal__subtitle {
+  margin: 4px 0 0 0;
+  font-size: 0.84rem;
+  color: var(--color-ink-muted);
+  line-height: 1.4;
+}
+
+.ds-download-modal__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.ds-download-modal__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ds-download-modal__label {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--color-ink-primary);
+}
+
+.ds-download-modal__input-group {
+  display: flex;
+  align-items: stretch;
+  gap: var(--space-2);
+}
+
+.ds-download-modal__input {
+  flex: 1;
+  min-width: 0;
+}
+
+.ds-download-modal__ext {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface-muted);
+  border: 1px solid var(--color-border-strong);
+  color: var(--color-ink-secondary);
+  font-size: 0.84rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ds-download-modal__preview {
+  font-size: 0.78rem;
+  color: var(--color-ink-muted);
+  word-break: break-all;
+}
+
+.ds-download-modal__location {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface-muted);
+  border: 1px solid var(--color-border);
+}
+
+.ds-download-modal__hint {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--color-ink-secondary);
+  line-height: 1.45;
+}
+
+.ds-download-modal__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-border);
+}
+
+@media (max-width: 640px) {
+  .ds-download-modal__actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .ds-download-modal__actions .ds-btn {
+    width: 100%;
+    justify-content: center;
+  }
+}

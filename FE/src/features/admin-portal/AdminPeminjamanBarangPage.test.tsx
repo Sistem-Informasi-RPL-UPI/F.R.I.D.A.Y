@@ -403,10 +403,10 @@ describe('AdminPeminjamanBarangPage', () => {
       itemName: INITIAL_LOAN_ITEMS[0].name,
       quantity: 2,
       borrowerType: 'organisasi_mahasiswa',
-      purposeCategory: 'kegiatan_ormawa',
-      namaPeminjam: 'Raka Pratama',
-      nim: '2301234',
-      noHp: '081234567890',
+      purposeCategory: 'kegiatan',
+      borrowerName: 'Raka Pratama',
+      borrowerNim: '2301234',
+      contactPhone: '081234567890',
       namaOrganisasi: 'HIMARPL',
       namaKegiatan: 'Workshop Desain UI',
       lokasiKegiatan: 'Aula Kampus',
@@ -416,6 +416,7 @@ describe('AdminPeminjamanBarangPage', () => {
       tanggalKembali: todayIso,
       jamMulai: '08:00',
       jamSelesai: '12:00',
+      notes: '',
       status: 'disetujui',
       createdAt: `${todayIso}T07:00:00Z`,
     };
@@ -443,6 +444,9 @@ describe('AdminPeminjamanBarangPage', () => {
     expect(downloadSpy).toHaveBeenCalledTimes(1);
     const [csvContent, fileName] = downloadSpy.mock.calls[0]!;
     expect(String(csvContent)).toContain('Workshop Desain UI');
+    expect(String(csvContent)).toContain('Raka Pratama');
+    expect(String(csvContent)).toContain('2301234');
+    expect(String(csvContent)).toContain('081234567890');
     expect(String(fileName)).toMatch(
       /^report-peminjaman-barang-mingguan-.*\.csv$/,
     );
@@ -474,10 +478,10 @@ describe('AdminPeminjamanBarangPage', () => {
       itemName: baseItem.name,
       quantity: 3,
       borrowerType: 'organisasi_mahasiswa',
-      purposeCategory: 'kegiatan_ormawa',
-      namaPeminjam: 'Dina Larasati',
-      nim: '2309988',
-      noHp: '081234567890',
+      purposeCategory: 'kegiatan',
+      borrowerName: 'Dina Larasati',
+      borrowerNim: '2309988',
+      contactPhone: '081234567890',
       namaOrganisasi: 'HIMARPL',
       namaKegiatan: 'Pelatihan React',
       lokasiKegiatan: 'Lab RPL',
@@ -487,6 +491,7 @@ describe('AdminPeminjamanBarangPage', () => {
       tanggalKembali: '2026-12-17',
       jamMulai: '08:00',
       jamSelesai: '12:00',
+      notes: '',
       status: 'disetujui',
       createdAt: '2026-12-17T07:00:00Z',
     };

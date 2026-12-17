@@ -1,0 +1,154 @@
+/* Public Peta Jadwal full-width fluid layout & clean academic topbar */
+.pub-peta-page {
+  width: 100%;
+  min-width: 0;
+}
+
+.pub-peta-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  width: 100%;
+  background-color: color-mix(in srgb, var(--color-surface) 95%, transparent);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--color-border);
+  box-shadow: var(--shadow-xs);
+}
+
+.pub-peta-topbar__inner {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding: 12px var(--space-6);
+}
+
+.pub-peta-topbar__brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.pub-peta-topbar__logo-link {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  text-decoration: none;
+}
+
+.pub-peta-topbar__logo {
+  height: 36px;
+  width: auto;
+  display: block;
+  object-fit: contain;
+}
+
+.pub-peta-topbar__divider {
+  width: 1px;
+  height: 28px;
+  background-color: var(--color-border);
+  flex-shrink: 0;
+}
+
+.pub-peta-topbar__identity {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pub-peta-topbar__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--color-ink-muted);
+  letter-spacing: 0.02em;
+}
+
+.pub-peta-topbar__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-primary);
+  flex-shrink: 0;
+}
+
+.pub-peta-topbar__title {
+  font-family: var(--font-heading);
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: var(--color-ink-primary);
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+}
+
+.pub-peta-topbar__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.pub-peta-topbar__actions a.ds-btn--primary {
+  text-decoration: none;
+  color: var(--color-ink-inverse);
+}
+
+.pub-peta-topbar__sync {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-surface-muted);
+  border: 1px solid var(--color-border);
+  color: var(--color-ink-muted);
+  font-size: 0.76rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.pub-peta-page__main {
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+  padding: var(--space-4) var(--space-6) var(--space-8);
+  flex: 1;
+  min-width: 0;
+}
+
+.pub-peta-hero {
+  padding: 16px 22px;
+}
+
+.pub-peta-page .ds-matrix-scroll {
+  width: 100%;
+  max-height: 78vh;
+}
+
+@media (max-width: 768px) {
+  .pub-peta-topbar__inner {
+    padding: 10px var(--space-4);
+  }
+
+  .pub-peta-topbar__logo {
+    height: 30px;
+  }
+
+  .pub-peta-page__main {
+    padding: var(--space-3) var(--space-4) var(--space-6);
+  }
+}
+
+@media (max-width: 640px) {
+  .pub-peta-topbar__divider,
+  .pub-peta-topbar__identity,
+  .pub-peta-topbar__sync {
+    display: none;
+  }
+}

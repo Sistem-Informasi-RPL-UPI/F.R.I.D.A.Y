@@ -1,0 +1,552 @@
+/* ==========================================================================
+   KELOLA DOSEN PAGE (Aligned with DESIGN_SISTEM.md & FRIDAY Admin Visual)
+   ========================================================================== */
+
+.kd-page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.kd-card {
+  background-color: var(--color-surface);
+  border: 1px solid color-mix(in srgb, var(--color-border) 82%, transparent);
+  border-radius: 20px;
+  padding: 22px 26px;
+  box-shadow: 0 4px 18px rgba(15, 35, 95, 0.035);
+}
+
+/* Header Card */
+.kd-header-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.kd-header-card__info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.kd-eyebrow-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-size: 0.76rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.kd-header-card__title {
+  font-family: var(--font-heading);
+  font-size: 1.6rem;
+  font-weight: 700;
+  color: var(--color-ink-primary);
+  margin: 8px 0 4px 0;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.kd-header-card__desc {
+  font-size: 0.84rem;
+  color: var(--color-ink-muted);
+  margin: 0;
+  line-height: 1.45;
+}
+
+.kd-import-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 11px 22px;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-primary);
+  color: var(--color-ink-inverse);
+  font-family: var(--font-body);
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 6px 16px rgba(1, 1, 183, 0.24);
+  transition:
+    background-color var(--transition-fast),
+    box-shadow var(--transition-fast),
+    transform var(--transition-fast);
+}
+
+.kd-import-btn:hover {
+  background-color: var(--color-primary-hover);
+  box-shadow: 0 8px 20px rgba(1, 1, 183, 0.3);
+}
+
+.kd-import-btn:focus-within {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.kd-sr-file {
+  display: none;
+}
+
+/* 4 KPI Stat Cards */
+.kd-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.kd-kpi-card {
+  background-color: var(--color-surface);
+  border: 1px solid color-mix(in srgb, var(--color-border) 82%, transparent);
+  border-radius: 18px;
+  padding: 18px 20px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  box-shadow: 0 4px 18px rgba(15, 35, 95, 0.035);
+  transition:
+    transform var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.kd-kpi-card:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 22px rgba(15, 35, 95, 0.06);
+}
+
+.kd-kpi-card__icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background-color: var(--color-primary-soft);
+  color: var(--color-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.kd-kpi-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.kd-kpi-card__label {
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--color-ink-muted);
+  line-height: 1.3;
+}
+
+.kd-kpi-card__value {
+  font-family: var(--font-heading);
+  font-size: 1.55rem;
+  font-weight: 700;
+  color: var(--color-ink-primary);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+/* Form Tambah Dosen Baru Card */
+.kd-section-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.kd-section-heading__icon {
+  color: var(--color-primary);
+  flex-shrink: 0;
+}
+
+.kd-section-heading__title {
+  font-family: var(--font-heading);
+  font-size: 1.02rem;
+  font-weight: 700;
+  color: var(--color-ink-primary);
+  margin: 0;
+  line-height: 1.25;
+}
+
+.kd-form-grid {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1.05fr) minmax(0, 1.2fr) minmax(0, 1.05fr)
+    auto;
+  gap: 16px;
+  align-items: end;
+}
+
+.kd-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.kd-field__label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--color-ink-primary);
+  line-height: 1.25;
+}
+
+.kd-input,
+.kd-select {
+  width: 100%;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid var(--color-border);
+  background-color: var(--color-surface);
+  color: var(--color-ink-primary);
+  font-family: var(--font-body);
+  font-size: 0.86rem;
+  outline: none;
+  transition:
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.kd-input::placeholder {
+  color: #94a3b8;
+}
+
+.kd-input:focus,
+.kd-select:focus {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-primary-soft);
+}
+
+.kd-select-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.kd-select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 36px;
+  cursor: pointer;
+}
+
+.kd-select-wrap__chevron {
+  position: absolute;
+  right: 12px;
+  color: var(--color-ink-secondary);
+  pointer-events: none;
+}
+
+.kd-form-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.kd-submit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 24px;
+  border-radius: 12px;
+  border: none;
+  background-color: var(--color-primary);
+  color: var(--color-ink-inverse);
+  font-family: var(--font-body);
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 6px 16px rgba(1, 1, 183, 0.22);
+  transition:
+    background-color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.kd-submit-btn:hover {
+  background-color: var(--color-primary-hover);
+  box-shadow: 0 8px 20px rgba(1, 1, 183, 0.28);
+}
+
+.kd-cancel-btn {
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 12px;
+  border: 1px solid var(--color-border-strong);
+  background-color: var(--color-surface);
+  color: var(--color-ink-secondary);
+  font-family: var(--font-body);
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.kd-cancel-btn:hover {
+  background-color: var(--color-surface-muted);
+  color: var(--color-ink-primary);
+}
+
+/* Table Card, Filter Tabs & Search */
+.kd-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.kd-filter-tabs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.kd-filter-tab {
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 12px;
+  border: 1px solid var(--color-border);
+  background-color: var(--color-surface);
+  color: var(--color-ink-primary);
+  font-family: var(--font-body);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.kd-filter-tab:hover {
+  background-color: var(--color-surface-muted);
+  border-color: var(--color-border-strong);
+}
+
+.kd-filter-tab--active,
+.kd-filter-tab--active:hover {
+  background-color: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-ink-inverse);
+}
+
+.kd-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 256px;
+}
+
+.kd-search-wrap__icon {
+  position: absolute;
+  left: 13px;
+  color: var(--color-ink-muted);
+  pointer-events: none;
+}
+
+.kd-search-input {
+  width: 100%;
+  height: 38px;
+  padding: 0 14px 0 38px;
+  border-radius: 12px;
+  border: 1px solid var(--color-border);
+  background-color: var(--color-surface-muted);
+  color: var(--color-ink-primary);
+  font-family: var(--font-body);
+  font-size: 0.82rem;
+  outline: none;
+  transition:
+    border-color var(--transition-fast),
+    background-color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.kd-search-input::placeholder {
+  color: #94a3b8;
+}
+
+.kd-search-input:focus {
+  background-color: var(--color-surface);
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-primary-soft);
+}
+
+/* Data Table */
+.kd-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.kd-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.85rem;
+}
+
+.kd-table thead th {
+  background-color: #f1f5fb;
+  color: var(--color-ink-secondary);
+  font-weight: 600;
+  font-size: 0.78rem;
+  text-align: left;
+  padding: 12px 16px;
+  white-space: nowrap;
+}
+
+.kd-table thead th:first-child {
+  border-top-left-radius: 12px;
+  border-bottom-left-radius: 12px;
+}
+
+.kd-table thead th:last-child {
+  border-top-right-radius: 12px;
+  border-bottom-right-radius: 12px;
+}
+
+.kd-table tbody td {
+  padding: 14px 16px;
+  border-bottom: 1px solid #f1f5f9;
+  vertical-align: middle;
+  color: var(--color-ink-primary);
+}
+
+.kd-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.kd-table__code {
+  font-weight: 700;
+  color: var(--color-ink-primary);
+  white-space: nowrap;
+}
+
+.kd-table__name {
+  font-weight: 500;
+  color: var(--color-ink-primary);
+}
+
+.kd-table__metric {
+  color: var(--color-ink-secondary);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.kd-table__empty {
+  text-align: center;
+  color: var(--color-ink-muted);
+  padding: 28px 16px !important;
+}
+
+.kd-status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  border-radius: var(--radius-pill);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.kd-status-badge--tetap {
+  background-color: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+
+.kd-status-badge--luar {
+  background-color: var(--color-success-soft);
+  color: var(--color-success);
+}
+
+.kd-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.kd-action-btn {
+  height: 30px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  font-family: var(--font-body);
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.kd-action-btn--edit {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  color: var(--color-primary);
+}
+
+.kd-action-btn--edit:hover {
+  background-color: var(--color-primary-tint);
+  border-color: var(--color-primary);
+}
+
+.kd-action-btn--delete {
+  background-color: var(--color-danger-soft);
+  border: 1px solid transparent;
+  color: var(--color-danger);
+}
+
+.kd-action-btn--delete:hover {
+  background-color: #fecaca;
+}
+
+.kd-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+@media (max-width: 1180px) {
+  .kd-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .kd-form-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .kd-kpi-grid,
+  .kd-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .kd-search-wrap {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .kd-submit-btn {
+    width: 100%;
+  }
+}

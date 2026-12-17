@@ -31,6 +31,17 @@ function renderApp(path: string, role: AuthUser['role'] = 'student') {
   );
 }
 
+async function selectBreakSlot() {
+  fireEvent.click(screen.getByLabelText(/Ruangan \(1–48\)/i));
+  const room = await screen.findByRole('option', { name: /^#3 / });
+  fireEvent.pointerDown(room);
+  fireEvent.click(room);
+  fireEvent.click(screen.getByLabelText(/Pos Awal/i));
+  const position = await screen.findByRole('option', { name: /^Pos 4$/ });
+  fireEvent.pointerDown(position);
+  fireEvent.click(position);
+}
+
 describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workflow', () => {
   beforeEach(() => {
     window.localStorage.clear();
@@ -87,7 +98,7 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
     ).toBeTruthy();
 
     // Verify Teknik Komputer + Laboratorium Praktikum (TK402) was generated directly into Room 27 (E1.004 LAB ROBOTIKA)
-    const slot27 = screen.getByTestId('slot-RABU-27-1');
+    const slot27 = screen.getByTestId('slot-RABU-27-7');
     expect(slot27.textContent).toContain('TK402');
 
     const sidebar = screen.getByRole('complementary', {
@@ -96,17 +107,12 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
     expect(sidebar.className).toContain('ds-sidebar--collapsed');
   });
 
-  it('prompts break split confirmation when 5 SKS course is placed at Pos 4 and splits into 3+2 SKS (FR-S1..FR-S6)', () => {
+  it('prompts break split confirmation when 5 SKS course is placed at Pos 4 and splits into 3+2 SKS (FR-S1..FR-S6)', async () => {
     renderApp('/admin/jadwal/matriks', 'super_admin');
 
     fireEvent.click(screen.getByText(/Praktikum Jaringan & Sistem Tertanam/i));
 
-    fireEvent.change(screen.getByLabelText(/Ruangan \(1–48\)/i), {
-      target: { value: '3' },
-    });
-    fireEvent.change(screen.getByLabelText(/Pos Awal/i), {
-      target: { value: '4' },
-    });
+    await selectBreakSlot();
 
     fireEvent.click(
       screen.getByRole('button', { name: /Tempatkan di Slot Ini/i }),
@@ -124,17 +130,12 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
     expect(screen.getByText(/\(2\/2\) Terpisah/i)).toBeTruthy();
   });
 
-  it('allows crashing break row (1 SKS) as alternative to splitting in confirmation modal', () => {
+  it('allows crashing break row (1 SKS) as alternative to splitting in confirmation modal', async () => {
     renderApp('/admin/jadwal/matriks', 'super_admin');
 
     fireEvent.click(screen.getByText(/Praktikum Jaringan & Sistem Tertanam/i));
 
-    fireEvent.change(screen.getByLabelText(/Ruangan \(1–48\)/i), {
-      target: { value: '3' },
-    });
-    fireEvent.change(screen.getByLabelText(/Pos Awal/i), {
-      target: { value: '4' },
-    });
+    await selectBreakSlot();
 
     fireEvent.click(
       screen.getByRole('button', { name: /Tempatkan di Slot Ini/i }),

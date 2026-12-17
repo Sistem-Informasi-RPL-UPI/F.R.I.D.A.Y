@@ -1,0 +1,176 @@
+/* Inline Booking Panel beside Timeline Jam Nyata */
+.org-booking-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.org-booking-panel__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.org-booking-panel__title {
+  margin: 0 0 var(--space-1);
+  font-family: var(--font-heading);
+  font-size: var(--text-h6-size);
+  line-height: var(--text-h6-lh);
+  color: var(--color-ink-primary);
+}
+
+.org-booking-panel__desc {
+  margin: 0;
+  font-size: var(--text-body-sm-size);
+  color: var(--color-ink-secondary);
+}
+
+.org-multiroom-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface-muted);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.org-multiroom-box__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.org-multiroom-box__label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-body-sm-size);
+  font-weight: 700;
+  color: var(--color-ink-primary);
+}
+
+.org-multiroom-box__cap {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-ink-muted);
+}
+
+.org-multiroom-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.org-multiroom-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--color-primary-tint);
+  border: 1px solid var(--color-primary-soft);
+  font-size: var(--text-body-sm-size);
+  color: var(--color-ink-primary);
+}
+
+.org-multiroom-chip__remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-pill);
+  border: 0;
+  background: var(--color-surface);
+  color: var(--color-ink-secondary);
+  cursor: pointer;
+  transition:
+    background-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.org-multiroom-chip__remove:hover {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+.org-multiroom-add {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.org-multiroom-add__label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-ink-secondary);
+}
+
+.org-timeline-room-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.org-timeline-room-tab {
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-muted);
+  color: var(--color-ink-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color var(--transition-fast),
+    color var(--transition-fast),
+    border-color var(--transition-fast);
+}
+
+.org-timeline-room-tab--active {
+  background: var(--color-primary-soft);
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+@media (max-width: 640px) {
+  .org-context-bar,
+  .org-loan-card,
+  .org-loan-card--collapsed,
+  .org-proof-header-band,
+  .org-proof-body {
+    padding: var(--space-4);
+  }
+}
+
+@media print {
+  .mhs-sidebar,
+  .mhs-header,
+  .mhs-floating-btn,
+  .org-no-print {
+    display: none !important;
+  }
+
+  .mhs-container {
+    display: block;
+  }
+
+  .mhs-main-area,
+  .mhs-content {
+    padding: 0;
+    margin: 0;
+  }
+
+  .org-proof-card {
+    box-shadow: none;
+  }
+}

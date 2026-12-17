@@ -1,0 +1,790 @@
+/* ==========================================================================
+   INTERACTIVE FLOOR PLAN VIEWER (Denah Lantai)
+   ========================================================================== */
+
+.rmb-floorplan-card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  padding: var(--space-6);
+  box-shadow: var(--shadow-xs);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.rmb-floorplan-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.rmb-floorplan-card__eyebrow {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--color-primary);
+  margin-bottom: 2px;
+}
+
+.rmb-floorplan-card__title {
+  font-size: 1.05rem;
+  margin: 0;
+  color: var(--color-ink-primary);
+}
+
+.rmb-floorplan-card__subtitle {
+  margin: 4px 0 0;
+  font-size: 0.8rem;
+  color: var(--color-ink-secondary);
+}
+
+.rmb-floorplan-card__controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  flex-shrink: 0;
+}
+
+.rmb-floorplan-card__controls .rmb-search-wrap {
+  flex: 1 1 210px;
+  width: 220px;
+  min-width: 190px;
+  max-width: 250px;
+}
+
+.rmb-floorplan-card__controls .rmb-search-input {
+  height: 40px;
+  transition:
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.rmb-floorplan-card__controls .rmb-search-input:hover {
+  border-color: var(--color-primary);
+}
+
+.rmb-floorplan-card__controls .rmb-search-input:focus {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-primary-soft);
+}
+
+.rmb-floorplan-search-results {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 25;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  max-height: 240px;
+  overflow-y: auto;
+  padding: var(--space-1);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rmb-floorplan-search-result-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  text-align: left;
+  font-family: var(--font-body);
+  font-size: var(--text-body-sm-size);
+  color: var(--color-ink-primary);
+  cursor: pointer;
+  transition: background-color var(--transition-fast);
+}
+
+.rmb-floorplan-search-result-btn:hover {
+  background: var(--color-primary-tint);
+}
+
+.rmb-floorplan-search-result-meta {
+  font-size: 0.75rem;
+  color: var(--color-ink-secondary);
+  white-space: nowrap;
+}
+
+.rmb-floorplan-search-empty {
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-body-sm-size);
+  color: var(--color-ink-muted);
+}
+
+.rmb-floorplan-floor-select {
+  height: 40px;
+  min-width: 170px;
+  padding: 0 var(--space-3);
+  font-family: var(--font-body);
+  font-size: var(--text-body-sm-size);
+  font-weight: 600;
+  color: var(--color-ink-primary);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast),
+    background-color var(--transition-fast);
+}
+
+.rmb-floorplan-floor-select:hover {
+  border-color: var(--color-primary);
+  background: var(--color-primary-tint);
+}
+
+.rmb-floorplan-floor-select:focus-visible {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-primary-soft);
+}
+
+@media (max-width: 768px) {
+  .rmb-floorplan-card__controls {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .rmb-floorplan-card__controls .rmb-search-wrap {
+    flex: 1 1 100%;
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .rmb-floorplan-floor-select {
+    width: 100%;
+  }
+}
+
+.rmb-floorplan-card__hint {
+  font-size: 0.78rem;
+  color: var(--color-ink-muted);
+  font-weight: 500;
+}
+
+.rmb-floorplan-viewport {
+  width: 100%;
+  overflow-x: auto;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--color-border);
+  background: var(--map-bg);
+}
+
+.rmb-floorplan-svg {
+  display: block;
+  width: 100%;
+  min-width: 680px;
+  height: auto;
+  user-select: none;
+}
+
+.rmb-floorplan-svg--marquee-enabled {
+  user-select: none;
+}
+
+.rmb-floorplan-svg--dragging {
+  cursor: crosshair;
+}
+
+.rmb-floorplan-marquee {
+  fill: color-mix(in srgb, var(--color-primary) 14%, transparent);
+  stroke: var(--color-primary);
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+  pointer-events: none;
+}
+
+.rmb-floorplan-room {
+  cursor: pointer;
+  outline: none;
+  transition:
+    opacity var(--transition-fast),
+    transform var(--transition-fast);
+}
+
+.rmb-floorplan-room--occupied .rmb-floorplan-room__box {
+  fill: var(--color-accent-soft);
+  stroke: var(--color-warning);
+}
+
+.rmb-floorplan-room--restricted {
+  cursor: not-allowed;
+  opacity: 0.72;
+}
+
+.rmb-floorplan-room--restricted .rmb-floorplan-room__box {
+  fill: var(--map-inactive-fill);
+  stroke: var(--map-inactive-stroke);
+  stroke-dasharray: 5 3;
+}
+
+.rmb-floorplan-room--restricted .rmb-floorplan-room__title {
+  fill: var(--map-inactive-ink);
+}
+
+.rmb-floorplan-room--restricted .rmb-floorplan-room__subzone-divider {
+  stroke: var(--map-inactive-stroke);
+}
+
+.rmb-floorplan-room--restricted .rmb-floorplan-room__subzone-label {
+  fill: var(--map-inactive-ink);
+}
+
+.rmb-floorplan-room__session-bg {
+  fill: var(--color-warning-soft);
+  stroke: var(--color-warning);
+  stroke-width: 1;
+}
+
+.rmb-floorplan-room__session-text {
+  font-family: var(--font-heading);
+  font-size: 9.5px;
+  font-weight: 700;
+  fill: var(--color-warning);
+}
+
+.rmb-floorplan-room__tag-bg {
+  fill: var(--color-primary-soft);
+  stroke: var(--color-primary);
+  stroke-width: 1;
+}
+
+.rmb-floorplan-room__tag-text {
+  font-family: var(--font-body);
+  font-size: 9px;
+  font-weight: 700;
+  fill: var(--color-primary);
+}
+
+.rmb-floorplan-room__tag-bg--restricted {
+  fill: var(--color-accent-soft);
+  stroke: var(--color-warning);
+}
+
+.rmb-floorplan-room__tag-text--restricted {
+  fill: var(--color-warning);
+}
+
+.rmb-floorplan-room__status--restricted {
+  fill: var(--map-inactive-ink);
+}
+
+.rmb-floorplan-room:focus-visible .rmb-floorplan-room__box {
+  stroke: var(--color-accent);
+  stroke-width: 3;
+}
+
+.rmb-floorplan-room__box {
+  fill: var(--color-surface);
+  stroke: var(--color-primary);
+  stroke-width: 2;
+  transition:
+    fill var(--transition-fast),
+    stroke var(--transition-fast),
+    stroke-width var(--transition-fast);
+}
+
+.rmb-floorplan-room__door {
+  stroke: var(--color-border-strong);
+  stroke-width: 1.5;
+}
+
+.rmb-floorplan-room__num-bg {
+  fill: var(--color-primary-soft);
+}
+
+.rmb-floorplan-room__num-text {
+  font-family: var(--font-heading);
+  font-size: 11px;
+  font-weight: 700;
+  fill: var(--color-primary);
+}
+
+.rmb-floorplan-room__status {
+  fill: var(--color-success);
+  stroke: var(--color-surface);
+  stroke-width: 1.5;
+}
+
+.rmb-floorplan-room__status--occupied {
+  fill: var(--color-accent);
+}
+
+.rmb-floorplan-room__title {
+  font-family: var(--font-heading);
+  font-size: 12.5px;
+  font-weight: 700;
+  fill: var(--color-ink-primary);
+}
+
+.rmb-floorplan-room__subzone-divider {
+  stroke: var(--color-border-strong);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+  stroke-linecap: round;
+}
+
+.rmb-floorplan-room__subzone-label {
+  font-family: var(--font-heading);
+  font-size: 10px;
+  font-weight: 700;
+  fill: var(--color-ink-primary);
+}
+
+.rmb-floorplan-room__code-bg {
+  fill: var(--color-primary-tint);
+  stroke: var(--color-border);
+  stroke-width: 1;
+}
+
+.rmb-floorplan-room__code-text {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  fill: var(--color-primary);
+}
+
+.rmb-floorplan-room--hovered .rmb-floorplan-room__box {
+  fill: var(--color-primary-soft);
+  stroke-width: 2.5;
+}
+
+.rmb-floorplan-room--marquee-preview .rmb-floorplan-room__box {
+  fill: var(--color-primary-soft);
+  stroke: var(--color-primary);
+  stroke-width: 2.5;
+}
+
+.rmb-floorplan-room--dimmed {
+  opacity: 0.32;
+}
+
+.rmb-floorplan-room--search-match .rmb-floorplan-room__box {
+  stroke: var(--color-accent);
+  stroke-width: 3;
+}
+
+.rmb-floorplan-room--selected .rmb-floorplan-room__box {
+  fill: var(--color-primary);
+  stroke: var(--color-primary-active);
+  stroke-width: 2.5;
+}
+
+.rmb-floorplan-room--selected .rmb-floorplan-room__door {
+  stroke: var(--color-primary-soft);
+}
+
+.rmb-floorplan-room--selected .rmb-floorplan-room__num-bg {
+  fill: var(--color-accent);
+}
+
+.rmb-floorplan-room--selected .rmb-floorplan-room__num-text {
+  fill: var(--color-ink-primary);
+}
+
+.rmb-floorplan-room--selected .rmb-floorplan-room__title {
+  fill: var(--color-ink-inverse);
+}
+
+.rmb-floorplan-room--selected .rmb-floorplan-room__subzone-divider {
+  stroke: var(--color-secondary);
+}
+
+.rmb-floorplan-room--selected .rmb-floorplan-room__subzone-label {
+  fill: var(--color-ink-inverse);
+}
+
+.rmb-floorplan-room--selected .rmb-floorplan-room__code-bg {
+  fill: var(--color-primary-active);
+  stroke: var(--color-secondary);
+}
+
+.rmb-floorplan-room--selected .rmb-floorplan-room__code-text {
+  fill: var(--color-ink-inverse);
+}
+
+/* Service Core (Toilet, Tangga & Lift) */
+.rmb-floorplan-core__box {
+  fill: var(--color-surface-muted);
+  stroke: var(--color-border-strong);
+  stroke-width: 1.5;
+}
+
+.rmb-floorplan-core__badge {
+  fill: var(--color-surface);
+  stroke: var(--color-border-strong);
+  stroke-width: 1.25;
+}
+
+.rmb-floorplan-core__label {
+  font-family: var(--font-heading);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  fill: var(--color-ink-secondary);
+}
+
+.rmb-floorplan-core__stair {
+  stroke: var(--color-border-strong);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.rmb-floorplan-core__stall {
+  fill: var(--color-surface);
+  stroke: var(--color-border-strong);
+  stroke-width: 1.2;
+}
+
+/* Courtyard Atrium, Entrance, Corridor & Folding Wall */
+.rmb-floorplan-atrium__box {
+  fill: var(--color-surface-muted);
+  stroke: var(--color-border-strong);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+}
+
+.rmb-floorplan-atrium__label {
+  font-family: var(--font-heading);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  fill: var(--color-ink-secondary);
+}
+
+.rmb-floorplan-atrium__sub {
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-weight: 600;
+  fill: var(--color-ink-muted);
+}
+
+.rmb-floorplan-entrance__box {
+  fill: var(--color-primary-tint);
+  stroke: var(--color-primary);
+  stroke-width: 1.75;
+  stroke-dasharray: 5 3;
+}
+
+.rmb-floorplan-entrance__num-bg {
+  fill: var(--color-surface);
+  stroke: var(--color-primary);
+  stroke-width: 1.5;
+}
+
+.rmb-floorplan-entrance__num-text {
+  font-family: var(--font-heading);
+  font-size: 11px;
+  font-weight: 700;
+  fill: var(--color-primary);
+}
+
+.rmb-floorplan-entrance__pill {
+  fill: var(--color-primary-soft);
+  stroke: var(--color-primary);
+  stroke-width: 1.25;
+}
+
+.rmb-floorplan-entrance__label {
+  font-family: var(--font-heading);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  fill: var(--color-primary);
+}
+
+.rmb-floorplan-entrance__arrow {
+  stroke: var(--color-primary);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.rmb-floorplan-corridor__box {
+  fill: var(--color-surface-muted);
+  stroke: var(--color-border);
+  stroke-width: 1.25;
+  stroke-dasharray: 4 3;
+}
+
+.rmb-floorplan-corridor__guide {
+  stroke: var(--color-border-strong);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 4;
+}
+
+.rmb-floorplan-folding-wall {
+  stroke: var(--color-accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Utility / Non-Bookable Rooms */
+.rmb-floorplan-utility__box {
+  fill: var(--map-inactive-fill);
+  stroke: var(--map-inactive-stroke);
+  stroke-width: 1.75;
+  stroke-dasharray: 6 4;
+}
+
+.rmb-floorplan-utility__door {
+  stroke: var(--map-inactive-stroke);
+  stroke-width: 1.5;
+}
+
+.rmb-floorplan-utility__num-bg {
+  fill: var(--color-surface);
+  stroke: var(--map-inactive-stroke);
+  stroke-width: 1.25;
+}
+
+.rmb-floorplan-utility__num-text {
+  font-family: var(--font-heading);
+  font-size: 11px;
+  font-weight: 700;
+  fill: var(--map-inactive-ink);
+}
+
+.rmb-floorplan-utility__title {
+  font-family: var(--font-heading);
+  font-size: 12px;
+  font-weight: 700;
+  fill: var(--map-inactive-ink);
+}
+
+.rmb-floorplan-utility__code {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  fill: var(--map-inactive-ink);
+}
+
+.rmb-floorplan-utility__tag-bg {
+  fill: var(--color-surface);
+  stroke: var(--map-inactive-stroke);
+  stroke-width: 1;
+}
+
+.rmb-floorplan-utility__tag-text {
+  font-family: var(--font-body);
+  font-size: 10px;
+  font-weight: 600;
+  fill: var(--map-inactive-ink);
+}
+
+/* Floor Plan Footer & Legend */
+.rmb-floorplan-footer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-border);
+}
+
+.rmb-floorplan-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.rmb-floorplan-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: var(--radius-pill);
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.rmb-floorplan-dot--clear {
+  background: var(--color-success);
+}
+
+.rmb-floorplan-dot--occupied {
+  background: var(--color-accent);
+}
+
+.rmb-floorplan-selected-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-primary-tint);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+}
+
+.rmb-floorplan-selected-bar__text {
+  font-size: 0.84rem;
+  color: var(--color-ink-primary);
+}
+
+.rmb-floorplan-selected-bar__text code {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--color-primary);
+}
+
+.rmb-room-card__title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.rmb-room-card__name {
+  font-size: 1rem;
+  line-height: 1.3;
+  margin: 0;
+  color: var(--color-ink-primary);
+}
+
+.rmb-room-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  font-size: 0.8rem;
+  color: var(--color-ink-secondary);
+  font-weight: 500;
+}
+
+.rmb-room-card__meta > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rmb-room-card__facilities {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rmb-room-card__schedule-box {
+  background: var(--color-surface-muted);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-3);
+  font-size: 0.78rem;
+  margin-top: auto;
+}
+
+.rmb-room-card__schedule-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  color: var(--color-warning);
+  margin-bottom: 6px;
+}
+
+.rmb-room-card__schedule-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  color: var(--color-ink-secondary);
+}
+
+.rmb-room-card__schedule-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.rmb-mono-time {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 0.74rem;
+  color: var(--color-ink-primary);
+}
+
+.rmb-room-card__schedule-more {
+  color: var(--color-ink-muted);
+  font-style: italic;
+}
+
+.rmb-room-card__schedule-clear {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-success);
+  font-weight: 600;
+}
+
+.rmb-room-card__footer {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-border);
+}
+
+.rmb-room-card__footer .ds-btn {
+  width: 100%;
+}
+
+/* Empty State */
+.rmb-empty-state {
+  background: var(--color-surface);
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-xl);
+  padding: var(--space-12) var(--space-6);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.rmb-empty-state__icon {
+  width: 60px;
+  height: 60px;
+  border-radius: var(--radius-lg);
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.rmb-empty-state__title {
+  font-size: 1.05rem;
+  margin: 0;
+  color: var(--color-ink-primary);
+}
+
+.rmb-empty-state__desc {
+  font-size: 0.85rem;
+  color: var(--color-ink-secondary);
+  max-width: 520px;
+  margin: 0;
+}
+
+.rmb-empty-state__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}

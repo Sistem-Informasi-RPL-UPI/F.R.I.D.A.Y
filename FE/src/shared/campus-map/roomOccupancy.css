@@ -1,0 +1,182 @@
+/* ==========================================================================
+   ROOM MAPPING BOARD & OCCUPANCY STRIP
+   ========================================================================== */
+
+.rmb-mapping-board {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.rmb-mapping-board__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.rmb-mapping-board__controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.rmb-building-tabs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.rmb-occupancy-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+
+.rmb-occupancy-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4) var(--space-6);
+  box-shadow: var(--shadow-xs);
+}
+
+.rmb-occupancy-panel__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.rmb-occupancy-panel__badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.rmb-mapping-detail-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.rmb-occupied-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.rmb-occupied-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface-muted);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  transition:
+    border-color var(--transition-fast),
+    background-color var(--transition-fast);
+}
+
+.rmb-occupied-item:hover {
+  border-color: var(--color-primary);
+  background: var(--color-primary-tint);
+}
+
+.rmb-occupied-item__main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  flex: 1;
+}
+
+.rmb-occupied-item__title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.rmb-occupied-item__sessions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rmb-occupied-session-pill {
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 3px var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  color: var(--color-ink-secondary);
+}
+
+/* Polished date & time inputs */
+.rmb-date-input,
+input[type='date'].ds-input,
+input[type='time'].ds-input {
+  height: 40px;
+  cursor: pointer;
+  transition:
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast),
+    background-color var(--transition-fast);
+}
+
+.rmb-date-input:hover,
+input[type='date'].ds-input:hover,
+input[type='time'].ds-input:hover {
+  border-color: var(--color-primary);
+}
+
+.rmb-date-input:focus,
+input[type='date'].ds-input:focus,
+input[type='time'].ds-input:focus {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-primary-soft);
+}
+
+/* Pending booking banner on user timeline & session cards */
+.pj-slot-booking-banner {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.25rem;
+  padding: 0.2rem 0.5rem;
+  border-radius: var(--radius-sm);
+  background-color: #ede9fe;
+  border: 1px solid #c4b5fd;
+  color: #5b21b6;
+  font-size: 0.74rem;
+  font-weight: 700;
+  line-height: 1.3;
+  width: fit-content;
+}
+
+.pj-slot-booking-banner--compact {
+  margin-top: 0.15rem;
+  padding: 0.1rem 0.35rem;
+  font-size: 0.68rem;
+}

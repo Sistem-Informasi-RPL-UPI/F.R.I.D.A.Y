@@ -1,0 +1,315 @@
+/* ==========================================================================
+   Peminjaman Barang (Aligned with DesignSistem.md & tokens.css)
+   ========================================================================== */
+
+.mhs-loan-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.mhs-loan-surface-card {
+  box-shadow: var(--shadow-sm);
+}
+
+.mhs-loan-section-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin-bottom: var(--space-6);
+}
+
+.mhs-loan-eyebrow {
+  display: block;
+  font-family: var(--font-heading);
+  font-size: var(--text-body-sm-size);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-primary);
+  margin-bottom: var(--space-1);
+}
+
+.mhs-loan-section-title {
+  font-family: var(--font-heading);
+  font-size: var(--text-h5-size);
+  line-height: var(--text-h5-lh);
+  color: var(--color-ink-primary);
+  margin: 0 0 var(--space-1);
+}
+
+.mhs-loan-section-subtitle {
+  font-size: var(--text-body-sm-size);
+  line-height: var(--text-body-sm-lh);
+  color: var(--color-ink-secondary);
+  margin: 0;
+}
+
+.mhs-loan-item-card {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-4);
+  box-shadow: var(--shadow-sm);
+  transition:
+    transform var(--transition-fast),
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.mhs-loan-item-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--color-border-strong);
+  box-shadow: var(--shadow-md);
+}
+
+.mhs-loan-item-card--selected {
+  border-color: var(--color-primary);
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+  box-shadow: var(--shadow-lg);
+}
+
+.mhs-loan-item-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.mhs-loan-item-card__icon {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-md);
+  background-color: var(--color-primary-soft);
+  color: var(--color-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.35rem;
+}
+
+.mhs-loan-item-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.mhs-loan-item-card__code {
+  font-size: var(--text-body-sm-size);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--color-ink-muted);
+}
+
+.mhs-loan-item-card__title {
+  font-family: var(--font-heading);
+  font-size: var(--text-h6-size);
+  line-height: var(--text-h6-lh);
+  color: var(--color-ink-primary);
+  margin: 0;
+}
+
+.mhs-loan-item-card__meta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface-muted);
+  border: 1px solid var(--color-border);
+  font-size: var(--text-body-sm-size);
+}
+
+.mhs-loan-item-card__meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  color: var(--color-ink-secondary);
+}
+
+.mhs-loan-item-card__meta-row strong {
+  color: var(--color-ink-primary);
+}
+
+.mhs-loan-stock-bar {
+  width: 100%;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-border);
+  overflow: hidden;
+}
+
+.mhs-loan-stock-bar__fill {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-primary);
+  transition: width var(--transition-fast);
+}
+
+.mhs-loan-ref {
+  font-family: monospace;
+  font-size: var(--text-body-sm-size);
+  color: var(--color-ink-secondary);
+}
+
+.mhs-loan-role-badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.mhs-loan-meta-text {
+  font-size: var(--text-body-sm-size);
+  color: var(--color-ink-muted);
+}
+
+.mhs-loan-empty-state {
+  margin: 0;
+  padding: var(--space-6);
+  text-align: center;
+  color: var(--color-ink-muted);
+  background-color: var(--color-surface-muted);
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--color-border-strong);
+}
+
+/* Modal Formulir Peminjaman */
+.mhs-loan-modal {
+  max-width: 720px;
+  border-radius: var(--radius-xl);
+}
+
+.mhs-loan-modal__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.mhs-loan-modal__title-wrap {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.mhs-loan-modal__icon {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: var(--radius-md);
+  background-color: var(--color-primary-soft);
+  color: var(--color-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.25rem;
+}
+
+.mhs-loan-modal__header-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
+.mhs-loan-modal__title {
+  font-family: var(--font-heading);
+  font-size: var(--text-h6-size);
+  line-height: var(--text-h6-lh);
+  color: var(--color-ink-primary);
+  margin: 0;
+}
+
+.mhs-loan-modal__close {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border-strong);
+  background-color: var(--color-surface);
+  color: var(--color-ink-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition:
+    background-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.mhs-loan-modal__close:hover {
+  background-color: var(--color-neutral);
+  color: var(--color-ink-primary);
+}
+
+.mhs-loan-modal__close:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.mhs-loan-modal__info-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  margin-bottom: var(--space-4);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface-muted);
+  border: 1px solid var(--color-border);
+  font-size: var(--text-body-sm-size);
+  color: var(--color-ink-secondary);
+}
+
+.mhs-loan-modal__info-strip strong {
+  color: var(--color-ink-primary);
+}
+
+.mhs-loan-feedback {
+  margin-bottom: var(--space-4);
+}
+
+.mhs-loan-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.mhs-loan-form-span-2 {
+  grid-column: span 2;
+}
+
+.mhs-loan-textarea {
+  resize: vertical;
+  min-height: 84px;
+}
+
+.mhs-loan-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-6);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+
+@media (max-width: 768px) {
+  .mhs-loan-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .mhs-loan-form-span-2 {
+    grid-column: span 1;
+  }
+}

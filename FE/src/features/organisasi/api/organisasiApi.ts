@@ -1,5 +1,4 @@
 import {
-  ApiError,
   apiDownloadBlob,
   apiRequest,
   ensureCsrfCookie,

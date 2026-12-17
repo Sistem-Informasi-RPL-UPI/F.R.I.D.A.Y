@@ -66,7 +66,7 @@ class RoomLoanResource extends JsonResource
         if ($this->relationLoaded('itemLoans')) {
             $itemsPayload = $this->itemLoans
                 ->values()
-                ->map(function (ItemLoan $itemLoan) use ($multiDate, $now): array {
+                ->map(function (ItemLoan $itemLoan): array {
                     $item = $itemLoan->relationLoaded('item') ? $itemLoan->item : null;
                     $checker = $itemLoan->relationLoaded('returnedChecker') ? $itemLoan->returnedChecker : null;
 

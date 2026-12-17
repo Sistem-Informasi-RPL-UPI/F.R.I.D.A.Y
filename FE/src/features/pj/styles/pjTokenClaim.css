@@ -1,0 +1,471 @@
+/* Token Claim Form & Claimed Course Schedule */
+.pj-claim-card {
+  max-width: 42rem;
+}
+
+.pj-claim-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.pj-claim-card__header {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.pj-claim-card__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-md);
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+
+.pj-claim-card__title {
+  margin: 0 0 var(--space-1);
+  font-family: var(--font-heading);
+  font-size: var(--text-h5-size);
+  line-height: var(--text-h5-lh);
+  color: var(--color-ink-primary);
+}
+
+.pj-claim-card__subtitle {
+  margin: 0;
+  font-size: var(--text-body-sm-size);
+  line-height: var(--text-body-sm-lh);
+  color: var(--color-ink-secondary);
+}
+
+.pj-claim-card__note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-primary-tint);
+  font-size: var(--text-body-sm-size);
+  line-height: var(--text-body-sm-lh);
+  color: var(--color-ink-primary);
+}
+
+.pj-claim-card__note svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--color-primary);
+}
+
+.pj-claim-card__form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+
+.pj-claim-card__form .ds-field {
+  width: 100%;
+  max-width: 24rem;
+}
+
+.pj-claim-token-wrap {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.pj-claim-token-input {
+  max-width: 15rem;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.pj-claim-token-count {
+  font-family: var(--font-mono);
+  font-size: var(--text-caption-size);
+  font-weight: 600;
+  color: var(--color-ink-muted);
+}
+
+.pj-claim-submit {
+  min-height: 44px;
+}
+
+.pj-active-course-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.pj-active-course-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.pj-active-course-card__badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.pj-active-course-card__sks {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 11px;
+  border-radius: var(--radius-pill);
+  background: var(--color-primary-tint);
+  border: 1px solid
+    color-mix(in srgb, var(--color-primary) 18%, var(--color-border));
+  font-size: var(--text-caption-size);
+  font-weight: 700;
+  color: var(--color-primary);
+}
+
+.pj-active-course-card__main {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.pj-active-course-card__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  border-radius: var(--radius-md);
+  background: var(--color-primary-tint);
+  border: 1px solid
+    color-mix(in srgb, var(--color-primary) 18%, var(--color-border));
+  color: var(--color-primary);
+  flex-shrink: 0;
+}
+
+.pj-active-course-card__text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.pj-active-course-card__action {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.pj-active-course-card__title {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: var(--text-h5-size);
+  line-height: 1.25;
+  color: var(--color-ink-primary);
+}
+
+.pj-active-course-card__meta-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.pj-active-course-card__meta-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-muted);
+  border: 1px solid var(--color-border);
+  font-size: var(--text-caption-size);
+  font-weight: 600;
+  color: var(--color-ink-secondary);
+}
+
+.pj-active-course-card__meta {
+  margin: 0;
+  font-size: var(--text-body-sm-size);
+  font-weight: 600;
+  color: var(--color-ink-secondary);
+}
+
+.pj-active-course-card__note-box {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+  border: 1px solid var(--color-border);
+  color: var(--color-primary);
+}
+
+.pj-active-course-card__note-box svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.pj-active-course-card__note {
+  margin: 0;
+  font-size: var(--text-body-sm-size);
+  line-height: var(--text-body-sm-lh);
+  color: var(--color-ink-secondary);
+}
+
+.pj-claimed-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.pj-section-title {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: var(--text-h6-size);
+  line-height: var(--text-h6-lh);
+  color: var(--color-ink-primary);
+}
+
+.pj-claimed-loading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.pj-alert-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.pj-empty-schedule {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.pj-empty-schedule__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-md);
+  background: var(--color-primary-tint);
+  color: var(--color-primary);
+}
+
+.pj-empty-schedule__title {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: var(--text-h6-size);
+  line-height: var(--text-h6-lh);
+  color: var(--color-ink-primary);
+}
+
+.pj-empty-schedule__desc {
+  margin: 0;
+  max-width: 38rem;
+  font-size: var(--text-body-sm-size);
+  line-height: var(--text-body-sm-lh);
+  color: var(--color-ink-secondary);
+}
+
+.pj-claimed-schedule-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.pj-claimed-detail-label {
+  font-weight: 600;
+  color: var(--color-ink-primary);
+}
+
+@media (max-width: 768px) {
+  .pj-crumb {
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr);
+    padding: var(--space-1);
+    border-radius: var(--radius-md);
+  }
+
+  .pj-crumb__stage {
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    text-align: center;
+    padding: var(--space-2) var(--space-1);
+    gap: var(--space-1);
+    min-height: 0;
+  }
+
+  .pj-crumb__stage-body {
+    justify-items: center;
+  }
+
+  .pj-crumb__sub {
+    justify-content: center;
+  }
+
+  .pj-crumb__desc {
+    display: none;
+  }
+
+  .pj-toolbar-row {
+    align-items: flex-start;
+  }
+
+  .pj-schedule-head {
+    padding: var(--space-3);
+  }
+
+  .pj-occupancy-bar {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: var(--space-3);
+  }
+
+  .pj-room-summary-card {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .pj-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pj-timeline-card {
+    position: static;
+  }
+}
+
+@media (max-width: 640px) {
+  .pj-kpi-grid,
+  .pj-cards-grid,
+  .pj-slot-picker-grid,
+  .pj-locked-box__grid {
+    grid-template-columns: 1fr;
+  }
+
+  .pj-form-context-bar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .pj-active-course-card__action,
+  .pj-active-course-card__action a,
+  .pj-active-course-card__action button {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .pj-agenda-row {
+    grid-template-columns: 44px 14px minmax(0, 1fr);
+    gap: var(--space-1);
+  }
+
+  .pj-schedule-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .pj-room-summary-card__actions {
+    width: 100%;
+  }
+
+  .pj-room-summary-card__actions > * {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  .pj-break-card {
+    flex-wrap: wrap;
+    padding: var(--space-3);
+  }
+
+  .pj-timeline-card {
+    padding: var(--space-3);
+  }
+
+  .pj-timeline-hour::after,
+  .pj-timeline-bar,
+  .pj-timeline-free-band,
+  .pj-timeline-break-band {
+    left: 48px;
+    right: 6px;
+  }
+
+  .pj-timeline-hour__label {
+    left: 6px;
+    font-size: 0.64rem;
+  }
+
+  .pj-slot-row {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+
+  .pj-slot-row__rail {
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    width: 100%;
+    padding-right: 0;
+    padding-bottom: 6px;
+    border-right: 0;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .pj-date-picker,
+  .pj-select-trigger,
+  .pj-select-trigger--wide,
+  .pj-select-trigger--schedule {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+  }
+
+  .pj-manual-time-panel__grid,
+  .pj-break-choice-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .pj-manual-time-panel__arrow {
+    justify-self: center;
+    height: 32px;
+    width: 32px;
+    transform: rotate(90deg);
+  }
+
+  .pj-claim-card__header {
+    flex-direction: column;
+  }
+
+  .pj-claim-token-wrap {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .pj-claim-token-input,
+  .pj-claim-submit {
+    max-width: none;
+    width: 100%;
+  }
+}

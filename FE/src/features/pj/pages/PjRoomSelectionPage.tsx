@@ -396,8 +396,8 @@ export function PjRoomSelectionPage() {
                       value={String(s.schedule_entry_id)}
                     >
                       {s.course?.code} ({s.student_class?.name}) —{' '}
-                      {s.effective_slot.day_name} {s.effective_slot.start_time}
-                      –{s.effective_slot.end_time}
+                      {s.effective_slot.day_name} {s.effective_slot.start_time}–
+                      {s.effective_slot.end_time}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -474,7 +474,8 @@ export function PjRoomSelectionPage() {
                   style={{ marginRight: '4px' }}
                   aria-hidden="true"
                 />
-                {Math.max(0, floorRooms.length - occupiedFloorRooms.length)} Bebas
+                {Math.max(0, floorRooms.length - occupiedFloorRooms.length)}{' '}
+                Bebas
               </Badge>
               {occupiedFloorRooms.length > 0 && (
                 <Button
@@ -866,7 +867,10 @@ export function PjRoomSelectionPage() {
               <Card>
                 <div className="pj-room-summary-card">
                   <div className="pj-room-summary-card__left">
-                    <span className="pj-room-summary-card__icon" aria-hidden="true">
+                    <span
+                      className="pj-room-summary-card__icon"
+                      aria-hidden="true"
+                    >
                       <Building2 size={20} />
                     </span>
                     <div>

@@ -32,7 +32,7 @@ export interface ApiRoom {
   building?: ApiBuilding;
 }
 
-function mapBuildingCodeToId(
+export function mapBuildingCodeToId(
   buildingCode: string | undefined,
   roomCode: string,
 ): BookableBuildingId | null {

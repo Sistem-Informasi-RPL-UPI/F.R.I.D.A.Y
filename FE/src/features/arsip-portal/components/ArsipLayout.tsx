@@ -91,9 +91,11 @@ export function ArsipLayout({
     }
   });
 
-  useEffect(() => {
+  const [menuPath, setMenuPath] = useState(location.pathname);
+  if (menuPath !== location.pathname) {
+    setMenuPath(location.pathname);
     setMobileMenuOpen(false);
-  }, [location.pathname]);
+  }
 
   useEffect(() => {
     if (!mobileMenuOpen) return;

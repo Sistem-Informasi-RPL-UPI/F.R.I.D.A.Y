@@ -249,6 +249,13 @@ export function filterItemLoansByPeriod(
   );
 }
 
+// Records saved before the borrower fields were renamed can still be in local storage.
+type ReportLoan = ItemLoanRecord & {
+  namaPeminjam?: string;
+  nim?: string;
+  noHp?: string;
+};
+
 export function buildItemLoansReportCsv(
   records: readonly ItemLoanRecord[],
   period: ReportPeriod,
@@ -276,13 +283,13 @@ export function buildItemLoansReportCsv(
     'Status',
   ];
 
-  const rows = filtered.map((record, index) => [
+  const rows = filtered.map((record: ReportLoan, index) => [
     index + 1,
     record.referenceNo,
     record.namaOrganisasi ?? '-',
-    record.namaPeminjam,
-    record.nim,
-    record.noHp ?? '-',
+    record.namaPeminjam ?? record.borrowerName,
+    record.nim ?? record.borrowerNim,
+    record.noHp ?? record.contactPhone ?? '-',
     record.namaKegiatan ?? '-',
     record.lokasiKegiatan ?? '-',
     record.itemName,

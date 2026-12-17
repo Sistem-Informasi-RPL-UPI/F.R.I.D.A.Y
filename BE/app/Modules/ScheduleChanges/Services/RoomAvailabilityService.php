@@ -25,6 +25,11 @@ use Illuminate\Support\Collection;
 
 class RoomAvailabilityService
 {
+    public function __construct(
+        private readonly RoomLoanAvailabilityQueries $loans,
+        private readonly ScheduleAvailabilityQueries $schedules,
+    ) {}
+
     public const DAY_NAMES = [
         1 => 'Senin',
         2 => 'Selasa',
@@ -175,7 +180,7 @@ class RoomAvailabilityService
         $dayOfWeek = $dateObj->dayOfWeekIso;
 
         $approvedRun = $this->resolveApprovedRun($dateObj);
-        $timeSlotsByDay = $this->loadActiveTimeSlotsByDay();
+        $timeSlotsByDay = $this->schedules->loadActiveTimeSlotsByDay();
         $daySlots = $timeSlotsByDay->get($dayOfWeek)?->values() ?? collect();
 
         if ($daySlots->isEmpty() && $timeSlotsByDay->isEmpty() && $dayOfWeek >= 1 && $dayOfWeek <= 6) {
@@ -185,8 +190,8 @@ class RoomAvailabilityService
         $blocks = [];
 
         if ($approvedRun !== null) {
-            $entries = $this->loadApprovedRunEntries($approvedRun);
-            $changes = $this->loadRunScheduleChanges($entries->pluck('id'), $ignoreScheduleChangeId);
+            $entries = $this->schedules->loadApprovedRunEntries($approvedRun);
+            $changes = $this->schedules->loadRunScheduleChanges($entries->pluck('id'), $ignoreScheduleChangeId);
 
             $effectivePermanentByEntry = $changes
                 ->filter(fn (ScheduleChange $c): bool => $c->change_type === ScheduleChange::TYPE_PERMANENT
@@ -295,7 +300,7 @@ class RoomAvailabilityService
         }
 
         if ($includeOrganizationLoans) {
-            foreach ($this->loadHoldingRoomLoansForDate($room->id, $dateString, $ignoreRoomLoanId) as $roomLoan) {
+            foreach ($this->loans->loadHoldingRoomLoansForDate($room->id, $dateString, $ignoreRoomLoanId) as $roomLoan) {
                 $blocks[] = $this->buildOrganizationLoanBlock($roomLoan, $dateString);
             }
         }
@@ -329,7 +334,7 @@ class RoomAvailabilityService
         $refDateString = $refDate->toDateString();
 
         $approvedRun = $this->resolveApprovedRun(null);
-        $timeSlotsByDay = $this->loadActiveTimeSlotsByDay();
+        $timeSlotsByDay = $this->schedules->loadActiveTimeSlotsByDay();
         $daySlots = $timeSlotsByDay->get($dayOfWeek)?->values() ?? collect();
 
         if ($daySlots->isEmpty() && $timeSlotsByDay->isEmpty() && $dayOfWeek >= 1 && $dayOfWeek <= 6) {
@@ -339,8 +344,8 @@ class RoomAvailabilityService
         $blocks = [];
 
         if ($approvedRun !== null) {
-            $entries = $this->loadApprovedRunEntries($approvedRun);
-            $changes = $this->loadRunScheduleChanges($entries->pluck('id'), $ignoreScheduleChangeId);
+            $entries = $this->schedules->loadApprovedRunEntries($approvedRun);
+            $changes = $this->schedules->loadRunScheduleChanges($entries->pluck('id'), $ignoreScheduleChangeId);
 
             $effectivePermanentByEntry = $changes
                 ->filter(fn (ScheduleChange $c): bool => $c->change_type === ScheduleChange::TYPE_PERMANENT
@@ -439,7 +444,7 @@ class RoomAvailabilityService
         }
 
         if ($includeOrganizationLoans) {
-            foreach ($this->loadUpcomingHoldingRoomLoans($room->id, $refDateString, $ignoreRoomLoanId) as $roomLoan) {
+            foreach ($this->loans->loadUpcomingHoldingRoomLoans($room->id, $refDateString, $ignoreRoomLoanId) as $roomLoan) {
                 foreach ($roomLoan->bookingDateStrings() as $loanDate) {
                     if ($loanDate >= $refDateString && Carbon::parse($loanDate)->dayOfWeekIso === $dayOfWeek) {
                         $blocks[] = $this->buildOrganizationLoanBlock($roomLoan, $loanDate);
@@ -568,9 +573,9 @@ class RoomAvailabilityService
             return ['has_conflict' => false, 'class_conflict' => null, 'lecturer_conflict' => null];
         }
 
-        $entries = $this->loadApprovedRunEntries($approvedRun);
-        $changes = $this->loadRunScheduleChanges($entries->pluck('id'), $ignoreScheduleChangeId);
-        $timeSlotsByDay = $this->loadActiveTimeSlotsByDay();
+        $entries = $this->schedules->loadApprovedRunEntries($approvedRun);
+        $changes = $this->schedules->loadRunScheduleChanges($entries->pluck('id'), $ignoreScheduleChangeId);
+        $timeSlotsByDay = $this->schedules->loadActiveTimeSlotsByDay();
 
         $refDateString = ($changeType === ScheduleChange::TYPE_TEMPORARY && $targetDate !== null
             ? $targetDate
@@ -802,7 +807,7 @@ class RoomAvailabilityService
         }
 
         $refDateString = ($referenceDate ?? now())->copy()->toDateString();
-        $timeSlotsByDay = $this->loadActiveTimeSlotsByDay();
+        $timeSlotsByDay = $this->schedules->loadActiveTimeSlotsByDay();
         $results = [];
         $seenEntryIds = [];
 
@@ -965,75 +970,6 @@ class RoomAvailabilityService
         }
 
         return $results;
-    }
-
-    /**
-     * @return Collection<int, Collection<int, TimeSlot>>
-     */
-    private function loadActiveTimeSlotsByDay(): Collection
-    {
-        return TimeSlot::query()
-            ->where('is_active', true)
-            ->orderBy('day_of_week')
-            ->orderBy('slot_order')
-            ->get()
-            ->groupBy('day_of_week')
-            ->map(fn (Collection $group): Collection => $group->keyBy('slot_order'));
-    }
-
-    /**
-     * @return Collection<int, ScheduleEntry>
-     */
-    private function loadApprovedRunEntries(ScheduleRun $approvedRun): Collection
-    {
-        return ScheduleEntry::query()
-            ->with([
-                'requirement.course.studyProgram',
-                'requirement.lecturer',
-                'requirement.studentClass',
-                'room.building',
-                'timeSlot',
-            ])
-            ->where('schedule_run_id', $approvedRun->id)
-            ->get();
-    }
-
-    /**
-     * @param  Collection<int, int>  $entryIds
-     * @return Collection<int, ScheduleChange>
-     */
-    private function loadRunScheduleChanges(Collection $entryIds, ?int $ignoreScheduleChangeId): Collection
-    {
-        if ($entryIds->isEmpty()) {
-            return collect();
-        }
-
-        return ScheduleChange::query()
-            ->with([
-                'scheduleEntry.room',
-                'scheduleEntry.timeSlot',
-                'scheduleRequirement.course.studyProgram',
-                'scheduleRequirement.lecturer',
-                'scheduleRequirement.studentClass',
-                'targetRoom.building',
-                'requester:id,name',
-            ])
-            ->whereIn('schedule_entry_id', $entryIds)
-            ->where(function ($query): void {
-                $query->where('status', ScheduleChange::STATUS_APPROVED)
-                    ->orWhere(function ($pendingQuery): void {
-                        $pendingQuery->where('status', ScheduleChange::STATUS_PENDING)
-                            ->where(function ($expQuery): void {
-                                $expQuery->whereNull('expires_at')
-                                    ->orWhere('expires_at', '>', now());
-                            });
-                    });
-            })
-            ->when(
-                $ignoreScheduleChangeId !== null,
-                fn ($query) => $query->whereKeyNot($ignoreScheduleChangeId),
-            )
-            ->get();
     }
 
     /**
@@ -1347,60 +1283,6 @@ class RoomAvailabilityService
             'capacity' => $room->capacity,
             'room_type' => $room->room_type,
         ];
-    }
-
-    /**
-     * @return Collection<int, RoomLoan>
-     */
-    private function loadHoldingRoomLoansForDate(int $roomId, string $dateString, ?int $ignoreRoomLoanId): Collection
-    {
-        return RoomLoan::query()
-            ->with(['user:id,name,nim_nip'])
-            ->whereNotNull('room_id')
-            ->where('room_id', $roomId)
-            ->whereIn('status', RoomLoanStatus::blockingValues())
-            ->when(
-                $ignoreRoomLoanId !== null,
-                fn ($query) => $query->whereKeyNot($ignoreRoomLoanId),
-            )
-            ->where(function ($query) use ($dateString): void {
-                $query->whereDate('booking_date', $dateString)
-                    ->orWhereHas('extraDates', fn ($dates) => $dates->where('booking_date', $dateString))
-                    ->orWhere(function ($legacyQuery) use ($dateString): void {
-                        $legacyQuery->whereNull('booking_date')
-                            ->whereDate('start_at', '<=', $dateString)
-                            ->whereDate('end_at', '>=', $dateString);
-                    });
-            })
-            ->get();
-    }
-
-    /**
-     * @return Collection<int, RoomLoan>
-     */
-    private function loadUpcomingHoldingRoomLoans(
-        int $roomId,
-        string $refDateString,
-        ?int $ignoreRoomLoanId,
-    ): Collection {
-        return RoomLoan::query()
-            ->with(['user:id,name,nim_nip', 'extraDates'])
-            ->whereNotNull('room_id')
-            ->where('room_id', $roomId)
-            ->whereIn('status', RoomLoanStatus::blockingValues())
-            ->when(
-                $ignoreRoomLoanId !== null,
-                fn ($query) => $query->whereKeyNot($ignoreRoomLoanId),
-            )
-            ->where(function ($query) use ($refDateString): void {
-                $query->whereDate('booking_date', '>=', $refDateString)
-                    ->orWhereHas('extraDates', fn ($dates) => $dates->where('booking_date', '>=', $refDateString))
-                    ->orWhere(function ($legacyQuery) use ($refDateString): void {
-                        $legacyQuery->whereNull('booking_date')
-                            ->whereDate('end_at', '>=', $refDateString);
-                    });
-            })
-            ->get();
     }
 
     /**

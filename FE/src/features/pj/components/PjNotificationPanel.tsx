@@ -149,9 +149,7 @@ export function PjNotificationPanel({
                     </strong>
                     {isUnread && <Badge tone="primary">Baru</Badge>}
                   </div>
-                  {subtitle && (
-                    <p className="pj-notif-item__msg">{subtitle}</p>
-                  )}
+                  {subtitle && <p className="pj-notif-item__msg">{subtitle}</p>}
                   <span className="pj-notif-item__time">
                     <Clock size={12} aria-hidden="true" />
                     <span>{formatIsoDateTimeId(item.created_at)}</span>

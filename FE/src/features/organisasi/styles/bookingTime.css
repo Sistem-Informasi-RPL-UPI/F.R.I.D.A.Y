@@ -1,0 +1,285 @@
+/* Step 2 Manual Time Picker Card (leftSlot in SharedRoomScheduleTimeline) */
+.org-time-picker-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-6);
+}
+
+.org-time-picker-card__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.org-time-picker-card__title-group {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.org-time-picker-card__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-md);
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  border: 1px solid color-mix(in srgb, var(--color-primary) 22%, transparent);
+}
+
+.org-time-picker-card__sub {
+  margin: 2px 0 0;
+  line-height: 1.4;
+}
+
+.org-time-picker-surface {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: linear-gradient(
+    180deg,
+    var(--color-primary-tint) 0%,
+    var(--color-surface-muted) 100%
+  );
+  border: 1px solid
+    color-mix(in srgb, var(--color-primary) 18%, var(--color-border));
+}
+
+.org-time-picker-surface__hint {
+  margin: 0;
+  font-size: var(--text-caption-size);
+  color: var(--color-ink-secondary);
+  line-height: 1.45;
+}
+
+@media (max-width: 640px) {
+  .org-time-picker-card {
+    padding: var(--space-4);
+  }
+
+  .org-time-picker-surface {
+    padding: var(--space-3);
+  }
+}
+
+/* Step 2 Time Summary, Legend, 3-Column Form & Footer Hint */
+.org-time-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.org-time-summary-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-muted);
+  font-size: var(--text-body-sm-size);
+  font-weight: 600;
+  color: var(--color-ink-muted);
+}
+
+.org-time-summary-pill--ready {
+  border-color: var(--color-primary);
+  background: var(--color-primary-tint);
+  color: var(--color-primary);
+}
+
+.org-slot-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  font-size: var(--text-caption-size);
+  color: var(--color-ink-secondary);
+}
+
+.org-slot-legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-muted);
+  border: 1px solid var(--color-border);
+  font-weight: 600;
+}
+
+.org-slot-legend__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-pill);
+  display: inline-block;
+  border: 1px solid var(--color-border-strong);
+}
+
+.org-slot-legend__dot--free {
+  background: var(--color-surface);
+}
+
+.org-slot-legend__dot--selected {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+}
+
+.org-slot-legend__dot--taken {
+  background: var(--color-border);
+}
+
+.org-form-grid--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.org-action-box__footer--split {
+  justify-content: space-between;
+  align-items: center;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+}
+
+.org-action-box__footer-right {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.org-footer-hint {
+  font-size: var(--text-body-sm-size);
+  font-weight: 500;
+  color: var(--color-warning);
+}
+
+/* Item Catalog Inline Stepper & Selected Box */
+.org-item-catalog-card--selected {
+  border-color: var(--color-primary);
+  background: var(--color-primary-tint);
+}
+
+.org-inline-qty {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-primary);
+  background: var(--color-surface);
+}
+
+.org-inline-qty__btn {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-pill);
+  border: none;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.org-inline-qty__btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.org-inline-qty__val {
+  min-width: 22px;
+  text-align: center;
+  font-size: var(--text-body-sm-size);
+  font-weight: 700;
+  color: var(--color-ink-primary);
+}
+
+.org-inventory-layout .org-selected-items-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  overflow-wrap: anywhere;
+}
+
+.org-inventory-layout .org-selected-items-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.org-inventory-layout .org-selected-item-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  padding: var(--space-2);
+}
+
+.org-inventory-layout .org-selected-item-row__actions {
+  display: grid;
+  grid-template-columns: 3rem auto;
+  gap: var(--space-1);
+}
+
+.org-selected-item-row__actions .org-inventory-basket-quantity {
+  min-width: 0;
+  padding: var(--space-2) var(--space-1);
+  text-align: center;
+  font-size: var(--text-body-sm-size);
+}
+
+.org-selected-items-box__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--text-body-sm-size);
+  color: var(--color-ink-primary);
+}
+
+.org-inventory-basket-empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-1);
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+  text-align: center;
+  font-size: var(--text-body-sm-size);
+}
+
+.org-inventory-basket-empty .org-item-catalog-card__icon {
+  margin-bottom: var(--space-1);
+}
+
+.org-inventory-basket-action {
+  display: grid;
+  gap: var(--space-2);
+  text-align: center;
+}
+
+.org-inventory-basket-action > button {
+  min-width: 0;
+  padding-inline: var(--space-3);
+  white-space: normal;
+}
+
+.org-inventory-basket-action > button:disabled {
+  background: var(--color-border);
+  color: var(--color-ink-secondary);
+  opacity: 1;
+}

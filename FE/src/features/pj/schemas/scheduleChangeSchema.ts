@@ -108,8 +108,7 @@ export const scheduleChangeFormSchema = z
     ) {
       ctx.addIssue({
         code: 'custom',
-        message:
-          'Jam mulai pindah sementara untuk hari ini sudah terlewat.',
+        message: 'Jam mulai pindah sementara untuk hari ini sudah terlewat.',
         path: ['target_start_time'],
       });
     }

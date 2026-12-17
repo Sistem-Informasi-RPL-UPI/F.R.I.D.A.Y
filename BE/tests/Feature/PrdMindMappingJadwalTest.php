@@ -4,8 +4,12 @@ use App\Models\User;
 use App\Modules\Dosen\Models\Dosen;
 use App\Modules\Facilities\Models\Building;
 use App\Modules\Facilities\Models\Room;
+use App\Modules\Loans\Enums\RoomLoanStatus;
+use App\Modules\Loans\Models\RoomLoan;
 use App\Modules\MataKuliah\Models\JadwalSegmen;
 use App\Modules\MataKuliah\Models\MataKuliah;
+use App\Modules\Penjadwalan\Services\PenjadwalanSchedulingBridge;
+use App\Modules\Ruangan\Models\Ruangan;
 use App\Modules\ScheduleChanges\Models\PjAssignment;
 use App\Modules\ScheduleChanges\Models\ScheduleChange;
 use App\Modules\Scheduling\Models\ScheduleEntry;
@@ -1022,7 +1026,7 @@ it('includes active organization room loans in /api/v1/jadwal roomLoans overlays
     ]);
 
     $nextWednesday = now()->next('Wednesday')->toDateString();
-    $loan = \App\Modules\Loans\Models\RoomLoan::query()->create([
+    $loan = RoomLoan::query()->create([
         'approval_code' => 'LN-MINDMAP-01',
         'user_id' => $orgUser->id,
         'room_id' => $roomAula->id,
@@ -1038,7 +1042,7 @@ it('includes active organization room loans in /api/v1/jadwal roomLoans overlays
         'end_at' => "{$nextWednesday} 12:00:00",
         'time_input_mode' => 'slot',
         'attendee_count' => 80,
-        'status' => \App\Modules\Loans\Enums\RoomLoanStatus::AwaitingFinalDocument->value,
+        'status' => RoomLoanStatus::AwaitingFinalDocument->value,
     ]);
 
     $jadwalRes = $this->actingAs($admin)->getJson('/api/v1/jadwal')->assertOk();
@@ -1084,10 +1088,10 @@ it('updates PJ effective schedule when admin drags a course back to another room
         'is_schedulable' => true,
     ]);
 
-    \App\Modules\Ruangan\Models\Ruangan::ensureSeeded();
-    $ruanganB3007 = \App\Modules\Ruangan\Models\Ruangan::query()->where('kode', 'B3.007')->firstOrFail();
+    Ruangan::ensureSeeded();
+    $ruanganB3007 = Ruangan::query()->where('kode', 'B3.007')->firstOrFail();
 
-    $mk = \App\Modules\MataKuliah\Models\MataKuliah::query()->create([
+    $mk = MataKuliah::query()->create([
         'prodi' => 'PGPAUD',
         'kode' => 'DK300',
         'nama' => 'LANDASAN PENDIDIKAN',
@@ -1106,23 +1110,23 @@ it('updates PJ effective schedule when admin drags a course back to another room
         'include_break' => false,
     ]);
 
-    \App\Modules\ScheduleChanges\Models\PjAssignment::query()->create([
+    PjAssignment::query()->create([
         'user_id' => $pj->id,
         'mata_kuliah_id' => $mk->id,
-        'status' => \App\Modules\ScheduleChanges\Models\PjAssignment::STATUS_APPROVED,
+        'status' => PjAssignment::STATUS_APPROVED,
     ]);
 
-    $bridge = app(\App\Modules\Penjadwalan\Services\PenjadwalanSchedulingBridge::class);
+    $bridge = app(PenjadwalanSchedulingBridge::class);
     $bridge->syncFromPenjadwalan($admin);
 
-    $entry = \App\Modules\Scheduling\Models\ScheduleEntry::query()->latest('id')->firstOrFail();
+    $entry = ScheduleEntry::query()->latest('id')->firstOrFail();
 
     // PJ moves permanently from B3.007 (10:20-12:00) to B2.006 (07:00-08:40) and Admin approves
-    $change = \App\Modules\ScheduleChanges\Models\ScheduleChange::query()->create([
+    $change = ScheduleChange::query()->create([
         'schedule_entry_id' => $entry->id,
         'schedule_requirement_id' => $entry->schedule_requirement_id,
         'requested_by' => $pj->id,
-        'change_type' => \App\Modules\ScheduleChanges\Models\ScheduleChange::TYPE_PERMANENT,
+        'change_type' => ScheduleChange::TYPE_PERMANENT,
         'target_room_id' => $roomB2006->id,
         'target_day_of_week' => 1,
         'target_start_time' => '07:00:00',
@@ -1130,7 +1134,7 @@ it('updates PJ effective schedule when admin drags a course back to another room
         'effective_from' => now('Asia/Jakarta')->toDateString(),
         'effective_until' => now('Asia/Jakarta')->addMonths(4)->toDateString(),
         'reason' => 'Pindah ruang',
-        'status' => \App\Modules\ScheduleChanges\Models\ScheduleChange::STATUS_APPROVED,
+        'status' => ScheduleChange::STATUS_APPROVED,
         'reviewed_by' => $admin->id,
         'reviewed_at' => now(),
     ]);
@@ -1161,6 +1165,6 @@ it('updates PJ effective schedule when admin drags a course back to another room
 
     // Historical approved ScheduleChange record is preserved with effective_until closed
     $change->refresh();
-    expect($change->status)->toBe(\App\Modules\ScheduleChanges\Models\ScheduleChange::STATUS_APPROVED);
+    expect($change->status)->toBe(ScheduleChange::STATUS_APPROVED);
     expect($change->effective_until?->toDateString())->toBe(now('Asia/Jakarta')->subDay()->toDateString());
 });

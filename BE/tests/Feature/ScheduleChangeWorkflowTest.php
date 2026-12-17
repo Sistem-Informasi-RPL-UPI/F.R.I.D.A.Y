@@ -892,7 +892,7 @@ it('allows cross-room class and lecturer conflicts, rejects identical active slo
             ->assertJsonPath('data.status', 'pending');
 
         // 2. Cross-room lecturer overlap is also allowed as long as target room is empty
-        $building = \App\Modules\Facilities\Models\Building::query()->firstOrFail();
+        $building = Building::query()->firstOrFail();
         $room3 = Room::query()->create([
             'building_id' => $building->id,
             'code' => 'B.03.003-WF',

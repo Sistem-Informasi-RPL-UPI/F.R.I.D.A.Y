@@ -1,0 +1,291 @@
+/* ==========================================================================
+   STREAMLINED WIZARD STEPPER, INTEGRATOR INLINE STATS & MATRIX CONTROLS
+   ========================================================================== */
+
+/* 1. Compact 1-Row Horizontal Wizard Stepper */
+.mhs-wizard-bar--compact {
+  padding: 10px 14px;
+  border-radius: 16px;
+  margin-bottom: 16px;
+}
+
+.mhs-wizard-bar__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.mhs-wizard-bar--compact .mhs-wizard-steps {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.mhs-wizard-bar--compact .mhs-wizard-steps::-webkit-scrollbar {
+  display: none;
+}
+
+.mhs-wizard-bar--compact .mhs-wizard-step {
+  flex: 0 0 auto;
+  padding: 6px 12px 6px 8px;
+  border-radius: 999px;
+  gap: 8px;
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+  white-space: nowrap;
+}
+
+.mhs-wizard-bar--compact .mhs-wizard-step--active {
+  background-color: var(--color-primary-tint, #eef3ff);
+  border-color: var(--color-primary, #0038f5);
+  color: var(--color-primary, #0038f5);
+}
+
+.mhs-wizard-bar--compact .mhs-wizard-step--done {
+  background-color: #ffffff;
+  border-color: #bbf7d0;
+  color: #15803d;
+}
+
+.mhs-wizard-bar--compact .mhs-wizard-step__num {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 800;
+}
+
+.mhs-wizard-bar--compact .mhs-wizard-step__label {
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.mhs-wizard-bar--compact .mhs-wizard-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 8px;
+  padding-top: 0;
+  border-top: none;
+  flex-shrink: 0;
+}
+
+.mhs-wizard-subnav {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #f1f5f9;
+}
+
+/* 2. Streamlined Integrator Header Toolbar & Inline Stats */
+.int-header-card__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #eef2ff;
+}
+
+.int-inline-stats {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.int-stat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background-color: #f4f7ff;
+  border: 1px solid #e0e8ff;
+  color: #475569;
+  font-size: 0.78rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.int-stat-chip strong {
+  color: var(--color-primary, #0038f5);
+  font-weight: 700;
+}
+
+.int-btn--active-toggle {
+  background-color: var(--color-primary-tint, #eef3ff);
+  border-color: var(--color-primary, #0038f5);
+  color: var(--color-primary, #0038f5);
+}
+
+.int-toggle-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background-color: var(--color-primary, #0038f5);
+  flex-shrink: 0;
+}
+
+/* 3. Streamlined Matrix Export Dropdown & Collapsible Filter Options */
+.mx-export-dropdown {
+  position: relative;
+  display: inline-flex;
+}
+
+.mx-btn--active {
+  background-color: var(--color-primary-tint, #eef3ff);
+  border-color: var(--color-primary, #0038f5);
+  color: var(--color-primary, #0038f5);
+}
+
+.mx-export-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 190px;
+  padding: 6px;
+  border-radius: 14px;
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 50;
+}
+
+.mx-export-menu__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 12px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: #1e293b;
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.mx-export-menu__item:hover {
+  background-color: var(--color-primary-tint, #eef3ff);
+  color: var(--color-primary, #0038f5);
+}
+
+.mx-filter-options-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid #dbe4f5;
+  background-color: #ffffff;
+  color: #334155;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.mx-filter-options-toggle:hover,
+.mx-filter-options-toggle--open {
+  background-color: var(--color-primary-tint, #eef3ff);
+  border-color: var(--color-primary, #0038f5);
+  color: var(--color-primary, #0038f5);
+}
+
+.mx-filter-options-panel {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  margin-top: 10px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background-color: #f8faff;
+  border: 1px solid #e2e8f0;
+}
+
+.mx-filter-option-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #334155;
+  cursor: pointer;
+}
+
+/* Mobile & Tablet Responsive Overrides for Compact Wizard & Streamlined Bars */
+@media (max-width: 900px) {
+  .mhs-wizard-bar__row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .mhs-wizard-bar--compact .mhs-wizard-actions {
+    justify-content: flex-end;
+    padding-top: 8px;
+    border-top: 1px solid #f1f5f9;
+  }
+}
+
+@media (max-width: 768px) {
+  .mhs-wizard-bar--compact {
+    padding: 10px 12px;
+  }
+
+  .mhs-wizard-bar--compact .mhs-wizard-steps {
+    display: flex;
+    flex-wrap: nowrap;
+    margin-bottom: 0;
+  }
+
+  .mhs-wizard-bar--compact .mhs-wizard-actions {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .mhs-wizard-bar--compact .mhs-wizard-actions .ds-btn {
+    width: auto;
+    flex: 1 1 auto;
+  }
+
+  .int-header-card__toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .int-inline-stats {
+    gap: 6px;
+  }
+
+  .mx-export-dropdown {
+    width: 100%;
+  }
+
+  .mx-export-menu {
+    left: 0;
+    right: 0;
+    width: 100%;
+  }
+}

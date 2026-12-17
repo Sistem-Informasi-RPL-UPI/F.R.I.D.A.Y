@@ -91,11 +91,12 @@ import {
 } from '../schemas/organisasiRoomLoanSchema';
 import { resolveOrgProfileIdentity } from '../utils/orgProfileIdentity';
 
+import { DEFAULT_BOOKING_TIME, getBookingTime } from './bookingTime';
+
 type WizardStep = 1 | 2 | 3;
 type FacilityMode = 'room_and_items' | 'room_only' | 'items_only';
 type RoomSubStep = 'building' | 'room' | 'schedule';
 
-const DEFAULT_BOOKING_TIME = { start: '07:00', end: '15:00', error: null };
 const EMPTY_ROOMS: BookableRoom[] = [];
 const EMPTY_OCCUPIED_ROOMS = new Set<number>();
 
@@ -182,7 +183,11 @@ export function OrganisasiRoomSelectionPage() {
   const [hoveredRoomId, setHoveredRoomId] = useState<string | null>(null);
   const [roomSearch, setRoomSearch] = useState('');
   const [dateSelection, setDateSelection] = useState<string[] | null>(null);
-  const bookingDates = dateSelection ?? [getTodayIsoDate()];
+  const today = getTodayIsoDate();
+  const bookingDates = useMemo(
+    () => dateSelection ?? [today],
+    [dateSelection, today],
+  );
   const bookingDate = bookingDates[0] ?? '';
   const isMultiDate = bookingDates.length > 1;
   const [activeScheduleDate, setActiveScheduleDate] = useState<string>('');
@@ -393,36 +398,10 @@ export function OrganisasiRoomSelectionPage() {
 
   const effectiveTimeInputMode = 'manual' as const;
 
-  const effectiveTimeRange = useMemo(() => {
-    if (!needsRoom) return DEFAULT_BOOKING_TIME;
-
-    let error: string | null = null;
-    if (
-      manualStartTime &&
-      (manualStartTime < ORG_ROOM_BOOKING_MIN_TIME ||
-        manualStartTime > ORG_ROOM_BOOKING_MAX_TIME)
-    ) {
-      error = `Jam mulai peminjaman ruangan harus antara ${ORG_ROOM_BOOKING_MIN_TIME} hingga ${ORG_ROOM_BOOKING_MAX_TIME} WIB.`;
-    } else if (
-      manualEndTime &&
-      (manualEndTime < ORG_ROOM_BOOKING_MIN_TIME ||
-        manualEndTime > ORG_ROOM_BOOKING_MAX_TIME)
-    ) {
-      error = `Jam selesai peminjaman ruangan harus antara ${ORG_ROOM_BOOKING_MIN_TIME} hingga ${ORG_ROOM_BOOKING_MAX_TIME} WIB.`;
-    } else if (
-      manualStartTime &&
-      manualEndTime &&
-      manualEndTime <= manualStartTime
-    ) {
-      error = 'Jam selesai harus lebih besar dari jam mulai.';
-    }
-
-    return {
-      start: manualStartTime,
-      end: manualEndTime,
-      error,
-    };
-  }, [needsRoom, manualStartTime, manualEndTime]);
+  const effectiveTimeRange = useMemo(
+    () => getBookingTime(needsRoom, manualStartTime, manualEndTime),
+    [needsRoom, manualStartTime, manualEndTime],
+  );
 
   const hasValidRange = useMemo(() => {
     if (

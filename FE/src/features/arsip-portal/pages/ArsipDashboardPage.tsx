@@ -8,10 +8,5 @@ export function ArsipDashboardPage() {
   const auth = useAuth();
   const displayName = auth.data?.name ?? 'Bagian Arsip';
 
-  return (
-    <ArsipDashboard
-      displayName={displayName}
-      loansBasePath="/arsip/peminjaman-ruangan"
-    />
-  );
+  return <ArsipDashboard displayName={displayName} />;
 }

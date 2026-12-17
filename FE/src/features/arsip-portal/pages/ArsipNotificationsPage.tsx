@@ -1,5 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
-import { Archive, ArrowRight, Clock, FileCheck2, RotateCcw } from 'lucide-react';
+import {
+  Archive,
+  ArrowRight,
+  Clock,
+  FileCheck2,
+  RotateCcw,
+} from 'lucide-react';
 import { Link } from 'react-router';
 import { formatIsoDateTimeId } from '../../../shared/campus-map';
 import { Alert, Badge, Button, Card, Skeleton } from '../../../shared/ui';
@@ -108,7 +114,11 @@ export function ArsipNotificationsPage() {
                       gap: '0.75rem',
                     }}
                   >
-                    <Icon size={18} aria-hidden="true" style={{ marginTop: 2 }} />
+                    <Icon
+                      size={18}
+                      aria-hidden="true"
+                      style={{ marginTop: 2 }}
+                    />
                     <div>
                       <div
                         style={{
@@ -131,8 +141,8 @@ export function ArsipNotificationsPage() {
                           marginTop: '0.2rem',
                         }}
                       >
-                        {loan.organization_name} •{' '}
-                        {loan.documents.length} dokumen terlampir
+                        {loan.organization_name} • {loan.documents.length}{' '}
+                        dokumen terlampir
                         {loan.archived_at
                           ? ` • Diarsipkan ${formatIsoDateTimeId(loan.archived_at)}`
                           : ''}

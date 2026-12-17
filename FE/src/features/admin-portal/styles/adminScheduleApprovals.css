@@ -192,7 +192,8 @@
   padding: 3px 10px;
   border-radius: var(--radius-sm);
   background: var(--color-primary-tint);
-  border: 1px solid color-mix(in srgb, var(--color-primary) 20%, var(--color-border));
+  border: 1px solid
+    color-mix(in srgb, var(--color-primary) 20%, var(--color-border));
   color: var(--color-primary);
   font-size: 0.78rem;
   font-weight: 700;
@@ -282,7 +283,8 @@
 
 .admin-sc-compare__box--target {
   background: var(--color-primary-tint);
-  border: 1px solid color-mix(in srgb, var(--color-primary) 24%, var(--color-border));
+  border: 1px solid
+    color-mix(in srgb, var(--color-primary) 24%, var(--color-border));
 }
 
 .admin-sc-compare__label {
@@ -332,7 +334,8 @@
   height: 36px;
   border-radius: var(--radius-pill);
   background: var(--color-primary-soft);
-  border: 1px solid color-mix(in srgb, var(--color-primary) 18%, var(--color-border));
+  border: 1px solid
+    color-mix(in srgb, var(--color-primary) 18%, var(--color-border));
   color: var(--color-primary);
 }
 
@@ -391,7 +394,8 @@
 
 .admin-sc-card__notice--info {
   background: var(--color-info-soft);
-  border: 1px solid color-mix(in srgb, var(--color-info) 24%, var(--color-border));
+  border: 1px solid
+    color-mix(in srgb, var(--color-info) 24%, var(--color-border));
 }
 
 .admin-sc-card__notice--info svg {
@@ -400,7 +404,8 @@
 
 .admin-sc-card__notice--danger {
   background: var(--color-danger-soft);
-  border: 1px solid color-mix(in srgb, var(--color-danger) 28%, var(--color-border));
+  border: 1px solid
+    color-mix(in srgb, var(--color-danger) 28%, var(--color-border));
 }
 
 .admin-sc-card__notice--danger svg {

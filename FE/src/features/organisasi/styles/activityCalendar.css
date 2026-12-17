@@ -1,0 +1,347 @@
+/* Kalender Kegiatan Ormawa (FE/DESIGN_SISTEM.md) */
+.org-calendar-section {
+  container-type: inline-size;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.org-calendar-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.org-calendar-header__title-wrap {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.org-calendar-header__icon {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-md);
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.org-calendar-header__title {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: var(--text-h6-size);
+  font-weight: 700;
+  color: var(--color-ink-primary);
+}
+
+.org-calendar-header__sub {
+  margin: 2px 0 0;
+  font-size: var(--text-body-sm-size);
+  color: var(--color-ink-secondary);
+}
+
+.org-calendar-header__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-wrap: wrap;
+}
+
+.org-calendar-header__actions > button {
+  min-height: 36px;
+  border-radius: var(--radius-md);
+}
+
+.org-calendar-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+@container (min-width: 680px) {
+  .org-calendar-layout {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+}
+
+@container (min-width: 900px) {
+  .org-calendar-layout {
+    grid-template-columns: min(70%, 56rem) minmax(0, 1fr);
+  }
+}
+
+.org-calendar-grid-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.org-calendar-weekdays,
+.org-calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: clamp(var(--space-1), 1.2cqi, var(--space-2));
+}
+
+.org-calendar-grid {
+  grid-auto-rows: clamp(44px, 8cqi, 60px);
+}
+
+.org-calendar-weekday {
+  text-align: center;
+  font-size: var(--text-caption-size);
+  font-weight: 700;
+  color: var(--color-ink-muted);
+  padding: var(--space-1) 0;
+}
+
+.org-calendar-cell {
+  min-width: 0;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 2px;
+  cursor: pointer;
+  font-family: var(--font-body);
+  color: var(--color-ink-primary);
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast);
+}
+
+.org-calendar-cell:hover:enabled:not(.org-calendar-cell--selected) {
+  background: var(--color-surface-muted);
+  border-color: var(--color-border-strong);
+}
+
+.org-calendar-cell:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.org-calendar-cell--blank {
+  background: var(--color-surface-muted);
+  border-color: var(--color-border);
+  color: var(--color-ink-muted);
+  font-size: 0.78rem;
+  cursor: default;
+}
+
+.org-calendar-cell--has-events {
+  background: var(--color-primary-tint);
+  border-color: var(--color-border-strong);
+}
+
+.org-calendar-cell--selected {
+  background: var(--color-primary-soft);
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.org-calendar-cell--selected:hover:enabled {
+  background: var(--color-primary-soft);
+  border-color: var(--color-primary-hover);
+}
+
+.org-calendar-cell__day {
+  font-family: var(--font-heading);
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.org-calendar-cell__count {
+  align-self: center;
+  min-inline-size: min(100%, 3.75rem);
+  font-size: 0.68rem;
+  font-weight: 600;
+  line-height: 1.25;
+  padding: 1px 6px;
+  text-align: center;
+  white-space: nowrap;
+  border-radius: var(--radius-pill);
+  background: var(--color-warning-soft);
+  color: var(--color-warning);
+}
+
+.org-calendar-cell--selected .org-calendar-cell__count {
+  background: var(--color-primary);
+  color: var(--color-ink-inverse);
+}
+
+.org-calendar-sidebar,
+.org-calendar-facility,
+.org-calendar-agenda {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.org-calendar-agenda {
+  overflow-wrap: anywhere;
+}
+
+.org-calendar-agenda__entries {
+  max-height: 12rem;
+  overflow: auto;
+}
+
+@container (min-width: 680px) {
+  .org-calendar-agenda__entries {
+    max-height: 20rem;
+  }
+}
+
+.org-calendar-controls {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.org-date-picker {
+  max-height: min(100dvh - 2rem, var(--available-height, 100dvh));
+  overflow: auto;
+  font-family: var(--font-body);
+}
+
+.org-date-picker__header,
+.org-date-picker__month {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.org-date-picker__month {
+  margin-bottom: var(--space-2);
+  color: var(--color-ink-secondary);
+  font-size: var(--text-body-sm-size);
+}
+
+.org-date-picker__month > div {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.org-date-picker__month button {
+  width: 32px;
+  height: 32px;
+}
+
+.org-date-picker .org-calendar-weekdays,
+.org-date-picker .org-calendar-grid {
+  gap: var(--space-1);
+}
+
+.org-date-picker .org-calendar-grid {
+  grid-auto-rows: 36px;
+}
+
+.org-date-picker .org-calendar-cell {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: var(--radius-sm);
+}
+
+.org-date-picker__hint {
+  margin: var(--space-3) 0 0;
+}
+
+.org-calendar-legend {
+  display: flex;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  font-size: var(--text-body-sm-size);
+  color: var(--color-ink-secondary);
+}
+
+.org-calendar-legend li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.org-calendar-legend li::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--color-primary);
+}
+
+.org-calendar-legend li + li::before {
+  background: var(--color-warning);
+}
+
+.org-calendar-agenda__head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.org-calendar-agenda__caption {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-body-sm-size);
+  font-weight: 600;
+  color: var(--color-primary);
+}
+
+.org-calendar-agenda__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.org-calendar-agenda__item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  background: var(--color-primary-tint);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.org-calendar-agenda__top {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--text-body-md-size);
+  color: var(--color-ink-primary);
+}
+
+.org-calendar-agenda__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  font-size: 0.75rem;
+  color: var(--color-ink-secondary);
+}
+
+.org-calendar-agenda__meta > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
