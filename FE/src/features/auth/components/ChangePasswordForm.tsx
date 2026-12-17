@@ -2,16 +2,14 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation } from '@tanstack/react-query';
 import { Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import { useId, useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { ApiError } from '../../../shared/api/client';
 import { Alert, Button, FormField, Input } from '../../../shared/ui';
 import { changePassword } from '../api/authApi';
-import {
-  newPasswordSchema,
-  PASSWORD_REQUIREMENT_HINT,
-} from '../data/passwordValidation';
+import { newPasswordSchema } from '../data/passwordValidation';
+import { PasswordRequirementsHint } from './PasswordRequirementsHint';
 
 const changePasswordSchema = z
   .object({
@@ -37,7 +35,6 @@ const passwordFields: readonly {
   label: string;
   placeholder: string;
   autoComplete: string;
-  hint?: string;
 }[] = [
   {
     name: 'current_password',
@@ -50,7 +47,6 @@ const passwordFields: readonly {
     label: 'Kata Sandi Baru',
     placeholder: 'Masukkan kata sandi baru',
     autoComplete: 'new-password',
-    hint: PASSWORD_REQUIREMENT_HINT,
   },
   {
     name: 'password_confirmation',
@@ -67,12 +63,15 @@ export function ChangePasswordForm({ onCancel }: { onCancel: () => void }) {
   >({});
   const form = useForm<ChangePasswordValues>({
     resolver: zodResolver(changePasswordSchema),
+    mode: 'onChange',
+    reValidateMode: 'onChange',
     defaultValues: {
       current_password: '',
       password: '',
       password_confirmation: '',
     },
   });
+  const watchedValues = useWatch({ control: form.control });
   const mutation = useMutation({
     mutationFn: changePassword,
     onSuccess: () => {
@@ -89,7 +88,7 @@ export function ChangePasswordForm({ onCancel }: { onCancel: () => void }) {
               field === 'password_confirmation') &&
             messages[0]
           ) {
-            form.setError(field, { message: messages[0] });
+            form.setError(field, { type: 'server', message: messages[0] });
           }
         }
       }
@@ -114,18 +113,25 @@ export function ChangePasswordForm({ onCancel }: { onCancel: () => void }) {
         <div className="grid items-start gap-5 @min-[36rem]:grid-cols-[minmax(0,2.2fr)_minmax(0,1fr)] lg:gap-8">
           <div className="flex min-w-0 flex-col gap-4">
             {passwordFields.map(
-              ({ name, label, autoComplete, placeholder, hint }) => {
+              ({ name, label, autoComplete, placeholder }) => {
                 const fieldId = `${id}-${name}`;
                 const isVisible = Boolean(visibleFields[name]);
                 const VisibilityIcon = isVisible ? EyeOff : Eye;
-                const error = form.formState.errors[name]?.message;
+                const fieldValue = watchedValues[name] ?? '';
+                const showFieldValidation =
+                  fieldValue.length > 0 ||
+                  Boolean(form.formState.touchedFields[name]) ||
+                  form.formState.isSubmitted ||
+                  form.formState.errors[name]?.type === 'server';
+                const error = showFieldValidation
+                  ? form.formState.errors[name]?.message
+                  : undefined;
 
                 return (
                   <FormField
                     key={name}
                     id={fieldId}
                     label={label}
-                    hint={hint}
                     error={error}
                     required
                   >
@@ -157,6 +163,12 @@ export function ChangePasswordForm({ onCancel }: { onCancel: () => void }) {
                         <VisibilityIcon className="size-4" aria-hidden="true" />
                       </button>
                     </div>
+                    {name === 'password' ? (
+                      <PasswordRequirementsHint
+                        password={watchedValues.password ?? ''}
+                        showValidationState={showFieldValidation}
+                      />
+                    ) : null}
                   </FormField>
                 );
               },

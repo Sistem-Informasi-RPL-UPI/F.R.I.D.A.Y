@@ -374,6 +374,86 @@ describe('Identity authentication, route guards, and auth pages', () => {
     expect(reqSpy).not.toHaveBeenCalled();
   });
 
+  it('shows immediate red hints and requirement states while typing on ResetPasswordPage and ChangePasswordForm', async () => {
+    const resetView = renderAuthRoutes(
+      '/reset-password?token=abc&email=mhs@upi.edu',
+    );
+
+    const minLengthItem = screen.getByText('Minimal 8 karakter').closest('li')!;
+    const numberItem = screen
+      .getByText('Mengandung angka (0–9)')
+      .closest('li')!;
+
+    expect(minLengthItem.getAttribute('data-state')).toBe('idle');
+    expect(numberItem.getAttribute('data-state')).toBe('idle');
+    expect(screen.queryByText('Konfirmasi kata sandi wajib diisi.')).toBeNull();
+
+    const resetInput = screen.getByLabelText('Kata sandi baru');
+    fireEvent.change(resetInput, { target: { value: 'abcdefgh' } });
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('Kata sandi harus mengandung minimal 1 angka.'),
+      ).toBeTruthy();
+    });
+    expect(minLengthItem.getAttribute('data-state')).toBe('valid');
+    expect(numberItem.getAttribute('data-state')).toBe('invalid');
+    expect(screen.queryByText('Konfirmasi kata sandi wajib diisi.')).toBeNull();
+
+    fireEvent.change(resetInput, { target: { value: 'abcdefgh1' } });
+    await waitFor(() => {
+      expect(
+        screen.queryByText('Kata sandi harus mengandung minimal 1 angka.'),
+      ).toBeNull();
+    });
+    expect(minLengthItem.getAttribute('data-state')).toBe('valid');
+    expect(numberItem.getAttribute('data-state')).toBe('valid');
+
+    resetView.unmount();
+
+    const queryClient = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+        mutations: { retry: false },
+      },
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <ChangePasswordForm onCancel={() => {}} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    const changeMinItem = screen.getByText('Minimal 8 karakter').closest('li')!;
+    const changeNumItem = screen
+      .getByText('Mengandung angka (0–9)')
+      .closest('li')!;
+    expect(changeMinItem.getAttribute('data-state')).toBe('idle');
+    expect(changeNumItem.getAttribute('data-state')).toBe('idle');
+
+    const changeNewInput = screen.getByLabelText(/^Kata Sandi Baru/i);
+    fireEvent.change(changeNewInput, { target: { value: 'abcdefgh' } });
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('Kata sandi harus mengandung minimal 1 angka.'),
+      ).toBeTruthy();
+    });
+    expect(changeMinItem.getAttribute('data-state')).toBe('valid');
+    expect(changeNumItem.getAttribute('data-state')).toBe('invalid');
+    expect(screen.queryByText('Konfirmasi kata sandi wajib diisi.')).toBeNull();
+
+    fireEvent.change(changeNewInput, { target: { value: 'abcdefgh1' } });
+    await waitFor(() => {
+      expect(
+        screen.queryByText('Kata sandi harus mengandung minimal 1 angka.'),
+      ).toBeNull();
+    });
+    expect(changeMinItem.getAttribute('data-state')).toBe('valid');
+    expect(changeNumItem.getAttribute('data-state')).toBe('valid');
+  });
+
   it('toggles password visibility independently on LoginPage and ResetPasswordPage', () => {
     const loginView = renderAuthRoutes('/login');
     const loginPasswordInput = screen.getByLabelText(
