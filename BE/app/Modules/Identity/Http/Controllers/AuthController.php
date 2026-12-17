@@ -256,6 +256,9 @@ class AuthController extends Controller
             'token' => ['required', 'string'],
             'email' => ['required', 'email'],
             'password' => ['required', 'string', 'confirmed', PasswordRule::defaults()],
+        ], [
+            'password.min' => 'Kata sandi minimal 8 karakter.',
+            'password.numbers' => 'Kata sandi harus mengandung minimal 1 angka.',
         ]);
         $credentials = [
             ...$data,
@@ -284,6 +287,9 @@ class AuthController extends Controller
         $data = $request->validate([
             'current_password' => ['required', 'string'],
             'password' => ['required', 'string', 'confirmed', PasswordRule::defaults()],
+        ], [
+            'password.min' => 'Kata sandi minimal 8 karakter.',
+            'password.numbers' => 'Kata sandi harus mengandung minimal 1 angka.',
         ]);
         /** @var User $user */
         $user = $request->user();

@@ -1,20 +1,23 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation } from '@tanstack/react-query';
+import { Eye, EyeOff, Lock } from 'lucide-react';
+import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { ApiError } from '../../../shared/api/client';
-import { Alert, Button, FormField, Input } from '../../../shared/ui';
+import { Alert, Button, FormField } from '../../../shared/ui';
 import { requestPasswordReset, resetPassword } from '../api/authApi';
 import { AuthLayout } from '../components/AuthLayout';
+import {
+  newPasswordSchema,
+  PASSWORD_REQUIREMENT_HINT,
+} from '../data/passwordValidation';
 
 const passwordSchema = z
   .object({
-    password: z
-      .string()
-      .min(8, 'Kata sandi minimal 8 karakter.')
-      .max(128, 'Kata sandi maksimal 128 karakter.'),
+    password: newPasswordSchema,
     password_confirmation: z
       .string()
       .min(1, 'Konfirmasi kata sandi wajib diisi.'),
@@ -34,6 +37,13 @@ export function ResetPasswordPage() {
   const token = (params.get('token') ?? '').trim();
   const email = (params.get('email') ?? params.get('amp;email') ?? '').trim();
   const isIncompleteLink = !token || !email;
+  const [visibleFields, setVisibleFields] = useState<{
+    password: boolean;
+    password_confirmation: boolean;
+  }>({
+    password: false,
+    password_confirmation: false,
+  });
 
   const form = useForm<PasswordFormValues>({
     resolver: zodResolver(passwordSchema),
@@ -50,6 +60,18 @@ export function ResetPasswordPage() {
             'Kata sandi berhasil disimpan. Silakan masuk dengan email dan kata sandi baru Anda.',
         },
       }),
+    onError: (error) => {
+      if (error instanceof ApiError && error.errors) {
+        for (const [field, messages] of Object.entries(error.errors)) {
+          if (
+            (field === 'password' || field === 'password_confirmation') &&
+            messages[0]
+          ) {
+            form.setError(field, { message: messages[0] });
+          }
+        }
+      }
+    },
   });
 
   const resendMutation = useMutation({
@@ -141,30 +163,91 @@ export function ResetPasswordPage() {
         <FormField
           id="reset-password"
           label="Kata sandi baru"
+          hint={PASSWORD_REQUIREMENT_HINT}
           error={form.formState.errors.password?.message}
         >
-          <Input
-            id="reset-password"
-            type="password"
-            placeholder="Kata sandi baru (min. 8 karakter)"
-            autoComplete="new-password"
-            disabled={mutation.isPending || isIncompleteLink}
-            {...form.register('password')}
-          />
+          <div className="login-input">
+            <Lock className="login-input__icon" size={20} aria-hidden="true" />
+            <input
+              id="reset-password"
+              className={`login-input__control${form.formState.errors.password ? ' login-input__control--error' : ''}`}
+              type={visibleFields.password ? 'text' : 'password'}
+              placeholder="Masukkan kata sandi baru"
+              autoComplete="new-password"
+              disabled={mutation.isPending || isIncompleteLink}
+              aria-invalid={Boolean(form.formState.errors.password)}
+              {...form.register('password')}
+            />
+            <button
+              type="button"
+              className="login-input__toggle"
+              disabled={isIncompleteLink}
+              onClick={() =>
+                setVisibleFields((prev) => ({
+                  ...prev,
+                  password: !prev.password,
+                }))
+              }
+              aria-label={
+                visibleFields.password
+                  ? 'Sembunyikan kata sandi baru'
+                  : 'Tampilkan kata sandi baru'
+              }
+              aria-controls="reset-password"
+              aria-pressed={visibleFields.password}
+            >
+              {visibleFields.password ? (
+                <EyeOff size={20} aria-hidden="true" />
+              ) : (
+                <Eye size={20} aria-hidden="true" />
+              )}
+            </button>
+          </div>
         </FormField>
         <FormField
           id="reset-confirmation"
           label="Konfirmasi kata sandi"
           error={form.formState.errors.password_confirmation?.message}
         >
-          <Input
-            id="reset-confirmation"
-            type="password"
-            placeholder="Konfirmasi kata sandi baru"
-            autoComplete="new-password"
-            disabled={mutation.isPending || isIncompleteLink}
-            {...form.register('password_confirmation')}
-          />
+          <div className="login-input">
+            <Lock className="login-input__icon" size={20} aria-hidden="true" />
+            <input
+              id="reset-confirmation"
+              className={`login-input__control${form.formState.errors.password_confirmation ? ' login-input__control--error' : ''}`}
+              type={visibleFields.password_confirmation ? 'text' : 'password'}
+              placeholder="Konfirmasi kata sandi baru"
+              autoComplete="new-password"
+              disabled={mutation.isPending || isIncompleteLink}
+              aria-invalid={Boolean(
+                form.formState.errors.password_confirmation,
+              )}
+              {...form.register('password_confirmation')}
+            />
+            <button
+              type="button"
+              className="login-input__toggle"
+              disabled={isIncompleteLink}
+              onClick={() =>
+                setVisibleFields((prev) => ({
+                  ...prev,
+                  password_confirmation: !prev.password_confirmation,
+                }))
+              }
+              aria-label={
+                visibleFields.password_confirmation
+                  ? 'Sembunyikan konfirmasi kata sandi'
+                  : 'Tampilkan konfirmasi kata sandi'
+              }
+              aria-controls="reset-confirmation"
+              aria-pressed={visibleFields.password_confirmation}
+            >
+              {visibleFields.password_confirmation ? (
+                <EyeOff size={20} aria-hidden="true" />
+              ) : (
+                <Eye size={20} aria-hidden="true" />
+              )}
+            </button>
+          </div>
         </FormField>
         <Button
           type="submit"

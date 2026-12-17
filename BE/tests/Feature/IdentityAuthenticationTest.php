@@ -505,6 +505,59 @@ it('supports forgot password, reset password, and change password with session i
     $this->assertDatabaseMissing('sessions', ['id' => 'other-device-session']);
 });
 
+it('rejects reset password and change password without at least 8 characters and 1 digit', function (): void {
+    Notification::fake();
+
+    $user = User::factory()->create([
+        'email' => 'sarpras-rules@upi.edu',
+        'password' => Hash::make('oldpass123'),
+        'role' => 'sarpras',
+        'is_active' => true,
+        'activated_at' => now(),
+    ]);
+
+    $this->withHeaders(['Origin' => 'http://localhost:5173'])
+        ->postJson('/api/v1/auth/forgot-password', ['email' => 'sarpras-rules@upi.edu'])
+        ->assertStatus(202);
+
+    $resetToken = null;
+    Notification::assertSentTo($user, ResetPasswordNotification::class, function (ResetPasswordNotification $notification) use (&$resetToken): bool {
+        $resetToken = $notification->token;
+
+        return true;
+    });
+
+    $this->withHeaders(['Origin' => 'http://localhost:5173'])
+        ->postJson('/api/v1/auth/reset-password', [
+            'token' => $resetToken,
+            'email' => 'sarpras-rules@upi.edu',
+            'password' => 'abcdefgh',
+            'password_confirmation' => 'abcdefgh',
+        ])
+        ->assertStatus(422)
+        ->assertJsonPath('errors.password.0', 'Kata sandi harus mengandung minimal 1 angka.');
+
+    $this->withHeaders(['Origin' => 'http://localhost:5173'])
+        ->postJson('/api/v1/auth/reset-password', [
+            'token' => $resetToken,
+            'email' => 'sarpras-rules@upi.edu',
+            'password' => 'abc1234',
+            'password_confirmation' => 'abc1234',
+        ])
+        ->assertStatus(422)
+        ->assertJsonPath('errors.password.0', 'Kata sandi minimal 8 karakter.');
+
+    $this->actingAs($user)
+        ->withHeaders(['Origin' => 'http://localhost:5173'])
+        ->postJson('/api/v1/auth/password/change', [
+            'current_password' => 'oldpass123',
+            'password' => 'newpassword',
+            'password_confirmation' => 'newpassword',
+        ])
+        ->assertStatus(422)
+        ->assertJsonPath('errors.password.0', 'Kata sandi harus mengandung minimal 1 angka.');
+});
+
 it('blocks inactive accounts mid-session with account_inactive', function (): void {
     $inactive = User::factory()->create([
         'role' => 'student',
