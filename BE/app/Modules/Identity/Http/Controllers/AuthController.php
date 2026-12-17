@@ -78,7 +78,7 @@ class AuthController extends Controller
                         'status' => 202,
                         'should_send_link' => true,
                         'body' => [
-                            'message' => 'Tautan aktivasi telah dikirim ke email universitas Anda.',
+                            'message' => 'Tautan aktivasi telah dikirim ke email Anda.',
                             'course' => null,
                         ],
                     ];
@@ -96,7 +96,7 @@ class AuthController extends Controller
                     'status' => 202,
                     'should_send_link' => true,
                     'body' => [
-                        'message' => 'Tautan aktivasi telah dikirim ke email universitas Anda.',
+                        'message' => 'Tautan aktivasi telah dikirim ke email Anda.',
                         'course' => null,
                     ],
                 ];
@@ -145,7 +145,7 @@ class AuthController extends Controller
                         'status' => 202,
                         'should_send_link' => true,
                         'body' => [
-                            'message' => 'Tautan aktivasi telah dikirim ke email universitas Anda.',
+                            'message' => 'Tautan aktivasi telah dikirim ke email Anda.',
                             'course' => $coursePayload,
                         ],
                     ];
@@ -219,7 +219,7 @@ class AuthController extends Controller
                 'status' => 202,
                 'should_send_link' => true,
                 'body' => [
-                    'message' => 'Tautan aktivasi telah dikirim ke email universitas Anda.',
+                    'message' => 'Tautan aktivasi telah dikirim ke email Anda.',
                     'course' => $coursePayload,
                 ],
             ];
@@ -468,7 +468,7 @@ class AuthController extends Controller
                 if ($user->avatar_path === null || $request->boolean('remove_avatar')) {
                     $avatarRules = array_values(array_filter(
                         ProfileMediaService::imageValidationRules(),
-                        static fn (mixed $rule): bool => $rule !== 'nullable',
+                        static fn(mixed $rule): bool => $rule !== 'nullable',
                     ));
                     $rules['avatar'] = array_merge(['required'], $avatarRules);
                 }

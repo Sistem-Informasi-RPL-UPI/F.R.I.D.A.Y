@@ -1545,7 +1545,7 @@ describe('Identity authentication, route guards, and auth pages', () => {
       .mockResolvedValueOnce({
         status: 202,
         data: {
-          message: 'Tautan aktivasi telah dikirim ke email universitas Anda.',
+          message: 'Tautan aktivasi telah dikirim ke email Anda.',
           course: null,
         },
       })
@@ -1824,5 +1824,16 @@ describe('Identity authentication, route guards, and auth pages', () => {
     ).toBeTruthy();
     expect(screen.getByText('Semester wajib dipilih.')).toBeTruthy();
     expect(onDemoSubmit).not.toHaveBeenCalled();
+  });
+
+  it('does not render Google login button or divider on LoginPage', () => {
+    renderAuthRoutes('/login');
+    expect(
+      screen.getByRole('heading', { name: 'Login Akun UPI' }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole('button', { name: /login dengan google/i }),
+    ).toBeNull();
+    expect(screen.queryByRole('separator', { name: /atau/i })).toBeNull();
   });
 });

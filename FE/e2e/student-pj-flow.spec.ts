@@ -90,7 +90,7 @@ test('email registration, profile completion, token claim and PJ schedule work a
     await route.fulfill({
       status: 202,
       json: {
-        message: 'Tautan aktivasi telah dikirim ke email universitas Anda.',
+        message: 'Tautan aktivasi telah dikirim ke email Anda.',
       },
     });
   });

@@ -166,9 +166,6 @@ export function RegisterPage() {
                 ? 'Mengirim tautan...'
                 : 'Kirim tautan aktivasi'}
             </span>
-            {!registration.isPending ? (
-              <ArrowRight size={20} aria-hidden="true" />
-            ) : null}
           </Button>
         </form>
       )}
