@@ -227,7 +227,16 @@ describe('PJ Token Claim & Schedule Flow', () => {
 
   it('adds and releases PJ assignments individually from Jadwal Saya', async () => {
     vi.spyOn(apiClientModule, 'shouldUseBackendApi').mockReturnValue(true);
-    vi.spyOn(pjApi, 'fetchClaimedCourseSchedule').mockResolvedValue([]);
+    vi.spyOn(pjApi, 'fetchClaimedCourseSchedule').mockResolvedValue([
+      {
+        id: 10,
+        mataKuliahId: 56,
+        scheduleEntryId: 42,
+        day: 'RABU',
+        timeDisplay: '09:40 - 12:10',
+        roomLabel: 'Lab RPL',
+      },
+    ]);
 
     const firstAssignment = {
       id: 21,
@@ -275,6 +284,18 @@ describe('PJ Token Claim & Schedule Flow', () => {
     });
 
     renderWithClient(<PjMySchedulesPage />, ['/pj/jadwal'], multiCourseStudent);
+
+    expect(screen.getByText('2 Kelas Aktif')).toBeTruthy();
+    const cards = within(
+      screen.getByRole('list', { name: 'Jadwal kelas' }),
+    ).getAllByRole('listitem');
+    expect(await within(cards[1]).findByText('Lab RPL')).toBeTruthy();
+    expect(
+      within(cards[0]).getByText('Jadwal kelas belum tersedia'),
+    ).toBeTruthy();
+    expect(
+      within(cards[1]).getByRole('button', { name: 'Ajukan Pemindahan Kelas' }),
+    ).toBeTruthy();
 
     expect(
       screen.getByRole('heading', {

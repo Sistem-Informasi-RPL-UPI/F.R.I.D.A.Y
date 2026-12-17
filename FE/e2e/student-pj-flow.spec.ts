@@ -381,8 +381,18 @@ test('email registration, profile completion, token claim and PJ schedule work a
   await expect(page.getByText(/Ruang Kelas \(Gedung B\)/)).toBeVisible();
 
   // Flow 4: Mobile viewport (375x812) horizontal overflow check
+  const move = page.getByRole('button', { name: 'Ajukan Pemindahan Kelas' });
+  const release = page.getByRole('button', { name: /Lepas Status PJ untuk/ });
+  await expect(move).toBeVisible();
+  await expect(release).toBeVisible();
+  expect((await move.boundingBox())?.x).toEqual(
+    (await release.boundingBox())?.x,
+  );
   await page.setViewportSize({ width: 375, height: 812 });
   await page.waitForTimeout(150);
+  expect((await move.boundingBox())?.y).toEqual(
+    (await release.boundingBox())?.y,
+  );
   const jadwalOverflow = await page.evaluate(
     () => document.documentElement.scrollWidth > window.innerWidth,
   );
