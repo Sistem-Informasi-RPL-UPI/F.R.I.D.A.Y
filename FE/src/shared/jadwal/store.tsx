@@ -112,6 +112,9 @@ interface UndoEntry {
 
 interface BackendJadwalStateResponse {
   data?: {
+    dosen?: Array<
+      Partial<RawDosenRecord> & { ketersediaan?: Partial<KetersediaanDosen> }
+    >;
     courses?: Array<Partial<MataKuliah> & { pjmkToken?: string }>;
     pengaturanWaktu?: PengaturanWaktu;
     temporaryChanges?: TemporaryScheduleOverlay[];
@@ -251,7 +254,7 @@ const INITIAL_DOSEN: RawDosenRecord[] = [
       kodeDosen: 'DSN001',
       hari: [...WORK_DAYS],
       startTime: '07:00',
-      endTime: '17:00',
+      endTime: '18:00',
       isCustom: false,
     },
   },
@@ -275,7 +278,7 @@ const INITIAL_DOSEN: RawDosenRecord[] = [
       kodeDosen: 'DSN003',
       hari: [...WORK_DAYS],
       startTime: '07:00',
-      endTime: '17:00',
+      endTime: '18:00',
       isCustom: false,
     },
   },
@@ -798,6 +801,93 @@ function buildCourseUniqueKey(
     : `${prodi}|${normKode}|${semester}|${kelas}`.toUpperCase();
 }
 
+function compareNaturalAscii(a: string, b: string): number {
+  const normA = a.trim().toUpperCase();
+  const normB = b.trim().toUpperCase();
+  if (normA === normB) return 0;
+
+  const tokensA = normA.match(/\d+|\D+/g) ?? [];
+  const tokensB = normB.match(/\d+|\D+/g) ?? [];
+  const count = Math.min(tokensA.length, tokensB.length);
+
+  for (let i = 0; i < count; i++) {
+    const ta = tokensA[i]!;
+    const tb = tokensB[i]!;
+    if (ta === tb) continue;
+    const isNumA = /^\d+$/.test(ta);
+    const isNumB = /^\d+$/.test(tb);
+    if (isNumA && isNumB) {
+      const diff = Number(ta) - Number(tb);
+      if (diff !== 0) return diff;
+      if (ta.length !== tb.length) return ta.length - tb.length;
+      continue;
+    }
+    return ta < tb ? -1 : 1;
+  }
+
+  return tokensA.length - tokensB.length;
+}
+
+function normalizeWorkDaysOrder(
+  days: readonly string[] | undefined,
+  fallbackToAllDays = false,
+): DayName[] {
+  const upperSet = new Set(
+    (days ?? []).map((d) => String(d).trim().toUpperCase()),
+  );
+  const ordered = WORK_DAYS.filter((day) => upperSet.has(day));
+  if (ordered.length > 0) return ordered;
+  return fallbackToAllDays ? [...WORK_DAYS] : [];
+}
+
+function compareCoursesCanonically(
+  a: RawCourseRecord,
+  b: RawCourseRecord,
+  dosenMap: Map<string, RawDosenRecord>,
+): number {
+  const aDosen1 = a.kodeDosen1
+    ? (dosenMap.get(a.kodeDosen1)?.nama ?? a.kodeDosen1)
+    : '';
+  const bDosen1 = b.kodeDosen1
+    ? (dosenMap.get(b.kodeDosen1)?.nama ?? b.kodeDosen1)
+    : '';
+  const aDosen2 = a.kodeDosen2
+    ? (dosenMap.get(a.kodeDosen2)?.nama ?? a.kodeDosen2)
+    : '';
+  const bDosen2 = b.kodeDosen2
+    ? (dosenMap.get(b.kodeDosen2)?.nama ?? b.kodeDosen2)
+    : '';
+
+  const pairs: ReadonlyArray<readonly [string, string]> = [
+    [normalizeProdi(a.prodi), normalizeProdi(b.prodi)],
+    [a.semester, b.semester],
+    [a.kode, b.kode],
+    [a.nama, b.nama],
+    [a.kelas, b.kelas],
+    [a.kebutuhanRuang, b.kebutuhanRuang],
+  ];
+
+  for (const [left, right] of pairs) {
+    const cmp = compareNaturalAscii(left, right);
+    if (cmp !== 0) return cmp;
+  }
+
+  if (a.sks !== b.sks) {
+    return b.sks - a.sks;
+  }
+
+  const dosenPairs: ReadonlyArray<readonly [string, string]> = [
+    [aDosen1, bDosen1],
+    [aDosen2, bDosen2],
+  ];
+  for (const [left, right] of dosenPairs) {
+    const cmp = compareNaturalAscii(left, right);
+    if (cmp !== 0) return cmp;
+  }
+
+  return a.id - b.id;
+}
+
 const JadwalStoreContext = createContext<JadwalStoreContextValue | null>(null);
 
 function loadInitialState(): {
@@ -1040,6 +1130,57 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
       const res =
         await apiRequest<BackendJadwalStateResponse>('/api/v1/jadwal');
 
+      let remoteDosen = res.data?.dosen;
+      if (!Array.isArray(remoteDosen) || remoteDosen.length === 0) {
+        try {
+          const dosenRes = await apiRequest<{
+            data?: Array<
+              Partial<RawDosenRecord> & {
+                ketersediaan?: Partial<KetersediaanDosen>;
+              }
+            >;
+          }>('/api/v1/dosen');
+          if (Array.isArray(dosenRes.data) && dosenRes.data.length > 0) {
+            remoteDosen = dosenRes.data;
+          }
+        } catch {
+          // Ignore fallback errors if /api/v1/dosen is unavailable
+        }
+      }
+
+      if (Array.isArray(remoteDosen) && remoteDosen.length > 0) {
+        const mappedDosen: RawDosenRecord[] = [];
+        for (const d of remoteDosen) {
+          const kode = normalizeKodeDosen(d.kode ?? '');
+          if (!kode || kode === '-') continue;
+          const nama = (d.nama ?? '').trim() || kode;
+          const status: DosenStatus =
+            d.status === 'Dosen Luar' ? 'Dosen Luar' : 'Dosen Tetap';
+          const isCustom = Boolean(d.ketersediaan?.isCustom);
+          const rawEnd = d.ketersediaan?.endTime?.trim() || '18:00';
+          const endTime = !isCustom && rawEnd === '17:00' ? '18:00' : rawEnd;
+          mappedDosen.push({
+            kode,
+            nama,
+            status,
+            ketersediaan: {
+              kodeDosen: kode,
+              hari: normalizeWorkDaysOrder(
+                d.ketersediaan?.hari as string[] | undefined,
+                true,
+              ),
+              startTime: d.ketersediaan?.startTime?.trim() || '07:00',
+              endTime,
+              jamPerHari: d.ketersediaan?.jamPerHari,
+              isCustom,
+            },
+          });
+        }
+        if (mappedDosen.length > 0) {
+          updateRawDosen(mappedDosen);
+        }
+      }
+
       const remoteCourses = res.data?.courses;
       if (Array.isArray(remoteCourses) && remoteCourses.length > 0) {
         const existingTokensById = new Map(
@@ -1103,7 +1244,7 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
     } catch {
       // Ignore network/auth errors when backend jadwal state is unavailable
     }
-  }, [updatePengaturanWaktuState, updateRawCourses]);
+  }, [updatePengaturanWaktuState, updateRawCourses, updateRawDosen]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -2538,6 +2679,7 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
           candidateDays = candidateDays.filter((d) => dDays.includes(d));
         }
       });
+      candidateDays = normalizeWorkDaysOrder(candidateDays);
 
       const dayWindows: Partial<
         Record<DayName, { start: number; end: number }>
@@ -2608,7 +2750,17 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
       if (
         !hasUsableSlotForSks(mk.sks, pairWin.allowedDays, pairWin.dayWindows)
       ) {
-        const groupKey = `${normalizeProdi(mk.prodi).toUpperCase()}|${mk.kode.trim().toUpperCase()}|${mk.nama.trim().toUpperCase()}|${mk.semester.trim().toUpperCase()}|${mk.kodeDosen1}|${mk.kodeDosen2}`;
+        const d1Key = (
+          currentDosenMap.get(mk.kodeDosen1)?.nama ?? mk.kodeDosen1
+        )
+          .trim()
+          .toUpperCase();
+        const d2Key = (
+          currentDosenMap.get(mk.kodeDosen2)?.nama ?? mk.kodeDosen2
+        )
+          .trim()
+          .toUpperCase();
+        const groupKey = `${normalizeProdi(mk.prodi).toUpperCase()}|${mk.kode.trim().toUpperCase()}|${mk.nama.trim().toUpperCase()}|${mk.semester.trim().toUpperCase()}|${d1Key}|${d2Key}`;
         const bucket = nonIntersectingGroups.get(groupKey) ?? [];
         bucket.push(mk);
         nonIntersectingGroups.set(groupKey, bucket);
@@ -2619,10 +2771,8 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
       if (group.length < 2) continue;
       const sorted = [...group].sort(
         (a, b) =>
-          a.kelas.localeCompare(b.kelas, 'id', {
-            numeric: true,
-            sensitivity: 'base',
-          }) || a.id - b.id,
+          compareNaturalAscii(a.kelas, b.kelas) ||
+          compareCoursesCanonically(a, b, currentDosenMap),
       );
       const firstHalf = Math.ceil(sorted.length / 2);
       sorted.forEach((mk, idx) => {
@@ -2697,7 +2847,7 @@ export function JadwalProvider({ children }: { children: ReactNode }) {
       const aTeam = aCodes.length > 1 ? 1 : 0;
       const bTeam = bCodes.length > 1 ? 1 : 0;
       if (bTeam !== aTeam) return bTeam - aTeam;
-      return a.id - b.id;
+      return compareCoursesCanonically(a, b, currentDosenMap);
     };
 
     stage1.sort(sorter);

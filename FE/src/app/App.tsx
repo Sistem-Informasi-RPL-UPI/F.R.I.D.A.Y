@@ -65,7 +65,7 @@ import {
 } from '../features/pj';
 import { SchedulingPage } from '../features/scheduling';
 import { JadwalProvider } from '../shared/jadwal';
-import { Button, Navbar } from '../shared/ui';
+import { Button, GlobalDownloadDialog, Navbar } from '../shared/ui';
 
 function isOrganizationAccount(role: string | null | undefined): boolean {
   return role === 'organization' || role === 'organisasi';
@@ -461,6 +461,7 @@ export function App() {
           }
         />
       </Routes>
+      <GlobalDownloadDialog />
     </JadwalProvider>
   );
 }

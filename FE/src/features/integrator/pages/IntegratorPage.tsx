@@ -2,6 +2,7 @@ import {
   ChevronDown,
   ChevronUp,
   Download,
+  FileSpreadsheet,
   Info,
   Plus,
   Search,
@@ -20,11 +21,15 @@ import {
   isValidLecturerCode,
 } from '../../../shared/lib/validation';
 import {
+  buildFilteredCoursesXlsx,
+  buildFullMatrixXlsx,
   downloadKaprodiTemplate,
   KEBUTUHAN_RUANG_OPTIONS,
   matchesProdiFilter,
   parseCourseFile,
   PRODI_OPTIONS,
+  sortMatrixRooms,
+  triggerBlobDownload,
   useJadwalStore,
   type DosenStatus,
   type KebutuhanRuang,
@@ -55,6 +60,8 @@ const NO_DOSEN2_VALUE = '__none__';
 export function IntegratorPage() {
   const navigate = useNavigate();
   const {
+    rooms,
+    pengaturanWaktu,
     dosenList,
     readyCourses,
     pendingDosenCourses,
@@ -72,12 +79,34 @@ export function IntegratorPage() {
     generateSchedule,
   } = useJadwalStore();
 
+  function handleExportQueueMatrixXlsx() {
+    const matrixRooms = sortMatrixRooms(rooms);
+    const bytes = buildFullMatrixXlsx(
+      matrixRooms,
+      readyCourses,
+      pengaturanWaktu,
+    );
+    const blob = new Blob([bytes.buffer as ArrayBuffer], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    triggerBlobDownload(blob, 'Matriks_Jadwal_Perkuliahan_2023_2024.xlsx');
+  }
+
+  function handleExportQueueCoursesXlsx() {
+    const bytes = buildFilteredCoursesXlsx(readyCourses, 'Daftar Mata Kuliah');
+    const blob = new Blob([bytes.buffer as ArrayBuffer], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    triggerBlobDownload(blob, 'Daftar_Mata_Kuliah_Semua_Prodi.xlsx');
+  }
+
   const [prodiFilter, setProdiFilter] = useState<string>('ALL');
   const [search, setSearch] = useState('');
   const [showLabOptions, setShowLabOptions] = useState(false);
   const [showBalancingDetail, setShowBalancingDetail] = useState(false);
   const [auditDismissed, setAuditDismissed] = useState(false);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const [clearExportConfirmed, setClearExportConfirmed] = useState(false);
 
   // Manual course modal state (FR-M12)
   const [manualModalOpen, setManualModalOpen] = useState(false);
@@ -167,7 +196,12 @@ export function IntegratorPage() {
   }, [dosenList, mDosenSearch]);
 
   async function handleMultiFileUpload(e: ChangeEvent<HTMLInputElement>) {
-    const files = Array.from(e.target.files ?? []);
+    const files = Array.from(e.target.files ?? []).sort((a, b) =>
+      a.name.localeCompare(b.name, 'id', {
+        numeric: true,
+        sensitivity: 'base',
+      }),
+    );
     if (files.length === 0) return;
 
     let totalAccepted = 0;
@@ -900,7 +934,10 @@ export function IntegratorPage() {
               <button
                 type="button"
                 className="int-danger-pill-btn"
-                onClick={() => setConfirmClearOpen(true)}
+                onClick={() => {
+                  setClearExportConfirmed(false);
+                  setConfirmClearOpen(true);
+                }}
               >
                 <Trash2 size={14} strokeWidth={2} aria-hidden="true" />
                 <span>Kosongkan Antrean</span>
@@ -979,21 +1016,90 @@ export function IntegratorPage() {
 
       <ConfirmDialog
         open={confirmClearOpen}
-        onOpenChange={setConfirmClearOpen}
+        onOpenChange={(nextOpen) => {
+          setConfirmClearOpen(nextOpen);
+          if (!nextOpen) {
+            setClearExportConfirmed(false);
+          }
+        }}
         title="Kosongkan Seluruh Antrean?"
         description={`Seluruh ${readyCourses.length} mata kuliah di antrean beserta penempatan jadwal terkait akan dihapus. Data master dosen tetap aman.`}
         tone="destructive"
         confirmLabel="Ya, Kosongkan Antrean"
         cancelLabel="Batal"
+        confirmDisabled={!clearExportConfirmed}
         onConfirm={() => {
+          if (!clearExportConfirmed) return;
           const count = readyCourses.length;
           clearAllCourses();
           setConfirmClearOpen(false);
+          setClearExportConfirmed(false);
           toast.success('Antrean Mata Kuliah Dikosongkan', {
             description: `Seluruh ${count} mata kuliah telah dihapus dari antrean.`,
           });
         }}
-      />
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <Alert tone="warning">
+            Pastikan data jadwal dan daftar mata kuliah terakhir sudah Anda
+            ekspor (Excel / CSV) terlebih dahulu sebelum mengosongkan antrean.
+            Data yang dihapus tidak dapat dikembalikan.
+          </Alert>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={handleExportQueueMatrixXlsx}
+            >
+              <FileSpreadsheet size={15} strokeWidth={2} aria-hidden="true" />
+              <span>Ekspor Matriks (.xlsx)</span>
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={handleExportQueueCoursesXlsx}
+            >
+              <Download size={15} strokeWidth={2} aria-hidden="true" />
+              <span>Ekspor Daftar MK (.xlsx)</span>
+            </Button>
+          </div>
+          <label
+            style={{
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: '10px',
+              padding: '10px 12px',
+              borderRadius: 'var(--radius-md)',
+              backgroundColor: 'var(--color-surface-muted)',
+              border: '1px solid var(--color-border)',
+              fontSize: '0.84rem',
+              fontWeight: 600,
+              color: 'var(--color-ink-primary)',
+              cursor: 'pointer',
+              userSelect: 'none',
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={clearExportConfirmed}
+              onChange={(e) => setClearExportConfirmed(e.target.checked)}
+              style={{
+                marginTop: '3px',
+                width: '16px',
+                height: '16px',
+                accentColor: 'var(--color-primary)',
+                flexShrink: 0,
+              }}
+            />
+            <span>
+              Saya sudah mengekspor data terakhir dan yakin ingin mengosongkan
+              seluruh antrean.
+            </span>
+          </label>
+        </div>
+      </ConfirmDialog>
 
       {/* FR-M12: Modal Tambah MK Manual */}
       <Dialog open={manualModalOpen} onOpenChange={setManualModalOpen}>

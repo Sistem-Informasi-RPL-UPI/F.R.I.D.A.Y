@@ -23,8 +23,10 @@ import {
   normalizeDecimalText,
   normalizeSks,
   parseXlsxRowsByCoordinate,
+  sortMatrixRooms,
   splitCombinedClasses,
   useJadwalStore,
+  type ParsedCourseRow,
 } from './index';
 
 describe('PRD Mind Mapping Jadwal 2023/2024 (v1.3) shared utilities', () => {
@@ -992,5 +994,354 @@ describe('PRD Mind Mapping Jadwal 2023/2024 (v1.3) shared utilities', () => {
         expect(seg.room).toBeLessThanOrEqual(37);
       }
     }
+  });
+
+  it('sorts matrix rooms by auto-generated group (B -> E -> A -> D -> F, floor 1..end) then loan rooms on the right with urutan 1..47', () => {
+    const sorted = sortMatrixRooms(DEFAULT_RUANGAN);
+    expect(sorted).toHaveLength(47);
+    expect(sorted.some((r) => r.kode.startsWith('CBR'))).toBe(false);
+    expect(sorted.map((r) => r.urutan)).toEqual(
+      Array.from({ length: 47 }, (_, i) => i + 1),
+    );
+
+    expect(sorted[0]?.kode).toBe('B2.002');
+    expect(sorted[17]?.kode).toBe('B5.009');
+    expect(sorted[18]?.kode).toBe('E1.004');
+    expect(sorted[18]?.id).toBe(27);
+    expect(sorted[19]?.kode).toBe('E2.001');
+    expect(sorted[20]?.kode).toBe('E2.005');
+    expect(sorted[21]?.kode).toBe('E3.000');
+    expect(sorted[24]?.kode).toBe('E3.003');
+    expect(sorted[25]?.kode).toBe('A3.006');
+    expect(sorted[26]?.kode).toBe('A3.010');
+    expect(sorted[27]?.kode).toBe('A3.011');
+    expect(sorted[28]?.kode).toBe('A3.012');
+    expect(sorted[29]?.kode).toBe('D1.001');
+    expect(sorted[34]?.kode).toBe('D1.006');
+    expect(sorted[35]?.kode).toBe('F1.001');
+    expect(sorted[36]?.kode).toBe('F1.003');
+    expect(sorted[37]?.kode).toBe('Lobby B');
+    expect(sorted[37]?.id).toBe(38);
+    expect(sorted[42]?.kode).toBe('B.04.005');
+    expect(sorted[43]?.kode).toBe('20.4E.01.000');
+    expect(sorted[46]?.kode).toBe('20.4E.02.006');
+  });
+
+  it('produces identical schedule placements and parked counts regardless of course import order or course IDs', () => {
+    const baseRows: ParsedCourseRow[] = [
+      // Tight window cohort 1A on SENIN/KAMIS to trigger greedy tie-breaking + Pass-2 relocation + overflow
+      {
+        prodi: 'RPL',
+        kode: 'RL101',
+        nama: 'Algoritma & Pemrograman',
+        sks: 4,
+        semester: '1',
+        kelas: '1A',
+        dosen1: 'Dosen Alpha',
+        dosen2: '',
+        kebutuhanRuang: 'Ruang Kelas Biasa',
+        sourceFile: 'RPL.xlsx',
+      },
+      {
+        prodi: 'RPL',
+        kode: 'RL102',
+        nama: 'Basis Data',
+        sks: 4,
+        semester: '1',
+        kelas: '1A',
+        dosen1: 'Dosen Alpha',
+        dosen2: '',
+        kebutuhanRuang: 'Laboratorium Praktikum',
+        sourceFile: 'RPL.xlsx',
+      },
+      {
+        prodi: 'RPL',
+        kode: 'RL103',
+        nama: 'Matematika Diskrit',
+        sks: 3,
+        semester: '1',
+        kelas: '1A',
+        dosen1: 'Dosen Alpha',
+        dosen2: '',
+        kebutuhanRuang: 'Ruang Kelas Biasa',
+        sourceFile: 'RPL.xlsx',
+      },
+      {
+        prodi: 'RPL',
+        kode: 'RL104',
+        nama: 'Pengantar RPL',
+        sks: 3,
+        semester: '1',
+        kelas: '1A',
+        dosen1: 'Dosen Alpha',
+        dosen2: '',
+        kebutuhanRuang: 'Ruang Kelas Biasa',
+        sourceFile: 'RPL.xlsx',
+      },
+      {
+        prodi: 'RPL',
+        kode: 'RL105',
+        nama: 'Etika Profesi',
+        sks: 3,
+        semester: '1',
+        kelas: '1A',
+        dosen1: 'Dosen Alpha',
+        dosen2: '',
+        kebutuhanRuang: 'Ruang Kelas Biasa',
+        sourceFile: 'RPL.xlsx',
+      },
+      {
+        prodi: 'RPL',
+        kode: 'RL106',
+        nama: 'Arsitektur Komputer',
+        sks: 3,
+        semester: '1',
+        kelas: '1A',
+        dosen1: 'Dosen Alpha',
+        dosen2: '',
+        kebutuhanRuang: 'Ruang Kelas Biasa',
+        sourceFile: 'RPL.xlsx',
+      },
+      // Non-intersecting team-teaching pair with 2 classes (auto-split into dosen1 / dosen2)
+      {
+        prodi: 'PGSD',
+        kode: 'PD201',
+        nama: 'Konsep Dasar IPA',
+        sks: 3,
+        semester: '3',
+        kelas: '3A',
+        dosen1: 'Dosen Beta',
+        dosen2: 'Dosen Gamma',
+        kebutuhanRuang: 'Ruang Kelas Biasa',
+        sourceFile: 'PGSD.xlsx',
+      },
+      {
+        prodi: 'PGSD',
+        kode: 'PD201',
+        nama: 'Konsep Dasar IPA',
+        sks: 3,
+        semester: '3',
+        kelas: '3B',
+        dosen1: 'Dosen Beta',
+        dosen2: 'Dosen Gamma',
+        kebutuhanRuang: 'Ruang Kelas Biasa',
+        sourceFile: 'PGSD.xlsx',
+      },
+      // Identical-SKS ties across different lecturers & prodi
+      {
+        prodi: 'TEKKOM',
+        kode: 'TK301',
+        nama: 'Jaringan Komputer',
+        sks: 3,
+        semester: '5',
+        kelas: '5A',
+        dosen1: 'Dosen Delta',
+        dosen2: '',
+        kebutuhanRuang: 'Laboratorium Praktikum',
+        sourceFile: 'TEKKOM.xlsx',
+      },
+      {
+        prodi: 'TEKKOM',
+        kode: 'TK302',
+        nama: 'Sistem Embedded',
+        sks: 3,
+        semester: '5',
+        kelas: '5A',
+        dosen1: 'Dosen Delta',
+        dosen2: '',
+        kebutuhanRuang: 'Laboratorium Praktikum',
+        sourceFile: 'TEKKOM.xlsx',
+      },
+      {
+        prodi: 'PMM',
+        kode: 'PM101',
+        nama: 'Desain Grafis',
+        sks: 2,
+        semester: '1',
+        kelas: '1B',
+        dosen1: 'Dosen Epsilon',
+        dosen2: '',
+        kebutuhanRuang: 'Laboratorium Praktikum',
+        sourceFile: 'PMM.xlsx',
+      },
+      {
+        prodi: 'PMM',
+        kode: 'PM102',
+        nama: 'Tipografi',
+        sks: 2,
+        semester: '1',
+        kelas: '1B',
+        dosen1: 'Dosen Epsilon',
+        dosen2: '',
+        kebutuhanRuang: 'Ruang Kelas Biasa',
+        sourceFile: 'PMM.xlsx',
+      },
+      {
+        prodi: 'PGPAUD',
+        kode: 'PA101',
+        nama: 'Psikologi Perkembangan',
+        sks: 2,
+        semester: '1',
+        kelas: '1A',
+        dosen1: 'Dosen Alpha',
+        dosen2: '',
+        kebutuhanRuang: 'Ruang Kelas Biasa',
+        sourceFile: 'PGPAUD.xlsx',
+      },
+      {
+        prodi: 'PGPAUD',
+        kode: 'PA102',
+        nama: 'Metode Bercerita',
+        sks: 2,
+        semester: '1',
+        kelas: '1A',
+        dosen1: 'Dosen Delta',
+        dosen2: '',
+        kebutuhanRuang: 'Ruang Kelas Biasa',
+        sourceFile: 'PGPAUD.xlsx',
+      },
+      // Non-intersecting single class (stays parked) + Online + 0 SKS
+      {
+        prodi: 'PGSD',
+        kode: 'PD299',
+        nama: 'Seminar Tematik',
+        sks: 2,
+        semester: '5',
+        kelas: '5C',
+        dosen1: 'Dosen Beta',
+        dosen2: 'Dosen Gamma',
+        kebutuhanRuang: 'Ruang Kelas Biasa',
+        sourceFile: 'PGSD.xlsx',
+      },
+      {
+        prodi: 'RPL',
+        kode: 'RL901',
+        nama: 'Kuliah Umum Daring',
+        sks: 2,
+        semester: '7',
+        kelas: '7A',
+        dosen1: 'Dosen Epsilon',
+        dosen2: '',
+        kebutuhanRuang: 'Online',
+        sourceFile: 'RPL.xlsx',
+      },
+      {
+        prodi: 'RPL',
+        kode: 'RL902',
+        nama: 'Bimbingan Skripsi',
+        sks: 0,
+        semester: '7',
+        kelas: '7A',
+        dosen1: 'Dosen Epsilon',
+        dosen2: '',
+        kebutuhanRuang: 'Ruang Kelas Biasa',
+        sourceFile: 'RPL.xlsx',
+      },
+      // Extra tied SKS courses for Lecturer Alpha to enforce overflow (> 12 Pos)
+      {
+        prodi: 'RPL',
+        kode: 'RL107',
+        nama: 'Rekayasa Kebutuhan',
+        sks: 3,
+        semester: '3',
+        kelas: '3A',
+        dosen1: 'Dosen Alpha',
+        dosen2: '',
+        kebutuhanRuang: 'Ruang Kelas Biasa',
+        sourceFile: 'RPL.xlsx',
+      },
+    ];
+
+    const runScenario = (rows: ParsedCourseRow[]) => {
+      window.localStorage.clear();
+      const { result } = renderHook(() => useJadwalStore(), {
+        wrapper: ({ children }) => <JadwalProvider>{children}</JadwalProvider>,
+      });
+
+      // Cold-start default lecturers must allow 07:00-18:00 immediately without reload
+      const dsn1 = result.current.dosenList.find((d) => d.kode === 'DSN001');
+      const dsn3 = result.current.dosenList.find((d) => d.kode === 'DSN003');
+      expect(dsn1?.ketersediaan.endTime).toBe('18:00');
+      expect(dsn3?.ketersediaan.endTime).toBe('18:00');
+
+      act(() => {
+        result.current.clearAllCourses();
+        result.current.importCourseRows(rows, 'Batch.xlsx');
+      });
+
+      act(() => {
+        const findCode = (nama: string) =>
+          result.current.dosenList.find((d) => d.nama === nama)!.kode;
+
+        // Intentional unsorted hari array + tight windows to trigger ties & overflow
+        result.current.updateKetersediaanDosen(findCode('Dosen Alpha'), {
+          hari: ['KAMIS', 'SENIN', 'RABU'],
+          jamPerHari: {
+            SENIN: { startTime: '07:00', endTime: '12:00' },
+            RABU: { startTime: '07:00', endTime: '12:00' },
+            KAMIS: { startTime: '07:00', endTime: '12:00' },
+          },
+        });
+        result.current.updateKetersediaanDosen(findCode('Dosen Beta'), {
+          hari: ['SELASA'],
+          startTime: '07:00',
+          endTime: '12:00',
+        });
+        result.current.updateKetersediaanDosen(findCode('Dosen Gamma'), {
+          hari: ['KAMIS'],
+          startTime: '13:00',
+          endTime: '18:00',
+        });
+      });
+
+      let audit!: ReturnType<typeof result.current.generateSchedule>;
+      act(() => {
+        audit = result.current.generateSchedule();
+      });
+
+      const placementByNaturalKey = new Map<
+        string,
+        {
+          segments: Array<{
+            day: string;
+            room: number;
+            pos: number;
+            len: number;
+          }>;
+          parkedReason: string | null;
+        }
+      >();
+      for (const c of result.current.readyCourses) {
+        const key = `${c.prodi}|${c.kode}|${c.nama}|${c.semester}|${c.kelas}`;
+        placementByNaturalKey.set(key, {
+          segments: c.segments.map((s) => ({
+            day: s.day,
+            room: s.room,
+            pos: s.pos,
+            len: s.len,
+          })),
+          parkedReason: c.parkedReason,
+        });
+      }
+
+      return { audit, placementByNaturalKey };
+    };
+
+    const forward = runScenario(baseRows);
+    const reversedRows = [...baseRows].reverse();
+    const reversed = runScenario(reversedRows);
+
+    // Sanity check: dataset genuinely exercises overflow/parked & scheduled paths
+    expect(forward.audit.scheduled_count).toBeGreaterThan(0);
+    expect(forward.audit.parked_count).toBeGreaterThan(0);
+
+    expect(reversed.audit.scheduled_count).toBe(forward.audit.scheduled_count);
+    expect(reversed.audit.parked_count).toBe(forward.audit.parked_count);
+    expect(reversed.audit.parked_breakdown).toEqual(
+      forward.audit.parked_breakdown,
+    );
+    expect(Array.from(reversed.placementByNaturalKey.entries()).sort()).toEqual(
+      Array.from(forward.placementByNaturalKey.entries()).sort(),
+    );
   });
 });

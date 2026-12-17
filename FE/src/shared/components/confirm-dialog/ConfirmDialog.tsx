@@ -21,6 +21,8 @@ export interface ConfirmDialogProps {
   cancelLabel?: string;
   tone?: 'primary' | 'destructive';
   isLoading?: boolean;
+  confirmDisabled?: boolean;
+  children?: ReactNode;
   onConfirm: () => void;
 }
 
@@ -34,6 +36,8 @@ export function ConfirmDialog({
   cancelLabel = 'Batal',
   tone = 'primary',
   isLoading = false,
+  confirmDisabled = false,
+  children,
   onConfirm,
 }: ConfirmDialogProps) {
   return (
@@ -58,6 +62,7 @@ export function ConfirmDialog({
             <AlertDialogDescription>{description}</AlertDialogDescription>
           ) : null}
         </AlertDialogHeader>
+        {children}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={isLoading}>
             {cancelLabel}
@@ -65,6 +70,7 @@ export function ConfirmDialog({
           <Button
             variant={tone === 'destructive' ? 'destructive' : 'primary'}
             size="sm"
+            disabled={confirmDisabled || isLoading}
             isLoading={isLoading}
             onClick={onConfirm}
           >

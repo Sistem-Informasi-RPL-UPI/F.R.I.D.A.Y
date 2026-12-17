@@ -25,18 +25,25 @@ export function DialogBackdrop({ className, ...props }: DialogBackdropProps) {
 
 export type DialogContentProps = ComponentProps<typeof BaseDialog.Popup> & {
   showCloseButton?: boolean;
+  overlayClassName?: string;
 };
 
 export function DialogContent({
   className,
   children,
   showCloseButton = true,
+  overlayClassName,
   ...props
 }: DialogContentProps) {
   return (
     <BaseDialog.Portal>
-      <DialogBackdrop />
-      <BaseDialog.Viewport className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto">
+      <DialogBackdrop className={overlayClassName} />
+      <BaseDialog.Viewport
+        className={cn(
+          'fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto',
+          overlayClassName,
+        )}
+      >
         <BaseDialog.Popup
           data-slot="dialog-content"
           className={cn(

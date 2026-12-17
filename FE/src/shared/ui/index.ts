@@ -109,6 +109,7 @@ export {
   type DropdownMenuSeparatorProps,
 } from './DropdownMenu';
 export { FormField, type FormFieldProps } from './FormField';
+export { GlobalDownloadDialog } from './GlobalDownloadDialog';
 export { Input, type InputProps } from './Input';
 export { Label, type LabelProps } from './Label';
 export { MahasiswaLayout } from './MahasiswaLayout';
