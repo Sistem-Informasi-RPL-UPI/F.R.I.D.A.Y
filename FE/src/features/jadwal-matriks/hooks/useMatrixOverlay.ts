@@ -1,3 +1,4 @@
+import { matrixSlotKey } from '../utils/matrixFormatting';
 import { useMemo } from 'react';
 
 import {
@@ -6,17 +7,6 @@ import {
   type RoomLoanOverlay,
   type TemporaryScheduleOverlay,
 } from '../../../shared/jadwal';
-
-export function getLecturerInitials(name: string): string {
-  const cleaned = name
-    .replace(/^(Dr\.|Drs\.|Prof\.|Ir\.|H\.|Hj\.)\s*/gi, '')
-    .replace(/,.*$/, '')
-    .trim();
-  const parts = cleaned.split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'DS';
-  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
-  return `${parts[0]![0] ?? ''}${parts[1]![0] ?? ''}`.toUpperCase();
-}
 
 export type MatrixOverlayItem =
   | { kind: 'temp'; data: TemporaryScheduleOverlay }
@@ -63,7 +53,7 @@ export function useMatrixOverlay(
       );
       span.occupiedSlots.forEach((slotRow, idx) => {
         const posKey = slotRow.isBreak ? 'BREAK' : String(slotRow.pos);
-        const key = `${day}|${room}|${posKey}`;
+        const key = matrixSlotKey(day, room, posKey);
         const existing = map.get(key) ?? {
           startItems: [],
           maxSpanLen: 1,

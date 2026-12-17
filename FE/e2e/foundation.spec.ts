@@ -97,5 +97,24 @@ test('the built SPA boots and handles navigation without a backend', async ({
   await expect(page.getByText('(1/2) Terpisah')).toBeVisible();
   await expect(page.getByText('(2/2) Terpisah')).toBeVisible();
 
+  // Undo the split, then move the same class from parking by drag and drop.
+  await page.keyboard.press('Control+z');
+  const parked = page.getByText('Praktikum Jaringan & Sistem Tertanam', {
+    exact: true,
+  });
+  await expect(parked).toBeVisible();
+  const afternoon = page.getByTestId('slot-SENIN-3-7');
+  await page.setViewportSize({ width: 1600, height: 2400 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page
+    .locator('[draggable=true]')
+    .filter({ has: parked })
+    .dragTo(afternoon);
+  await expect(afternoon).toContainText('TK402');
+  await expect(afternoon).toHaveAttribute('rowspan', '5');
+  await page.keyboard.press('Control+z');
+  await expect(afternoon).not.toContainText('TK402');
+  await expect(parked).toBeVisible();
+
   expect(externalRequests).toEqual([]);
 });

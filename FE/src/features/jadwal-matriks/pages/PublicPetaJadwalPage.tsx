@@ -50,11 +50,11 @@ import {
   Input,
 } from '../../../shared/ui';
 
+import { getLecturerInitials, matrixSlotKey } from '../utils/matrixFormatting';
 import {
-  getLecturerInitials,
   useMatrixOverlay,
   type MatrixOverlayItem,
-} from './matrixOverlay';
+} from '../hooks/useMatrixOverlay';
 
 type BuildingFilter =
   'ALL' | 'Gedung B' | 'Gedung E' | 'Smart Class & Lab' | 'Ruang Peminjaman';
@@ -236,7 +236,7 @@ export function PublicPetaJadwalPage() {
         );
         span.occupiedSlots.forEach((slotRow, idx) => {
           const posKey = slotRow.isBreak ? 'BREAK' : String(slotRow.pos);
-          const key = `${seg.day}|${seg.room}|${posKey}`;
+          const key = matrixSlotKey(seg.day, seg.room, posKey);
           map.set(key, {
             course,
             segment: seg,

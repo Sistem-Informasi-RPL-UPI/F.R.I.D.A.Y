@@ -107,6 +107,28 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
     expect(sidebar.className).toContain('ds-sidebar--collapsed');
   });
 
+  it('places a parked course in the first suggested slot and restores it on undo', () => {
+    renderApp('/admin/jadwal/matriks', 'super_admin');
+    const parkedName = /Praktikum Jaringan & Sistem Tertanam/i;
+    fireEvent.click(screen.getByText(parkedName));
+    const dialog = within(screen.getByRole('dialog'));
+    const suggestion = dialog.getAllByRole('button', {
+      name: 'Pilih Slot Ini',
+    })[0]!;
+    fireEvent.click(suggestion);
+
+    const slot = screen.getByTestId('slot-SENIN-1-7');
+    expect(slot.textContent).toContain('TK402');
+    expect(slot.getAttribute('rowspan')).toBe('5');
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
+    expect(screen.getByTestId('slot-SENIN-1-7').textContent).not.toContain(
+      'TK402',
+    );
+    expect(screen.getByText(parkedName)).toBeTruthy();
+  });
+
   it('prompts break split confirmation when 5 SKS course is placed at Pos 4 and splits into 3+2 SKS (FR-S1..FR-S6)', async () => {
     renderApp('/admin/jadwal/matriks', 'super_admin');
 
