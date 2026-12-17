@@ -16,9 +16,5 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'] },
     },
   ],
-  webServer: {
-    command: 'npm run preview',
-    url: 'http://localhost:4173',
-    reuseExistingServer: false,
-  },
+  globalSetup: './e2e/preview.ts',
 });

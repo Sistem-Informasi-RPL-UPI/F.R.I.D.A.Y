@@ -1,4 +1,9 @@
 import { expect, test } from '@playwright/test';
+import { mockSchedule } from './schedule';
+
+test.beforeEach(async ({ page }) => {
+  await mockSchedule(page);
+});
 
 interface MockUserState {
   authenticated: boolean;
@@ -31,7 +36,7 @@ interface MockUserState {
   }>;
 }
 
-test('token-gated registration before login, profile completion, and PJ schedule work across desktop and mobile', async ({
+test('email registration, profile completion, token claim and PJ schedule work across desktop and mobile', async ({
   page,
 }) => {
   const pageErrors: string[] = [];
@@ -66,10 +71,8 @@ test('token-gated registration before login, profile completion, and PJ schedule
   await page.route('**/api/v1/auth/register', async (route) => {
     const body = route.request().postDataJSON() as {
       email?: string;
-      token?: string;
     };
     const email = (body.email ?? '').toLowerCase();
-    const token = (body.token ?? '').toUpperCase();
 
     if (!email.endsWith('@upi.edu')) {
       await route.fulfill({
@@ -83,6 +86,18 @@ test('token-gated registration before login, profile completion, and PJ schedule
       return;
     }
 
+    expect(body).not.toHaveProperty('token');
+    await route.fulfill({
+      status: 202,
+      json: {
+        message: 'Tautan aktivasi telah dikirim ke email universitas Anda.',
+      },
+    });
+  });
+
+  await page.route('**/api/v1/pj/claim-token', async (route) => {
+    const { token } = route.request().postDataJSON();
+    expect(state.profileCompletedAt).not.toBeNull();
     if (token === 'AAAAAAAA') {
       await route.fulfill({
         status: 422,
@@ -123,19 +138,8 @@ test('token-gated registration before login, profile completion, and PJ schedule
       lecturer_nip: null,
     };
 
-    await route.fulfill({
-      status: 202,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        message: 'Tautan aktivasi telah dikirim ke email universitas Anda.',
-        course: {
-          id: 55,
-          code: 'RPL301',
-          name: 'Verifikasi dan Validasi Perangkat Lunak',
-          class_name: '3A',
-        },
-      }),
-    });
+    expect(token).toBe('A7K9M2P4');
+    await route.fulfill({ status: 201, json: { data: state.claimedCourse } });
   });
 
   await page.route('**/api/v1/auth/me', async (route) => {
@@ -157,6 +161,16 @@ test('token-gated registration before login, profile completion, and PJ schedule
           name: state.name,
           email: 'budi@upi.edu',
           role: 'student',
+          birth_date: '2004-01-15',
+          gender: 'L',
+          avatar_url:
+            'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg"/%3E',
+          address: 'Cibiru, Bandung',
+          study_program_id: state.profileCompletedAt ? 1 : null,
+          semester: state.profileCompletedAt ? 5 : null,
+          study_program: state.profileCompletedAt
+            ? { id: 1, code: 'RPL', name: 'Rekayasa Perangkat Lunak' }
+            : null,
           nim_nip: state.nimNip,
           phone: state.phone,
           is_active: true,
@@ -201,6 +215,7 @@ test('token-gated registration before login, profile completion, and PJ schedule
         nim_nip?: string;
         phone?: string | null;
       };
+      expect(body).toMatchObject({ study_program_id: 1, semester: 5 });
       if (body.name) name = body.name;
       if (body.nim_nip) nimNip = body.nim_nip;
       if (body.phone !== undefined) phone = body.phone;
@@ -213,6 +228,9 @@ test('token-gated registration before login, profile completion, and PJ schedule
       if (phoneMatch?.[1]) phone = phoneMatch[1];
     }
 
+    expect(name).toBe('Budi Santoso');
+    expect(nimNip).toBe('2301099');
+    expect(phone).toBe('081234567890');
     state.name = name;
     state.nimNip = nimNip;
     state.phone = phone ?? null;
@@ -227,6 +245,16 @@ test('token-gated registration before login, profile completion, and PJ schedule
           name: state.name,
           email: 'budi@upi.edu',
           role: 'student',
+          birth_date: '2004-01-15',
+          gender: 'L',
+          avatar_url:
+            'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg"/%3E',
+          address: 'Cibiru, Bandung',
+          study_program_id: state.profileCompletedAt ? 1 : null,
+          semester: state.profileCompletedAt ? 5 : null,
+          study_program: state.profileCompletedAt
+            ? { id: 1, code: 'RPL', name: 'Rekayasa Perangkat Lunak' }
+            : null,
           nim_nip: state.nimNip,
           phone: state.phone,
           is_active: true,
@@ -248,7 +276,7 @@ test('token-gated registration before login, profile completion, and PJ schedule
     });
   });
 
-  // Flow 1: /login -> /register (token required before account creation)
+  // Flow 1: /login -> /register (registration uses only an email)
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/login');
   await page
@@ -266,37 +294,20 @@ test('token-gated registration before login, profile completion, and PJ schedule
   const emailLabelBox = await page
     .locator('label[for="register-email"]')
     .boundingBox();
-  const tokenLabelBox = await page
-    .locator('label[for="register-token"]')
-    .boundingBox();
   expect(emailLabelBox?.width ?? 0).toBeGreaterThan(20);
-  expect(tokenLabelBox?.width ?? 0).toBeGreaterThan(20);
-
+  await expect(page.getByLabel('Token mata kuliah')).toHaveCount(0);
   await page.getByRole('button', { name: /Kirim tautan aktivasi/i }).click();
   await expect(page.getByText('Email universitas wajib diisi.')).toBeVisible();
-  await expect(page.getByText('Token mata kuliah wajib diisi.')).toBeVisible();
-
   await page.getByLabel('Email universitas').fill('budi@upi.edu');
-  await page.getByLabel('Token mata kuliah').fill('AAAAAAAA');
-  await page.getByRole('button', { name: /Kirim tautan aktivasi/i }).click();
-  await expect(page.getByText('Token mata kuliah tidak valid.')).toBeVisible();
-
-  await page.getByLabel('Token mata kuliah').fill('TAKEN999');
-  await page.getByRole('button', { name: /Kirim tautan aktivasi/i }).click();
-  await expect(page.getByText('Kelas ini sudah memiliki PJ.')).toBeVisible();
-
-  await page.getByLabel('Token mata kuliah').fill('a7k9m2p4');
   await page.getByRole('button', { name: /Kirim tautan aktivasi/i }).click();
   await expect(page.getByText('budi@upi.edu')).toBeVisible();
-  await expect(page.getByText('PJ Langsung Aktif')).toBeVisible();
-  await expect(page.getByText('RPL301')).toBeVisible();
+  await expect(page.getByText('Jadwal Kelas Saya')).toBeVisible();
   await expect(
     page.getByRole('link', { name: 'Ke Halaman Masuk', exact: true }),
   ).toBeVisible();
 
   await page.getByRole('button', { name: 'Gunakan email lain' }).click();
   await page.getByLabel('Email universitas').fill('budi@gmail.com');
-  await page.getByLabel('Token mata kuliah').fill('A7K9M2P4');
   await page.getByRole('button', { name: /Kirim tautan aktivasi/i }).click();
   await expect(
     page.getByText('Gunakan email universitas yang diizinkan untuk mendaftar.'),
@@ -305,7 +316,7 @@ test('token-gated registration before login, profile completion, and PJ schedule
   await page.getByRole('link', { name: 'Kembali ke halaman masuk' }).click();
   await expect(page).toHaveURL(/\/login$/);
 
-  // Flow 2: Authenticated student enters /pj, sees forced in-app biodata modal, and lands on /pj/jadwal
+  // Flow 2: Authenticated student enters /pj, sees forced in-app biodata modal, then opens the schedule to claim a course
   state.authenticated = true;
   await page.goto('/pj');
   await expect(page).toHaveURL(/\/pj$/);
@@ -314,7 +325,10 @@ test('token-gated registration before login, profile completion, and PJ schedule
   await expect(
     biodataDialog.getByRole('heading', { name: 'Lengkapi Biodata Profil' }),
   ).toBeVisible();
-  await expect(biodataDialog.getByText('RPL301')).toBeVisible();
+  await biodataDialog.getByLabel('Program Studi', { exact: true }).click();
+  await page.getByRole('option', { name: /Rekayasa Perangkat Lunak/ }).click();
+  await biodataDialog.getByLabel('Semester', { exact: true }).click();
+  await page.getByRole('option', { name: 'Semester 5', exact: true }).click();
 
   await biodataDialog.getByLabel(/Nama Lengkap/i).fill('Budi Santoso');
   await biodataDialog.getByLabel(/NIM/i).fill('2301099');
@@ -324,6 +338,19 @@ test('token-gated registration before login, profile completion, and PJ schedule
     .click();
 
   await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.goto('/pj/jadwal');
+  const input = page.getByLabel('Token Mata Kuliah');
+  const submit = page.getByRole('button', { name: 'Aktifkan PJ Kelas' });
+  await submit.click();
+  await expect(page.getByText('Token mata kuliah wajib diisi.')).toBeVisible();
+  await input.fill('AAAAAAAA');
+  await submit.click();
+  await expect(page.getByText('Token mata kuliah tidak valid.')).toBeVisible();
+  await input.fill('TAKEN999');
+  await submit.click();
+  await expect(page.getByText('Kelas ini sudah memiliki PJ.')).toBeVisible();
+  await input.fill('a7k9m2p4');
+  await submit.click();
   await expect(page).toHaveURL(/\/pj\/jadwal$/);
 
   // Flow 3: PJ Aktif status visible when schedule empty -> schedule loads when available

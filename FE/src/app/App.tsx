@@ -97,9 +97,11 @@ function AccountSettingsRedirect({ security = false }: { security?: boolean }) {
 
   const portal = isOrganizationAccount(role)
     ? '/organisasi'
-    : homePath.startsWith('/admin/')
-      ? '/admin'
-      : '/pj';
+    : homePath.startsWith('/arsip/')
+      ? '/arsip'
+      : homePath.startsWith('/admin/')
+        ? '/admin'
+        : '/pj';
 
   return (
     <Navigate
@@ -342,6 +344,12 @@ export function App() {
         >
           <Route path="/arsip" element={<ArsipWorkspaceLayout />}>
             <Route index element={<Navigate to="/arsip/dashboard" replace />} />
+            <Route
+              path="ubah-kata-sandi"
+              element={
+                <Navigate to="/arsip/pengaturan-akun?tab=keamanan" replace />
+              }
+            />
             <Route path="dashboard" element={<ArsipDashboardPage />} />
             <Route path="peminjaman-ruangan" element={<AdminRoomLoansPage />} />
             <Route path="rekap-arsip" element={<ArsipRecapPage />} />

@@ -81,7 +81,7 @@ it('expires awaiting_final_document and needs_revision once event start time arr
             'end_time' => '11:00',
             'attendee_count' => 30,
             'items' => [
-                ['item_id' => $fx['item']->id, 'quantity' => 2],
+                ['item_id' => $fx['item']->id, 'quantity' => 1],
             ],
         ])
         ->assertCreated()

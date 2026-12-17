@@ -1,4 +1,9 @@
 import { expect, test } from '@playwright/test';
+import { mockSchedule } from './schedule';
+
+test.beforeEach(async ({ page }) => {
+  await mockSchedule(page);
+});
 
 const accountRoles = [
   { role: 'student', portal: 'pj', field: 'Program Studi' },
@@ -6,7 +11,7 @@ const accountRoles = [
   { role: 'organization', portal: 'organisasi', field: 'Kode Organisasi' },
   { role: 'organisasi', portal: 'organisasi', field: 'Kode Organisasi' },
   { role: 'sarpras', portal: 'admin', field: 'NIP (Opsional)' },
-  { role: 'arsip', portal: 'admin', field: 'NIP (Opsional)' },
+  { role: 'arsip', portal: 'arsip', field: 'NIP (Opsional)' },
   { role: 'admin', portal: 'admin', field: 'NIP (Opsional)' },
 ] as const;
 
@@ -72,7 +77,7 @@ test('admin account settings save biodata and open security from the legacy rout
     is_active: true,
     profile_completed_at: '2026-01-01T00:00:00.000Z',
   };
-  const newPassword = 'new-password-12';
+  const newPassword = 'newPassword12';
 
   await page.route('**/api/v1/auth/me', (route) =>
     route.fulfill({ json: { data: profile } }),

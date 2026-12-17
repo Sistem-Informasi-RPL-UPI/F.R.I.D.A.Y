@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use App\Modules\Academic\Models\StudyProgram;
 use App\Modules\Dosen\Models\Dosen;
 use App\Modules\Facilities\Models\Building;
 use App\Modules\Facilities\Models\Room;
@@ -490,14 +491,26 @@ it('atomically syncs multi-prodi schedule snapshot via /api/v1/jadwal/sync and r
         ->assertJsonPath('data.blocks.0.course.study_program.code', 'PGPAUD');
 });
 
-it('preserves existing pjmk_token and pj_assignments when /api/v1/jadwal/sync is called again', function (): void {
-    $admin = User::factory()->admin()->create();
-    $student = User::factory()->create([
+function createRplScheduleStudent(): User
+{
+    $program = StudyProgram::firstOrCreate(
+        ['code' => 'RPL'],
+        ['name' => 'Rekayasa Perangkat Lunak', 'degree' => 'S1', 'color_hex' => '#0101B7'],
+    );
+
+    return User::factory()->create([
         'role' => 'student',
+        'study_program_id' => $program->id,
+        'semester' => 5,
         'is_active' => true,
         'email_verified_at' => now(),
         'profile_completed_at' => now(),
     ]);
+}
+
+it('preserves existing pjmk_token and pj_assignments when /api/v1/jadwal/sync is called again', function (): void {
+    $admin = User::factory()->admin()->create();
+    $student = createRplScheduleStudent();
 
     $firstPayload = [
         'courses' => [
@@ -581,12 +594,7 @@ it('preserves existing pjmk_token and pj_assignments when /api/v1/jadwal/sync is
 
 it('integrates Mind Mapping schedules end-to-end with PJ claim, temporary room change, admin approval, and re-sync preservation', function (): void {
     $admin = User::factory()->admin()->create();
-    $student = User::factory()->create([
-        'role' => 'student',
-        'is_active' => true,
-        'email_verified_at' => now(),
-        'profile_completed_at' => now(),
-    ]);
+    $student = createRplScheduleStudent();
 
     $building = Building::query()->create(['code' => 'GD-B-E2E', 'name' => 'Gedung B E2E']);
     $originRoom = Room::query()->create([
@@ -697,18 +705,8 @@ it('integrates Mind Mapping schedules end-to-end with PJ claim, temporary room c
 
 it('syncs approved permanent schedule change back to jadwal_segmen and frees original slot for other PJs', function (): void {
     $admin = User::factory()->admin()->create();
-    $pjA = User::factory()->create([
-        'role' => 'student',
-        'is_active' => true,
-        'email_verified_at' => now(),
-        'profile_completed_at' => now(),
-    ]);
-    $pjB = User::factory()->create([
-        'role' => 'student',
-        'is_active' => true,
-        'email_verified_at' => now(),
-        'profile_completed_at' => now(),
-    ]);
+    $pjA = createRplScheduleStudent();
+    $pjB = createRplScheduleStudent();
 
     $building = Building::query()->create(['code' => 'GD-B-PERM', 'name' => 'Gedung B Perm']);
     $roomB2002 = Room::query()->create([
@@ -879,12 +877,7 @@ it('syncs approved permanent schedule change back to jadwal_segmen and frees ori
 
 it('reflects approved permanent move to non-penjadwalan room in /api/v1/pj/claimed-course-schedule', function (): void {
     $admin = User::factory()->admin()->create();
-    $pj = User::factory()->create([
-        'role' => 'student',
-        'is_active' => true,
-        'email_verified_at' => now(),
-        'profile_completed_at' => now(),
-    ]);
+    $pj = createRplScheduleStudent();
 
     $building = Building::query()->create(['code' => 'GD-B-NON', 'name' => 'Gedung B Non']);
     Room::query()->create([

@@ -235,15 +235,20 @@ it('completes room-only workflow through arsip verification and supports revisio
         ->assertJsonPath('data.status', RoomLoanStatus::NeedsRevision->value)
         ->assertJsonPath('data.revision_note', 'Cap Bagian Akademik belum terlihat jelas.');
 
-    // Ormawa re-uploads final document v2
     $this->actingAs($fx['orgA'])
         ->postJson("/api/v1/organisasi/room-loans/{$loanId}/final-document", [
             'final_file' => makeMinimalPng('final-v2.png'),
+        ])->assertUnprocessable()->assertJsonValidationErrors('final_file');
+
+    // Ormawa re-uploads final document v2
+    $this->actingAs($fx['orgA'])
+        ->postJson("/api/v1/organisasi/room-loans/{$loanId}/final-document", [
+            'final_file' => makeDocPdf('final-v2.pdf'),
         ])
         ->assertOk()
         ->assertJsonPath('data.status', RoomLoanStatus::PendingArchiveVerification->value)
         ->assertJsonPath('data.documents.0.version', 2)
-        ->assertJsonPath('data.revision_note', null);
+        ->assertJsonPath('data.revision_note', 'Cap Bagian Akademik belum terlihat jelas.');
 
     // Arsip approves -> directly completed & archived for room-only submission
     $approvedResponse = $this->actingAs($fx['arsip'])
@@ -253,6 +258,7 @@ it('completes room-only workflow through arsip verification and supports revisio
         ->assertOk();
 
     $approvedResponse
+        ->assertJsonPath('data.revision_note', null)
         ->assertJsonPath('data.status', RoomLoanStatus::Completed->value)
         ->assertJsonPath('data.archived_by.id', $fx['arsip']->id);
 

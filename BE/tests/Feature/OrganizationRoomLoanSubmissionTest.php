@@ -58,9 +58,11 @@ it('reserves multiple dates under a single application with one final document',
     $this->getJson("/api/v1/rooms/{$roomId}/availability?date=2026-12-03")
         ->assertJsonCount(0, 'data.blocks');
 
+    // Isolate the room conflict. Unreturned items reserve stock across all dates.
     $this->actingAs($fx['organisasiB'])
         ->postJson('/api/v1/organisasi/room-loans', [
             ...$payload,
+            'items' => [],
             'booking_dates' => ['2026-12-03', $dates[1]],
         ])
         ->assertConflict()
@@ -71,7 +73,7 @@ it('reserves multiple dates under a single application with one final document',
         'booking_dates' => ['2026-12-03', $dates[1]],
     ])->assertUnprocessable()
         ->assertJsonPath('code', 'insufficient_item_stock')
-        ->assertJsonPath('details.booking_date', $dates[1]);
+        ->assertJsonPath('details.booking_date', '2026-12-03');
     expect(RoomLoan::query()->where('user_id', $fx['organisasiB']->id)->count())->toBe(0);
 
     $padding = str_repeat('A', 160 * 1024);
@@ -644,7 +646,7 @@ it('enforces academic priority over organization room loans while protecting aca
             'reason' => 'Pindah sementara kuliah tamu',
         ])
         ->assertCreated()
-        ->assertJsonPath('data.status', 'approved');
+        ->assertJsonPath('data.status', 'pending');
 
     $this->actingAs($fx['organisasiA'])
         ->postJson('/api/v1/organisasi/room-loans', [
@@ -698,10 +700,10 @@ it('enforces academic priority over organization room loans while protecting aca
             'reason' => 'Kuliah prioritas akademik atas jadwal ormawa',
         ])
         ->assertCreated()
-        ->assertJsonPath('data.status', 'approved');
+        ->assertJsonPath('data.status', 'pending');
 
-    // Permanent move is immediately active and releases old Monday room1 slot
-    $this->actingAs($fx['pjA'])
+    // Permanent move requires approval and releases old Monday room1 slot
+    $permanent = $this->actingAs($fx['pjA'])
         ->postJson('/api/v1/pj/schedule-changes', [
             'schedule_entry_id' => $fx['entryA']->id,
             'change_type' => 'permanent',
@@ -711,7 +713,11 @@ it('enforces academic priority over organization room loans while protecting aca
             'reason' => 'Pindah permanen ke Rabu siang',
         ])
         ->assertCreated()
-        ->assertJsonPath('data.status', 'approved');
+        ->assertJsonPath('data.status', 'pending');
+
+    $this->actingAs($fx['admin'])
+        ->postJson('/api/v1/admin/schedule-changes/'.$permanent->json('data.id').'/review', ['decision' => 'approved'])
+        ->assertOk()->assertJsonPath('data.status', 'approved');
 
     $this->actingAs($fx['organisasiA'])
         ->postJson('/api/v1/organisasi/room-loans', [

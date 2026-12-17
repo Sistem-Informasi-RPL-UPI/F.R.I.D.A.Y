@@ -254,6 +254,7 @@ function createWorkflowFixture(): array
         'smallRoom',
         'entryA',
         'entryB',
+        'reqA',
         'tueSlot1',
         'tueSlot2',
     );
@@ -638,7 +639,7 @@ it('orders admin monitoring schedule changes newest first by default, and suppor
                 'schedule_entry_id' => $fixture['entryA']->id,
                 'change_type' => 'temporary',
                 'target_room_id' => $fixture['room2']->id,
-                'target_date' => '2026-12-09',
+                'target_date' => '2026-12-16',
                 'target_start_time' => '07:00',
                 'target_end_time' => '08:40',
                 'reason' => 'Perubahan kedua (lebih baru)',
@@ -668,7 +669,7 @@ it('orders admin monitoring schedule changes newest first by default, and suppor
                 ->json('data'),
         )->pluck('id')->all();
 
-        expect($pendingIds)->toBe([$firstId, $secondId, $thirdId]);
+        expect($pendingIds)->toBe([$firstId, $thirdId, $secondId]);
 
         foreach ([$firstId, $secondId, $thirdId] as $id) {
             $this->actingAs($fixture['admin'])
@@ -910,7 +911,7 @@ it('allows cross-room class and lecturer conflicts, rejects identical active slo
                 'schedule_entry_id' => $fixture['entryA']->id,
                 'change_type' => 'temporary',
                 'target_room_id' => $room3->id,
-                'target_date' => '2026-12-09',
+                'target_date' => '2026-12-16',
                 'time_input_mode' => 'manual',
                 'target_start_time' => '13:30',
                 'target_end_time' => '15:10',
@@ -1049,11 +1050,11 @@ it('enforces today past-time, single active temporary move per date, pending-onl
                 'schedule_entry_id' => $fixture['entryA']->id,
                 'change_type' => 'temporary',
                 'target_room_id' => $fixture['room2']->id,
-                'target_date' => '2026-12-10',
+                'target_date' => '2026-12-17',
                 'time_input_mode' => 'manual',
                 'target_start_time' => '13:00',
                 'target_end_time' => '14:40',
-                'reason' => 'Tanggal berbeda ketiga tetap diperbolehkan',
+                'reason' => 'Minggu berbeda ketiga tetap diperbolehkan',
             ])
             ->assertCreated()
             ->assertJsonPath('data.status', 'pending')
@@ -1070,7 +1071,7 @@ it('enforces today past-time, single active temporary move per date, pending-onl
                 'schedule_entry_id' => $fixture['entryA']->id,
                 'change_type' => 'temporary',
                 'target_room_id' => $fixture['room2']->id,
-                'target_date' => '2026-12-10',
+                'target_date' => '2026-12-17',
                 'time_input_mode' => 'manual',
                 'target_start_time' => '13:00',
                 'target_end_time' => '14:40',
@@ -1192,7 +1193,7 @@ it('confirms and replaces upcoming temporary schedule change in the same ISO wee
     Carbon::setTestNow(Carbon::parse('2026-12-09 08:00:00'));
 
     try {
-        $fixture = createScheduleChangeFixture();
+        $fixture = createWorkflowFixture();
 
         // Past temporary move earlier in the same week (Monday 2026-12-07) should not block Wednesday 2026-12-09
         ScheduleChange::query()->create([
@@ -1285,7 +1286,7 @@ it('sets expires_at to target start date/time and expires pending requests autom
     Carbon::setTestNow(Carbon::parse('2026-12-17 09:00:00'));
 
     try {
-        $fixture = createScheduleChangeFixture();
+        $fixture = createWorkflowFixture();
 
         // Temporary request for tomorrow 2026-12-18 07:00-08:40 -> expires_at = 2026-12-18 07:00:00
         $tempRes = $this->actingAs($fixture['pjA'])

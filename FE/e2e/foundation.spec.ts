@@ -1,3 +1,4 @@
+import { mockSchedule } from './schedule';
 import { expect, test } from '@playwright/test';
 
 test('the built SPA boots and handles navigation without a backend', async ({
@@ -9,6 +10,13 @@ test('the built SPA boots and handles navigation without a backend', async ({
     throw new Error('The Playwright base URL must be configured.');
   }
 
+  await mockSchedule(page);
+  await page.route('**/api/v1/jadwal/sync', (route) =>
+    route.fulfill({ status: 204 }),
+  );
+  await page.route('**/sanctum/csrf-cookie', (route) =>
+    route.fulfill({ status: 204 }),
+  );
   await page.route('**/api/v1/auth/me', async (route) => {
     const referer = route.request().headers().referer ?? '';
     const role = referer.includes('/admin') ? 'super_admin' : 'student';
@@ -26,6 +34,7 @@ test('the built SPA boots and handles navigation without a backend', async ({
           is_active: true,
           email_verified_at: '2026-01-01T00:00:00.000Z',
           activated_at: '2026-01-01T00:00:00.000Z',
+          profile_completed_at: '2026-01-01T00:00:00.000Z',
           organization: null,
         },
       }),
@@ -65,7 +74,7 @@ test('the built SPA boots and handles navigation without a backend', async ({
   await page.getByRole('link', { name: /Penjadwalan & Mind Mapping/i }).click();
   await page.getByRole('link', { name: /Matriks Mind Mapping/i }).click();
   await expect(
-    page.getByRole('heading', { name: /Matriks Mind Mapping \(37 Ruangan\)/i }),
+    page.getByRole('heading', { name: /Matriks Mind Mapping \(48 Ruangan\)/i }),
   ).toBeVisible();
 
   // Trigger invalid placement (room conflict on SENIN Room 1 Pos 1) and verify floating rejection alert
@@ -76,11 +85,13 @@ test('the built SPA boots and handles navigation without a backend', async ({
   await expect(page.getByTestId('floating-rejection-alert')).toBeVisible();
 
   // Trigger break split confirmation (5 SKS at SENIN Room 3 Pos 4 -> 3 SKS + 2 SKS) using the still-open modal
-  await page.getByLabel('Ruangan (1–37)').selectOption('3');
-  await page.getByLabel(/Pos Awal/i).selectOption('4');
+  await page.getByLabel('Ruangan (1–48)').click();
+  await page.getByRole('option', { name: /^#3 / }).click();
+  await page.getByLabel(/Pos Awal/i).click();
+  await page.getByRole('option', { name: 'Pos 4', exact: true }).click();
   await page.getByRole('button', { name: 'Tempatkan di Slot Ini' }).click();
   await expect(
-    page.getByRole('heading', { name: 'Pecah Mata Kuliah di Jam Istirahat?' }),
+    page.getByRole('heading', { name: 'Pilih Penanganan Jam Istirahat' }),
   ).toBeVisible();
   await page.getByRole('button', { name: 'Ya, pecah' }).click();
   await expect(page.getByText('(1/2) Terpisah')).toBeVisible();

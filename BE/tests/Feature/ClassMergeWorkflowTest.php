@@ -12,6 +12,7 @@ use App\Modules\Facilities\Models\Room;
 use App\Modules\ScheduleChanges\Models\PjAssignment;
 use App\Modules\ScheduleChanges\Models\ScheduleChange;
 use App\Modules\ScheduleChanges\Notifications\MergeRequestNotification;
+use App\Modules\ScheduleChanges\Services\ScheduleChangeNotifier;
 use App\Modules\Scheduling\Models\ScheduleEntry;
 use App\Modules\Scheduling\Models\ScheduleRequirement;
 use App\Modules\Scheduling\Models\ScheduleRun;
@@ -262,13 +263,67 @@ function createMergeFixture(): array
     );
 }
 
-it('detects merge eligibility based on course, lecturer, exact time, and combined capacity', function (): void {
+// New merges are disabled. Existing pending requests still support review and expiry.
+function pendingLegacyMerge(array $fixture, string $host = 'entryA', bool $permanent = false): int
+{
+    $pj = $host === 'entryA' ? $fixture['pjA'] : null;
+    $change = ScheduleChange::query()->create([
+        'schedule_entry_id' => $fixture['entryB']->id,
+        'schedule_requirement_id' => $fixture['entryB']->schedule_requirement_id,
+        'requested_by' => $fixture['pjB']->id,
+        'change_type' => $permanent ? 'permanent' : 'temporary',
+        'target_room_id' => $fixture['bigRoom']->id,
+        'target_date' => $permanent ? null : ($pj ? '2026-12-07' : '2026-12-11'),
+        'target_day_of_week' => $fixture[$host]->day_of_week,
+        'target_start_time' => '07:00:00',
+        'target_end_time' => '08:40:00',
+        'reason' => 'Gabung kelas',
+        'status' => 'pending',
+        'is_merge_request' => true,
+        'merge_target_entry_id' => $fixture[$host]->id,
+        'host_pj_user_id' => $pj?->id,
+        'host_pj_status' => $pj ? 'pending' : 'not_required',
+        'expires_at' => '2026-12-03 09:00:00',
+    ]);
+    if ($pj) {
+        app(ScheduleChangeNotifier::class)->notifyMergeEvent($change, $pj, 'requested', null);
+    }
+
+    return $change->id;
+}
+
+it('rejects a new merge even when the target room is free', function (): void {
     $fixture = createMergeFixture();
 
     try {
         Carbon::setTestNow('2026-11-30 09:00:00');
 
-        // 1. Eligible merge (same course, same lecturer, exact time 07:00-08:40, capacity 80 >= 70)
+        $this->actingAs($fixture['pjB'])
+            ->postJson('/api/v1/pj/schedule-changes/merge', [
+                'schedule_entry_id' => $fixture['entryB']->id,
+                'change_type' => 'temporary',
+                'target_room_id' => $fixture['bigRoom']->id,
+                'target_date' => '2026-12-07',
+                'target_start_time' => '09:30',
+                'target_end_time' => '11:10',
+                'reason' => 'Permintaan gabung di slot kosong',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonPath('code', 'merge_not_supported');
+
+        expect(ScheduleChange::query()->where('requested_by', $fixture['pjB']->id)->exists())->toBeFalse();
+    } finally {
+        Carbon::setTestNow();
+    }
+});
+
+it('rejects new merges on occupied slots regardless of capacity, lecturer or overlap', function (): void {
+    $fixture = createMergeFixture();
+
+    try {
+        Carbon::setTestNow('2026-11-30 09:00:00');
+
+        // 1. Occupied even with a compatible class (same course, same lecturer, exact time 07:00-08:40, capacity 80 >= 70)
         $this->actingAs($fixture['pjB'])
             ->postJson('/api/v1/pj/schedule-changes', [
                 'schedule_entry_id' => $fixture['entryB']->id,
@@ -280,10 +335,7 @@ it('detects merge eligibility based on course, lecturer, exact time, and combine
                 'reason' => 'Ingin ikut kelas A',
             ])
             ->assertStatus(409)
-            ->assertJsonPath('code', 'merge_available')
-            ->assertJsonPath('details.merge_candidate.host_class_name', '5A')
-            ->assertJsonPath('details.merge_candidate.combined_student_count', 70)
-            ->assertJsonPath('details.merge_candidate.has_host_pj', true);
+            ->assertJsonPath('code', 'slot_already_taken');
 
         // 2. Capacity insufficient (35 + 35 = 70 > 50)
         $this->actingAs($fixture['pjB'])
@@ -309,8 +361,7 @@ it('detects merge eligibility based on course, lecturer, exact time, and combine
                 'target_end_time' => '08:40',
                 'reason' => 'Paksa gabung ruang sempit',
             ])
-            ->assertStatus(422)
-            ->assertJsonPath('code', 'merge_capacity_exceeded');
+            ->assertConflict()->assertJsonPath('code', 'slot_already_taken');
 
         // 3. Different lecturer -> not eligible
         $this->actingAs($fixture['pjB'])
@@ -323,8 +374,7 @@ it('detects merge eligibility based on course, lecturer, exact time, and combine
                 'target_end_time' => '08:40',
                 'reason' => 'Dosen berbeda',
             ])
-            ->assertStatus(422)
-            ->assertJsonPath('code', 'merge_not_eligible');
+            ->assertConflict()->assertJsonPath('code', 'slot_already_taken');
 
         // 4. Partial time overlap -> not eligible
         $this->actingAs($fixture['pjB'])
@@ -337,8 +387,7 @@ it('detects merge eligibility based on course, lecturer, exact time, and combine
                 'target_end_time' => '09:30',
                 'reason' => 'Jam tidak persis sama',
             ])
-            ->assertStatus(422)
-            ->assertJsonPath('code', 'merge_not_eligible');
+            ->assertConflict()->assertJsonPath('code', 'slot_already_taken');
     } finally {
         Carbon::setTestNow();
     }
@@ -350,21 +399,7 @@ it('completes temporary merge approval flow with host PJ consent, deadline reset
     try {
         Carbon::setTestNow('2026-11-30 09:00:00');
 
-        $mergeId = $this->actingAs($fixture['pjB'])
-            ->postJson('/api/v1/pj/schedule-changes/merge', [
-                'schedule_entry_id' => $fixture['entryB']->id,
-                'change_type' => 'temporary',
-                'target_room_id' => $fixture['bigRoom']->id,
-                'target_date' => '2026-12-07',
-                'target_start_time' => '07:00',
-                'target_end_time' => '08:40',
-                'reason' => 'Gabung kuliah tamu kelas A',
-            ])
-            ->assertCreated()
-            ->assertJsonPath('data.is_merge_request', true)
-            ->assertJsonPath('data.host_pj_status', 'pending')
-            ->assertJsonPath('data.host_class.name', '5A')
-            ->json('data.id');
+        $mergeId = pendingLegacyMerge($fixture);
 
         expect($fixture['pjA']->notifications()->where('type', MergeRequestNotification::class)->count())->toBe(1);
 
@@ -388,7 +423,10 @@ it('completes temporary merge approval flow with host PJ consent, deadline reset
             ->getJson('/api/v1/pj/merge-requests')
             ->assertOk()
             ->assertJsonCount(1, 'data')
-            ->assertJsonPath('data.0.id', $mergeId);
+            ->assertJsonPath('data.0.id', $mergeId)
+            ->assertJsonPath('data.0.is_merge_request', true)
+            ->assertJsonPath('data.0.host_class.name', '5A')
+            ->assertJsonPath('data.0.host_pj_status', 'pending');
 
         // Advance 1 business day; host PJ approves -> admin deadline resets to +3 business days (2026-12-04 10:00)
         Carbon::setTestNow('2026-12-01 10:00:00');
@@ -436,18 +474,7 @@ it('rejects merge request when host PJ declines with reason and notifies request
     try {
         Carbon::setTestNow('2026-11-30 09:00:00');
 
-        $mergeId = $this->actingAs($fixture['pjB'])
-            ->postJson('/api/v1/pj/schedule-changes/merge', [
-                'schedule_entry_id' => $fixture['entryB']->id,
-                'change_type' => 'temporary',
-                'target_room_id' => $fixture['bigRoom']->id,
-                'target_date' => '2026-12-07',
-                'target_start_time' => '07:00',
-                'target_end_time' => '08:40',
-                'reason' => 'Ingin gabung',
-            ])
-            ->assertCreated()
-            ->json('data.id');
+        $mergeId = pendingLegacyMerge($fixture);
 
         $this->actingAs($fixture['pjA'])
             ->postJson("/api/v1/pj/merge-requests/{$mergeId}/respond", [
@@ -477,27 +504,16 @@ it('routes merge request directly to admin when host class has no approved PJ', 
     try {
         Carbon::setTestNow('2026-11-30 09:00:00');
 
-        $mergeId = $this->actingAs($fixture['pjB'])
-            ->postJson('/api/v1/pj/schedule-changes/merge', [
-                'schedule_entry_id' => $fixture['entryB']->id,
-                'change_type' => 'temporary',
-                'target_room_id' => $fixture['bigRoom']->id,
-                'target_date' => '2026-12-11',
-                'target_start_time' => '07:00',
-                'target_end_time' => '08:40',
-                'reason' => 'Gabung ke kelas E tanpa PJ',
-            ])
-            ->assertCreated()
-            ->assertJsonPath('data.host_pj_user_id', null)
-            ->assertJsonPath('data.host_pj_status', 'not_required')
-            ->json('data.id');
+        $mergeId = pendingLegacyMerge($fixture, 'entryE');
 
         $this->actingAs($fixture['admin'])
             ->postJson("/api/v1/admin/schedule-changes/{$mergeId}/review", [
                 'decision' => 'approved',
             ])
             ->assertOk()
-            ->assertJsonPath('data.status', 'approved');
+            ->assertJsonPath('data.status', 'approved')
+            ->assertJsonPath('data.host_pj_user_id', null)
+            ->assertJsonPath('data.host_pj_status', 'not_required');
 
         $this->actingAs($fixture['pjB'])
             ->getJson("/api/v1/rooms/{$fixture['bigRoom']->id}/availability?date=2026-12-11")
@@ -515,18 +531,7 @@ it('handles permanent merge by releasing guest old slot from effective_from whil
     try {
         Carbon::setTestNow('2026-11-30 09:00:00');
 
-        $mergeId = $this->actingAs($fixture['pjB'])
-            ->postJson('/api/v1/pj/schedule-changes/merge', [
-                'schedule_entry_id' => $fixture['entryB']->id,
-                'change_type' => 'permanent',
-                'target_room_id' => $fixture['bigRoom']->id,
-                'target_day_of_week' => 1,
-                'target_start_time' => '07:00',
-                'target_end_time' => '08:40',
-                'reason' => 'Gabung permanen kelas A & B',
-            ])
-            ->assertCreated()
-            ->json('data.id');
+        $mergeId = pendingLegacyMerge($fixture, 'entryA', true);
 
         $this->actingAs($fixture['pjA'])
             ->postJson("/api/v1/pj/merge-requests/{$mergeId}/respond", [
@@ -584,18 +589,7 @@ it('expires merge request and notifies both PJs when host PJ does not respond in
     try {
         Carbon::setTestNow('2026-11-30 09:00:00');
 
-        $mergeId = $this->actingAs($fixture['pjB'])
-            ->postJson('/api/v1/pj/schedule-changes/merge', [
-                'schedule_entry_id' => $fixture['entryB']->id,
-                'change_type' => 'temporary',
-                'target_room_id' => $fixture['bigRoom']->id,
-                'target_date' => '2026-12-07',
-                'target_start_time' => '07:00',
-                'target_end_time' => '08:40',
-                'reason' => 'Host PJ tidak merespons',
-            ])
-            ->assertCreated()
-            ->json('data.id');
+        $mergeId = pendingLegacyMerge($fixture);
 
         Carbon::setTestNow('2026-12-03 09:05:00');
 
