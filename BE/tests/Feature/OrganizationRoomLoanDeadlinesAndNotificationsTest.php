@@ -20,9 +20,11 @@ afterEach(function (): void {
 
 function makeDeadlineTestPdf(string $name = 'final-doc.pdf'): UploadedFile
 {
+    $padding = str_repeat('A', 160 * 1024);
+
     return UploadedFile::fake()->createWithContent(
         $name,
-        "%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF",
+        "%PDF-1.4\n1 0 obj\n<<>>\nendobj\n{$padding}\ntrailer\n<<>>\n%%EOF",
     );
 }
 

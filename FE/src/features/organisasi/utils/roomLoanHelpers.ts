@@ -6,7 +6,8 @@ import type {
   RoomLoanStatus,
 } from '../api/organisasiApi';
 
-export const MAX_UPLOAD_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
+export const MIN_UPLOAD_SIZE_BYTES = 150 * 1024; // 150 KB
+export const MAX_UPLOAD_SIZE_BYTES = 1024 * 1024; // 1 MB
 
 export function formatRoomLoanDates(
   loan: Pick<RoomLoanItem, 'booking_date' | 'booking_dates'>,
@@ -16,14 +17,8 @@ export function formatRoomLoanDates(
     .join(' · ');
 }
 
-const ALLOWED_EXTENSIONS = new Set(['pdf', 'jpg', 'jpeg', 'png', 'zip']);
-const ALLOWED_MIME_TYPES = new Set([
-  'application/pdf',
-  'image/jpeg',
-  'image/png',
-  'application/zip',
-  'application/x-zip-compressed',
-]);
+const ALLOWED_EXTENSIONS = new Set(['pdf']);
+const ALLOWED_MIME_TYPES = new Set(['application/pdf']);
 
 export function getRoomLoanStatusMeta(status: RoomLoanStatus): {
   label: string;
@@ -156,17 +151,21 @@ export function validateUploadFile(
     return required ? 'File wajib diunggah.' : null;
   }
 
-  if (file.size > MAX_UPLOAD_SIZE_BYTES) {
-    return 'Ukuran file maksimal 10 MB.';
-  }
-
   const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
   if (!ALLOWED_EXTENSIONS.has(ext)) {
-    return 'Format file harus PDF, JPG, JPEG, atau PNG.';
+    return 'Format file harus PDF (.pdf).';
   }
 
   if (file.type && !ALLOWED_MIME_TYPES.has(file.type)) {
-    return 'Tipe MIME file harus PDF, JPG, atau PNG.';
+    return 'Tipe file harus PDF (application/pdf).';
+  }
+
+  if (file.size < MIN_UPLOAD_SIZE_BYTES) {
+    return 'Ukuran file minimal 150 KB.';
+  }
+
+  if (file.size > MAX_UPLOAD_SIZE_BYTES) {
+    return 'Ukuran file maksimal 1 MB.';
   }
 
   return null;

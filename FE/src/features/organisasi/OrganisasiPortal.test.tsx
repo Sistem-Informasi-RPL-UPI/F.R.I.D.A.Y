@@ -540,16 +540,9 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
     const fileInput901 = within(card901).getByLabelText(
       /Unggah Dokumen Final/i,
     ) as HTMLInputElement;
-    fireEvent.change(fileInput901, {
-      target: {
-        files: [
-          new File(['%PDF-1.4\n%%EOF'], 'final-901.pdf', {
-            type: 'application/pdf',
-          }),
-        ],
-      },
-    });
-    // Adding a second file across a separate selection appends instead of replacing
+    const validPdfBody = `%PDF-1.4\n${'A'.repeat(160 * 1024)}\n%%EOF`;
+
+    // Rejects non-PDF, too small (<150 KB), and too large (>1 MB)
     fireEvent.change(fileInput901, {
       target: {
         files: [
@@ -559,8 +552,55 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
         ],
       },
     });
+    expect(within(card901).getByRole('alert').textContent).toContain('PDF');
+
+    fireEvent.change(fileInput901, {
+      target: {
+        files: [
+          new File(['%PDF-1.4\n%%EOF'], 'terlalu-kecil.pdf', {
+            type: 'application/pdf',
+          }),
+        ],
+      },
+    });
+    expect(within(card901).getByRole('alert').textContent).toContain('150 KB');
+
+    fireEvent.change(fileInput901, {
+      target: {
+        files: [
+          new File(
+            [`%PDF-1.4\n${'A'.repeat(1100 * 1024)}\n%%EOF`],
+            'terlalu-besar.pdf',
+            {
+              type: 'application/pdf',
+            },
+          ),
+        ],
+      },
+    });
+    expect(within(card901).getByRole('alert').textContent).toContain('1 MB');
+
+    fireEvent.change(fileInput901, {
+      target: {
+        files: [
+          new File([validPdfBody], 'final-901.pdf', {
+            type: 'application/pdf',
+          }),
+        ],
+      },
+    });
+    // Adding a second PDF across a separate selection appends instead of replacing
+    fireEvent.change(fileInput901, {
+      target: {
+        files: [
+          new File([validPdfBody], 'lampiran-901.pdf', {
+            type: 'application/pdf',
+          }),
+        ],
+      },
+    });
     expect(within(card901).getByText('final-901.pdf')).toBeTruthy();
-    expect(within(card901).getByText('lampiran-901.png')).toBeTruthy();
+    expect(within(card901).getByText('lampiran-901.pdf')).toBeTruthy();
     fireEvent.click(
       within(card901).getByRole('button', { name: /Unggah Dokumen Final/i }),
     );
@@ -585,7 +625,7 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
     fireEvent.change(fileInput902, {
       target: {
         files: [
-          new File(['%PDF-1.4\n%%EOF'], 'final-902-revisi.pdf', {
+          new File([validPdfBody], 'final-902-revisi.pdf', {
             type: 'application/pdf',
           }),
         ],
