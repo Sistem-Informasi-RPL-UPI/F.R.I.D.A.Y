@@ -1,6 +1,7 @@
 import {
   AlertTriangle,
   Edit3,
+  MapPin,
   PackagePlus,
   Save,
   Trash2,
@@ -111,7 +112,7 @@ export function AdminItemCatalog({
   const query = itemSearch.trim().toLowerCase();
   const filtered = query
     ? items.filter((item) =>
-        [item.name, item.code, item.subtitle, item.categoryLabel]
+        [item.name, item.code, item.subtitle, item.categoryLabel, item.location]
           .join(' ')
           .toLowerCase()
           .includes(query),
@@ -370,6 +371,7 @@ export function AdminItemCatalog({
                 <tr>
                   <th>Barang</th>
                   <th>Kategori</th>
+                  <th>Lokasi</th>
                   <th>Stok</th>
                   <th>Status</th>
                   <th>Aksi</th>
@@ -397,6 +399,16 @@ export function AdminItemCatalog({
                       <td>
                         <span className="admin-item-catalog__category">
                           {item.categoryLabel}
+                        </span>
+                      </td>
+                      <td>
+                        <span className="admin-item-catalog__location">
+                          <MapPin
+                            size={13}
+                            strokeWidth={2}
+                            aria-hidden="true"
+                          />
+                          <span>{item.location || '-'}</span>
                         </span>
                       </td>
                       <td>

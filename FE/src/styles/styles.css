@@ -6222,6 +6222,19 @@ th[rowspan='3'].ds-matrix-corner {
   color: var(--color-ink-secondary);
 }
 
+.admin-item-catalog__location {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-body-sm-size);
+  color: var(--color-ink-secondary);
+}
+
+.admin-item-catalog__location svg {
+  flex-shrink: 0;
+  color: var(--color-ink-muted);
+}
+
 .admin-item-catalog__stock-num {
   font-size: var(--text-body-sm-size);
   font-weight: 700;

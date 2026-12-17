@@ -813,3 +813,42 @@ it('auto-fills organization name, pic name, and pic phone from completed user pr
         ->assertStatus(422)
         ->assertJsonPath('code', 'profile_incomplete');
 });
+
+it('persists and updates item storage location via facilities items endpoints', function (): void {
+    $sarpras = User::factory()->sarpras()->create([
+        'is_active' => true,
+    ]);
+
+    $created = $this->actingAs($sarpras)
+        ->postJson('/api/v1/facilities/items', [
+            'code' => 'LOC-TST-01',
+            'name' => 'Stand Mic Condenser',
+            'category' => 'Audio',
+            'description' => 'Stand mic untuk acara seminar',
+            'location' => 'Gudang Gedung B Lt. 1',
+            'total_stock' => 4,
+            'available_stock' => 4,
+            'max_per_loan' => 2,
+            'condition' => 'baik',
+            'is_active' => true,
+        ])
+        ->assertCreated();
+
+    $created->assertJsonPath('data.location', 'Gudang Gedung B Lt. 1');
+    $itemId = $created->json('data.id');
+
+    $updated = $this->actingAs($sarpras)
+        ->patchJson("/api/v1/facilities/items/{$itemId}", [
+            'location' => 'Lab RPL Gedung E',
+        ])
+        ->assertOk();
+
+    $updated->assertJsonPath('data.location', 'Lab RPL Gedung E');
+
+    $listed = $this->actingAs($sarpras)
+        ->getJson('/api/v1/facilities/items')
+        ->assertOk();
+
+    $found = collect($listed->json('data'))->firstWhere('id', $itemId);
+    expect($found['location'] ?? null)->toBe('Lab RPL Gedung E');
+});

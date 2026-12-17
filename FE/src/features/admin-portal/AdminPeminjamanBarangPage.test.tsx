@@ -209,6 +209,14 @@ describe('AdminPeminjamanBarangPage', () => {
     const addButton = screen.getByRole('button', { name: /tambah barang/i });
     expect(addButton).toBeTruthy();
 
+    // Check catalog table includes the Lokasi column
+    const catalogTable = screen.getByRole('table', {
+      name: 'Daftar Barang Dapat Dipinjam',
+    });
+    expect(
+      within(catalogTable).getByRole('columnheader', { name: 'Lokasi' }),
+    ).toBeTruthy();
+
     // Check inventory KPIs are displayed
     expect(screen.getByText('Jenis Barang')).toBeTruthy();
     expect(screen.getByText('Tersedia untuk Dipinjam')).toBeTruthy();
@@ -224,10 +232,14 @@ describe('AdminPeminjamanBarangPage', () => {
     await screen.findByLabelText(/nama barang/i);
     const nameInput = screen.getByLabelText(/nama barang/i);
     const codeInput = screen.getByLabelText(/kode inventaris/i);
+    const locationInput = screen.getByLabelText(/lokasi penyimpanan/i);
     const stockInput = screen.getByLabelText(/total stok/i);
 
     fireEvent.change(nameInput, { target: { value: 'Kabel VGA' } });
     fireEvent.change(codeInput, { target: { value: 'INV-VGA-99' } });
+    fireEvent.change(locationInput, {
+      target: { value: 'Gudang Gedung B Lt. 1' },
+    });
     fireEvent.change(stockInput, { target: { value: '3' } });
 
     const saveButton = screen.getByRole('button', {
@@ -235,9 +247,10 @@ describe('AdminPeminjamanBarangPage', () => {
     });
     fireEvent.click(saveButton);
 
-    // The new item should appear in the catalog table
+    // The new item and its location should appear in the catalog table
     expect(screen.getByText('Kabel VGA')).toBeTruthy();
     expect(screen.getByText(/INV-VGA-99/)).toBeTruthy();
+    expect(screen.getByText('Gudang Gedung B Lt. 1')).toBeTruthy();
   });
 
   it('prevents duplicate item codes when adding', async () => {
@@ -279,6 +292,9 @@ describe('AdminPeminjamanBarangPage', () => {
 
     const nameInput = screen.getByLabelText(/nama barang/i);
     fireEvent.change(nameInput, { target: { value: 'Kabel HDMI 4K Baru' } });
+    fireEvent.change(screen.getByLabelText(/lokasi penyimpanan/i), {
+      target: { value: 'Lemari Sapras Gedung E' },
+    });
 
     const saveButton = screen.getByRole('button', {
       name: /simpan perubahan/i,
@@ -286,6 +302,7 @@ describe('AdminPeminjamanBarangPage', () => {
     fireEvent.click(saveButton);
 
     expect(screen.getByText('Kabel HDMI 4K Baru')).toBeTruthy();
+    expect(screen.getByText('Lemari Sapras Gedung E')).toBeTruthy();
   });
 
   it('allows deleting an item with confirmation', async () => {
