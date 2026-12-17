@@ -11,7 +11,8 @@ import {
 } from '@/shared/ui';
 
 const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
-const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
+const MIN_IMAGE_BYTES = 150 * 1024;
+const MAX_IMAGE_BYTES = 1024 * 1024;
 
 export interface ProfilePhotoUploadProps {
   id: string;
@@ -32,7 +33,7 @@ export interface ProfilePhotoUploadProps {
 export function ProfilePhotoUpload({
   id,
   label,
-  hint = 'Format JPG, PNG, atau WebP, maksimal 2 MB.',
+  hint = 'Format JPG, PNG, atau WebP, ukuran 150 KB – 1 MB.',
   currentUrl,
   selectedFile,
   removed,
@@ -83,8 +84,13 @@ export function ProfilePhotoUpload({
       return;
     }
 
+    if (file.size < MIN_IMAGE_BYTES) {
+      setLocalError('Ukuran file minimal 150 KB.');
+      return;
+    }
+
     if (file.size > MAX_IMAGE_BYTES) {
-      setLocalError('Ukuran file maksimal 2 MB.');
+      setLocalError('Ukuran file maksimal 1 MB.');
       return;
     }
 

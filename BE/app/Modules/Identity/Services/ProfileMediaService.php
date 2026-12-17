@@ -13,7 +13,9 @@ class ProfileMediaService
 {
     public const DISK = 'public';
 
-    public const MAX_SIZE_KB = 2048;
+    public const MIN_SIZE_KB = 150;
+
+    public const MAX_SIZE_KB = 1024;
 
     /**
      * @var list<string>
@@ -38,6 +40,7 @@ class ProfileMediaService
             'nullable',
             'file',
             'image',
+            'min:'.self::MIN_SIZE_KB,
             'max:'.self::MAX_SIZE_KB,
             'mimetypes:image/jpeg,image/png,image/webp',
             'mimes:jpg,jpeg,png,webp',

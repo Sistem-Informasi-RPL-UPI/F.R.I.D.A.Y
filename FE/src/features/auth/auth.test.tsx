@@ -15,6 +15,7 @@ import { authQueryKey, type AuthUser } from './api/authApi';
 import { AdminWorkspaceLayout } from './components/AdminWorkspaceLayout';
 import { ChangePasswordForm } from './components/ChangePasswordForm';
 import { ProfileBiodataForm } from './components/ProfileBiodataForm';
+import { ProfilePhotoUpload } from './components/ProfilePhotoUpload';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { StudentWorkspaceLayout } from './components/StudentWorkspaceLayout';
 import { AccountManagementPage } from './pages/AccountManagementPage';
@@ -383,9 +384,13 @@ describe('Identity authentication, route guards, and auth pages', () => {
     const numberItem = screen
       .getByText('Mengandung angka (0–9)')
       .closest('li')!;
+    const alphanumericItem = screen
+      .getByText('Hanya huruf dan angka')
+      .closest('li')!;
 
     expect(minLengthItem.getAttribute('data-state')).toBe('idle');
     expect(numberItem.getAttribute('data-state')).toBe('idle');
+    expect(alphanumericItem.getAttribute('data-state')).toBe('idle');
     expect(screen.queryByText('Konfirmasi kata sandi wajib diisi.')).toBeNull();
 
     const resetInput = screen.getByLabelText('Kata sandi baru');
@@ -398,16 +403,31 @@ describe('Identity authentication, route guards, and auth pages', () => {
     });
     expect(minLengthItem.getAttribute('data-state')).toBe('valid');
     expect(numberItem.getAttribute('data-state')).toBe('invalid');
+    expect(alphanumericItem.getAttribute('data-state')).toBe('valid');
     expect(screen.queryByText('Konfirmasi kata sandi wajib diisi.')).toBeNull();
+
+    fireEvent.change(resetInput, { target: { value: 'abcdefgh1!' } });
+    await waitFor(() => {
+      expect(
+        screen.getByText('Kata sandi hanya boleh mengandung huruf dan angka.'),
+      ).toBeTruthy();
+    });
+    expect(alphanumericItem.getAttribute('data-state')).toBe('invalid');
 
     fireEvent.change(resetInput, { target: { value: 'abcdefgh1' } });
     await waitFor(() => {
       expect(
         screen.queryByText('Kata sandi harus mengandung minimal 1 angka.'),
       ).toBeNull();
+      expect(
+        screen.queryByText(
+          'Kata sandi hanya boleh mengandung huruf dan angka.',
+        ),
+      ).toBeNull();
     });
     expect(minLengthItem.getAttribute('data-state')).toBe('valid');
     expect(numberItem.getAttribute('data-state')).toBe('valid');
+    expect(alphanumericItem.getAttribute('data-state')).toBe('valid');
 
     resetView.unmount();
 
@@ -429,8 +449,12 @@ describe('Identity authentication, route guards, and auth pages', () => {
     const changeNumItem = screen
       .getByText('Mengandung angka (0–9)')
       .closest('li')!;
+    const changeAlphaItem = screen
+      .getByText('Hanya huruf dan angka')
+      .closest('li')!;
     expect(changeMinItem.getAttribute('data-state')).toBe('idle');
     expect(changeNumItem.getAttribute('data-state')).toBe('idle');
+    expect(changeAlphaItem.getAttribute('data-state')).toBe('idle');
 
     const changeNewInput = screen.getByLabelText(/^Kata Sandi Baru/i);
     fireEvent.change(changeNewInput, { target: { value: 'abcdefgh' } });
@@ -442,16 +466,80 @@ describe('Identity authentication, route guards, and auth pages', () => {
     });
     expect(changeMinItem.getAttribute('data-state')).toBe('valid');
     expect(changeNumItem.getAttribute('data-state')).toBe('invalid');
+    expect(changeAlphaItem.getAttribute('data-state')).toBe('valid');
     expect(screen.queryByText('Konfirmasi kata sandi wajib diisi.')).toBeNull();
+
+    fireEvent.change(changeNewInput, { target: { value: 'abc@1234' } });
+    await waitFor(() => {
+      expect(
+        screen.getByText('Kata sandi hanya boleh mengandung huruf dan angka.'),
+      ).toBeTruthy();
+    });
+    expect(changeAlphaItem.getAttribute('data-state')).toBe('invalid');
 
     fireEvent.change(changeNewInput, { target: { value: 'abcdefgh1' } });
     await waitFor(() => {
       expect(
         screen.queryByText('Kata sandi harus mengandung minimal 1 angka.'),
       ).toBeNull();
+      expect(
+        screen.queryByText(
+          'Kata sandi hanya boleh mengandung huruf dan angka.',
+        ),
+      ).toBeNull();
     });
     expect(changeMinItem.getAttribute('data-state')).toBe('valid');
     expect(changeNumItem.getAttribute('data-state')).toBe('valid');
+    expect(changeAlphaItem.getAttribute('data-state')).toBe('valid');
+  });
+
+  it('enforces 150 KB minimum and 1 MB maximum photo upload size on ProfilePhotoUpload', () => {
+    const createObjectUrlSpy = vi
+      .spyOn(URL, 'createObjectURL')
+      .mockReturnValue('blob:preview-photo');
+    const revokeObjectUrlSpy = vi
+      .spyOn(URL, 'revokeObjectURL')
+      .mockImplementation(() => {});
+    const onFileChange = vi.fn();
+
+    render(
+      <ProfilePhotoUpload
+        id="test-photo-upload"
+        label="Foto Profil"
+        selectedFile={null}
+        removed={false}
+        fallbackText="AL"
+        onFileChange={onFileChange}
+        onRemove={() => {}}
+      />,
+    );
+
+    const fileInput = screen.getByLabelText('Foto Profil') as HTMLInputElement;
+
+    const tooSmall = new File([new Uint8Array(100 * 1024)], 'small.png', {
+      type: 'image/png',
+    });
+    fireEvent.change(fileInput, { target: { files: [tooSmall] } });
+    expect(screen.getByText('Ukuran file minimal 150 KB.')).toBeTruthy();
+    expect(onFileChange).not.toHaveBeenCalled();
+
+    const tooLarge = new File([new Uint8Array(1025 * 1024)], 'large.png', {
+      type: 'image/png',
+    });
+    fireEvent.change(fileInput, { target: { files: [tooLarge] } });
+    expect(screen.getByText('Ukuran file maksimal 1 MB.')).toBeTruthy();
+    expect(onFileChange).not.toHaveBeenCalled();
+
+    const validFile = new File([new Uint8Array(200 * 1024)], 'valid.png', {
+      type: 'image/png',
+    });
+    fireEvent.change(fileInput, { target: { files: [validFile] } });
+    expect(screen.queryByText('Ukuran file minimal 150 KB.')).toBeNull();
+    expect(screen.queryByText('Ukuran file maksimal 1 MB.')).toBeNull();
+    expect(onFileChange).toHaveBeenCalledWith(validFile);
+
+    createObjectUrlSpy.mockRestore();
+    revokeObjectUrlSpy.mockRestore();
   });
 
   it('toggles password visibility independently on LoginPage and ResetPasswordPage', () => {
@@ -939,7 +1027,7 @@ describe('Identity authentication, route guards, and auth pages', () => {
       ).toBeTruthy();
     });
 
-    const avatarFile = new File(['fake-avatar-bytes'], 'avatar.png', {
+    const avatarFile = new File([new Uint8Array(200 * 1024)], 'avatar.png', {
       type: 'image/png',
     });
     const avatarInput = within(dialog).getByLabelText(
@@ -1096,7 +1184,7 @@ describe('Identity authentication, route guards, and auth pages', () => {
     ) as HTMLInputElement;
     expect(logoInput.type).toBe('file');
 
-    const file = new File(['fake-image-bytes'], 'logo.png', {
+    const file = new File([new Uint8Array(200 * 1024)], 'logo.png', {
       type: 'image/png',
     });
     fireEvent.change(logoInput, { target: { files: [file] } });

@@ -259,6 +259,7 @@ class AuthController extends Controller
         ], [
             'password.min' => 'Kata sandi minimal 8 karakter.',
             'password.numbers' => 'Kata sandi harus mengandung minimal 1 angka.',
+            'password.regex' => 'Kata sandi hanya boleh mengandung huruf dan angka.',
         ]);
         $credentials = [
             ...$data,
@@ -290,6 +291,7 @@ class AuthController extends Controller
         ], [
             'password.min' => 'Kata sandi minimal 8 karakter.',
             'password.numbers' => 'Kata sandi harus mengandung minimal 1 angka.',
+            'password.regex' => 'Kata sandi hanya boleh mengandung huruf dan angka.',
         ]);
         /** @var User $user */
         $user = $request->user();
@@ -375,8 +377,10 @@ class AuthController extends Controller
             'avatar.required' => 'Foto profil wajib diunggah.',
             'gender.in' => 'Jenis kelamin harus Laki-laki (L) atau Perempuan (P).',
             'birth_date.before_or_equal' => 'Tanggal lahir tidak boleh melebihi hari ini.',
-            'avatar.max' => 'Ukuran foto profil maksimal 2 MB.',
-            'organization_logo.max' => 'Ukuran logo organisasi maksimal 2 MB.',
+            'avatar.min' => 'Ukuran foto profil minimal 150 KB.',
+            'avatar.max' => 'Ukuran foto profil maksimal 1 MB.',
+            'organization_logo.min' => 'Ukuran logo organisasi minimal 150 KB.',
+            'organization_logo.max' => 'Ukuran logo organisasi maksimal 1 MB.',
         ];
 
         $isAcademicIdentityLocked = ! $isCompletingProfile

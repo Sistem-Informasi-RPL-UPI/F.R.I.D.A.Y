@@ -186,7 +186,10 @@ export function ChangePasswordForm({ onCancel }: { onCancel: () => void }) {
               Kata sandi yang panjang dan unik membantu melindungi akun Anda.
             </p>
             <ul className="mt-3 list-disc space-y-1 pl-6">
-              <li>Minimal 8 karakter dan harus mengandung minimal 1 angka.</li>
+              <li>
+                Minimal 8 karakter, hanya huruf dan angka, serta mengandung
+                minimal 1 angka.
+              </li>
               <li>Hindari nama dan tanggal lahir.</li>
               <li>Jangan gunakan ulang kata sandi dari akun lain.</li>
             </ul>
