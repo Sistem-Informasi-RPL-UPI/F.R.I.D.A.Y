@@ -143,24 +143,11 @@ export function AdminItemCatalog({
     if ((ERROR_FIELDS as readonly string[]).includes(field)) {
       const errorField = field as AdminItemErrorField;
       setErrors((prev) => {
-        if (
-          !prev[errorField] &&
-          !(field === 'totalStock' && prev.maxPerLoanOrg)
-        ) {
+        if (!prev[errorField]) {
           return prev;
         }
         const next = { ...prev };
         delete next[errorField];
-        if (field === 'totalStock') {
-          delete next.maxPerLoanOrg;
-        }
-        return next;
-      });
-    } else if (field === 'maxPerLoan') {
-      setErrors((prev) => {
-        if (!prev.maxPerLoanOrg) return prev;
-        const next = { ...prev };
-        delete next.maxPerLoanOrg;
         return next;
       });
     }
@@ -488,7 +475,7 @@ export function AdminItemCatalog({
               <DialogDescription>
                 {modalMode.type === 'create'
                   ? 'Tambah jenis barang baru agar tersedia untuk pengajuan peminjaman organisasi mahasiswa.'
-                  : 'Perbarui informasi barang, termasuk stok total dan batas pinjam. Stok tersedia menyesuaikan selisih stok total.'}
+                  : 'Perbarui informasi barang dan stok total. Stok tersedia menyesuaikan selisih stok total.'}
               </DialogDescription>
               <button
                 type="button"
@@ -602,36 +589,6 @@ export function AdminItemCatalog({
                   onChange={(e) => updateField('totalStock', e.target.value)}
                 />
               </FormField>
-
-              <div className="admin-item-catalog-form__limits">
-                <span className="admin-item-catalog-form__limits-label">
-                  Batas Pinjam Organisasi
-                </span>
-                <div className="admin-item-catalog-form__limits-row">
-                  <FormField
-                    id="admin-item-limit-org"
-                    label="Organisasi (maks. unit)"
-                    error={errors.maxPerLoanOrg}
-                  >
-                    <Input
-                      id="admin-item-limit-org"
-                      inputMode="numeric"
-                      value={String(form.maxPerLoan.organisasi_mahasiswa)}
-                      hasError={Boolean(errors.maxPerLoanOrg)}
-                      onChange={(e) =>
-                        updateField('maxPerLoan', {
-                          ...form.maxPerLoan,
-                          organisasi_mahasiswa: Number(e.target.value) || 0,
-                        })
-                      }
-                    />
-                  </FormField>
-                </div>
-                <span className="admin-item-catalog-form__limits-hint">
-                  Batas maksimal unit yang dapat dipinjam organisasi dalam satu
-                  pengajuan.
-                </span>
-              </div>
             </div>
 
             <DialogFooter className="admin-item-catalog-modal__footer">

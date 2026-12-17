@@ -77,10 +77,6 @@ export async function createAdminFacilityItem(
 ): Promise<LoanItem> {
   await ensureCsrfCookie();
   const totalStock = Number(form.totalStock);
-  const maxPerLoan = Math.max(
-    1,
-    Number(form.maxPerLoan.organisasi_mahasiswa) || 1,
-  );
   const response = await apiRequest<{ data: BackendFacilityItem }>(
     '/api/v1/facilities/items',
     {
@@ -93,7 +89,7 @@ export async function createAdminFacilityItem(
         location: form.location.trim() || null,
         total_stock: totalStock,
         available_stock: totalStock,
-        max_per_loan: maxPerLoan,
+        max_per_loan: null,
         condition: 'baik',
         is_active: true,
       }),
@@ -112,10 +108,6 @@ export async function updateAdminFacilityItem(
     0,
     item.availableStock + (parsedStock - item.totalStock),
   );
-  const maxPerLoan = Math.max(
-    1,
-    Number(form.maxPerLoan.organisasi_mahasiswa) || 1,
-  );
   const response = await apiRequest<{ data: BackendFacilityItem }>(
     `/api/v1/facilities/items/${item.id}`,
     {
@@ -128,7 +120,7 @@ export async function updateAdminFacilityItem(
         location: form.location.trim() || null,
         total_stock: parsedStock,
         available_stock: nextAvailableStock,
-        max_per_loan: maxPerLoan,
+        max_per_loan: null,
       }),
     },
   );

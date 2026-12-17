@@ -727,7 +727,6 @@ export interface AdminItemFormErrors {
   subtitle?: string;
   description?: string;
   location?: string;
-  maxPerLoanOrg?: string;
 }
 
 export function createNewLoanItem(
@@ -757,7 +756,10 @@ export function createNewLoanItem(
     subtitle: trimmedSubtitle,
     totalStock: parsedStock,
     availableStock: parsedStock,
-    maxPerLoan: { ...formData.maxPerLoan },
+    maxPerLoan: {
+      ...formData.maxPerLoan,
+      organisasi_mahasiswa: Math.max(1, parsedStock),
+    },
   };
 }
 
@@ -777,7 +779,10 @@ export function updateExistingLoanItem(
     totalStock: parsedStock,
     // availableStock grows/shrinks with totalStock
     availableStock: Math.max(0, item.availableStock + delta),
-    maxPerLoan: { ...formData.maxPerLoan },
+    maxPerLoan: {
+      ...formData.maxPerLoan,
+      organisasi_mahasiswa: Math.max(1, parsedStock),
+    },
   };
 }
 
@@ -840,14 +845,6 @@ export function validateAdminItemForm(
     errors.totalStock = 'Stok total harus angka bulat positif.';
   } else if (parsedStock > 9999) {
     errors.totalStock = 'Stok total maksimal 9999 unit.';
-  }
-
-  const orgLimit = formData.maxPerLoan.organisasi_mahasiswa;
-  if (!Number.isInteger(orgLimit) || orgLimit < 1) {
-    errors.maxPerLoanOrg = 'Batas pinjam Organisasi minimal 1 unit.';
-  } else if (stockValid && orgLimit > parsedStock) {
-    errors.maxPerLoanOrg =
-      'Batas pinjam Organisasi tidak boleh melebihi stok total.';
   }
 
   return errors;

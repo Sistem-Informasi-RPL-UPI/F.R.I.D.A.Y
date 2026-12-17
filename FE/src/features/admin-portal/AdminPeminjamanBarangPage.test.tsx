@@ -330,14 +330,15 @@ describe('AdminPeminjamanBarangPage', () => {
     expect(screen.queryByText('Kabel HDMI')).toBeNull();
   });
 
-  it('omits PJ limit option in item dialog and syncs newly added item to Organisasi catalog', async () => {
+  it('omits borrowing limit fields in item dialog and syncs newly added item to Organisasi catalog', async () => {
     render(<AdminPeminjamanBarangPage />);
 
     fireEvent.click(screen.getByRole('button', { name: /tambah barang/i }));
 
     await screen.findByLabelText(/nama barang/i);
     expect(screen.queryByLabelText(/PJ Mahasiswa/i)).toBeNull();
-    expect(screen.getByLabelText(/Organisasi \(maks\. unit\)/i)).toBeTruthy();
+    expect(screen.queryByLabelText(/Organisasi \(maks\. unit\)/i)).toBeNull();
+    expect(screen.queryByText(/Batas Pinjam Organisasi/i)).toBeNull();
 
     fireEvent.change(screen.getByLabelText(/nama barang/i), {
       target: { value: 'Sepeda' },
@@ -347,9 +348,6 @@ describe('AdminPeminjamanBarangPage', () => {
     });
     fireEvent.change(screen.getByLabelText(/total stok/i), {
       target: { value: '6' },
-    });
-    fireEvent.change(screen.getByLabelText(/Organisasi \(maks\. unit\)/i), {
-      target: { value: '2' },
     });
 
     fireEvent.click(
@@ -368,7 +366,7 @@ describe('AdminPeminjamanBarangPage', () => {
     expect(sepeda?.name).toBe('Sepeda');
     expect(sepeda?.total_stock).toBe(6);
     expect(sepeda?.available_quantity).toBe(6);
-    expect(sepeda?.max_per_loan).toBe(2);
+    expect(sepeda?.max_per_loan).toBeNull();
   });
 
   it('shows out-of-stock status badge', () => {

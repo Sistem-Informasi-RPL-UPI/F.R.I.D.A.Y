@@ -1096,7 +1096,7 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
     ).toBeTruthy();
   });
 
-  it('enforces max_per_loan limit per organization in catalog and basket', async () => {
+  it('allows organization to borrow up to full available stock without max_per_loan cap in catalog and basket', async () => {
     window.localStorage.setItem(
       STORAGE_KEY,
       JSON.stringify({
@@ -1150,9 +1150,7 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
       const selectBtn = await screen.findByRole('button', {
         name: 'Pilih Sepeda',
       });
-      expect(
-        screen.getAllByText(/Maks\. 2\/pengajuan/i).length,
-      ).toBeGreaterThan(0);
+      expect(screen.queryByText(/Maks\. 2\/pengajuan/i)).toBeNull();
       fireEvent.click(selectBtn);
 
       const plusBtn = screen.getByRole('button', {
@@ -1160,15 +1158,17 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
       }) as HTMLButtonElement;
       expect(plusBtn.disabled).toBe(false);
       fireEvent.click(plusBtn);
-      expect(plusBtn.disabled).toBe(true);
+      fireEvent.click(plusBtn);
+      expect(plusBtn.disabled).toBe(false);
 
       const qtyInput = screen.getByLabelText(
         'Jumlah Sepeda',
       ) as HTMLInputElement;
-      expect(qtyInput.value).toBe('2');
+      expect(qtyInput.value).toBe('3');
 
-      fireEvent.change(qtyInput, { target: { value: '5' } });
-      expect(qtyInput.value).toBe('2');
+      fireEvent.change(qtyInput, { target: { value: '10' } });
+      expect(qtyInput.value).toBe('6');
+      expect(plusBtn.disabled).toBe(true);
     } finally {
       window.localStorage.clear();
     }

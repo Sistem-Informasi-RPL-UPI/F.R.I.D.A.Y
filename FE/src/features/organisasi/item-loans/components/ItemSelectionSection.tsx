@@ -146,10 +146,7 @@ export function ItemSelectionSection({
                   {filteredOptions.map((entry) => {
                     const selectedQty = selectedQtyMap.get(entry.id) ?? 0;
                     const isSelected = selectedQty > 0;
-                    const effectiveMax =
-                      entry.max_per_loan != null
-                        ? Math.min(entry.available_quantity, entry.max_per_loan)
-                        : entry.available_quantity;
+                    const effectiveMax = entry.available_quantity;
                     return (
                       <div
                         key={entry.id}
@@ -196,9 +193,6 @@ export function ItemSelectionSection({
                         <div className="org-item-catalog-card__actions">
                           <span className="org-item-catalog-card__stock">
                             Stok {entry.available_quantity}/{entry.total_stock}
-                            {entry.max_per_loan != null && (
-                              <> · Maks. {entry.max_per_loan}/pengajuan</>
-                            )}
                           </span>
                           {isSelected ? (
                             <div
@@ -284,37 +278,25 @@ export function ItemSelectionSection({
             {selectedItems.map((sel) => {
               const meta = itemAvailabilityMap.get(sel.item_id);
               const availQty = meta?.available_quantity ?? sel.quantity;
-              const maxPerLoan = meta?.max_per_loan ?? null;
-              const effectiveMax =
-                maxPerLoan != null ? Math.min(availQty, maxPerLoan) : availQty;
-              const exceedsMaxPerLoan =
-                maxPerLoan != null && sel.quantity > maxPerLoan;
               return (
                 <li key={sel.item_id} className="org-selected-item-row">
                   <div className="org-selected-item-row__info">
                     <strong>{meta?.name ?? `Barang #${sel.item_id}`}</strong>
                     <span className="org-muted-text">
                       Stok waktu ini: {availQty} unit
-                      {maxPerLoan != null && (
-                        <> · Maks. {maxPerLoan}/pengajuan</>
-                      )}
                     </span>
-                    {sel.quantity > availQty ? (
+                    {sel.quantity > availQty && (
                       <Badge tone="danger" className="self-start">
                         Stok kurang
                       </Badge>
-                    ) : exceedsMaxPerLoan ? (
-                      <Badge tone="danger" className="self-start">
-                        Melebihi batas maks. {maxPerLoan} unit
-                      </Badge>
-                    ) : null}
+                    )}
                   </div>
                   <div className="org-selected-item-row__actions">
                     <Input
                       type="number"
                       aria-label={`Jumlah ${meta?.name ?? 'barang'}`}
                       min={1}
-                      max={Math.max(1, effectiveMax)}
+                      max={Math.max(1, availQty)}
                       value={sel.quantity}
                       onChange={(e) =>
                         onUpdateQty(sel.item_id, Number(e.target.value))

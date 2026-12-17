@@ -184,7 +184,7 @@ class ItemAvailabilityService
                 'total_stock' => (int) $item->total_stock,
                 'reserved_quantity' => $reserved,
                 'available_quantity' => $available,
-                'max_per_loan' => $item->max_per_loan !== null ? (int) $item->max_per_loan : null,
+                'max_per_loan' => null,
             ];
         })->values()->all();
     }
@@ -242,14 +242,6 @@ class ItemAvailabilityService
                 throw new RoomLoanDomainException(
                     "Barang \"{$item->name}\" sedang tidak aktif untuk dipinjam.",
                     'item_unavailable',
-                    422,
-                );
-            }
-
-            if ($item->max_per_loan !== null && $requestedQty > (int) $item->max_per_loan) {
-                throw new RoomLoanDomainException(
-                    "Jumlah barang \"{$item->name}\" ({$requestedQty} unit) melebihi batas maksimal peminjaman organisasi ({$item->max_per_loan} unit).",
-                    'item_max_per_loan_exceeded',
                     422,
                 );
             }
