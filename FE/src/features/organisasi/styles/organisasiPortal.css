@@ -2657,12 +2657,29 @@
 .org-manual-checklist {
   margin: 0;
   padding-left: 1.25rem;
+  list-style-type: decimal;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-2);
   font-size: var(--text-body-sm-size);
   color: var(--color-ink-primary);
   line-height: 1.45;
+}
+
+.org-manual-checklist li::marker {
+  font-weight: 600;
+  color: var(--color-ink-primary);
+}
+
+.org-manual-checklist__title {
+  display: block;
+  font-weight: 600;
+  color: var(--color-ink-primary);
+}
+
+.org-manual-checklist__desc {
+  display: block;
+  color: var(--color-ink-secondary);
 }
 
 .org-loan-card--highlighted {
