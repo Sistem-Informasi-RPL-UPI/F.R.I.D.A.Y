@@ -169,9 +169,14 @@ export function OrganisasiRoomSelectionPage() {
     useState<BookableBuildingId | null>(null);
   const [selectedFloor, setSelectedFloor] = useState<number>(1);
   const [selectedRooms, setSelectedRooms] = useState<BookableRoom[]>([]);
+  const [isMultiRoomMode, setIsMultiRoomMode] = useState(false);
   const selectedRoom = selectedRooms[0] ?? null;
   const totalSelectedCapacity = useMemo(
     () => selectedRooms.reduce((sum, r) => sum + r.capacity, 0),
+    [selectedRooms],
+  );
+  const selectedRoomIdSet = useMemo(
+    () => new Set(selectedRooms.map((r) => r.id)),
     [selectedRooms],
   );
   const [hoveredRoomId, setHoveredRoomId] = useState<string | null>(null);
@@ -243,6 +248,18 @@ export function OrganisasiRoomSelectionPage() {
   const floorRooms = useMemo(
     () => buildingRooms.filter((r) => r.floor === selectedFloor),
     [buildingRooms, selectedFloor],
+  );
+
+  const bookableFloorRooms = useMemo(
+    () => floorRooms.filter((r) => !r.learningOnly),
+    [floorRooms],
+  );
+
+  const allFloorRoomsSelected = useMemo(
+    () =>
+      bookableFloorRooms.length > 0 &&
+      bookableFloorRooms.every((r) => selectedRoomIdSet.has(r.id)),
+    [bookableFloorRooms, selectedRoomIdSet],
   );
 
   const filteredFloorRooms = useMemo(() => {
@@ -637,11 +654,75 @@ export function OrganisasiRoomSelectionPage() {
   }
 
   function handleSelectRoom(room: BookableRoom) {
+    if (room.learningOnly) return;
+    setSelectionError(null);
+
+    if (isMultiRoomMode) {
+      setSelectedRooms((prev) =>
+        prev.some((r) => r.id === room.id)
+          ? prev.filter((r) => r.id !== room.id)
+          : [...prev, room],
+      );
+      return;
+    }
+
     setSelectedRooms((prev) =>
       prev.some((r) => r.id === room.id) ? prev : [...prev, room],
     );
-    setSelectionError(null);
     setRoomSubStep('schedule');
+  }
+
+  function handleMarqueeSelectRooms(rooms: BookableRoom[]) {
+    const bookable = rooms.filter((r) => !r.learningOnly);
+    if (bookable.length === 0) return;
+
+    setIsMultiRoomMode(true);
+    setSelectionError(null);
+
+    const nextAdded = bookable.filter((r) => !selectedRoomIdSet.has(r.id));
+    if (nextAdded.length > 0) {
+      setSelectedRooms((prev) => {
+        const existingIds = new Set(prev.map((r) => r.id));
+        const uniqueNew = nextAdded.filter((r) => !existingIds.has(r.id));
+        return uniqueNew.length > 0 ? [...prev, ...uniqueNew] : prev;
+      });
+      toast.success(`${nextAdded.length} ruangan ditambahkan ke pilihan.`);
+    }
+  }
+
+  function handleToggleBlockFloor() {
+    if (bookableFloorRooms.length === 0) return;
+
+    setIsMultiRoomMode(true);
+    setSelectionError(null);
+
+    if (allFloorRoomsSelected) {
+      const floorIds = new Set(bookableFloorRooms.map((r) => r.id));
+      setSelectedRooms((prev) => prev.filter((r) => !floorIds.has(r.id)));
+      return;
+    }
+
+    const nextAdded = bookableFloorRooms.filter(
+      (r) => !selectedRoomIdSet.has(r.id),
+    );
+    if (nextAdded.length > 0) {
+      setSelectedRooms((prev) => {
+        const existingIds = new Set(prev.map((r) => r.id));
+        const uniqueNew = nextAdded.filter((r) => !existingIds.has(r.id));
+        return uniqueNew.length > 0 ? [...prev, ...uniqueNew] : prev;
+      });
+      toast.success(
+        `${nextAdded.length} ruangan di Lantai ${selectedFloor} diblok sekaligus.`,
+      );
+    }
+  }
+
+  function handleRemoveRoomOnFloorPlan(roomId: string) {
+    setSelectedRooms((prev) => prev.filter((r) => r.id !== roomId));
+  }
+
+  function handleClearSelectedRooms() {
+    setSelectedRooms([]);
   }
 
   function handleRemoveRoom(roomId: string) {
@@ -1340,7 +1421,7 @@ export function OrganisasiRoomSelectionPage() {
                     </span>
                     <span className="pj-occupancy-bar__sub">
                       {floorRooms.length} ruangan pada lantai ini • klik ruangan
-                      pada denah untuk cek jadwal
+                      atau seret area pada denah untuk memblok beberapa ruangan
                     </span>
                   </div>
                 </div>
@@ -1363,6 +1444,7 @@ export function OrganisasiRoomSelectionPage() {
                     Bebas
                   </Badge>
                   <Button
+                    type="button"
                     variant="outline"
                     size="sm"
                     onClick={() => setRoomSubStep('building')}
@@ -1371,6 +1453,43 @@ export function OrganisasiRoomSelectionPage() {
                     <span>Ganti Gedung</span>
                   </Button>
                 </div>
+              </div>
+
+              <div
+                className="org-multi-room-toolbar"
+                role="region"
+                aria-label="Kontrol pilih banyak ruangan"
+              >
+                <div className="org-multi-room-toolbar__actions">
+                  <Button
+                    type="button"
+                    variant={isMultiRoomMode ? 'primary' : 'outline'}
+                    size="sm"
+                    aria-pressed={isMultiRoomMode}
+                    onClick={() => setIsMultiRoomMode((prev) => !prev)}
+                  >
+                    <Layers size={14} aria-hidden="true" />
+                    <span>Mode Multi-Ruang</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    variant={allFloorRoomsSelected ? 'secondary' : 'outline'}
+                    size="sm"
+                    disabled={bookableFloorRooms.length === 0}
+                    onClick={handleToggleBlockFloor}
+                  >
+                    <CheckCircle2 size={14} aria-hidden="true" />
+                    <span>
+                      {allFloorRoomsSelected
+                        ? `Batal Blok Lantai ${selectedFloor}`
+                        : `Blok Semua Lantai ${selectedFloor} (${bookableFloorRooms.length})`}
+                    </span>
+                  </Button>
+                </div>
+                <span className="org-multi-room-toolbar__hint">
+                  Seret area pada denah untuk memblok beberapa ruangan
+                  sekaligus.
+                </span>
               </div>
 
               {floorPlan && (
@@ -1384,10 +1503,14 @@ export function OrganisasiRoomSelectionPage() {
                   restrictedRoomIds={restrictedRoomIds}
                   restrictionLabel="Khusus Pembelajaran"
                   selectedRoomId={selectedRoom?.id ?? null}
+                  selectedRoomIds={selectedRoomIdSet}
                   hoveredRoomId={hoveredRoomId}
                   onHoverRoom={setHoveredRoomId}
                   onSelectRoom={handleSelectRoom}
                   onOpenBooking={handleSelectRoom}
+                  enableMarqueeSelect={true}
+                  onMarqueeSelectRooms={handleMarqueeSelectRooms}
+                  multiSelectMode={isMultiRoomMode}
                   hideSelectedBar={true}
                   headerControls={
                     <div className="rmb-floorplan-card__controls">
@@ -1442,7 +1565,9 @@ export function OrganisasiRoomSelectionPage() {
                                   <span className="rmb-floorplan-search-result-meta">
                                     {room.learningOnly
                                       ? 'Khusus Pembelajaran'
-                                      : `Lt. ${room.floor}`}
+                                      : selectedRoomIdSet.has(room.id)
+                                        ? `Terpilih • Lt. ${room.floor}`
+                                        : `Lt. ${room.floor}`}
                                   </span>
                                 </button>
                               ))
@@ -1485,6 +1610,81 @@ export function OrganisasiRoomSelectionPage() {
                     </div>
                   }
                 />
+              )}
+
+              {(isMultiRoomMode || selectedRooms.length > 0) && (
+                <section
+                  className="org-multi-room-tray"
+                  role="region"
+                  aria-label="Ruangan terpilih"
+                >
+                  <div className="org-multi-room-tray__head">
+                    <div
+                      className="org-multi-room-tray__summary"
+                      aria-live="polite"
+                    >
+                      <Badge tone="primary">
+                        {selectedRooms.length} Ruangan Terpilih
+                      </Badge>
+                      <span className="org-muted-text">
+                        Total kapasitas {totalSelectedCapacity} kursi
+                      </span>
+                    </div>
+                    <div className="org-multi-room-tray__actions">
+                      {selectedRooms.length > 0 && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={handleClearSelectedRooms}
+                        >
+                          <span>Reset Pilihan</span>
+                        </Button>
+                      )}
+                      <Button
+                        type="button"
+                        variant="primary"
+                        size="sm"
+                        disabled={selectedRooms.length === 0}
+                        onClick={() => {
+                          setIsMultiRoomMode(false);
+                          setRoomSubStep('schedule');
+                        }}
+                      >
+                        <span>
+                          Lanjut Atur Jam ({selectedRooms.length} Ruangan)
+                        </span>
+                        <ArrowRight size={14} aria-hidden="true" />
+                      </Button>
+                    </div>
+                  </div>
+
+                  {selectedRooms.length > 0 ? (
+                    <div className="org-multi-room-chips">
+                      {selectedRooms.map((r) => (
+                        <span key={r.id} className="org-multi-room-chip">
+                          <span className="org-mono">
+                            {r.shortCode ?? r.code}
+                          </span>{' '}
+                          — {r.name}
+                          <button
+                            type="button"
+                            className="org-multi-room-chip__remove"
+                            aria-label={`Hapus ${r.name}`}
+                            onClick={() => handleRemoveRoomOnFloorPlan(r.id)}
+                          >
+                            <X size={11} aria-hidden="true" />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="org-multi-room-tray__empty">
+                      Klik ruangan pada denah, seret area untuk memblok beberapa
+                      ruangan, atau gunakan tombol Blok Semua Lantai.
+                    </p>
+                  )}
+                </section>
               )}
             </div>
           )}
@@ -1561,9 +1761,13 @@ export function OrganisasiRoomSelectionPage() {
                       )}
 
                       <Button
+                        type="button"
                         variant="outline"
                         size="sm"
-                        onClick={() => setRoomSubStep('room')}
+                        onClick={() => {
+                          setIsMultiRoomMode(true);
+                          setRoomSubStep('room');
+                        }}
                       >
                         <Plus size={14} aria-hidden="true" />
                         <span>Tambah / Ganti Ruangan</span>

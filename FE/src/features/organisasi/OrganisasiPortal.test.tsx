@@ -1261,4 +1261,223 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
       within(minuteGroup).queryByRole('button', { name: '01' }),
     ).toBeNull();
   });
+
+  it('keeps user on floor plan in multi-room mode when clicking Tambah / Ganti Ruangan and proceeds with all selected rooms', async () => {
+    renderWithProviders(
+      <Routes>
+        <Route path="/organisasi" element={<OrganisasiRoomSelectionPage />} />
+      </Routes>,
+      '/organisasi',
+    );
+
+    const facilitySelect = screen.getByRole('combobox', {
+      name: 'Jenis peminjaman fasilitas',
+    });
+    fireEvent.click(facilitySelect);
+    const modeOption = await screen.findByRole('option', {
+      name: 'Ruangan Saja',
+    });
+    fireEvent.pointerDown(modeOption, { pointerType: 'mouse' });
+    fireEvent.click(modeOption);
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /Lanjut Pilih Fasilitas/i }),
+    );
+    fireEvent.click(await screen.findByTestId('map-building-E'));
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: /Lanjut Pilih Lantai & Denah/i,
+      }),
+    );
+
+    // Single-click first room jumps to schedule
+    fireEvent.click(await screen.findByTestId('floorplan-room-20.4E.01.000'));
+    expect(await screen.findByText('Timeline Jam Nyata')).toBeTruthy();
+
+    // Clicking "Tambah / Ganti Ruangan" returns to floor plan with multi-room mode enabled
+    fireEvent.click(
+      screen.getByRole('button', { name: /Tambah \/ Ganti Ruangan/i }),
+    );
+    const multiToggle = await screen.findByRole('button', {
+      name: /Mode Multi-Ruang/i,
+    });
+    expect(multiToggle.getAttribute('aria-pressed')).toBe('true');
+
+    // Toggle two additional rooms without leaving floor plan
+    fireEvent.click(screen.getByTestId('floorplan-room-20.4E.01.003'));
+    fireEvent.click(screen.getByTestId('floorplan-room-20.4E.01.004'));
+
+    const tray = screen.getByRole('region', { name: 'Ruangan terpilih' });
+    expect(within(tray).getByText('3 Ruangan Terpilih')).toBeTruthy();
+
+    fireEvent.click(
+      within(tray).getByRole('button', {
+        name: /Lanjut Atur Jam \(3 Ruangan\)/i,
+      }),
+    );
+    expect(await screen.findByText('Timeline Jam Nyata')).toBeTruthy();
+    expect(screen.getByText('3 Ruangan Terpilih')).toBeTruthy();
+  });
+
+  it('blocks and unblocks all bookable rooms on the current floor in one click', async () => {
+    renderWithProviders(
+      <Routes>
+        <Route path="/organisasi" element={<OrganisasiRoomSelectionPage />} />
+      </Routes>,
+      '/organisasi',
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /Lanjut Pilih Fasilitas/i }),
+    );
+    fireEvent.click(await screen.findByTestId('map-building-E'));
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: /Lanjut Pilih Lantai & Denah/i,
+      }),
+    );
+
+    const blockAllBtn = await screen.findByRole('button', {
+      name: /Blok Semua Lantai 1 \(4\)/i,
+    });
+    fireEvent.click(blockAllBtn);
+
+    const tray = await screen.findByRole('region', {
+      name: 'Ruangan terpilih',
+    });
+    expect(within(tray).getByText('4 Ruangan Terpilih')).toBeTruthy();
+
+    const unblockAllBtn = screen.getByRole('button', {
+      name: /Batal Blok Lantai 1/i,
+    });
+    fireEvent.click(unblockAllBtn);
+
+    expect(within(tray).getByText('0 Ruangan Terpilih')).toBeTruthy();
+  });
+
+  it('selects multiple bookable rooms via marquee drag, skips learningOnly rooms, and submits multi-room loan', async () => {
+    renderWithProviders(
+      <Routes>
+        <Route path="/organisasi" element={<OrganisasiRoomSelectionPage />} />
+        <Route path="/organisasi/pengajuan" element={<OrganisasiLoansPage />} />
+      </Routes>,
+      '/organisasi',
+    );
+
+    // Pick a Sunday in next month so there are no weekday class conflicts
+    const [year, month] = getTodayIsoDate().split('-').map(Number);
+    const nextMonthFirst = new Date(Date.UTC(year, month, 1));
+    const daysUntilSunday = (7 - nextMonthFirst.getUTCDay()) % 7;
+    const sundayIso = new Date(Date.UTC(year, month, 1 + daysUntilSunday))
+      .toISOString()
+      .slice(0, 10);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bulan berikutnya' }));
+    const todayBtnInCal = screen.queryByRole('button', {
+      name: formatIsoDateId(getTodayIsoDate()),
+      pressed: true,
+    });
+    if (todayBtnInCal) {
+      fireEvent.click(todayBtnInCal);
+    }
+    fireEvent.click(
+      screen.getByRole('button', { name: formatIsoDateId(sundayIso) }),
+    );
+
+    const facilitySelect = screen.getByRole('combobox', {
+      name: 'Jenis peminjaman fasilitas',
+    });
+    fireEvent.click(facilitySelect);
+    const modeOption = await screen.findByRole('option', {
+      name: 'Ruangan Saja',
+    });
+    fireEvent.pointerDown(modeOption, { pointerType: 'mouse' });
+    fireEvent.click(modeOption);
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /Lanjut Pilih Fasilitas/i }),
+    );
+
+    // Select Gedung B -> Floor 2 (courtyard layout with 4 bookable rooms + 1 learningOnly B.02.009)
+    fireEvent.click(await screen.findByTestId('map-building-B'));
+    fireEvent.click(screen.getByRole('button', { name: /Lt\. 2/i }));
+
+    const floorSvg = await screen.findByRole('group', {
+      name: /Tata letak ruangan Gedung B Lantai 2/i,
+    });
+    Object.defineProperty(floorSvg, 'getBoundingClientRect', {
+      configurable: true,
+      value: () => ({
+        left: 0,
+        top: 0,
+        width: 960,
+        height: 546,
+        right: 960,
+        bottom: 546,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      }),
+    });
+
+    fireEvent.pointerDown(floorSvg, {
+      button: 0,
+      pointerType: 'mouse',
+      clientX: 20,
+      clientY: 20,
+    });
+    fireEvent.pointerMove(window, {
+      pointerType: 'mouse',
+      clientX: 940,
+      clientY: 520,
+    });
+
+    expect(await screen.findByTestId('floorplan-marquee-rect')).toBeTruthy();
+
+    fireEvent.pointerUp(window, {
+      button: 0,
+      pointerType: 'mouse',
+      clientX: 940,
+      clientY: 520,
+    });
+
+    const tray = await screen.findByRole('region', {
+      name: 'Ruangan terpilih',
+    });
+    expect(within(tray).getByText('4 Ruangan Terpilih')).toBeTruthy();
+    expect(within(tray).queryByText(/B\.02\.009/i)).toBeNull();
+    expect(within(tray).getByText(/B2\.006/i)).toBeTruthy();
+    expect(within(tray).getByText(/B\.02\.005/i)).toBeTruthy();
+    expect(within(tray).getByText(/B2\.002/i)).toBeTruthy();
+    expect(within(tray).getByText(/B2\.007/i)).toBeTruthy();
+
+    fireEvent.click(
+      within(tray).getByRole('button', {
+        name: /Lanjut Atur Jam \(4 Ruangan\)/i,
+      }),
+    );
+
+    expect(await screen.findByText('Timeline Jam Nyata')).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole('button', { name: /Lanjut Konfirmasi Pengajuan/i }),
+    );
+
+    await screen.findByTestId('org-profile-identity-card');
+    fireEvent.change(screen.getByLabelText(/Nama Kegiatan/i), {
+      target: { value: 'Festival Ormawa Multi Ruang' },
+    });
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: /Simpan & Lanjut ke Proses Dokumen/i,
+      }),
+    );
+
+    await waitFor(() => {
+      const store = getDemoRoomLoansStore();
+      expect(store).toHaveLength(4);
+      expect(
+        store.every((l) => l.event_name === 'Festival Ormawa Multi Ruang'),
+      ).toBe(true);
+    });
+  });
 });
