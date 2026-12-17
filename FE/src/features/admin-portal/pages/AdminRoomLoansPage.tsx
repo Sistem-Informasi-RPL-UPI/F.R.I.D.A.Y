@@ -82,7 +82,7 @@ const TAB_CONFIG: ReadonlyArray<{
 }> = [
   {
     key: 'pending_archive',
-    label: 'Perlu Verifikasi Arsip',
+    label: 'Perlu Verifikasi Admin',
     statuses: ['pending_archive_verification'],
   },
   {
@@ -748,7 +748,7 @@ export function AdminRoomLoansPage() {
       <section className="admin-rl-kpi-grid" aria-label="Ringkasan Antrean">
         <div className="admin-rl-kpi-card">
           <span className="admin-rl-kpi-card__label">
-            Perlu Verifikasi Arsip
+            Perlu Verifikasi Admin
           </span>
           <span className="admin-rl-kpi-card__value">
             {tabCounts.pending_archive}

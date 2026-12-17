@@ -6835,31 +6835,70 @@ th[rowspan='3'].ds-matrix-corner {
   display: inline-block;
 }
 
+.adm-chart__legend-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.adm-chart__legend-row .adm-chart__legend {
+  margin-bottom: 0;
+  justify-content: flex-start;
+}
+
+.adm-chart__summary-pills {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.adm-chart__summary-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background-color: #f4f7ff;
+  border: 1px solid #e0e8ff;
+  font-size: 0.74rem;
+  color: #475569;
+}
+
+.adm-chart__summary-pill strong {
+  color: var(--color-primary, #0038f5);
+  font-weight: 700;
+}
+
 .adm-chart__legend-dot--primary {
-  background-color: var(--color-primary);
+  background-color: var(--color-primary, #0038f5);
 }
 
 .adm-chart__legend-dot--draft {
-  background-color: #d2dbfc;
+  background-color: #f59e0b;
 }
 
 .adm-chart {
   display: flex;
   align-items: stretch;
   gap: 12px;
-  height: 224px;
+  height: 248px;
 }
 
 .adm-chart__y-axis {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding-bottom: 24px;
+  padding-top: 18px;
+  padding-bottom: 46px;
   font-size: 0.72rem;
   font-weight: 500;
   color: #64748b;
   text-align: right;
-  min-width: 24px;
+  min-width: 28px;
+  font-variant-numeric: tabular-nums;
 }
 
 .adm-chart__plot {
@@ -6872,7 +6911,7 @@ th[rowspan='3'].ds-matrix-corner {
 
 .adm-chart__gridlines {
   position: absolute;
-  inset: 0 0 24px 0;
+  inset: 18px 0 46px 0;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -6883,7 +6922,7 @@ th[rowspan='3'].ds-matrix-corner {
   display: block;
   width: 100%;
   height: 1px;
-  background-color: #f1f5f9;
+  background-color: #eef2f7;
 }
 
 .adm-chart__bars-row {
@@ -6891,8 +6930,8 @@ th[rowspan='3'].ds-matrix-corner {
   z-index: 1;
   flex: 1;
   display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: 6px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
   align-items: end;
 }
 
@@ -6903,7 +6942,14 @@ th[rowspan='3'].ds-matrix-corner {
   height: 100%;
   justify-content: flex-end;
   gap: 8px;
+  padding: 0 4px 2px;
+  border-radius: 12px;
   cursor: default;
+  transition: background-color 0.15s ease;
+}
+
+.adm-chart__month-col:hover {
+  background-color: #f8faff;
 }
 
 .adm-chart__bar-group {
@@ -6912,39 +6958,168 @@ th[rowspan='3'].ds-matrix-corner {
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  gap: 1.5px;
+  gap: 6px;
+  padding-top: 18px;
+}
+
+.adm-chart__bar-slot {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.adm-chart__bar-val {
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.adm-chart__bar-val--primary {
+  color: var(--color-primary, #0038f5);
+}
+
+.adm-chart__bar-val--secondary {
+  color: #d97706;
 }
 
 .adm-chart__bar {
-  width: 7px;
-  border-radius: 9999px 9999px 2px 2px;
+  width: 24px;
+  border-radius: 7px 7px 3px 3px;
   transition:
-    opacity var(--transition-fast),
-    transform var(--transition-fast);
+    height 300ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 160ms ease,
+    filter 160ms ease;
 }
 
 .adm-chart__month-col:hover .adm-chart__bar {
-  transform: scaleY(1.03);
-  transform-origin: bottom;
+  transform: translateY(-2px);
+  filter: brightness(1.05);
 }
 
 .adm-chart__bar--primary {
-  background-color: var(--color-primary);
+  background: linear-gradient(180deg, #1d5cff 0%, #0038f5 100%);
+  box-shadow: 0 4px 10px rgba(0, 56, 245, 0.16);
 }
 
 .adm-chart__bar--secondary {
-  background-color: #cfd9fc;
+  background: linear-gradient(180deg, #fbbf24 0%, #f59e0b 100%);
+  box-shadow: 0 4px 10px rgba(245, 158, 11, 0.18);
 }
 
-.adm-chart__bar--tertiary {
-  background-color: #dce4fd;
+.adm-chart__x-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  height: 36px;
+  justify-content: center;
 }
 
 .adm-chart__month-label {
-  font-size: 0.72rem;
-  font-weight: 500;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #1e293b;
+  line-height: 1.1;
+}
+
+.adm-chart__month-sublabel {
+  font-size: 0.68rem;
+  font-weight: 600;
   color: #64748b;
   line-height: 1;
+  white-space: nowrap;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background-color: #f1f5f9;
+}
+
+.adm-chart-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 8px;
+  min-height: 232px;
+  padding: 24px 20px;
+  border-radius: 16px;
+  border: 1.5px dashed #d5e2fa;
+  background-color: #f8faff;
+}
+
+.adm-chart-empty__icon {
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  background-color: #e8f0fe;
+  color: var(--color-primary, #0038f5);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 2px;
+}
+
+.adm-chart-empty__title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.adm-chart-empty__desc {
+  margin: 0;
+  max-width: 420px;
+  font-size: 0.8rem;
+  color: #64748b;
+  line-height: 1.5;
+}
+
+.adm-chart-empty__cta {
+  margin-top: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background-color: var(--color-primary, #0038f5);
+  color: #ffffff;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 0.15s ease;
+}
+
+.adm-chart-empty__cta:hover {
+  background-color: #002dd1;
+  color: #ffffff;
+  text-decoration: none;
+}
+
+@media (max-width: 640px) {
+  .adm-chart__bars-row {
+    gap: 4px;
+  }
+
+  .adm-chart__bar {
+    width: 14px;
+  }
+
+  .adm-chart__bar-group {
+    gap: 3px;
+  }
+
+  .adm-chart__month-label {
+    font-size: 0.68rem;
+  }
+
+  .adm-chart__month-sublabel {
+    font-size: 0.62rem;
+    padding: 2px 5px;
+  }
 }
 
 /* Pending Approvals Card */

@@ -71,7 +71,7 @@ type FilterTab =
 const FILTER_TABS: ReadonlyArray<{ key: FilterTab; label: string }> = [
   { key: 'all', label: 'Semua' },
   { key: 'needs_action', label: 'Unggah / Revisi Dokumen' },
-  { key: 'verifying', label: 'Verifikasi ke Admin' },
+  { key: 'verifying', label: 'Verifikasi Admin' },
   { key: 'awaiting_return', label: 'Pengembalian Barang' },
   { key: 'completed', label: 'Selesai (Arsip)' },
   { key: 'closed', label: 'Dibatalkan / Kedaluwarsa' },

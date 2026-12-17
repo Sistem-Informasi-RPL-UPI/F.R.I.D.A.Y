@@ -22,7 +22,7 @@ const WORKFLOW_STAGES: readonly StageDef[] = [
   { key: 'facilities', num: 2, label: 'Pilih Fasilitas' },
   { key: 'manual_docs', num: 3, label: 'Dokumen & Cap Manual' },
   { key: 'upload_final', num: 4, label: 'Upload Dokumen Final' },
-  { key: 'archive_verify', num: 5, label: 'Verifikasi ke Admin' },
+  { key: 'archive_verify', num: 5, label: 'Verifikasi Admin' },
   { key: 'done', num: 6, label: 'Arsipkan & Selesai' },
 ];
 
