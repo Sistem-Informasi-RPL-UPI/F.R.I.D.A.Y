@@ -565,7 +565,7 @@ export function OrganisasiRoomSelectionPage() {
   }, [itemAvailabilityQuery.data, itemSearch]);
 
   const roomCapacityForForm =
-    needsRoom && selectedRoom ? selectedRoom.capacity : null;
+    needsRoom && selectedRooms.length > 0 ? totalSelectedCapacity : null;
   const bookingSchema = useMemo(
     () => createOrganizationBookingSchema(roomCapacityForForm),
     [roomCapacityForForm],
@@ -589,7 +589,8 @@ export function OrganisasiRoomSelectionPage() {
       time_slot_ids: [],
       start_time: effectiveTimeRange.start || manualStartTime,
       end_time: effectiveTimeRange.end || manualEndTime,
-      attendee_count: selectedRoom ? Math.min(30, selectedRoom.capacity) : null,
+      attendee_count:
+        selectedRooms.length > 0 ? Math.min(30, totalSelectedCapacity) : null,
       notes: '',
     },
   });
@@ -600,8 +601,8 @@ export function OrganisasiRoomSelectionPage() {
     setValue('time_slot_ids', []);
     setValue('start_time', effectiveTimeRange.start || manualStartTime);
     setValue('end_time', effectiveTimeRange.end || manualEndTime);
-    if (needsRoom && selectedRoom) {
-      setValue('attendee_count', Math.min(30, selectedRoom.capacity));
+    if (needsRoom && selectedRooms.length > 0) {
+      setValue('attendee_count', Math.min(30, totalSelectedCapacity));
     } else {
       setValue('attendee_count', null);
     }
@@ -613,7 +614,8 @@ export function OrganisasiRoomSelectionPage() {
     manualStartTime,
     manualEndTime,
     needsRoom,
-    selectedRoom,
+    selectedRooms.length,
+    totalSelectedCapacity,
     setValue,
   ]);
 
@@ -2313,17 +2315,17 @@ export function OrganisasiRoomSelectionPage() {
                     />
                   </FormField>
 
-                  {needsRoom && selectedRoom && (
+                  {needsRoom && selectedRooms.length > 0 && (
                     <FormField
                       id="org-attendee-count"
-                      label={`Jumlah Peserta * (Maks ${selectedRoom.capacity})`}
+                      label={`Jumlah Peserta * (Maks ${totalSelectedCapacity})`}
                       error={errors.attendee_count?.message}
                     >
                       <Input
                         id="org-attendee-count"
                         type="number"
                         min={1}
-                        max={selectedRoom.capacity}
+                        max={totalSelectedCapacity}
                         {...register('attendee_count', { valueAsNumber: true })}
                       />
                     </FormField>

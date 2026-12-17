@@ -265,6 +265,8 @@ class OrganizationRoomLoanService
                 ->get()
                 ->keyBy('id');
 
+            $totalCapacity = (int) $roomsById->sum('capacity');
+
             foreach ($dates as $date) {
                 [$dateStart, $dateEnd] = $perDateTimes[$date];
                 $dateCarbon = Carbon::parse($date)->startOfDay();
@@ -286,6 +288,7 @@ class OrganizationRoomLoanService
                         endTime: $dateEnd,
                         attendeeCount: $attendeeCount,
                         includeRoomLabel: true,
+                        maxCapacity: $totalCapacity,
                     );
                 }
 
@@ -891,6 +894,7 @@ class OrganizationRoomLoanService
         string $endTime,
         int $attendeeCount,
         bool $includeRoomLabel = false,
+        ?int $maxCapacity = null,
     ): void {
         $roomLabel = $room->short_code ?? $room->code;
 
@@ -910,10 +914,13 @@ class OrganizationRoomLoanService
             );
         }
 
-        if ($attendeeCount > $room->capacity) {
-            $msg = $includeRoomLabel
-                ? "Jumlah peserta ({$attendeeCount}) melebihi kapasitas maksimal ruangan {$roomLabel} ({$room->capacity} orang)."
-                : "Jumlah peserta ({$attendeeCount}) melebihi kapasitas maksimal ruangan ({$room->capacity} orang).";
+        $effectiveMaxCapacity = $maxCapacity ?? $room->capacity;
+        if ($attendeeCount > $effectiveMaxCapacity) {
+            $msg = $maxCapacity !== null
+                ? "Jumlah peserta ({$attendeeCount}) melebihi total kapasitas ruangan yang dipilih ({$effectiveMaxCapacity} orang)."
+                : ($includeRoomLabel
+                    ? "Jumlah peserta ({$attendeeCount}) melebihi kapasitas maksimal ruangan {$roomLabel} ({$room->capacity} orang)."
+                    : "Jumlah peserta ({$attendeeCount}) melebihi kapasitas maksimal ruangan ({$room->capacity} orang).");
 
             throw new RoomLoanDomainException($msg, 'room_capacity_exceeded', 422);
         }
