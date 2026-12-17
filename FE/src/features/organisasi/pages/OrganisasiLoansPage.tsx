@@ -71,7 +71,7 @@ type FilterTab =
 const FILTER_TABS: ReadonlyArray<{ key: FilterTab; label: string }> = [
   { key: 'all', label: 'Semua' },
   { key: 'needs_action', label: 'Unggah / Revisi Dokumen' },
-  { key: 'verifying', label: 'Verifikasi Arsip' },
+  { key: 'verifying', label: 'Verifikasi ke Admin' },
   { key: 'awaiting_return', label: 'Pengembalian Barang' },
   { key: 'completed', label: 'Selesai (Arsip)' },
   { key: 'closed', label: 'Dibatalkan / Kedaluwarsa' },
@@ -125,7 +125,7 @@ function getLoanStageSummary(loan: RoomLoanItem): {
       return {
         current,
         total,
-        description: 'Dokumen diunggah, menunggu verifikasi Bagian Arsip',
+        description: 'Dokumen diunggah, menunggu verifikasi Admin',
         isAttention: false,
       };
     case 'awaiting_item_return':

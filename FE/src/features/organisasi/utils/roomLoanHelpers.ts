@@ -72,15 +72,15 @@ export function getRoomLoanStepperSteps(loan: RoomLoanItem): LoanStepperStep[] {
     ? [
         { key: 'submitted', label: 'Pengajuan Tersimpan' },
         { key: 'final_doc', label: 'Dokumen Manual & Upload Final' },
-        { key: 'archive_verify', label: 'Verifikasi Arsip' },
+        { key: 'archive_verify', label: 'Verifikasi ke Admin' },
         { key: 'item_return', label: 'Pengembalian Barang' },
-        { key: 'completed', label: 'Arsip & Selesai' },
+        { key: 'completed', label: 'Arsipkan & Selesai' },
       ]
     : [
         { key: 'submitted', label: 'Pengajuan Tersimpan' },
         { key: 'final_doc', label: 'Dokumen Manual & Upload Final' },
-        { key: 'archive_verify', label: 'Verifikasi Arsip' },
-        { key: 'completed', label: 'Arsip & Selesai' },
+        { key: 'archive_verify', label: 'Verifikasi ke Admin' },
+        { key: 'completed', label: 'Arsipkan & Selesai' },
       ];
 
   const { status } = loan;
