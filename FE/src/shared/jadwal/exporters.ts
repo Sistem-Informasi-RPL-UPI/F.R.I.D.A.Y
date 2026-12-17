@@ -1,3 +1,4 @@
+import { dataUrlToBlob, requestFileDownload } from '../lib/fileDownload';
 import {
   ALL_DAYS,
   KBK_ONLINE_ROOMS,
@@ -240,16 +241,7 @@ export function triggerBlobDownload(
   fileName: string,
   mimeType = 'text/csv;charset=utf-8;',
 ): void {
-  const blob =
-    content instanceof Blob ? content : new Blob([content], { type: mimeType });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = fileName;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  requestFileDownload(content, fileName, mimeType);
 }
 
 function getProdiCanvasTheme(prodi: string): {
@@ -653,12 +645,8 @@ export function exportMatrixImage(
   const mime = format === 'png' ? 'image/png' : 'image/jpeg';
   const ext = format === 'png' ? 'png' : 'jpg';
   const dataUrl = canvas.toDataURL(mime, 0.95);
-  const link = document.createElement('a');
-  link.href = dataUrl;
-  link.download = `Matriks_Jadwal_2023_2024.${ext}`;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
+  const blob = dataUrlToBlob(dataUrl, mime);
+  requestFileDownload(blob, `Matriks_Jadwal_2023_2024.${ext}`, mime);
 }
 
 /**

@@ -450,10 +450,50 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
       }),
     ).toBeTruthy();
     expect(screen.queryByText(/FRIDAY/i)).toBeNull();
+    expect(screen.queryByText(/CBR 1\.420\.10\.01\.079/i)).toBeNull();
     expect(
       screen.getByAltText(/Universitas Pendidikan Indonesia Kampus Cibiru/i),
     ).toBeTruthy();
     expect(screen.getByRole('link', { name: /Masuk Portal/i })).toBeTruthy();
     expect(screen.getByLabelText(/Cari jadwal di peta publik/i)).toBeTruthy();
+  });
+
+  it('requires checking export-confirmation checkbox before Kosongkan Antrean on /admin/integrator', () => {
+    renderApp('/admin/integrator', 'super_admin');
+
+    fireEvent.click(screen.getByRole('button', { name: /Kosongkan Antrean/i }));
+
+    expect(
+      screen.getByText(
+        /Pastikan data jadwal dan daftar mata kuliah terakhir sudah Anda ekspor/i,
+      ),
+    ).toBeTruthy();
+
+    expect(
+      screen.getByRole('button', { name: /Ekspor Matriks \(\.xlsx\)/i }),
+    ).toBeTruthy();
+    const exportMkBtn = screen.getByRole('button', {
+      name: /Ekspor Daftar MK \(\.xlsx\)/i,
+    });
+    fireEvent.click(exportMkBtn);
+    expect(screen.getByTestId('global-download-dialog')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Tutup dialog/i }));
+    expect(screen.queryByTestId('global-download-dialog')).toBeNull();
+
+    const confirmBtn = screen.getByRole('button', {
+      name: /Ya, Kosongkan Antrean/i,
+    }) as HTMLButtonElement;
+    expect(confirmBtn.disabled).toBe(true);
+
+    const checkbox = screen.getByRole('checkbox', {
+      name: /Saya sudah mengekspor data terakhir/i,
+    });
+    fireEvent.click(checkbox);
+    expect(confirmBtn.disabled).toBe(false);
+
+    fireEvent.click(confirmBtn);
+    expect(
+      screen.queryByRole('button', { name: /Ya, Kosongkan Antrean/i }),
+    ).toBeNull();
   });
 });

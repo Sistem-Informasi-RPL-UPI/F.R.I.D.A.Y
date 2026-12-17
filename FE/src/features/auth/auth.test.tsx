@@ -13,7 +13,9 @@ import { ApiError } from '../../shared/api/client';
 import { JadwalProvider } from '../../shared/jadwal';
 import { authQueryKey, type AuthUser } from './api/authApi';
 import { AdminWorkspaceLayout } from './components/AdminWorkspaceLayout';
+import { ChangePasswordForm } from './components/ChangePasswordForm';
 import { ProfileBiodataForm } from './components/ProfileBiodataForm';
+import { ProfilePhotoUpload } from './components/ProfilePhotoUpload';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { StudentWorkspaceLayout } from './components/StudentWorkspaceLayout';
 import { AccountManagementPage } from './pages/AccountManagementPage';
@@ -337,8 +339,10 @@ describe('Identity authentication, route guards, and auth pages', () => {
     });
   });
 
-  it('enforces 8-character minimum password on reset password', async () => {
+  it('enforces 8-character minimum and at least 1 digit on reset password', async () => {
+    const reqSpy = vi.spyOn(apiClient, 'request');
     renderAuthRoutes('/reset-password?token=abc&email=mhs@upi.edu');
+
     fireEvent.change(screen.getByLabelText('Kata sandi baru'), {
       target: { value: 'short7' },
     });
@@ -351,6 +355,345 @@ describe('Identity authentication, route guards, and auth pages', () => {
 
     await waitFor(() => {
       expect(screen.getByText('Kata sandi minimal 8 karakter.')).toBeTruthy();
+    });
+
+    fireEvent.change(screen.getByLabelText('Kata sandi baru'), {
+      target: { value: 'abcdefgh' },
+    });
+    fireEvent.change(screen.getByLabelText('Konfirmasi kata sandi'), {
+      target: { value: 'abcdefgh' },
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Simpan kata sandi baru' }),
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('Kata sandi harus mengandung minimal 1 angka.'),
+      ).toBeTruthy();
+    });
+    expect(reqSpy).not.toHaveBeenCalled();
+  });
+
+  it('shows immediate red hints and requirement states while typing on ResetPasswordPage and ChangePasswordForm', async () => {
+    const resetView = renderAuthRoutes(
+      '/reset-password?token=abc&email=mhs@upi.edu',
+    );
+
+    const minLengthItem = screen.getByText('Minimal 8 karakter').closest('li')!;
+    const numberItem = screen
+      .getByText('Mengandung angka (0–9)')
+      .closest('li')!;
+    const alphanumericItem = screen
+      .getByText('Hanya huruf dan angka')
+      .closest('li')!;
+
+    expect(minLengthItem.getAttribute('data-state')).toBe('idle');
+    expect(numberItem.getAttribute('data-state')).toBe('idle');
+    expect(alphanumericItem.getAttribute('data-state')).toBe('idle');
+    expect(screen.queryByText('Konfirmasi kata sandi wajib diisi.')).toBeNull();
+
+    const resetInput = screen.getByLabelText('Kata sandi baru');
+    fireEvent.change(resetInput, { target: { value: 'abcdefgh' } });
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('Kata sandi harus mengandung minimal 1 angka.'),
+      ).toBeTruthy();
+    });
+    expect(minLengthItem.getAttribute('data-state')).toBe('valid');
+    expect(numberItem.getAttribute('data-state')).toBe('invalid');
+    expect(alphanumericItem.getAttribute('data-state')).toBe('valid');
+    expect(screen.queryByText('Konfirmasi kata sandi wajib diisi.')).toBeNull();
+
+    fireEvent.change(resetInput, { target: { value: 'abcdefgh1!' } });
+    await waitFor(() => {
+      expect(
+        screen.getByText('Kata sandi hanya boleh mengandung huruf dan angka.'),
+      ).toBeTruthy();
+    });
+    expect(alphanumericItem.getAttribute('data-state')).toBe('invalid');
+
+    fireEvent.change(resetInput, { target: { value: 'abcdefgh1' } });
+    await waitFor(() => {
+      expect(
+        screen.queryByText('Kata sandi harus mengandung minimal 1 angka.'),
+      ).toBeNull();
+      expect(
+        screen.queryByText(
+          'Kata sandi hanya boleh mengandung huruf dan angka.',
+        ),
+      ).toBeNull();
+    });
+    expect(minLengthItem.getAttribute('data-state')).toBe('valid');
+    expect(numberItem.getAttribute('data-state')).toBe('valid');
+    expect(alphanumericItem.getAttribute('data-state')).toBe('valid');
+
+    resetView.unmount();
+
+    const queryClient = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+        mutations: { retry: false },
+      },
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <ChangePasswordForm onCancel={() => {}} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    const changeMinItem = screen.getByText('Minimal 8 karakter').closest('li')!;
+    const changeNumItem = screen
+      .getByText('Mengandung angka (0–9)')
+      .closest('li')!;
+    const changeAlphaItem = screen
+      .getByText('Hanya huruf dan angka')
+      .closest('li')!;
+    expect(changeMinItem.getAttribute('data-state')).toBe('idle');
+    expect(changeNumItem.getAttribute('data-state')).toBe('idle');
+    expect(changeAlphaItem.getAttribute('data-state')).toBe('idle');
+
+    const changeNewInput = screen.getByLabelText(/^Kata Sandi Baru/i);
+    fireEvent.change(changeNewInput, { target: { value: 'abcdefgh' } });
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('Kata sandi harus mengandung minimal 1 angka.'),
+      ).toBeTruthy();
+    });
+    expect(changeMinItem.getAttribute('data-state')).toBe('valid');
+    expect(changeNumItem.getAttribute('data-state')).toBe('invalid');
+    expect(changeAlphaItem.getAttribute('data-state')).toBe('valid');
+    expect(screen.queryByText('Konfirmasi kata sandi wajib diisi.')).toBeNull();
+
+    fireEvent.change(changeNewInput, { target: { value: 'abc@1234' } });
+    await waitFor(() => {
+      expect(
+        screen.getByText('Kata sandi hanya boleh mengandung huruf dan angka.'),
+      ).toBeTruthy();
+    });
+    expect(changeAlphaItem.getAttribute('data-state')).toBe('invalid');
+
+    fireEvent.change(changeNewInput, { target: { value: 'abcdefgh1' } });
+    await waitFor(() => {
+      expect(
+        screen.queryByText('Kata sandi harus mengandung minimal 1 angka.'),
+      ).toBeNull();
+      expect(
+        screen.queryByText(
+          'Kata sandi hanya boleh mengandung huruf dan angka.',
+        ),
+      ).toBeNull();
+    });
+    expect(changeMinItem.getAttribute('data-state')).toBe('valid');
+    expect(changeNumItem.getAttribute('data-state')).toBe('valid');
+    expect(changeAlphaItem.getAttribute('data-state')).toBe('valid');
+  });
+
+  it('enforces 150 KB minimum and 1 MB maximum photo upload size on ProfilePhotoUpload', () => {
+    const createObjectUrlSpy = vi
+      .spyOn(URL, 'createObjectURL')
+      .mockReturnValue('blob:preview-photo');
+    const revokeObjectUrlSpy = vi
+      .spyOn(URL, 'revokeObjectURL')
+      .mockImplementation(() => {});
+    const onFileChange = vi.fn();
+
+    render(
+      <ProfilePhotoUpload
+        id="test-photo-upload"
+        label="Foto Profil"
+        selectedFile={null}
+        removed={false}
+        fallbackText="AL"
+        onFileChange={onFileChange}
+        onRemove={() => {}}
+      />,
+    );
+
+    const fileInput = screen.getByLabelText('Foto Profil') as HTMLInputElement;
+
+    const tooSmall = new File([new Uint8Array(100 * 1024)], 'small.png', {
+      type: 'image/png',
+    });
+    fireEvent.change(fileInput, { target: { files: [tooSmall] } });
+    expect(screen.getByText('Ukuran file minimal 150 KB.')).toBeTruthy();
+    expect(onFileChange).not.toHaveBeenCalled();
+
+    const tooLarge = new File([new Uint8Array(1025 * 1024)], 'large.png', {
+      type: 'image/png',
+    });
+    fireEvent.change(fileInput, { target: { files: [tooLarge] } });
+    expect(screen.getByText('Ukuran file maksimal 1 MB.')).toBeTruthy();
+    expect(onFileChange).not.toHaveBeenCalled();
+
+    const validFile = new File([new Uint8Array(200 * 1024)], 'valid.png', {
+      type: 'image/png',
+    });
+    fireEvent.change(fileInput, { target: { files: [validFile] } });
+    expect(screen.queryByText('Ukuran file minimal 150 KB.')).toBeNull();
+    expect(screen.queryByText('Ukuran file maksimal 1 MB.')).toBeNull();
+    expect(onFileChange).toHaveBeenCalledWith(validFile);
+
+    createObjectUrlSpy.mockRestore();
+    revokeObjectUrlSpy.mockRestore();
+  });
+
+  it('toggles password visibility independently on LoginPage and ResetPasswordPage', () => {
+    const loginView = renderAuthRoutes('/login');
+    const loginPasswordInput = screen.getByLabelText(
+      'Kata Sandi',
+    ) as HTMLInputElement;
+    const loginToggle = screen.getByRole('button', {
+      name: 'Tampilkan kata sandi',
+    });
+    expect(loginPasswordInput.type).toBe('password');
+    expect(loginToggle.getAttribute('aria-pressed')).toBe('false');
+
+    fireEvent.click(loginToggle);
+    expect(loginPasswordInput.type).toBe('text');
+    expect(
+      screen
+        .getByRole('button', { name: 'Sembunyikan kata sandi' })
+        .getAttribute('aria-pressed'),
+    ).toBe('true');
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Sembunyikan kata sandi' }),
+    );
+    expect(loginPasswordInput.type).toBe('password');
+    loginView.unmount();
+
+    renderAuthRoutes('/reset-password?token=abc&email=mhs@upi.edu');
+    const resetPasswordInput = screen.getByLabelText(
+      'Kata sandi baru',
+    ) as HTMLInputElement;
+    const resetConfirmInput = screen.getByLabelText(
+      'Konfirmasi kata sandi',
+    ) as HTMLInputElement;
+
+    const passwordToggle = screen.getByRole('button', {
+      name: 'Tampilkan kata sandi baru',
+    });
+    const confirmToggle = screen.getByRole('button', {
+      name: 'Tampilkan konfirmasi kata sandi',
+    });
+
+    expect(resetPasswordInput.type).toBe('password');
+    expect(resetConfirmInput.type).toBe('password');
+    expect(passwordToggle.getAttribute('aria-pressed')).toBe('false');
+    expect(confirmToggle.getAttribute('aria-pressed')).toBe('false');
+
+    fireEvent.click(passwordToggle);
+    expect(resetPasswordInput.type).toBe('text');
+    expect(resetConfirmInput.type).toBe('password');
+    expect(
+      screen
+        .getByRole('button', { name: 'Sembunyikan kata sandi baru' })
+        .getAttribute('aria-pressed'),
+    ).toBe('true');
+
+    fireEvent.click(confirmToggle);
+    expect(resetConfirmInput.type).toBe('text');
+    expect(
+      screen
+        .getByRole('button', { name: 'Sembunyikan konfirmasi kata sandi' })
+        .getAttribute('aria-pressed'),
+    ).toBe('true');
+  });
+
+  it('toggles visibility on all ChangePasswordForm fields and enforces digit requirement', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue({
+      status: 204,
+      data: undefined,
+    });
+    const reqSpy = vi
+      .spyOn(apiClient, 'request')
+      .mockResolvedValueOnce({ status: 204, data: undefined });
+
+    const queryClient = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+        mutations: { retry: false },
+      },
+    });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <ChangePasswordForm onCancel={() => {}} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    const currentInput = screen.getByLabelText(
+      /^Kata Sandi Saat Ini/i,
+    ) as HTMLInputElement;
+    const newInput = screen.getByLabelText(
+      /^Kata Sandi Baru/i,
+    ) as HTMLInputElement;
+    const confirmInput = screen.getByLabelText(
+      /^Konfirmasi Kata Sandi Baru/i,
+    ) as HTMLInputElement;
+
+    const currentToggle = screen.getByRole('button', {
+      name: 'Tampilkan kata sandi saat ini',
+    });
+    const newToggle = screen.getByRole('button', {
+      name: 'Tampilkan kata sandi baru',
+    });
+    const confirmToggle = screen.getByRole('button', {
+      name: 'Tampilkan konfirmasi kata sandi baru',
+    });
+
+    expect(currentToggle.getAttribute('aria-pressed')).toBe('false');
+    expect(newToggle.getAttribute('aria-pressed')).toBe('false');
+    expect(confirmToggle.getAttribute('aria-pressed')).toBe('false');
+
+    fireEvent.click(currentToggle);
+    fireEvent.click(newToggle);
+    fireEvent.click(confirmToggle);
+
+    expect(currentInput.type).toBe('text');
+    expect(newInput.type).toBe('text');
+    expect(confirmInput.type).toBe('text');
+    expect(
+      screen
+        .getByRole('button', { name: 'Sembunyikan kata sandi saat ini' })
+        .getAttribute('aria-pressed'),
+    ).toBe('true');
+
+    fireEvent.change(currentInput, { target: { value: 'oldpass123' } });
+    fireEvent.change(newInput, { target: { value: 'abcdefgh' } });
+    fireEvent.change(confirmInput, { target: { value: 'abcdefgh' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Simpan Kata Sandi' }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('Kata sandi harus mengandung minimal 1 angka.'),
+      ).toBeTruthy();
+    });
+    expect(reqSpy).not.toHaveBeenCalled();
+
+    fireEvent.change(newInput, { target: { value: 'newpass123' } });
+    fireEvent.change(confirmInput, { target: { value: 'newpass123' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Simpan Kata Sandi' }));
+
+    await waitFor(() => {
+      expect(reqSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: '/api/v1/auth/password/change',
+          method: 'POST',
+          data: {
+            current_password: 'oldpass123',
+            password: 'newpass123',
+            password_confirmation: 'newpass123',
+          },
+        }),
+      );
     });
   });
 
@@ -684,7 +1027,7 @@ describe('Identity authentication, route guards, and auth pages', () => {
       ).toBeTruthy();
     });
 
-    const avatarFile = new File(['fake-avatar-bytes'], 'avatar.png', {
+    const avatarFile = new File([new Uint8Array(200 * 1024)], 'avatar.png', {
       type: 'image/png',
     });
     const avatarInput = within(dialog).getByLabelText(
@@ -841,7 +1184,7 @@ describe('Identity authentication, route guards, and auth pages', () => {
     ) as HTMLInputElement;
     expect(logoInput.type).toBe('file');
 
-    const file = new File(['fake-image-bytes'], 'logo.png', {
+    const file = new File([new Uint8Array(200 * 1024)], 'logo.png', {
       type: 'image/png',
     });
     fireEvent.change(logoInput, { target: { files: [file] } });

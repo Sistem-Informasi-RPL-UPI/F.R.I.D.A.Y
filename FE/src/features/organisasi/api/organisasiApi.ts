@@ -21,6 +21,7 @@ import {
   saveLoanState,
 } from '@/shared/item-loans/demoData';
 import type { AuthUser } from '../../auth';
+import { requestFileDownload } from '../../../shared/lib/fileDownload';
 import { resolveOrgProfileIdentity } from '../utils/orgProfileIdentity';
 
 export type RoomLoanStatus =
@@ -1309,31 +1310,29 @@ export async function openRoomLoanDocument(
   if (!shouldUseBackendApi()) {
     const sampleContent = `%PDF-1.4\n% Demo document: ${doc.original_filename}\n`;
     const blob = new Blob([sampleContent], { type: 'application/pdf' });
-    const url = URL.createObjectURL(blob);
     if (inline) {
+      const url = URL.createObjectURL(blob);
       window.open(url, '_blank', 'noopener,noreferrer');
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
     } else {
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = doc.original_filename;
-      link.click();
+      requestFileDownload(blob, doc.original_filename, 'application/pdf');
     }
-    setTimeout(() => URL.revokeObjectURL(url), 10_000);
     return;
   }
 
   const targetUrl = inline ? `${doc.download_url}?inline=1` : doc.download_url;
   const { blob } = await apiDownloadBlob(targetUrl);
-  const url = URL.createObjectURL(blob);
   if (inline) {
+    const url = URL.createObjectURL(blob);
     window.open(url, '_blank', 'noopener,noreferrer');
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
   } else {
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = doc.original_filename;
-    link.click();
+    requestFileDownload(
+      blob,
+      doc.original_filename,
+      blob.type || 'application/pdf',
+    );
   }
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
 export async function fetchOrgNotifications(): Promise<OrgNotificationItem[]> {

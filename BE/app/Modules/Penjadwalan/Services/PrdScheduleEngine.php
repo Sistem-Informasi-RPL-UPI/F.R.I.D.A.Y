@@ -6,6 +6,7 @@ use App\Modules\Dosen\Models\Dosen;
 use App\Modules\Dosen\Models\KetersediaanDosen;
 use App\Modules\MataKuliah\Models\JadwalSegmen;
 use App\Modules\MataKuliah\Models\MataKuliah;
+use App\Modules\MataKuliah\Services\CourseNormalizer;
 use App\Modules\Penjadwalan\Models\PengaturanWaktu;
 use App\Modules\Ruangan\Models\Ruangan;
 use Illuminate\Support\Collection;
@@ -348,7 +349,11 @@ class PrdScheduleEngine
             if (count($group) < 2) {
                 continue;
             }
-            usort($group, fn (MataKuliah $a, MataKuliah $b): int => strnatcasecmp((string) $a->kelas, (string) $b->kelas) ?: ($a->id <=> $b->id));
+            usort(
+                $group,
+                fn (MataKuliah $a, MataKuliah $b): int => strnatcasecmp((string) $a->kelas, (string) $b->kelas)
+                    ?: $this->compareCoursesCanonically($a, $b, $lecturers)
+            );
             $firstHalf = (int) ceil(count($group) / 2);
             foreach (array_values($group) as $idx => $mk) {
                 $resolvedModes[$mk->id] = $idx < $firstHalf ? 'dosen1' : 'dosen2';
@@ -420,7 +425,7 @@ class PrdScheduleEngine
                 return $bTeam <=> $aTeam;
             }
 
-            return $a->id <=> $b->id;
+            return $this->compareCoursesCanonically($a, $b, $lecturers);
         };
 
         usort($stage1, $prioritySorter);
@@ -823,6 +828,9 @@ class PrdScheduleEngine
             }
         }
 
+        $normalizedUpperDays = array_map(fn (string $d): string => mb_strtoupper(trim($d)), $days);
+        $days = array_values(array_intersect(KetersediaanDosen::DEFAULT_DAYS, $normalizedUpperDays));
+
         $dayWindows = [];
         foreach ($days as $day) {
             $start = TimeSlotCalculator::timeToMinutes(KetersediaanDosen::DEFAULT_START_TIME);
@@ -844,6 +852,48 @@ class PrdScheduleEngine
         }
 
         return $dayWindows;
+    }
+
+    /**
+     * Canonical deterministic comparator independent of database insertion order / IDs.
+     *
+     * @param  Collection<string, Dosen>  $lecturers
+     */
+    private function compareCoursesCanonically(MataKuliah $a, MataKuliah $b, Collection $lecturers): int
+    {
+        $aDosen1 = $a->kode_dosen_1 ? ($lecturers->get($a->kode_dosen_1)?->nama ?? $a->kode_dosen_1) : '';
+        $bDosen1 = $b->kode_dosen_1 ? ($lecturers->get($b->kode_dosen_1)?->nama ?? $b->kode_dosen_1) : '';
+        $aDosen2 = $a->kode_dosen_2 ? ($lecturers->get($a->kode_dosen_2)?->nama ?? $a->kode_dosen_2) : '';
+        $bDosen2 = $b->kode_dosen_2 ? ($lecturers->get($b->kode_dosen_2)?->nama ?? $b->kode_dosen_2) : '';
+
+        $pairs = [
+            [CourseNormalizer::normalizeProdi((string) $a->prodi), CourseNormalizer::normalizeProdi((string) $b->prodi)],
+            [(string) $a->semester, (string) $b->semester],
+            [(string) $a->kode, (string) $b->kode],
+            [(string) $a->nama, (string) $b->nama],
+            [(string) $a->kelas, (string) $b->kelas],
+            [(string) $a->kebutuhan_ruang, (string) $b->kebutuhan_ruang],
+        ];
+
+        foreach ($pairs as [$left, $right]) {
+            $cmp = strnatcasecmp(trim($left), trim($right));
+            if ($cmp !== 0) {
+                return $cmp;
+            }
+        }
+
+        if ((int) $a->sks !== (int) $b->sks) {
+            return (int) $b->sks <=> (int) $a->sks;
+        }
+
+        foreach ([[$aDosen1, $bDosen1], [$aDosen2, $bDosen2]] as [$left, $right]) {
+            $cmp = strnatcasecmp(trim((string) $left), trim((string) $right));
+            if ($cmp !== 0) {
+                return $cmp;
+            }
+        }
+
+        return $a->id <=> $b->id;
     }
 
     /**

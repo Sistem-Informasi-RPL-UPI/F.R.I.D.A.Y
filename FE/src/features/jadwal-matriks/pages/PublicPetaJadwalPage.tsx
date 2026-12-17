@@ -25,6 +25,7 @@ import {
   KBK_ONLINE_ROOMS,
   KBK_POS_START,
   matchesProdiFilter,
+  sortMatrixRooms,
   useJadwalStore,
   type DayName,
   type JadwalSegmen,
@@ -191,10 +192,7 @@ export function PublicPetaJadwalPage() {
     [dayFilter],
   );
 
-  const regularRooms = useMemo(
-    () => rooms.filter((r) => !isKbkRoom(r.id)),
-    [rooms],
-  );
+  const regularRooms = useMemo(() => sortMatrixRooms(rooms), [rooms]);
 
   const visibleRooms = useMemo(() => {
     if (buildingFilter === 'ALL') return regularRooms;
@@ -700,7 +698,7 @@ export function PublicPetaJadwalPage() {
             </div>
 
             <div className="mx-header-card__primary-actions">
-              <Badge tone="info">{rooms.length} Ruangan</Badge>
+              <Badge tone="info">{regularRooms.length} Ruangan</Badge>
               <Badge tone="primary">
                 {scheduledCourses.length} MK Terjadwal
               </Badge>

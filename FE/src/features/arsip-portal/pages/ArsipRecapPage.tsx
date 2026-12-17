@@ -9,6 +9,7 @@ import {
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { formatIsoDateTimeId } from '../../../shared/campus-map';
+import { requestFileDownload } from '../../../shared/lib/fileDownload';
 import {
   Alert,
   Badge,
@@ -89,16 +90,10 @@ function downloadArchiveCsv(loans: readonly RoomLoanItem[]) {
   });
 
   const csvContent = '\uFEFF' + [headers.join(','), ...rows].join('\n');
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
+  const mime = 'text/csv;charset=utf-8;';
+  const blob = new Blob([csvContent], { type: mime });
   const today = new Date().toISOString().slice(0, 10);
-  link.href = url;
-  link.download = `rekap-arsip-digital-${today}.csv`;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  requestFileDownload(blob, `rekap-arsip-digital-${today}.csv`, mime);
 }
 
 /**

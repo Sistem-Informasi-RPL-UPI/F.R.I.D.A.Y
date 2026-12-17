@@ -686,6 +686,87 @@ export const DEFAULT_RUANGAN: readonly Ruangan[] = [
   },
 ] as const;
 
+export function isHiddenMatrixRoom(room: Pick<Ruangan, 'kode'>): boolean {
+  return /^CBR\b/i.test(room.kode.trim());
+}
+
+const MATRIX_BUILDING_ORDER: Record<string, number> = {
+  B: 0,
+  E: 1,
+  A: 2,
+  D: 3,
+  F: 4,
+};
+
+function parseMatrixRoomSortKey(room: Ruangan): {
+  groupRank: number;
+  buildingRank: number;
+  floor: number;
+  num: number;
+} {
+  const groupRank = room.gedung === 'Ruang Peminjaman' ? 1 : 0;
+  const code = room.kode.trim();
+
+  if (/^lobby\s+b$/i.test(code)) {
+    return {
+      groupRank,
+      buildingRank: MATRIX_BUILDING_ORDER.B ?? 99,
+      floor: 1,
+      num: 0,
+    };
+  }
+
+  const compactMatch = /^([A-Z])(\d+)\.(\d+)$/i.exec(code);
+  if (compactMatch) {
+    const building = compactMatch[1]!.toUpperCase();
+    return {
+      groupRank,
+      buildingRank: MATRIX_BUILDING_ORDER[building] ?? 99,
+      floor: Number(compactMatch[2]),
+      num: Number(compactMatch[3]),
+    };
+  }
+
+  const dottedMatch = /([A-Z])\.(\d+)\.(\d+)/i.exec(code);
+  if (dottedMatch) {
+    const building = dottedMatch[1]!.toUpperCase();
+    return {
+      groupRank,
+      buildingRank: MATRIX_BUILDING_ORDER[building] ?? 99,
+      floor: Number(dottedMatch[2]),
+      num: Number(dottedMatch[3]),
+    };
+  }
+
+  return {
+    groupRank,
+    buildingRank: 99,
+    floor: 99,
+    num: room.urutan,
+  };
+}
+
+export function sortMatrixRooms(rooms: readonly Ruangan[]): Ruangan[] {
+  return rooms
+    .filter((r) => !isHiddenMatrixRoom(r) && !isKbkRoom(r.id))
+    .slice()
+    .sort((a, b) => {
+      const ka = parseMatrixRoomSortKey(a);
+      const kb = parseMatrixRoomSortKey(b);
+      if (ka.groupRank !== kb.groupRank) return ka.groupRank - kb.groupRank;
+      if (ka.buildingRank !== kb.buildingRank) {
+        return ka.buildingRank - kb.buildingRank;
+      }
+      if (ka.floor !== kb.floor) return ka.floor - kb.floor;
+      if (ka.num !== kb.num) return ka.num - kb.num;
+      return a.kode.localeCompare(b.kode);
+    })
+    .map((room, idx) => ({
+      ...room,
+      urutan: idx + 1,
+    }));
+}
+
 export function normalizeKodeDosen(raw: string): string {
   return raw.trim().toUpperCase();
 }

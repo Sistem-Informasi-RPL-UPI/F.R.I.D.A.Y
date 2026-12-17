@@ -48,6 +48,7 @@ import {
   KBK_POS_END,
   KBK_POS_START,
   matchesProdiFilter,
+  sortMatrixRooms,
   triggerBlobDownload,
   useJadwalStore,
   type ActiveDosenMode,
@@ -348,10 +349,12 @@ export function JadwalMatriksPage() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [undoLastScheduleAction]);
 
+  const matrixRooms = useMemo(() => sortMatrixRooms(rooms), [rooms]);
+
   const visibleRooms = useMemo(() => {
-    if (buildingFilter === 'ALL') return rooms;
-    return rooms.filter((r) => r.gedung === buildingFilter);
-  }, [buildingFilter, rooms]);
+    if (buildingFilter === 'ALL') return matrixRooms;
+    return matrixRooms.filter((r) => r.gedung === buildingFilter);
+  }, [buildingFilter, matrixRooms]);
 
   const visibleDays = useMemo(() => {
     if (dayFilter === 'ALL') return ALL_DAYS;
@@ -1176,7 +1179,11 @@ export function JadwalMatriksPage() {
   }
 
   function handleExportXlsx() {
-    const bytes = buildFullMatrixXlsx(rooms, readyCourses, pengaturanWaktu);
+    const bytes = buildFullMatrixXlsx(
+      matrixRooms,
+      readyCourses,
+      pengaturanWaktu,
+    );
     const blob = new Blob([bytes.buffer as ArrayBuffer], {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     });
@@ -1184,7 +1191,7 @@ export function JadwalMatriksPage() {
   }
 
   function handleExportCsv() {
-    const csv = buildFullMatrixCsv(rooms, readyCourses, pengaturanWaktu);
+    const csv = buildFullMatrixCsv(matrixRooms, readyCourses, pengaturanWaktu);
     triggerBlobDownload(
       csv,
       'Matriks_Jadwal_Perkuliahan_2023_2024.csv',
@@ -1194,7 +1201,7 @@ export function JadwalMatriksPage() {
 
   function handleExportOfflineHtml() {
     const html = buildOfflineHtmlDocument(
-      rooms,
+      matrixRooms,
       readyCourses,
       dosenList,
       pengaturanWaktu,
@@ -3073,7 +3080,9 @@ export function JadwalMatriksPage() {
                       <SelectValue>
                         {(val: string | null) => {
                           if (!val) return '';
-                          const phys = rooms.find((r) => String(r.id) === val);
+                          const phys =
+                            matrixRooms.find((r) => String(r.id) === val) ??
+                            rooms.find((r) => String(r.id) === val);
                           if (phys)
                             return `#${phys.urutan} ${phys.kode} (${phys.label})`;
                           const kbk = KBK_ONLINE_ROOMS.find(
@@ -3087,7 +3096,7 @@ export function JadwalMatriksPage() {
                     <SelectContent>
                       <SelectGroup>
                         <SelectLabel>Ruang Fisik (1–48)</SelectLabel>
-                        {rooms.map((r) => (
+                        {matrixRooms.map((r) => (
                           <SelectItem key={r.id} value={String(r.id)}>
                             #{r.urutan} {r.kode} ({r.label})
                           </SelectItem>

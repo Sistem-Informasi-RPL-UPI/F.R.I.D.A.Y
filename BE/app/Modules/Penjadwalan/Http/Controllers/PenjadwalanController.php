@@ -538,7 +538,25 @@ class PenjadwalanController extends Controller
         $settings = PengaturanWaktu::current();
         $rooms = Ruangan::query()->orderBy('urutan')->get();
         $roomsById = $rooms->keyBy('id');
-        $lecturers = Dosen::query()->with('ketersediaan')->get()->keyBy('kode');
+        $lecturers = Dosen::query()->with('ketersediaan')->orderBy('kode')->get()->keyBy('kode');
+
+        $formattedDosen = $lecturers->values()->map(function (Dosen $dosen): array {
+            $k = $dosen->ketersediaan;
+
+            return [
+                'kode' => $dosen->kode,
+                'nama' => $dosen->nama,
+                'status' => $dosen->status,
+                'ketersediaan' => [
+                    'kodeDosen' => $dosen->kode,
+                    'hari' => $k?->hari ?? KetersediaanDosen::DEFAULT_DAYS,
+                    'startTime' => $k?->start_time ?? KetersediaanDosen::DEFAULT_START_TIME,
+                    'endTime' => $k?->end_time ?? KetersediaanDosen::DEFAULT_END_TIME,
+                    'jamPerHari' => $k?->jam_per_hari,
+                    'isCustom' => (bool) ($k?->is_custom ?? false),
+                ],
+            ];
+        })->all();
 
         $courses = MataKuliah::query()
             ->with('segments')
@@ -595,6 +613,7 @@ class PenjadwalanController extends Controller
 
         return [
             'rooms' => $rooms->all(),
+            'dosen' => $formattedDosen,
             'pengaturanWaktu' => $this->formatPengaturanWaktu($settings),
             'courses' => $formattedCourses->all(),
             'scheduled_courses' => $scheduledCourses->all(),

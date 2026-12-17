@@ -2,20 +2,19 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation } from '@tanstack/react-query';
 import { Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import { useId, useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { ApiError } from '../../../shared/api/client';
 import { Alert, Button, FormField, Input } from '../../../shared/ui';
 import { changePassword } from '../api/authApi';
+import { newPasswordSchema } from '../data/passwordValidation';
+import { PasswordRequirementsHint } from './PasswordRequirementsHint';
 
 const changePasswordSchema = z
   .object({
     current_password: z.string().min(1, 'Masukkan kata sandi saat ini.'),
-    password: z
-      .string()
-      .min(8, 'Kata sandi minimal 8 karakter.')
-      .max(128, 'Kata sandi maksimal 128 karakter.'),
+    password: newPasswordSchema,
     password_confirmation: z
       .string()
       .min(1, 'Konfirmasi kata sandi wajib diisi.'),
@@ -31,7 +30,12 @@ const changePasswordSchema = z
 
 type ChangePasswordValues = z.infer<typeof changePasswordSchema>;
 
-const passwordFields = [
+const passwordFields: readonly {
+  name: keyof ChangePasswordValues;
+  label: string;
+  placeholder: string;
+  autoComplete: string;
+}[] = [
   {
     name: 'current_password',
     label: 'Kata Sandi Saat Ini',
@@ -50,7 +54,7 @@ const passwordFields = [
     placeholder: 'Ulangi kata sandi baru',
     autoComplete: 'new-password',
   },
-] as const;
+];
 
 export function ChangePasswordForm({ onCancel }: { onCancel: () => void }) {
   const id = useId();
@@ -59,18 +63,35 @@ export function ChangePasswordForm({ onCancel }: { onCancel: () => void }) {
   >({});
   const form = useForm<ChangePasswordValues>({
     resolver: zodResolver(changePasswordSchema),
+    mode: 'onChange',
+    reValidateMode: 'onChange',
     defaultValues: {
       current_password: '',
       password: '',
       password_confirmation: '',
     },
   });
+  const watchedValues = useWatch({ control: form.control });
   const mutation = useMutation({
     mutationFn: changePassword,
     onSuccess: () => {
       form.reset();
       setVisibleFields({});
       toast.success('Kata sandi berhasil diperbarui.');
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.errors) {
+        for (const [field, messages] of Object.entries(error.errors)) {
+          if (
+            (field === 'current_password' ||
+              field === 'password' ||
+              field === 'password_confirmation') &&
+            messages[0]
+          ) {
+            form.setError(field, { type: 'server', message: messages[0] });
+          }
+        }
+      }
     },
   });
 
@@ -96,7 +117,15 @@ export function ChangePasswordForm({ onCancel }: { onCancel: () => void }) {
                 const fieldId = `${id}-${name}`;
                 const isVisible = Boolean(visibleFields[name]);
                 const VisibilityIcon = isVisible ? EyeOff : Eye;
-                const error = form.formState.errors[name]?.message;
+                const fieldValue = watchedValues[name] ?? '';
+                const showFieldValidation =
+                  fieldValue.length > 0 ||
+                  Boolean(form.formState.touchedFields[name]) ||
+                  form.formState.isSubmitted ||
+                  form.formState.errors[name]?.type === 'server';
+                const error = showFieldValidation
+                  ? form.formState.errors[name]?.message
+                  : undefined;
 
                 return (
                   <FormField
@@ -123,6 +152,7 @@ export function ChangePasswordForm({ onCancel }: { onCancel: () => void }) {
                         className="absolute inset-y-0 right-0 grid w-11 cursor-pointer place-items-center rounded-sm text-ink-muted hover:text-primary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
                         aria-label={`${isVisible ? 'Sembunyikan' : 'Tampilkan'} ${label.toLowerCase()}`}
                         aria-controls={fieldId}
+                        aria-pressed={isVisible}
                         onClick={() =>
                           setVisibleFields((fields) => ({
                             ...fields,
@@ -133,6 +163,12 @@ export function ChangePasswordForm({ onCancel }: { onCancel: () => void }) {
                         <VisibilityIcon className="size-4" aria-hidden="true" />
                       </button>
                     </div>
+                    {name === 'password' ? (
+                      <PasswordRequirementsHint
+                        password={watchedValues.password ?? ''}
+                        showValidationState={showFieldValidation}
+                      />
+                    ) : null}
                   </FormField>
                 );
               },
@@ -150,7 +186,10 @@ export function ChangePasswordForm({ onCancel }: { onCancel: () => void }) {
               Kata sandi yang panjang dan unik membantu melindungi akun Anda.
             </p>
             <ul className="mt-3 list-disc space-y-1 pl-6">
-              <li>Gunakan 12 karakter atau lebih.</li>
+              <li>
+                Minimal 8 karakter, hanya huruf dan angka, serta mengandung
+                minimal 1 angka.
+              </li>
               <li>Hindari nama dan tanggal lahir.</li>
               <li>Jangan gunakan ulang kata sandi dari akun lain.</li>
             </ul>

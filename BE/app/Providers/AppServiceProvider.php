@@ -36,7 +36,7 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Gate::policy(User::class, UserPolicy::class);
-        PasswordRule::defaults(static fn (): PasswordRule => PasswordRule::min(8));
+        PasswordRule::defaults(static fn (): PasswordRule => PasswordRule::min(8)->numbers()->rules(['regex:/^[A-Za-z0-9]+$/']));
         RateLimiter::for('identity-login', function (Request $request): Limit {
             $email = Str::lower((string) $request->input('email'));
 

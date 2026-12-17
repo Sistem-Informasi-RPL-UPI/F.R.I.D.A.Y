@@ -26,6 +26,7 @@ import { Link } from 'react-router';
 import { useAuth } from '../../auth';
 import { formatIsoDateId } from '../../../shared/campus-map';
 import { useJadwalStore } from '../../../shared/jadwal';
+import { requestFileDownload } from '../../../shared/lib/fileDownload';
 import {
   Alert,
   Badge,
@@ -328,15 +329,9 @@ function SuperAdminDashboard() {
         ].join(','),
       ),
     ];
-    const blob = new Blob([lines.join('\n')], {
-      type: 'text/csv;charset=utf-8;',
-    });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'manajemen-data-friday.csv';
-    link.click();
-    URL.revokeObjectURL(url);
+    const mime = 'text/csv;charset=utf-8;';
+    const blob = new Blob([lines.join('\n')], { type: mime });
+    requestFileDownload(blob, 'manajemen-data-friday.csv', mime);
   }
 
   return (

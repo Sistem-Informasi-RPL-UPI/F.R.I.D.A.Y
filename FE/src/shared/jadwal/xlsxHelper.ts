@@ -1,3 +1,4 @@
+import { requestFileDownload } from '../lib/fileDownload';
 import {
   normalizeDecimalText,
   normalizeKebutuhanRuang,
@@ -308,17 +309,10 @@ export function buildKaprodiTemplateXlsx(): Uint8Array {
 
 export function downloadKaprodiTemplate(): void {
   const bytes = buildKaprodiTemplateXlsx();
-  const blob = new Blob([bytes.buffer as ArrayBuffer], {
-    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = 'Template_Kaprodi_Mata_Kuliah.xlsx';
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  const mime =
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  const blob = new Blob([bytes.buffer as ArrayBuffer], { type: mime });
+  requestFileDownload(blob, 'Template_Kaprodi_Mata_Kuliah.xlsx', mime);
 }
 
 async function inflateRawBytes(compressed: Uint8Array): Promise<Uint8Array> {

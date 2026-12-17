@@ -417,7 +417,7 @@ it('activates invited PJ Mata Kuliah accounts via a single password setup email'
             'birth_date' => '2004-08-17',
             'phone' => '081234567890',
             'address' => 'Jl. Cibiru No. 10',
-            'avatar' => UploadedFile::fake()->image('alya-avatar.png', 200, 200),
+            'avatar' => UploadedFile::fake()->image('alya-avatar.png', 200, 200)->size(200),
         ], ['Accept' => 'application/json'])
         ->assertOk()
         ->assertJsonPath('data.name', 'Alya Mahasiswa')
@@ -505,6 +505,79 @@ it('supports forgot password, reset password, and change password with session i
     $this->assertDatabaseMissing('sessions', ['id' => 'other-device-session']);
 });
 
+it('rejects reset password and change password without at least 8 characters and 1 digit', function (): void {
+    Notification::fake();
+
+    $user = User::factory()->create([
+        'email' => 'sarpras-rules@upi.edu',
+        'password' => Hash::make('oldpass123'),
+        'role' => 'sarpras',
+        'is_active' => true,
+        'activated_at' => now(),
+    ]);
+
+    $this->withHeaders(['Origin' => 'http://localhost:5173'])
+        ->postJson('/api/v1/auth/forgot-password', ['email' => 'sarpras-rules@upi.edu'])
+        ->assertStatus(202);
+
+    $resetToken = null;
+    Notification::assertSentTo($user, ResetPasswordNotification::class, function (ResetPasswordNotification $notification) use (&$resetToken): bool {
+        $resetToken = $notification->token;
+
+        return true;
+    });
+
+    $this->withHeaders(['Origin' => 'http://localhost:5173'])
+        ->postJson('/api/v1/auth/reset-password', [
+            'token' => $resetToken,
+            'email' => 'sarpras-rules@upi.edu',
+            'password' => 'abcdefgh',
+            'password_confirmation' => 'abcdefgh',
+        ])
+        ->assertStatus(422)
+        ->assertJsonPath('errors.password.0', 'Kata sandi harus mengandung minimal 1 angka.');
+
+    $this->withHeaders(['Origin' => 'http://localhost:5173'])
+        ->postJson('/api/v1/auth/reset-password', [
+            'token' => $resetToken,
+            'email' => 'sarpras-rules@upi.edu',
+            'password' => 'abc1234',
+            'password_confirmation' => 'abc1234',
+        ])
+        ->assertStatus(422)
+        ->assertJsonPath('errors.password.0', 'Kata sandi minimal 8 karakter.');
+
+    $this->actingAs($user)
+        ->withHeaders(['Origin' => 'http://localhost:5173'])
+        ->postJson('/api/v1/auth/password/change', [
+            'current_password' => 'oldpass123',
+            'password' => 'newpassword',
+            'password_confirmation' => 'newpassword',
+        ])
+        ->assertStatus(422)
+        ->assertJsonPath('errors.password.0', 'Kata sandi harus mengandung minimal 1 angka.');
+
+    $this->withHeaders(['Origin' => 'http://localhost:5173'])
+        ->postJson('/api/v1/auth/reset-password', [
+            'token' => $resetToken,
+            'email' => 'sarpras-rules@upi.edu',
+            'password' => 'newpass123!',
+            'password_confirmation' => 'newpass123!',
+        ])
+        ->assertStatus(422)
+        ->assertJsonPath('errors.password.0', 'Kata sandi hanya boleh mengandung huruf dan angka.');
+
+    $this->actingAs($user)
+        ->withHeaders(['Origin' => 'http://localhost:5173'])
+        ->postJson('/api/v1/auth/password/change', [
+            'current_password' => 'oldpass123',
+            'password' => 'updatedpass1!',
+            'password_confirmation' => 'updatedpass1!',
+        ])
+        ->assertStatus(422)
+        ->assertJsonPath('errors.password.0', 'Kata sandi hanya boleh mengandung huruf dan angka.');
+});
+
 it('blocks inactive accounts mid-session with account_inactive', function (): void {
     $inactive = User::factory()->create([
         'role' => 'student',
@@ -536,7 +609,7 @@ it('completes student biodata with direct avatar upload and serves media securel
         'profile_completed_at' => null,
     ]);
 
-    $avatar = UploadedFile::fake()->image('avatar.png', 200, 200);
+    $avatar = UploadedFile::fake()->image('avatar.png', 200, 200)->size(200);
 
     $response = $this->actingAs($student)
         ->withHeaders(['Origin' => 'http://localhost:5173'])
@@ -629,7 +702,7 @@ it('uploads organization logo directly without URL input and rejects non-image u
         ->assertStatus(422)
         ->assertJsonValidationErrors(['avatar']);
 
-    $logo = UploadedFile::fake()->image('logo.jpg', 300, 300);
+    $logo = UploadedFile::fake()->image('logo.jpg', 300, 300)->size(200);
     $response = $this->actingAs($orgUser)
         ->withHeaders(['Origin' => 'http://localhost:5173'])
         ->post('/api/v1/auth/profile', [
@@ -657,6 +730,62 @@ it('uploads organization logo directly without URL input and rejects non-image u
 
     $mediaPath = parse_url($logoUrl, PHP_URL_PATH);
     $this->get($mediaPath)->assertOk();
+});
+
+it('rejects photo uploads smaller than 150 KB or larger than 1 MB', function (): void {
+    Storage::fake('public');
+
+    $orgUser = User::factory()->create([
+        'name' => 'Ketua HIMA Size',
+        'email' => 'hima.size@upi.edu',
+        'role' => 'organization',
+        'profile_completed_at' => null,
+    ]);
+
+    $basePayload = [
+        'name' => 'Ketua HIMA Size',
+        'phone' => '081299988877',
+        'organization' => [
+            'code' => 'HIMASIZE',
+            'name' => 'HIMA Size Test',
+        ],
+    ];
+
+    $this->actingAs($orgUser)
+        ->withHeaders(['Origin' => 'http://localhost:5173'])
+        ->post('/api/v1/auth/profile', [
+            ...$basePayload,
+            'avatar' => UploadedFile::fake()->image('small-avatar.png', 200, 200)->size(100),
+        ], ['Accept' => 'application/json'])
+        ->assertStatus(422)
+        ->assertJsonPath('errors.avatar.0', 'Ukuran foto profil minimal 150 KB.');
+
+    $this->actingAs($orgUser)
+        ->withHeaders(['Origin' => 'http://localhost:5173'])
+        ->post('/api/v1/auth/profile', [
+            ...$basePayload,
+            'avatar' => UploadedFile::fake()->image('large-avatar.png', 200, 200)->size(1025),
+        ], ['Accept' => 'application/json'])
+        ->assertStatus(422)
+        ->assertJsonPath('errors.avatar.0', 'Ukuran foto profil maksimal 1 MB.');
+
+    $this->actingAs($orgUser)
+        ->withHeaders(['Origin' => 'http://localhost:5173'])
+        ->post('/api/v1/auth/profile', [
+            ...$basePayload,
+            'organization_logo' => UploadedFile::fake()->image('small-logo.png', 200, 200)->size(100),
+        ], ['Accept' => 'application/json'])
+        ->assertStatus(422)
+        ->assertJsonPath('errors.organization_logo.0', 'Ukuran logo organisasi minimal 150 KB.');
+
+    $this->actingAs($orgUser)
+        ->withHeaders(['Origin' => 'http://localhost:5173'])
+        ->post('/api/v1/auth/profile', [
+            ...$basePayload,
+            'organization_logo' => UploadedFile::fake()->image('large-logo.png', 200, 200)->size(1025),
+        ], ['Accept' => 'application/json'])
+        ->assertStatus(422)
+        ->assertJsonPath('errors.organization_logo.0', 'Ukuran logo organisasi maksimal 1 MB.');
 });
 
 it('lists study programs only for authenticated users', function (): void {
