@@ -20,6 +20,7 @@ import {
   DialogHeader,
   DialogTitle,
   Input,
+  TimePicker,
 } from '../../../shared/ui';
 
 type FilterMode = 'ALL' | 'CUSTOM' | 'FLEXIBLE' | 'LUAR';
@@ -635,29 +636,27 @@ export function KetersediaanDosenPage() {
                                 flex: '1 1 220px',
                               }}
                             >
-                              <Input
-                                aria-label={`Jam mulai ${day}`}
-                                type="time"
+                              <TimePicker
+                                id={`dosen-start-time-${day.toLowerCase()}`}
+                                ariaLabel={`Jam mulai ${day}`}
                                 value={dw.startTime}
+                                minuteStep={5}
                                 hasError={Boolean(timeError)}
-                                onChange={(e) =>
-                                  updateDayTime(
-                                    day,
-                                    'startTime',
-                                    e.target.value,
-                                  )
+                                onChange={(val) =>
+                                  updateDayTime(day, 'startTime', val)
                                 }
                               />
                               <span style={{ color: 'var(--color-ink-muted)' }}>
                                 –
                               </span>
-                              <Input
-                                aria-label={`Jam selesai ${day}`}
-                                type="time"
+                              <TimePicker
+                                id={`dosen-end-time-${day.toLowerCase()}`}
+                                ariaLabel={`Jam selesai ${day}`}
                                 value={dw.endTime}
+                                minuteStep={5}
                                 hasError={Boolean(timeError)}
-                                onChange={(e) =>
-                                  updateDayTime(day, 'endTime', e.target.value)
+                                onChange={(val) =>
+                                  updateDayTime(day, 'endTime', val)
                                 }
                               />
                             </div>

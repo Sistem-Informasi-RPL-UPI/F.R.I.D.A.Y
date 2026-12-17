@@ -1,4 +1,4 @@
-import { FormField, Input } from '@/shared/ui';
+import { FormField, Input, TimePicker } from '@/shared/ui';
 import type {
   LoanFormErrors,
   LoanFormValues,
@@ -74,12 +74,13 @@ export function LoanFormFieldsKuliah({
         label="Jam Mulai *"
         error={errors.jamMulai}
       >
-        <Input
+        <TimePicker
           id="loan-jam-mulai"
-          type="time"
+          ariaLabel="Jam Mulai *"
           value={values.jamMulai}
+          minuteStep={5}
           hasError={Boolean(errors.jamMulai)}
-          onChange={(e) => onUpdateField('jamMulai', e.target.value)}
+          onChange={(val) => onUpdateField('jamMulai', val)}
         />
       </FormField>
 
@@ -88,12 +89,13 @@ export function LoanFormFieldsKuliah({
         label="Jam Selesai (Pengembalian Hari Sama) *"
         error={errors.jamSelesai}
       >
-        <Input
+        <TimePicker
           id="loan-jam-selesai"
-          type="time"
+          ariaLabel="Jam Selesai (Pengembalian Hari Sama) *"
           value={values.jamSelesai}
+          minuteStep={5}
           hasError={Boolean(errors.jamSelesai)}
-          onChange={(e) => onUpdateField('jamSelesai', e.target.value)}
+          onChange={(val) => onUpdateField('jamSelesai', val)}
         />
       </FormField>
     </>

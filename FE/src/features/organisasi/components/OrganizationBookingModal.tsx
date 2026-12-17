@@ -41,6 +41,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  TimePicker,
 } from '../../../shared/ui';
 import type { AuthUser } from '../../auth';
 import {
@@ -621,10 +622,18 @@ function OrganizationBookingModalContent({
               label="Jam Mulai (HH:MM)"
               error={errors.start_time?.message}
             >
-              <Input
+              <TimePicker
                 id="org-start-time"
-                type="time"
-                {...register('start_time')}
+                ariaLabel="Jam Mulai (HH:MM)"
+                value={watchedStart ?? '09:00'}
+                minuteStep={1}
+                hasError={Boolean(errors.start_time)}
+                onChange={(val) =>
+                  setValue('start_time', val, {
+                    shouldDirty: true,
+                    shouldValidate: true,
+                  })
+                }
               />
             </FormField>
 
@@ -633,7 +642,19 @@ function OrganizationBookingModalContent({
               label="Jam Selesai (HH:MM)"
               error={errors.end_time?.message}
             >
-              <Input id="org-end-time" type="time" {...register('end_time')} />
+              <TimePicker
+                id="org-end-time"
+                ariaLabel="Jam Selesai (HH:MM)"
+                value={watchedEnd ?? '11:00'}
+                minuteStep={1}
+                hasError={Boolean(errors.end_time)}
+                onChange={(val) =>
+                  setValue('end_time', val, {
+                    shouldDirty: true,
+                    shouldValidate: true,
+                  })
+                }
+              />
             </FormField>
           </div>
         )}

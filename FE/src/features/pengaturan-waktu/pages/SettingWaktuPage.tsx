@@ -9,7 +9,14 @@ import {
   type DayName,
 } from '../../../shared/jadwal';
 import { isValidTimeHHMM } from '../../../shared/lib/validation';
-import { Badge, Button, Card, FormField, Input } from '../../../shared/ui';
+import {
+  Badge,
+  Button,
+  Card,
+  FormField,
+  Input,
+  TimePicker,
+} from '../../../shared/ui';
 
 export function SettingWaktuPage() {
   const { pengaturanWaktu, updatePengaturanWaktu } = useJadwalStore();
@@ -249,13 +256,14 @@ export function SettingWaktuPage() {
                 label="1. Jam Mulai (Senin–Kamis)"
                 error={fieldErrors.mulaiPagi}
               >
-                <Input
+                <TimePicker
                   id="sw-mulai-pagi"
-                  type="time"
+                  ariaLabel="1. Jam Mulai (Senin–Kamis)"
                   value={mulaiPagi}
+                  minuteStep={5}
                   hasError={Boolean(fieldErrors.mulaiPagi)}
-                  onChange={(e) => {
-                    setMulaiPagi(e.target.value);
+                  onChange={(val) => {
+                    setMulaiPagi(val);
                     setFieldErrors((prev) => ({
                       ...prev,
                       mulaiPagi: undefined,
@@ -299,13 +307,14 @@ export function SettingWaktuPage() {
                   label="Mulai Istirahat"
                   error={fieldErrors.istirahatMulai}
                 >
-                  <Input
+                  <TimePicker
                     id="sw-istirahat-mulai"
-                    type="time"
+                    ariaLabel="Mulai Istirahat"
                     value={istirahatMulai}
+                    minuteStep={5}
                     hasError={Boolean(fieldErrors.istirahatMulai)}
-                    onChange={(e) => {
-                      setIstirahatMulai(e.target.value);
+                    onChange={(val) => {
+                      setIstirahatMulai(val);
                       setFieldErrors((prev) => ({
                         ...prev,
                         istirahatMulai: undefined,
@@ -318,13 +327,14 @@ export function SettingWaktuPage() {
                   label="Selesai Istirahat"
                   error={fieldErrors.istirahatSelesai}
                 >
-                  <Input
+                  <TimePicker
                     id="sw-istirahat-selesai"
-                    type="time"
+                    ariaLabel="Selesai Istirahat"
                     value={istirahatSelesai}
+                    minuteStep={5}
                     hasError={Boolean(fieldErrors.istirahatSelesai)}
-                    onChange={(e) => {
-                      setIstirahatSelesai(e.target.value);
+                    onChange={(val) => {
+                      setIstirahatSelesai(val);
                       setFieldErrors((prev) => ({
                         ...prev,
                         istirahatSelesai: undefined,
@@ -347,13 +357,14 @@ export function SettingWaktuPage() {
                 label="Jam Mulai Pagi Jumat"
                 error={fieldErrors.mulaiPagiJumat}
               >
-                <Input
+                <TimePicker
                   id="sw-pagi-jumat"
-                  type="time"
+                  ariaLabel="Jam Mulai Pagi Jumat"
                   value={mulaiPagiJumat}
+                  minuteStep={5}
                   hasError={Boolean(fieldErrors.mulaiPagiJumat)}
-                  onChange={(e) => {
-                    setMulaiPagiJumat(e.target.value);
+                  onChange={(val) => {
+                    setMulaiPagiJumat(val);
                     setFieldErrors((prev) => ({
                       ...prev,
                       mulaiPagiJumat: undefined,
@@ -367,13 +378,14 @@ export function SettingWaktuPage() {
                   label="Mulai Istirahat Jumat"
                   error={fieldErrors.istirahatMulaiJumat}
                 >
-                  <Input
+                  <TimePicker
                     id="sw-istirahat-mulai-jumat"
-                    type="time"
+                    ariaLabel="Mulai Istirahat Jumat"
                     value={istirahatMulaiJumat}
+                    minuteStep={5}
                     hasError={Boolean(fieldErrors.istirahatMulaiJumat)}
-                    onChange={(e) => {
-                      setIstirahatMulaiJumat(e.target.value);
+                    onChange={(val) => {
+                      setIstirahatMulaiJumat(val);
                       setFieldErrors((prev) => ({
                         ...prev,
                         istirahatMulaiJumat: undefined,
@@ -386,13 +398,14 @@ export function SettingWaktuPage() {
                   label="Selesai Istirahat Jumat"
                   error={fieldErrors.mulaiSiangJumat}
                 >
-                  <Input
+                  <TimePicker
                     id="sw-siang-jumat"
-                    type="time"
+                    ariaLabel="Selesai Istirahat Jumat"
                     value={mulaiSiangJumat}
+                    minuteStep={5}
                     hasError={Boolean(fieldErrors.mulaiSiangJumat)}
-                    onChange={(e) => {
-                      setMulaiSiangJumat(e.target.value);
+                    onChange={(val) => {
+                      setMulaiSiangJumat(val);
                       setFieldErrors((prev) => ({
                         ...prev,
                         mulaiSiangJumat: undefined,
