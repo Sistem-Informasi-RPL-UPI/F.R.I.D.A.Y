@@ -1,7 +1,8 @@
 import { X } from 'lucide-react';
 import {
   formatSegmentPosLabel,
-  useJadwalStore,
+  useJadwalTime,
+  useJadwalPlacement,
   type ActiveDosenMode,
 } from '../../../shared/jadwal';
 import {
@@ -27,8 +28,8 @@ export function CourseDetailDialog({
   occupancy,
   placement,
 }: CourseDetailDialogProps) {
-  const { pengaturanWaktu, parkCourse, setCourseActiveDosenMode } =
-    useJadwalStore();
+  const { pengaturanWaktu } = useJadwalTime();
+  const { parkCourse, setCourseActiveDosenMode } = useJadwalPlacement();
   const {
     detailCourse,
     setDetailCourse,

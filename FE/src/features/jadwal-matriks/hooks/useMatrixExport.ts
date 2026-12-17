@@ -4,12 +4,16 @@ import {
   buildFullMatrixXlsx,
   buildOfflineHtmlDocument,
   triggerBlobDownload,
-  useJadwalStore,
+  useJadwalDosen,
+  useJadwalCourses,
+  useJadwalTime,
 } from '../../../shared/jadwal';
 import type { MatrixFilterState } from './useMatrixFilters';
 
 export function useMatrixExport(matrixRooms: MatrixFilterState['matrixRooms']) {
-  const { dosenList, readyCourses, pengaturanWaktu } = useJadwalStore();
+  const { dosenList } = useJadwalDosen();
+  const { readyCourses } = useJadwalCourses();
+  const { pengaturanWaktu } = useJadwalTime();
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
 
   const exportMenuRef = useRef<HTMLDivElement | null>(null);

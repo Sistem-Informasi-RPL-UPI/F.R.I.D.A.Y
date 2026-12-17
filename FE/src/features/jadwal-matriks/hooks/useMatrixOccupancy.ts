@@ -4,14 +4,17 @@ import {
   buildKbkNightTimeSlots,
   getSegmentVisualSpan,
   isKbkRoom,
-  useJadwalStore,
+  useJadwalCourses,
+  useJadwalRooms,
+  useJadwalTime,
 } from '../../../shared/jadwal';
 import type { SlotOccupancy } from '../types';
 import { useMatrixOverlay } from './useMatrixOverlay';
 
 export function useMatrixOccupancy() {
-  const { readyCourses, temporaryChanges, roomLoans, pengaturanWaktu } =
-    useJadwalStore();
+  const { readyCourses } = useJadwalCourses();
+  const { temporaryChanges, roomLoans } = useJadwalRooms();
+  const { pengaturanWaktu } = useJadwalTime();
   const kbkNightSlots = useMemo(
     () => buildKbkNightTimeSlots(pengaturanWaktu),
     [pengaturanWaktu],

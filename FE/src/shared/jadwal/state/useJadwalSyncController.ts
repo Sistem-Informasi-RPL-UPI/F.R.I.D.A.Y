@@ -1,0 +1,217 @@
+import { useCallback, useEffect } from 'react';
+import { apiRequest } from '../../api/client';
+import {
+  generatePjmkToken,
+  isValidPjmkToken,
+  normalizeKodeDosen,
+  type AuditReport,
+  type DosenStatus,
+  type KetersediaanDosen,
+  type MataKuliah,
+  type PengaturanWaktu,
+  type RoomLoanOverlay,
+  type TemporaryScheduleOverlay,
+} from '../types';
+import { type RawCourseRecord, type RawDosenRecord } from '../courseRecords';
+import { normalizeWorkDaysOrder } from '../courseOrdering';
+import { STORAGE_KEY, DEFAULT_SETTINGS } from '../initialState';
+import type { JadwalState } from './useJadwalState';
+import { shouldSyncWithBackend } from './backend';
+
+interface BackendJadwalStateResponse {
+  data?: {
+    dosen?: Array<
+      Partial<RawDosenRecord> & { ketersediaan?: Partial<KetersediaanDosen> }
+    >;
+    courses?: Array<Partial<MataKuliah> & { pjmkToken?: string }>;
+    pengaturanWaktu?: PengaturanWaktu;
+    temporaryChanges?: TemporaryScheduleOverlay[];
+    roomLoans?: RoomLoanOverlay[];
+  };
+}
+
+export function useJadwalSyncController(state: JadwalState) {
+  const {
+    rawDosen,
+    rawCourses,
+    pengaturanWaktu,
+    rawCoursesRef,
+    updateRawDosen,
+    updateRawCourses,
+    updatePengaturanWaktuState,
+    setTemporaryChanges,
+    setRoomLoans,
+  } = state;
+
+  const syncSnapshotToBackend = useCallback(
+    (snapshot: {
+      dosen: RawDosenRecord[];
+      courses: RawCourseRecord[];
+      pengaturanWaktu: PengaturanWaktu;
+      lastAudit?: AuditReport | null;
+    }) => {
+      if (!shouldSyncWithBackend()) return;
+      void apiRequest('/api/v1/jadwal/sync', {
+        method: 'POST',
+        body: JSON.stringify(snapshot),
+      }).catch(() => {});
+    },
+    [],
+  );
+
+  const refreshFromBackend = useCallback(async () => {
+    if (!shouldSyncWithBackend()) return;
+    try {
+      const res =
+        await apiRequest<BackendJadwalStateResponse>('/api/v1/jadwal');
+
+      let remoteDosen = res.data?.dosen;
+      if (!Array.isArray(remoteDosen) || remoteDosen.length === 0) {
+        try {
+          const dosenRes = await apiRequest<{
+            data?: Array<
+              Partial<RawDosenRecord> & {
+                ketersediaan?: Partial<KetersediaanDosen>;
+              }
+            >;
+          }>('/api/v1/dosen');
+          if (Array.isArray(dosenRes.data) && dosenRes.data.length > 0) {
+            remoteDosen = dosenRes.data;
+          }
+        } catch {
+          // Ignore fallback errors if /api/v1/dosen is unavailable
+        }
+      }
+
+      if (Array.isArray(remoteDosen) && remoteDosen.length > 0) {
+        const mappedDosen: RawDosenRecord[] = [];
+        for (const d of remoteDosen) {
+          const kode = normalizeKodeDosen(d.kode ?? '');
+          if (!kode || kode === '-') continue;
+          const nama = (d.nama ?? '').trim() || kode;
+          const status: DosenStatus =
+            d.status === 'Dosen Luar' ? 'Dosen Luar' : 'Dosen Tetap';
+          const isCustom = Boolean(d.ketersediaan?.isCustom);
+          const rawEnd = d.ketersediaan?.endTime?.trim() || '18:00';
+          const endTime = !isCustom && rawEnd === '17:00' ? '18:00' : rawEnd;
+          mappedDosen.push({
+            kode,
+            nama,
+            status,
+            ketersediaan: {
+              kodeDosen: kode,
+              hari: normalizeWorkDaysOrder(
+                d.ketersediaan?.hari as string[] | undefined,
+                true,
+              ),
+              startTime: d.ketersediaan?.startTime?.trim() || '07:00',
+              endTime,
+              jamPerHari: d.ketersediaan?.jamPerHari,
+              isCustom,
+            },
+          });
+        }
+        if (mappedDosen.length > 0) {
+          updateRawDosen(mappedDosen);
+        }
+      }
+
+      const remoteCourses = res.data?.courses;
+      if (Array.isArray(remoteCourses) && remoteCourses.length > 0) {
+        const existingTokensById = new Map(
+          rawCoursesRef.current.map((c) => [c.id, c.pjmkToken]),
+        );
+        const usedTokens = new Set<string>();
+        const mapped: RawCourseRecord[] = remoteCourses.map((c, idx) => {
+          const id = typeof c.id === 'number' ? c.id : idx + 1;
+          const candidateToken = c.pjmkToken ?? existingTokensById.get(id);
+          const pjmkToken =
+            isValidPjmkToken(candidateToken) && !usedTokens.has(candidateToken!)
+              ? candidateToken!
+              : generatePjmkToken(usedTokens);
+          usedTokens.add(pjmkToken);
+
+          return {
+            id,
+            prodi: c.prodi ?? 'RPL',
+            kode: c.kode ?? '',
+            nama: c.nama ?? '',
+            sks: typeof c.sks === 'number' ? c.sks : 0,
+            semester: c.semester ?? '1',
+            kelas: c.kelas ?? 'A',
+            kodeDosen1: c.kodeDosen1 ?? null,
+            kodeDosen2: c.kodeDosen2 ?? null,
+            activeDosenMode: c.activeDosenMode,
+            rawDosen1: c.rawDosen1 ?? null,
+            rawDosen2: c.rawDosen2 ?? null,
+            kebutuhanRuang: c.kebutuhanRuang ?? 'Ruang Kelas Biasa',
+            statusAntrean: c.statusAntrean ?? 'ready',
+            segments: Array.isArray(c.segments)
+              ? c.segments.map((s) => ({
+                  day: s.day,
+                  room: s.room,
+                  pos: s.pos,
+                  len: s.len,
+                  includeBreak: Boolean(s.includeBreak),
+                }))
+              : [],
+            parkedReason: c.parkedReason ?? null,
+            sourceFile: c.sourceFile ?? null,
+            pjmkToken,
+          };
+        });
+        updateRawCourses(mapped);
+      }
+
+      if (res.data?.pengaturanWaktu) {
+        updatePengaturanWaktuState({
+          ...DEFAULT_SETTINGS,
+          ...res.data.pengaturanWaktu,
+        });
+      }
+
+      if (Array.isArray(res.data?.temporaryChanges)) {
+        setTemporaryChanges(res.data.temporaryChanges);
+      }
+      if (Array.isArray(res.data?.roomLoans)) {
+        setRoomLoans(res.data.roomLoans);
+      }
+    } catch {
+      // Ignore network/auth errors when backend jadwal state is unavailable
+    }
+  }, [
+    rawCoursesRef,
+    setRoomLoans,
+    setTemporaryChanges,
+    updatePengaturanWaktuState,
+    updateRawCourses,
+    updateRawDosen,
+  ]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void refreshFromBackend();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [refreshFromBackend]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      window.localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          dosen: rawDosen,
+          courses: rawCourses,
+          pengaturanWaktu,
+        }),
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [rawDosen, rawCourses, pengaturanWaktu]);
+
+  return { syncSnapshotToBackend, refreshFromBackend };
+}
+
+export type JadwalSync = ReturnType<typeof useJadwalSyncController>;

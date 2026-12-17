@@ -1,5 +1,5 @@
 import { SlidersHorizontal } from 'lucide-react';
-import { ALL_DAYS, useJadwalStore } from '../../../shared/jadwal';
+import { ALL_DAYS, useJadwalGenerator } from '../../../shared/jadwal';
 import { Badge, Button, Card, Input } from '../../../shared/ui';
 import type { MatrixFilterState } from '../hooks/useMatrixFilters';
 import type { MatrixSearch } from '../hooks/useMatrixSearch';
@@ -14,7 +14,7 @@ export function MatrixFilters({ filters, search }: MatrixFiltersProps) {
     dedicatedLabRouting,
     setStrictConflictValidation,
     setDedicatedLabRouting,
-  } = useJadwalStore();
+  } = useJadwalGenerator();
   const {
     matrixSearch,
     setMatrixSearch,

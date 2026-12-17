@@ -20,7 +20,12 @@ import {
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { formatIsoDateId } from '../../../shared/campus-map';
-import { matchesProdiFilter, useJadwalStore } from '../../../shared/jadwal';
+import {
+  matchesProdiFilter,
+  useJadwalDosen,
+  useJadwalCourses,
+  useJadwalRooms,
+} from '../../../shared/jadwal';
 import {
   ADMIN_ROOM_LOANS_QUERY_KEYS,
   fetchAdminRoomLoans,
@@ -137,8 +142,9 @@ const DEFAULT_MANAGEMENT_ROWS: readonly DataManagementRow[] = [
 ];
 
 export function SuperAdminDashboard() {
-  const { dosenList, readyCourses, scheduledCourses, parkedCourses, rooms } =
-    useJadwalStore();
+  const { dosenList } = useJadwalDosen();
+  const { readyCourses, scheduledCourses, parkedCourses } = useJadwalCourses();
+  const { rooms } = useJadwalRooms();
   const [analyticsMetric, setAnalyticsMetric] =
     useState<AnalyticsMetricMode>('mk');
   const [categoryFilter, setCategoryFilter] = useState<string>('Semua Data');

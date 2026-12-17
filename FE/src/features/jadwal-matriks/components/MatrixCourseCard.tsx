@@ -4,7 +4,7 @@ import {
   getProdiCardClass,
   getSegmentTimeRange,
   matchesProdiFilter,
-  useJadwalStore,
+  useJadwalTime,
   type MataKuliah,
 } from '../../../shared/jadwal';
 import type { OccupiedSlot } from '../types';
@@ -27,7 +27,7 @@ export function MatrixCourseCard({
   drag,
   openCourseDetailModal,
 }: MatrixCourseCardProps) {
-  const { pengaturanWaktu } = useJadwalStore();
+  const { pengaturanWaktu } = useJadwalTime();
   const { handleDragStart, handleDragEnd } = drag;
   const { normalizedMatrixQuery, matrixMatchedIds } = search;
   const { highlightedCourseId, prodiFilter } = filters;

@@ -26,7 +26,9 @@ import {
   KBK_POS_START,
   matchesProdiFilter,
   sortMatrixRooms,
-  useJadwalStore,
+  useJadwalCourses,
+  useJadwalRooms,
+  useJadwalTime,
   type DayName,
   type JadwalSegmen,
   type MataKuliah,
@@ -94,7 +96,13 @@ const BUILDING_OPTIONS: ReadonlyArray<readonly [BuildingFilter, string]> = [
 ];
 
 export function PublicPetaJadwalPage() {
-  const store = useJadwalStore();
+  const { scheduledCourses: fallbackScheduledCourses } = useJadwalCourses();
+  const {
+    roomLoans: fallbackRoomLoans,
+    rooms: fallbackRooms,
+    temporaryChanges: fallbackTemporaryChanges,
+  } = useJadwalRooms();
+  const { pengaturanWaktu: fallbackPengaturanWaktu } = useJadwalTime();
 
   const [publicData, setPublicData] = useState<{
     rooms: readonly Ruangan[];
@@ -132,7 +140,7 @@ export function PublicPetaJadwalPage() {
             Array.isArray(res.data.rooms) && res.data.rooms.length > 0
               ? res.data.rooms
               : DEFAULT_RUANGAN,
-          pengaturanWaktu: res.data.pengaturanWaktu ?? store.pengaturanWaktu,
+          pengaturanWaktu: res.data.pengaturanWaktu ?? fallbackPengaturanWaktu,
           courses: Array.isArray(res.data.courses) ? res.data.courses : [],
           temporaryChanges: Array.isArray(res.data.temporaryChanges)
             ? res.data.temporaryChanges
@@ -156,7 +164,7 @@ export function PublicPetaJadwalPage() {
     } finally {
       setLoading(false);
     }
-  }, [store.pengaturanWaktu]);
+  }, [fallbackPengaturanWaktu]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -165,18 +173,19 @@ export function PublicPetaJadwalPage() {
     return () => window.clearTimeout(timer);
   }, [fetchPublicSchedule]);
 
-  const rooms = publicData?.rooms ?? store.rooms;
-  const pengaturanWaktu = publicData?.pengaturanWaktu ?? store.pengaturanWaktu;
+  const rooms = publicData?.rooms ?? fallbackRooms;
+  const pengaturanWaktu =
+    publicData?.pengaturanWaktu ?? fallbackPengaturanWaktu;
   const scheduledCourses = useMemo(
     () =>
-      (publicData?.courses ?? store.scheduledCourses).filter(
+      (publicData?.courses ?? fallbackScheduledCourses).filter(
         (c) => Array.isArray(c.segments) && c.segments.length > 0,
       ),
-    [publicData?.courses, store.scheduledCourses],
+    [publicData?.courses, fallbackScheduledCourses],
   );
   const temporaryChanges =
-    publicData?.temporaryChanges ?? store.temporaryChanges;
-  const roomLoans = publicData?.roomLoans ?? store.roomLoans;
+    publicData?.temporaryChanges ?? fallbackTemporaryChanges;
+  const roomLoans = publicData?.roomLoans ?? fallbackRoomLoans;
 
   const visibleDays = useMemo<DayName[]>(
     () => (dayFilter === 'ALL' ? [...ALL_DAYS] : [dayFilter]),

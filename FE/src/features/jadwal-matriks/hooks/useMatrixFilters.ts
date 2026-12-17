@@ -4,13 +4,15 @@ import {
   ALL_DAYS,
   matchesProdiFilter,
   sortMatrixRooms,
-  useJadwalStore,
+  useJadwalCourses,
+  useJadwalRooms,
   type DayName,
 } from '../../../shared/jadwal';
 import { type BuildingFilter } from '../types';
 
 export function useMatrixFilters() {
-  const { rooms, readyCourses, parkedCourses } = useJadwalStore();
+  const { readyCourses, parkedCourses } = useJadwalCourses();
+  const { rooms } = useJadwalRooms();
   const [searchParams] = useSearchParams();
   const paramDay = useMemo<'ALL' | DayName>(() => {
     const param = (searchParams.get('hari') ?? '').toUpperCase();

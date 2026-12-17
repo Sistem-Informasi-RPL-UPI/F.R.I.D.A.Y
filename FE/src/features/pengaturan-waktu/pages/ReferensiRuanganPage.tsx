@@ -2,13 +2,13 @@ import { Building2, Table2 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useState } from 'react';
 import { RoomMappingBoard } from '../../../shared/campus-map';
-import { useJadwalStore } from '../../../shared/jadwal';
+import { useJadwalRooms } from '../../../shared/jadwal';
 import { Badge, Button, Card, Input } from '../../../shared/ui';
 
 type ViewMode = 'mapping' | 'table';
 
 export function ReferensiRuanganPage() {
-  const { rooms } = useJadwalStore();
+  const { rooms } = useJadwalRooms();
   const [viewMode, setViewMode] = useState<ViewMode>('mapping');
   const [gedungFilter, setGedungFilter] = useState<string>('ALL');
   const [search, setSearch] = useState('');

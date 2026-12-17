@@ -17,7 +17,7 @@ import {
 } from '../../../shared/lib/validation';
 import {
   parseDosenFile,
-  useJadwalStore,
+  useJadwalDosen,
   type Dosen,
   type DosenStatus,
 } from '../../../shared/jadwal';
@@ -47,7 +47,7 @@ const PAGE_SIZE = 10;
 
 export function KelolaDosenPage() {
   const { dosenList, addDosen, updateDosen, deleteDosen, importDosenRows } =
-    useJadwalStore();
+    useJadwalDosen();
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | DosenStatus>('ALL');

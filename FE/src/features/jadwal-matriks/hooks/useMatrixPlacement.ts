@@ -3,7 +3,11 @@ import { toast } from 'sonner';
 import {
   KBK_ONLINE_ROOMS,
   KBK_POS_START,
-  useJadwalStore,
+  useJadwalCourses,
+  useJadwalRooms,
+  useJadwalTime,
+  useJadwalHistory,
+  useJadwalPlacement,
   type DayName,
   type MataKuliah,
 } from '../../../shared/jadwal';
@@ -15,17 +19,12 @@ export function useMatrixPlacement(
   slotOccupancy: SlotOccupancy,
   setFloatingAlert: (message: string | null) => void,
 ) {
-  const {
-    rooms,
-    readyCourses,
-    pengaturanWaktu,
-    lastUndoMessage,
-    validatePlacement,
-    placeCourse,
-    relocateAndPlace,
-    swapCourses,
-    undoLastScheduleAction,
-  } = useJadwalStore();
+  const { readyCourses } = useJadwalCourses();
+  const { rooms } = useJadwalRooms();
+  const { pengaturanWaktu } = useJadwalTime();
+  const { lastUndoMessage, undoLastScheduleAction } = useJadwalHistory();
+  const { validatePlacement, placeCourse, relocateAndPlace, swapCourses } =
+    useJadwalPlacement();
   const [pendingSplit, setPendingSplit] =
     useState<PendingSplitConfirmation | null>(null);
   const [detailCourseId, setDetailCourseId] = useState<number | null>(null);

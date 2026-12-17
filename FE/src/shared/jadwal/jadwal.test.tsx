@@ -25,7 +25,13 @@ import {
   parseXlsxRowsByCoordinate,
   sortMatrixRooms,
   splitCombinedClasses,
-  useJadwalStore,
+  useJadwalCourses,
+  useJadwalCourseActions,
+  useJadwalGenerator,
+  useJadwalPlacement,
+  useJadwalDosen,
+  useJadwalRooms,
+  useJadwalTime,
   type ParsedCourseRow,
 } from './index';
 
@@ -240,9 +246,16 @@ describe('PRD Mind Mapping Jadwal 2023/2024 (v1.3) shared utilities', () => {
   });
 
   it('balances lecturer teaching sessions across morning (Pos 1-6) and afternoon (Pos 7-12)', () => {
-    const { result } = renderHook(() => useJadwalStore(), {
-      wrapper: ({ children }) => <JadwalProvider>{children}</JadwalProvider>,
-    });
+    const { result } = renderHook(
+      () => ({
+        ...useJadwalCourses(),
+        ...useJadwalCourseActions(),
+        ...useJadwalGenerator(),
+      }),
+      {
+        wrapper: ({ children }) => <JadwalProvider>{children}</JadwalProvider>,
+      },
+    );
 
     act(() => {
       result.current.clearAllCourses();
@@ -346,9 +359,16 @@ describe('PRD Mind Mapping Jadwal 2023/2024 (v1.3) shared utilities', () => {
       getSegmentTimeRange('SENIN', 0, 3, defaultSettings, true).label,
     ).toBe('12:00 - 14:40');
 
-    const { result } = renderHook(() => useJadwalStore(), {
-      wrapper: ({ children }) => <JadwalProvider>{children}</JadwalProvider>,
-    });
+    const { result } = renderHook(
+      () => ({
+        ...useJadwalCourses(),
+        ...useJadwalCourseActions(),
+        ...useJadwalPlacement(),
+      }),
+      {
+        wrapper: ({ children }) => <JadwalProvider>{children}</JadwalProvider>,
+      },
+    );
 
     act(() => {
       result.current.clearAllCourses();
@@ -432,9 +452,18 @@ describe('PRD Mind Mapping Jadwal 2023/2024 (v1.3) shared utilities', () => {
   });
 
   it('enforces per-day lecturer teaching windows in validation and schedule generation', () => {
-    const { result } = renderHook(() => useJadwalStore(), {
-      wrapper: ({ children }) => <JadwalProvider>{children}</JadwalProvider>,
-    });
+    const { result } = renderHook(
+      () => ({
+        ...useJadwalDosen(),
+        ...useJadwalCourses(),
+        ...useJadwalCourseActions(),
+        ...useJadwalPlacement(),
+        ...useJadwalGenerator(),
+      }),
+      {
+        wrapper: ({ children }) => <JadwalProvider>{children}</JadwalProvider>,
+      },
+    );
 
     // Rejects invalid per-day range with clear day name
     act(() => {
@@ -536,9 +565,18 @@ describe('PRD Mind Mapping Jadwal 2023/2024 (v1.3) shared utilities', () => {
   });
 
   it('splits non-intersecting 2-lecturer classes (6->3+3, 5->3+2), parks N=1, and allows manual active lecturer selection', () => {
-    const { result } = renderHook(() => useJadwalStore(), {
-      wrapper: ({ children }) => <JadwalProvider>{children}</JadwalProvider>,
-    });
+    const { result } = renderHook(
+      () => ({
+        ...useJadwalDosen(),
+        ...useJadwalCourses(),
+        ...useJadwalCourseActions(),
+        ...useJadwalPlacement(),
+        ...useJadwalGenerator(),
+      }),
+      {
+        wrapper: ({ children }) => <JadwalProvider>{children}</JadwalProvider>,
+      },
+    );
 
     // DSN001: SENIN & SELASA; DSN002: RABU & KAMIS (zero intersection)
     act(() => {
@@ -707,9 +745,16 @@ describe('PRD Mind Mapping Jadwal 2023/2024 (v1.3) shared utilities', () => {
     ]);
     expect(KBK_ONLINE_ROOMS).toHaveLength(5);
 
-    const { result } = renderHook(() => useJadwalStore(), {
-      wrapper: ({ children }) => <JadwalProvider>{children}</JadwalProvider>,
-    });
+    const { result } = renderHook(
+      () => ({
+        ...useJadwalCourses(),
+        ...useJadwalCourseActions(),
+        ...useJadwalPlacement(),
+      }),
+      {
+        wrapper: ({ children }) => <JadwalProvider>{children}</JadwalProvider>,
+      },
+    );
 
     act(() => {
       result.current.clearAllCourses();
@@ -787,9 +832,17 @@ describe('PRD Mind Mapping Jadwal 2023/2024 (v1.3) shared utilities', () => {
   });
 
   it('exports Excel (.xlsx) with frozen day/time/pos columns & room headers (D4) and no Saturday', async () => {
-    const { result } = renderHook(() => useJadwalStore(), {
-      wrapper: JadwalProvider,
-    });
+    const { result } = renderHook(
+      () => ({
+        ...useJadwalCourses(),
+        ...useJadwalRooms(),
+        ...useJadwalTime(),
+        ...useJadwalPlacement(),
+      }),
+      {
+        wrapper: JadwalProvider,
+      },
+    );
 
     const regularCourse = result.current.readyCourses.find(
       (c) => c.sks >= 2 && c.kebutuhanRuang !== 'Online',
@@ -835,9 +888,16 @@ describe('PRD Mind Mapping Jadwal 2023/2024 (v1.3) shared utilities', () => {
   });
 
   it('assigns immutable 8-char PJMK tokens and exports filtered Daftar Mata Kuliah sorted by day & time as CSV & XLSX', async () => {
-    const firstMount = renderHook(() => useJadwalStore(), {
-      wrapper: JadwalProvider,
-    });
+    const firstMount = renderHook(
+      () => ({
+        ...useJadwalCourses(),
+        ...useJadwalCourseActions(),
+        ...useJadwalPlacement(),
+      }),
+      {
+        wrapper: JadwalProvider,
+      },
+    );
 
     // Add a manual course with split classes plus another afternoon course to test chronological sorting
     act(() => {
@@ -899,7 +959,7 @@ describe('PRD Mind Mapping Jadwal 2023/2024 (v1.3) shared utilities', () => {
 
     // Remounting reads from localStorage and preserves identical tokens
     firstMount.unmount();
-    const secondMount = renderHook(() => useJadwalStore(), {
+    const secondMount = renderHook(() => useJadwalCourses(), {
       wrapper: JadwalProvider,
     });
     const rplCourses = secondMount.result.current.readyCourses.filter(
@@ -981,9 +1041,12 @@ describe('PRD Mind Mapping Jadwal 2023/2024 (v1.3) shared utilities', () => {
       expect(room.jadwalRoomId).toBeDefined();
     }
 
-    const { result } = renderHook(() => useJadwalStore(), {
-      wrapper: ({ children }) => <JadwalProvider>{children}</JadwalProvider>,
-    });
+    const { result } = renderHook(
+      () => ({ ...useJadwalCourses(), ...useJadwalGenerator() }),
+      {
+        wrapper: ({ children }) => <JadwalProvider>{children}</JadwalProvider>,
+      },
+    );
 
     act(() => {
       result.current.generateSchedule();
@@ -1254,9 +1317,19 @@ describe('PRD Mind Mapping Jadwal 2023/2024 (v1.3) shared utilities', () => {
 
     const runScenario = (rows: ParsedCourseRow[]) => {
       window.localStorage.clear();
-      const { result } = renderHook(() => useJadwalStore(), {
-        wrapper: ({ children }) => <JadwalProvider>{children}</JadwalProvider>,
-      });
+      const { result } = renderHook(
+        () => ({
+          ...useJadwalDosen(),
+          ...useJadwalCourses(),
+          ...useJadwalCourseActions(),
+          ...useJadwalGenerator(),
+        }),
+        {
+          wrapper: ({ children }) => (
+            <JadwalProvider>{children}</JadwalProvider>
+          ),
+        },
+      );
 
       // Cold-start default lecturers must allow 07:00-18:00 immediately without reload
       const dsn1 = result.current.dosenList.find((d) => d.kode === 'DSN001');

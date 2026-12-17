@@ -8,7 +8,13 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { exportMatrixImage, useJadwalStore } from '../../../shared/jadwal';
+import {
+  exportMatrixImage,
+  useJadwalCourses,
+  useJadwalTime,
+  useJadwalHistory,
+  useJadwalGenerator,
+} from '../../../shared/jadwal';
 import type { MatrixFilterState } from '../hooks/useMatrixFilters';
 import type { MatrixOccupancy } from '../hooks/useMatrixOccupancy';
 import { useMatrixExport } from '../hooks/useMatrixExport';
@@ -18,13 +24,10 @@ interface MatrixToolbarProps {
   occupancy: MatrixOccupancy;
 }
 export function MatrixToolbar({ filters, occupancy }: MatrixToolbarProps) {
-  const {
-    readyCourses,
-    pengaturanWaktu,
-    canUndo,
-    undoLastScheduleAction,
-    generateSchedule,
-  } = useJadwalStore();
+  const { readyCourses } = useJadwalCourses();
+  const { pengaturanWaktu } = useJadwalTime();
+  const { canUndo, undoLastScheduleAction } = useJadwalHistory();
+  const { generateSchedule } = useJadwalGenerator();
   const { kbkScheduledCount } = occupancy;
   const { visibleRooms, visibleDays } = filters;
   const exportsMenu = useMatrixExport(filters.matrixRooms);

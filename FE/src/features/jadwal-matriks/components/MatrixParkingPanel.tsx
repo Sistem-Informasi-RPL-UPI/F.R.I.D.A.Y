@@ -1,7 +1,7 @@
 import {
   formatSemesterKelas,
   getProdiCardClass,
-  useJadwalStore,
+  useJadwalCourses,
   type MataKuliah,
 } from '../../../shared/jadwal';
 import { Badge, Card, Input } from '../../../shared/ui';
@@ -22,7 +22,7 @@ export function MatrixParkingPanel({
   floatingAlert,
   setFloatingAlert,
 }: MatrixParkingPanelProps) {
-  const { readyCourses, parkedCourses } = useJadwalStore();
+  const { readyCourses, parkedCourses } = useJadwalCourses();
   const { handleDragStart, handleDragEnd, handleDropToPark } = drag;
   const { highlightedCourseId, parkSearch, setParkSearch, filteredParked } =
     filters;

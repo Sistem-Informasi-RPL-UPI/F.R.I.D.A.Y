@@ -1,7 +1,7 @@
 import {
   formatSegmentPosLabel,
   getSegmentTimeRange,
-  useJadwalStore,
+  useJadwalTime,
 } from '../../../shared/jadwal';
 import {
   AlertDialog,
@@ -22,7 +22,7 @@ interface BreakConfirmationDialogProps {
 export function BreakConfirmationDialog({
   placement,
 }: BreakConfirmationDialogProps) {
-  const { pengaturanWaktu } = useJadwalStore();
+  const { pengaturanWaktu } = useJadwalTime();
   const {
     pendingSplit,
     setPendingSplit,

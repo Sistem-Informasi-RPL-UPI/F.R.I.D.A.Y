@@ -30,7 +30,12 @@ import {
   PRODI_OPTIONS,
   sortMatrixRooms,
   triggerBlobDownload,
-  useJadwalStore,
+  useJadwalDosen,
+  useJadwalCourses,
+  useJadwalCourseActions,
+  useJadwalRooms,
+  useJadwalTime,
+  useJadwalGenerator,
   type DosenStatus,
   type KebutuhanRuang,
   type MataKuliah,
@@ -61,25 +66,25 @@ const NO_DOSEN2_VALUE = '__none__';
 
 export function IntegratorPage() {
   const navigate = useNavigate();
+  const { dosenList, addDosen } = useJadwalDosen();
+  const { readyCourses, pendingDosenCourses } = useJadwalCourses();
   const {
-    rooms,
-    pengaturanWaktu,
-    dosenList,
-    readyCourses,
-    pendingDosenCourses,
     uploadedFiles,
-    lastAudit,
-    dedicatedLabRouting,
-    setDedicatedLabRouting,
     importCourseRows,
     addManualCourse,
     mapPendingCourseLecturers,
     autoRegisterAllPendingLecturers,
-    addDosen,
     deleteCourse,
     clearAllCourses,
+  } = useJadwalCourseActions();
+  const { rooms } = useJadwalRooms();
+  const { pengaturanWaktu } = useJadwalTime();
+  const {
+    lastAudit,
+    dedicatedLabRouting,
+    setDedicatedLabRouting,
     generateSchedule,
-  } = useJadwalStore();
+  } = useJadwalGenerator();
 
   function handleExportQueueMatrixXlsx() {
     const matrixRooms = sortMatrixRooms(rooms);

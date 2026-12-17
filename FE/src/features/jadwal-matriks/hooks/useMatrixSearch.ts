@@ -2,12 +2,12 @@ import { useMemo, useState } from 'react';
 import {
   formatSemesterKelas,
   matchesProdiFilter,
-  useJadwalStore,
+  useJadwalCourses,
 } from '../../../shared/jadwal';
 import type { MatrixFilterState } from './useMatrixFilters';
 
 export function useMatrixSearch(filters: MatrixFilterState) {
-  const { readyCourses } = useJadwalStore();
+  const { readyCourses } = useJadwalCourses();
   const {
     dayFilter,
     setDayFilter,

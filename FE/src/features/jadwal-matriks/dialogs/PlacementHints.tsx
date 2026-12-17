@@ -1,6 +1,6 @@
 import {
   formatSegmentPosLabel,
-  useJadwalStore,
+  useJadwalTime,
   type MataKuliah,
 } from '../../../shared/jadwal';
 import { Button } from '../../../shared/ui';
@@ -14,7 +14,7 @@ export function PlacementHints({
   placement,
   detailCourse,
 }: PlacementHintsProps) {
-  const { pengaturanWaktu } = useJadwalStore();
+  const { pengaturanWaktu } = useJadwalTime();
   const { applyPlacementHint, placementHints } = placement;
   return (
     <div

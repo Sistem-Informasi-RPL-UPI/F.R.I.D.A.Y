@@ -1,7 +1,11 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useAuth } from '../../auth';
-import { useJadwalStore } from '../../../shared/jadwal';
+import {
+  useJadwalCourses,
+  useJadwalRooms,
+  useJadwalDosen,
+} from '../../../shared/jadwal';
 import { Badge, Button, Card } from '../../../shared/ui';
 
 import { SuperAdminDashboard } from './SuperAdminDashboard';
@@ -33,7 +37,8 @@ export function AdminDashboardPage() {
 }
 
 export function AdminPeminjamanRuanganPage() {
-  const { rooms, scheduledCourses } = useJadwalStore();
+  const { scheduledCourses } = useJadwalCourses();
+  const { rooms } = useJadwalRooms();
   const [roomRequests, setRoomRequests] = useState([
     {
       id: 'RPL/RNG/2025/014',
@@ -184,7 +189,8 @@ export function AdminPeminjamanRuanganPage() {
 }
 
 export function AdminRiwayatLayananPage() {
-  const { readyCourses, scheduledCourses, dosenList } = useJadwalStore();
+  const { dosenList } = useJadwalDosen();
+  const { readyCourses, scheduledCourses } = useJadwalCourses();
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>

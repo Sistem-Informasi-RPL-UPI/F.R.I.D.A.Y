@@ -34,7 +34,7 @@ import {
   type BookableBuildingId,
   type BookableRoom,
 } from '../../../shared/campus-map';
-import { useJadwalStore } from '../../../shared/jadwal';
+import { useJadwalCourses, useJadwalRooms } from '../../../shared/jadwal';
 import {
   Alert,
   Badge,
@@ -74,7 +74,8 @@ export function PjRoomSelectionPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const routeState = (location.state as LocationState | null) ?? null;
-  const { rooms: jadwalRooms, scheduledCourses } = useJadwalStore();
+  const { scheduledCourses } = useJadwalCourses();
+  const { rooms: jadwalRooms } = useJadwalRooms();
   const useBackend = shouldUseBackendApi();
 
   const backendScheduledCoursesQuery = useQuery({

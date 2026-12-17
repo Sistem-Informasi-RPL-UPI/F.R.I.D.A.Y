@@ -26,7 +26,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
-import { useJadwalStore } from '../jadwal';
+import { useJadwalCourses } from '../jadwal';
 import { Button } from './Button';
 import { useSidebarIndicator } from './useSidebarIndicator';
 
@@ -75,7 +75,8 @@ export function AdminLayout({
 }: AdminLayoutProps) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { pendingDosenCourses, parkedCourses, readyCourses } = useJadwalStore();
+  const { pendingDosenCourses, parkedCourses, readyCourses } =
+    useJadwalCourses();
 
   const isMatrixPage = location.pathname.startsWith('/admin/jadwal/matriks');
   const isWizardSchedulingRoute = WIZARD_SCHEDULING_PATHS.some((p) =>

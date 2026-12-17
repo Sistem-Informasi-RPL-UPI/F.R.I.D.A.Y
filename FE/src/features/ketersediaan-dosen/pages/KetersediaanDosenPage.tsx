@@ -4,7 +4,7 @@ import {
   ALL_DAYS,
   getDosenDayTimeWindow,
   timeToMinutes,
-  useJadwalStore,
+  useJadwalDosen,
   WORK_DAYS,
   type DailyTimeWindow,
   type DayName,
@@ -36,7 +36,7 @@ function createDefaultDaySchedules(): Record<DayName, DailyTimeWindow> {
 }
 
 export function KetersediaanDosenPage() {
-  const { dosenList, updateKetersediaanDosen } = useJadwalStore();
+  const { dosenList, updateKetersediaanDosen } = useJadwalDosen();
 
   const [filterMode, setFilterMode] = useState<FilterMode>('ALL');
   const [hideWithoutCourses, setHideWithoutCourses] = useState<boolean>(true);

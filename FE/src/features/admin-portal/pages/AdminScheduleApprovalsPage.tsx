@@ -23,7 +23,7 @@ import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { ApiError, shouldUseBackendApi } from '../../../shared/api/client';
 import { RoomMappingBoard } from '../../../shared/campus-map';
-import { useOptionalJadwalStore } from '../../../shared/jadwal';
+import { useOptionalJadwalRefresh } from '../../../shared/jadwal';
 import {
   Alert,
   Badge,
@@ -533,7 +533,7 @@ function AdminOrmawaScheduleCard({ loan }: { loan: RoomLoanItem }) {
 
 export function AdminScheduleApprovalsPage() {
   const queryClient = useQueryClient();
-  const jadwalStore = useOptionalJadwalStore();
+  const refresh = useOptionalJadwalRefresh();
   const userQuery = useCurrentUser(shouldUseBackendApi());
   const isSarpras = userQuery.data?.role === 'sarpras';
 
@@ -648,7 +648,7 @@ export function AdminScheduleApprovalsPage() {
         queryKey: ['pj'],
       });
       if (variables.decision === 'approved') {
-        void jadwalStore?.refreshFromBackend();
+        void refresh?.();
       }
     },
     onError: (err) => {

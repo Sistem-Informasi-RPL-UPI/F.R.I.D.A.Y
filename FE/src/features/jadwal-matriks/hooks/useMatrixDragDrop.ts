@@ -9,7 +9,8 @@ import {
 } from 'react';
 import {
   getSegmentVisualSpan,
-  useJadwalStore,
+  useJadwalTime,
+  useJadwalPlacement,
   type DayName,
 } from '../../../shared/jadwal';
 import type { OccupiedSlot } from '../types';
@@ -20,7 +21,8 @@ export function useMatrixDragDrop(
   floatingAlert: string | null,
   setFloatingAlert: (message: string | null) => void,
 ) {
-  const { pengaturanWaktu, parkCourse } = useJadwalStore();
+  const { pengaturanWaktu } = useJadwalTime();
+  const { parkCourse } = useJadwalPlacement();
   const { evaluateSlotTarget, applyMoveToSlot } = placement;
   const [draggedCourseId, setDraggedCourseId] = useState<number | null>(null);
   const [hoveredSlotKey, setHoveredSlotKey] = useState<string | null>(null);

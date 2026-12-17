@@ -93,9 +93,24 @@ test('the built SPA boots and handles navigation without a backend', async ({
   await expect(
     page.getByRole('heading', { name: 'Pilih Penanganan Jam Istirahat' }),
   ).toBeVisible();
+  const sync = page.waitForRequest('**/api/v1/jadwal/sync');
   await page.getByRole('button', { name: 'Ya, pecah' }).click();
   await expect(page.getByText('(1/2) Terpisah')).toBeVisible();
   await expect(page.getByText('(2/2) Terpisah')).toBeVisible();
+
+  expect((await sync).postDataJSON()).toMatchObject({
+    dosen: expect.any(Array),
+    pengaturanWaktu: expect.any(Object),
+    courses: expect.arrayContaining([
+      expect.objectContaining({
+        kode: 'TK402',
+        segments: [
+          expect.objectContaining({ day: 'SENIN', room: 3, pos: 4, len: 3 }),
+          expect.objectContaining({ day: 'SENIN', room: 3, pos: 7, len: 2 }),
+        ],
+      }),
+    ]),
+  });
 
   // Undo the split, then move the same class from parking by drag and drop.
   await page.keyboard.press('Control+z');

@@ -5,7 +5,7 @@ import {
   getMorningMaxPos,
   getTotalPosForDay,
   timeToMinutes,
-  useJadwalStore,
+  useJadwalTime,
   type DayName,
 } from '../../../shared/jadwal';
 import { isValidTimeHHMM } from '../../../shared/lib/validation';
@@ -19,7 +19,7 @@ import {
 } from '../../../shared/ui';
 
 export function SettingWaktuPage() {
-  const { pengaturanWaktu, updatePengaturanWaktu } = useJadwalStore();
+  const { pengaturanWaktu, updatePengaturanWaktu } = useJadwalTime();
 
   const [durasiSks, setDurasiSks] = useState<number>(pengaturanWaktu.durasiSks);
   const [mulaiPagi, setMulaiPagi] = useState<string>(pengaturanWaktu.mulaiPagi);

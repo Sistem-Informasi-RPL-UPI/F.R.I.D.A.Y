@@ -10,6 +10,39 @@ export default defineConfig({
       '@': fileURLToPath(new URL('./src', import.meta.url)),
     },
   },
+  build: {
+    rolldownOptions: {
+      output: {
+        // Keep module side effects in source order across the build chunks.
+        strictExecutionOrder: true,
+        codeSplitting: {
+          groups: [
+            {
+              name: 'react-runtime',
+              test: /\/node_modules\/(react|react-dom|scheduler|react-router)\//,
+              priority: 4,
+            },
+            {
+              name: 'ui-libraries',
+              test: /\/node_modules\/(@base-ui|@floating-ui|motion|motion-dom|motion-utils|framer-motion|lucide-react)\//,
+              priority: 3,
+            },
+            { name: 'vendor', test: /\/node_modules\//, priority: 2 },
+            {
+              name: 'portals',
+              test: /\/src\/features\/(admin-portal|arsip-portal|mahasiswa|organisasi|pj)\//,
+              includeDependenciesRecursively: false,
+            },
+            {
+              name: 'scheduling',
+              test: /\/src\/(features\/(jadwal-matriks|integrator|dosen|ketersediaan-dosen|pengaturan-waktu|daftar-mata-kuliah|scheduling)|shared\/jadwal)\//,
+              includeDependenciesRecursively: false,
+            },
+          ],
+        },
+      },
+    },
+  },
   server: {
     host: 'localhost',
     port: 5173,

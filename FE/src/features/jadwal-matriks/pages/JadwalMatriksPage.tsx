@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
-  useJadwalStore,
+  useJadwalTime,
+  useJadwalSync,
   type TemporaryScheduleOverlay,
 } from '../../../shared/jadwal';
 import { useMatrixFilters } from '../hooks/useMatrixFilters';
@@ -19,7 +20,8 @@ import { MatrixGrid } from '../components/MatrixGrid';
 import { MatrixKbkTable } from '../components/MatrixKbkTable';
 
 export function JadwalMatriksPage() {
-  const { pengaturanWaktu, refreshFromBackend } = useJadwalStore();
+  const { pengaturanWaktu } = useJadwalTime();
+  const { refreshFromBackend } = useJadwalSync();
   useEffect(() => {
     const timer = window.setTimeout(() => {
       void refreshFromBackend();

@@ -32,7 +32,7 @@ import {
   type BookableBuildingId,
   type BookableRoom,
 } from '../../../shared/campus-map';
-import { useJadwalStore } from '../../../shared/jadwal';
+import { useJadwalCourses } from '../../../shared/jadwal';
 import {
   Alert,
   AlertDialog,
@@ -303,7 +303,7 @@ function PjScheduleChangeFormInner({
   onSuccess,
 }: InnerProps) {
   const { room, initialSlotId = null } = routeState;
-  const { scheduledCourses } = useJadwalStore();
+  const { scheduledCourses } = useJadwalCourses();
   const initialDate = routeState.targetDate || getNextWorkingIsoDate();
   const initialDayRaw = formatIsoDateToDayOfWeek(initialDate);
   const initialDay =

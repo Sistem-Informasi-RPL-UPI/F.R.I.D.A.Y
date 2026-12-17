@@ -13,7 +13,7 @@ import {
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useMemo, useState } from 'react';
 import { shouldUseBackendApi } from '../api/client';
-import { useJadwalStore } from '../jadwal';
+import { useJadwalCourses, useJadwalRooms } from '../jadwal';
 import {
   Badge,
   Button,
@@ -68,7 +68,8 @@ export function RoomMappingBoard({
   title = 'Pemetaan Visual & Okupansi Ruangan Kampus',
   description = 'Pantau denah interaktif Gedung A, B, dan E beserta ruangan yang sedang dipakai jadwal perkuliahan maupun masih tersedia.',
 }: RoomMappingBoardProps) {
-  const { rooms: jadwalRooms, scheduledCourses } = useJadwalStore();
+  const { scheduledCourses } = useJadwalCourses();
+  const { rooms: jadwalRooms } = useJadwalRooms();
   const useBackend = shouldUseBackendApi();
 
   const backendScheduledCoursesQuery = useQuery({

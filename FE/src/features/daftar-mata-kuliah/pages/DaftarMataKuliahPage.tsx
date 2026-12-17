@@ -7,7 +7,9 @@ import {
   buildFilteredCoursesXlsx,
   matchesProdiFilter,
   triggerBlobDownload,
-  useJadwalStore,
+  useJadwalCourses,
+  useJadwalCourseActions,
+  useJadwalRooms,
   type MataKuliah,
 } from '../../../shared/jadwal';
 import {
@@ -69,7 +71,9 @@ const PAGE_SIZE = 10;
 
 export function DaftarMataKuliahPage() {
   const navigate = useNavigate();
-  const { rooms, courses, readyCourses, clearAllCourses } = useJadwalStore();
+  const { courses, readyCourses } = useJadwalCourses();
+  const { clearAllCourses } = useJadwalCourseActions();
+  const { rooms } = useJadwalRooms();
 
   const [semesterFilter, setSemesterFilter] = useState<string>('ALL');
   const [prodiFilter, setProdiFilter] = useState<string>('ALL');

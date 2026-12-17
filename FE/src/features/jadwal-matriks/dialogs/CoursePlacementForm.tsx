@@ -6,7 +6,8 @@ import {
   isKbkRoom,
   KBK_ONLINE_ROOMS,
   KBK_POS_START,
-  useJadwalStore,
+  useJadwalRooms,
+  useJadwalTime,
   type DayName,
 } from '../../../shared/jadwal';
 import {
@@ -33,7 +34,8 @@ export function CoursePlacementForm({
   occupancy,
   placement,
 }: CoursePlacementFormProps) {
-  const { rooms, pengaturanWaktu } = useJadwalStore();
+  const { rooms } = useJadwalRooms();
+  const { pengaturanWaktu } = useJadwalTime();
   const {
     quickDay,
     setQuickDay,
