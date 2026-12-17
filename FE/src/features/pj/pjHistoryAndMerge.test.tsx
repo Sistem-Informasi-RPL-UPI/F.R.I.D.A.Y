@@ -194,10 +194,13 @@ describe('PJ History Page', () => {
     renderWithQuery(<PjHistoryPage />);
 
     const card401 = await screen.findByTestId('pj-history-card-401');
-    expect(within(card401).getByRole('alert').textContent).toContain(
+    const card401Alert = within(card401).getByRole('alert');
+    expect(card401Alert.className).toContain('bg-warning-soft');
+    expect(card401Alert.className).not.toContain('bg-danger-soft');
+    expect(card401Alert.textContent).toContain(
       'belum disetujui Admin dalam jangka waktu 3 hari',
     );
-    expect(within(card401).getByRole('alert').textContent).toContain(
+    expect(card401Alert.textContent).toContain(
       'segera datang langsung (offline) ke bagian Akademik',
     );
 
