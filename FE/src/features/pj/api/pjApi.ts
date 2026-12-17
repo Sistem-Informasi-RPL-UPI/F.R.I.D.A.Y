@@ -580,6 +580,13 @@ export async function fetchMySchedules(): Promise<MyEffectiveScheduleItem[]> {
   return res.data;
 }
 
+export async function releasePjAssignment(assignmentId: number): Promise<void> {
+  await ensureCsrfCookie();
+  await apiRequest<void>(`/api/v1/pj/assignments/${assignmentId}`, {
+    method: 'DELETE',
+  });
+}
+
 export async function claimPjWithToken(token: string): Promise<void> {
   await ensureCsrfCookie();
   await apiRequest('/api/v1/pj/claim-token', {

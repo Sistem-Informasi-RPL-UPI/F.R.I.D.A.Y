@@ -89,6 +89,7 @@ class PjAssignmentService
             $existingForCourse = $student->pjAssignments()
                 ->where('mata_kuliah_id', $course->id)
                 ->where('status', PjAssignment::STATUS_APPROVED)
+                ->lockForUpdate()
                 ->first();
             if ($existingForCourse !== null) {
                 return $existingForCourse->load('mataKuliah');
@@ -98,7 +99,8 @@ class PjAssignmentService
                 ->where('status', PjAssignment::STATUS_APPROVED)
                 ->where('user_id', '!=', $student->id)
                 ->whereHas('user')
-                ->exists()) {
+                ->lockForUpdate()
+                ->first(['id']) !== null) {
                 throw new ScheduleChangeDomainException(
                     'Kelas ini sudah memiliki PJ.',
                     'requirement_already_assigned',
@@ -114,10 +116,34 @@ class PjAssignmentService
 
         if ($assignment->schedule_requirement_id === null && $assignment->mataKuliah !== null) {
             $this->bridge->syncForMataKuliah($assignment->mataKuliah, $user);
-            $assignment->refresh()->load('mataKuliah');
+            $syncedAssignment = $assignment->fresh(['mataKuliah']);
+            if ($syncedAssignment !== null) {
+                $syncedAssignment->wasRecentlyCreated = $assignment->wasRecentlyCreated;
+                $assignment = $syncedAssignment;
+            }
         }
 
         return $assignment;
+    }
+
+    public function release(PjAssignment $assignment): void
+    {
+        DB::transaction(function () use ($assignment): void {
+            if ($assignment->mata_kuliah_id !== null) {
+                MataKuliah::query()->whereKey($assignment->mata_kuliah_id)->lockForUpdate()->firstOrFail();
+            }
+
+            $lockedAssignment = PjAssignment::query()->whereKey($assignment->id)->lockForUpdate()->firstOrFail();
+            if ($lockedAssignment->status !== PjAssignment::STATUS_APPROVED) {
+                throw new ScheduleChangeDomainException(
+                    'Hanya penugasan PJ aktif yang dapat dilepas.',
+                    'invalid_assignment_state',
+                    422,
+                );
+            }
+
+            $lockedAssignment->delete();
+        });
     }
 
     /**

@@ -18,6 +18,8 @@ Route::middleware(['auth', 'role:pj_mata_kuliah'])
         Route::get('/requirements', [PjAssignmentController::class, 'requirements'])->name('requirements.index');
         Route::get('/assignment', [PjAssignmentController::class, 'current'])->name('assignment.current');
         Route::post('/assignments', [PjAssignmentController::class, 'store'])->name('assignments.store');
+        Route::delete('/assignments/{pjAssignment}', [PjAssignmentController::class, 'releaseOwn'])
+            ->middleware('active.account')->name('assignments.release');
         Route::get('/my-schedules', [RoomAvailabilityController::class, 'mySchedules'])->name('my-schedules.index');
 
         Route::get('/schedule-changes', [ScheduleChangeController::class, 'pjIndex'])->name('schedule-changes.index');
@@ -39,6 +41,8 @@ Route::middleware(['auth', EnsureAdminRole::class])
     ->group(function (): void {
         Route::get('/pj-assignments', [PjAssignmentController::class, 'adminIndex'])->name('pj-assignments.index');
         Route::post('/pj-assignments/{pjAssignment}/review', [PjAssignmentController::class, 'review'])->name('pj-assignments.review');
+        Route::delete('/pj-assignments/{pjAssignment}', [PjAssignmentController::class, 'release'])
+            ->middleware(['active.account', 'role:super_admin'])->name('pj-assignments.release');
 
         Route::get('/schedule-changes', [ScheduleChangeController::class, 'adminIndex'])->name('schedule-changes.index');
         Route::post('/schedule-changes/{scheduleChange}/review', [ScheduleChangeController::class, 'review'])->name('schedule-changes.review');

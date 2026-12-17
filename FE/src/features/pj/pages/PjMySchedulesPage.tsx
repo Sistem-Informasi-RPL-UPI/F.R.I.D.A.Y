@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowRightLeft,
   BookOpen,
@@ -16,6 +16,8 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
+import { toast } from 'sonner';
+import { ConfirmDialog } from '@/shared/components';
 import { ApiError, shouldUseBackendApi } from '../../../shared/api/client';
 import {
   Alert,
@@ -28,12 +30,17 @@ import {
   DialogTitle,
   Skeleton,
 } from '../../../shared/ui';
-import { useCurrentUser } from '../../auth';
+import {
+  AUTH_ME_QUERY_KEY,
+  useCurrentUser,
+  type AuthActivePjAssignment,
+} from '../../auth';
 import {
   DEMO_PJ_USER,
   fetchClaimedCourseSchedule,
   fetchMySchedules,
   PJ_QUERY_KEYS,
+  releasePjAssignment,
   type MyEffectiveScheduleItem,
 } from '../api/pjApi';
 import { PjClaimForm } from '../components/PjClaimForm';
@@ -57,7 +64,10 @@ export function PjMySchedulesPage() {
   const navigate = useNavigate();
   const useBackend = shouldUseBackendApi();
   const userQuery = useCurrentUser(useBackend);
+  const queryClient = useQueryClient();
   const [addCourseOpen, setAddCourseOpen] = useState(false);
+  const [assignmentToRelease, setAssignmentToRelease] =
+    useState<AuthActivePjAssignment | null>(null);
 
   const user = useBackend ? (userQuery.data ?? DEMO_PJ_USER) : DEMO_PJ_USER;
   const assignments =
@@ -67,7 +77,10 @@ export function PjMySchedulesPage() {
         ? [user.active_pj_assignment]
         : [];
   const assignment = assignments[assignments.length - 1] ?? null;
-  const claimedAssignments = assignments.filter(
+  const approvedAssignments = assignments.filter(
+    (a) => a.status === 'approved',
+  );
+  const claimedAssignments = approvedAssignments.filter(
     (a) => a.mata_kuliah_id != null,
   );
   const hasClaimedCourse = claimedAssignments.length > 0;
@@ -93,6 +106,63 @@ export function PjMySchedulesPage() {
     queryFn: fetchClaimedCourseSchedule,
     enabled: useBackend && hasClaimedCourse,
   });
+
+  const releaseAssignment = useMutation({
+    mutationFn: releasePjAssignment,
+    onSuccess: async () => {
+      setAssignmentToRelease(null);
+      toast.success('Status PJ berhasil dilepas.');
+      await queryClient.invalidateQueries({ queryKey: AUTH_ME_QUERY_KEY });
+      await queryClient.invalidateQueries({ queryKey: ['pj'] });
+    },
+    onError: (error) => {
+      toast.error(
+        error instanceof ApiError
+          ? error.message
+          : 'Status PJ tidak dapat dilepas.',
+      );
+    },
+  });
+
+  function renderReleaseButton(item: AuthActivePjAssignment) {
+    return (
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        aria-label={`Lepas Status PJ untuk ${item.course_name ?? 'mata kuliah'}${item.class_name ? ` kelas ${item.class_name}` : ''}`}
+        disabled={releaseAssignment.isPending}
+        onClick={() => setAssignmentToRelease(item)}
+      >
+        Lepas Status PJ
+      </Button>
+    );
+  }
+
+  const releaseDialog = (
+    <ConfirmDialog
+      open={assignmentToRelease !== null}
+      onOpenChange={(open) => {
+        if (!open && !releaseAssignment.isPending) {
+          setAssignmentToRelease(null);
+        }
+      }}
+      title="Lepas status PJ?"
+      description={
+        assignmentToRelease
+          ? `Anda akan melepas status PJ untuk ${assignmentToRelease.course_name ?? 'mata kuliah ini'}${assignmentToRelease.class_name ? ` (kelas ${assignmentToRelease.class_name})` : ''}.${assignmentToRelease.mata_kuliah_id ? ' Token kelas ini bisa dipakai oleh PJ lain.' : ''}`
+          : undefined
+      }
+      tone="destructive"
+      confirmLabel="Lepas Status PJ"
+      isLoading={releaseAssignment.isPending}
+      onConfirm={() => {
+        if (assignmentToRelease) {
+          releaseAssignment.mutate(assignmentToRelease.id);
+        }
+      }}
+    />
+  );
 
   function handleNavigateMove(item: MyEffectiveScheduleItem) {
     navigate('/pj/ruangan', {
@@ -156,7 +226,7 @@ export function PjMySchedulesPage() {
           >
             <Badge tone="success">
               <CheckCircle2 size={14} aria-hidden="true" />
-              <span>PJ Aktif ({claimedAssignments.length} MK)</span>
+              <span>PJ Aktif ({approvedAssignments.length} MK)</span>
             </Badge>
             <Button
               type="button"
@@ -171,7 +241,7 @@ export function PjMySchedulesPage() {
         </section>
 
         <div className="pj-cards-grid">
-          {claimedAssignments.map((item) => {
+          {approvedAssignments.map((item) => {
             const metadataItems = [
               item.prodi ? `Prodi ${item.prodi}` : null,
               item.semester ? `Semester ${item.semester}` : null,
@@ -229,19 +299,25 @@ export function PjMySchedulesPage() {
                   </div>
                 </div>
 
-                <div className="pj-active-course-card__note-box">
-                  <Info size={15} aria-hidden="true" />
-                  <p className="pj-active-course-card__note">
-                    Status PJ Anda aktif tanpa perlu persetujuan admin. Hari,
-                    jam, dan ruangan tampil otomatis begitu jadwal tersedia di
-                    Data Mata Kuliah.
-                  </p>
+                {item.mata_kuliah_id != null ? (
+                  <div className="pj-active-course-card__note-box">
+                    <Info size={15} aria-hidden="true" />
+                    <p className="pj-active-course-card__note">
+                      Status PJ Anda aktif tanpa perlu persetujuan admin. Hari,
+                      jam, dan ruangan tampil otomatis begitu jadwal tersedia di
+                      Data Mata Kuliah.
+                    </p>
+                  </div>
+                ) : null}
+                <div className="pj-active-course-card__action">
+                  {renderReleaseButton(item)}
                 </div>
               </Card>
             );
           })}
         </div>
 
+        {releaseDialog}
         <Dialog open={addCourseOpen} onOpenChange={setAddCourseOpen}>
           <DialogContent>
             <DialogHeader>
@@ -496,6 +572,20 @@ export function PjMySchedulesPage() {
         </div>
       </section>
 
+      {useBackend && approvedAssignments.length > 0 ? (
+        <ul className="flex flex-wrap gap-2" aria-label="Mata Kuliah PJ">
+          {approvedAssignments.map((item) => (
+            <li key={item.id} className="flex flex-wrap items-center gap-2">
+              <span>
+                {item.course_name ?? 'Mata Kuliah'}
+                {item.class_name ? ` (kelas ${item.class_name})` : ''}
+              </span>
+              {renderReleaseButton(item)}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {releaseDialog}
       <Dialog open={addCourseOpen} onOpenChange={setAddCourseOpen}>
         <DialogContent>
           <DialogHeader>

@@ -1369,7 +1369,7 @@ describe('Identity authentication, route guards, and auth pages', () => {
     });
   });
 
-  it('shows Mata Kuliah PJ column only when filtered to PJ Matkul and hides Nonaktifkan for Menunggu Aktivasi', async () => {
+  it('shows and removes individual PJ assignments in the PJ Matkul filter', async () => {
     const superAdmin = makeUser({ role: 'super_admin', name: 'Super Admin' });
     const activePjWithCourses = makeUser({
       id: 101,
@@ -1434,28 +1434,43 @@ describe('Identity authentication, route guards, and auth pages', () => {
       status: 204,
       data: undefined,
     });
-    vi.spyOn(apiClient, 'request').mockImplementation(async (config) => {
-      if (config.url === '/api/v1/auth/users' && config.method === 'GET') {
-        return {
-          status: 200,
-          data: {
-            data: [
-              superAdmin,
-              activePjWithCourses,
-              pendingActivationPj,
-              inactivePj,
-            ],
-          },
-        };
-      }
-      if (
-        config.url === '/api/v1/auth/university-domains' &&
-        config.method === 'GET'
-      ) {
-        return { status: 200, data: { data: [] } };
-      }
-      return { status: 200, data: { data: {} } };
-    });
+    let activeAssignments = activePjWithCourses.active_pj_assignments;
+    const requestSpy = vi
+      .spyOn(apiClient, 'request')
+      .mockImplementation(async (config) => {
+        if (
+          config.url === '/api/v1/admin/pj-assignments/1' &&
+          config.method === 'DELETE'
+        ) {
+          activeAssignments = activeAssignments?.filter(
+            (assignment) => assignment.id !== 1,
+          );
+          return { status: 204, data: undefined };
+        }
+        if (config.url === '/api/v1/auth/users' && config.method === 'GET') {
+          return {
+            status: 200,
+            data: {
+              data: [
+                superAdmin,
+                {
+                  ...activePjWithCourses,
+                  active_pj_assignments: activeAssignments,
+                },
+                pendingActivationPj,
+                inactivePj,
+              ],
+            },
+          };
+        }
+        if (
+          config.url === '/api/v1/auth/university-domains' &&
+          config.method === 'GET'
+        ) {
+          return { status: 200, data: { data: [] } };
+        }
+        return { status: 200, data: { data: {} } };
+      });
 
     renderAuthRoutes('/admin/users', superAdmin);
 
@@ -1498,6 +1513,26 @@ describe('Identity authentication, route guards, and auth pages', () => {
     expect(
       within(inactiveRow).getByRole('button', { name: 'Aktifkan' }),
     ).toBeTruthy();
+
+    fireEvent.click(
+      within(activeRow).getByRole('button', {
+        name: 'Hapus PJ untuk Verifikasi dan Validasi Perangkat Lunak kelas 3A dari akun Alya Rahmadani',
+      }),
+    );
+    const confirmation = await screen.findByRole('alertdialog');
+    fireEvent.click(
+      within(confirmation).getByRole('button', { name: 'Hapus PJ' }),
+    );
+    await waitFor(() => {
+      expect(requestSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          method: 'DELETE',
+          url: '/api/v1/admin/pj-assignments/1',
+        }),
+      );
+      expect(screen.queryByText('RPL301')).toBeNull();
+    });
+    expect(screen.getByText('RPL302')).toBeTruthy();
   });
 
   it('validates university email only, shows confirmation guiding PJ claim, and handles 422/409 errors on /register', async () => {
