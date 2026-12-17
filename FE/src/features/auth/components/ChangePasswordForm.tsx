@@ -8,14 +8,15 @@ import { z } from 'zod';
 import { ApiError } from '../../../shared/api/client';
 import { Alert, Button, FormField, Input } from '../../../shared/ui';
 import { changePassword } from '../api/authApi';
+import {
+  newPasswordSchema,
+  PASSWORD_REQUIREMENT_HINT,
+} from '../data/passwordValidation';
 
 const changePasswordSchema = z
   .object({
     current_password: z.string().min(1, 'Masukkan kata sandi saat ini.'),
-    password: z
-      .string()
-      .min(8, 'Kata sandi minimal 8 karakter.')
-      .max(128, 'Kata sandi maksimal 128 karakter.'),
+    password: newPasswordSchema,
     password_confirmation: z
       .string()
       .min(1, 'Konfirmasi kata sandi wajib diisi.'),
@@ -31,7 +32,13 @@ const changePasswordSchema = z
 
 type ChangePasswordValues = z.infer<typeof changePasswordSchema>;
 
-const passwordFields = [
+const passwordFields: readonly {
+  name: keyof ChangePasswordValues;
+  label: string;
+  placeholder: string;
+  autoComplete: string;
+  hint?: string;
+}[] = [
   {
     name: 'current_password',
     label: 'Kata Sandi Saat Ini',
@@ -43,6 +50,7 @@ const passwordFields = [
     label: 'Kata Sandi Baru',
     placeholder: 'Masukkan kata sandi baru',
     autoComplete: 'new-password',
+    hint: PASSWORD_REQUIREMENT_HINT,
   },
   {
     name: 'password_confirmation',
@@ -50,7 +58,7 @@ const passwordFields = [
     placeholder: 'Ulangi kata sandi baru',
     autoComplete: 'new-password',
   },
-] as const;
+];
 
 export function ChangePasswordForm({ onCancel }: { onCancel: () => void }) {
   const id = useId();
@@ -72,6 +80,20 @@ export function ChangePasswordForm({ onCancel }: { onCancel: () => void }) {
       setVisibleFields({});
       toast.success('Kata sandi berhasil diperbarui.');
     },
+    onError: (error) => {
+      if (error instanceof ApiError && error.errors) {
+        for (const [field, messages] of Object.entries(error.errors)) {
+          if (
+            (field === 'current_password' ||
+              field === 'password' ||
+              field === 'password_confirmation') &&
+            messages[0]
+          ) {
+            form.setError(field, { message: messages[0] });
+          }
+        }
+      }
+    },
   });
 
   return (
@@ -92,7 +114,7 @@ export function ChangePasswordForm({ onCancel }: { onCancel: () => void }) {
         <div className="grid items-start gap-5 @min-[36rem]:grid-cols-[minmax(0,2.2fr)_minmax(0,1fr)] lg:gap-8">
           <div className="flex min-w-0 flex-col gap-4">
             {passwordFields.map(
-              ({ name, label, autoComplete, placeholder }) => {
+              ({ name, label, autoComplete, placeholder, hint }) => {
                 const fieldId = `${id}-${name}`;
                 const isVisible = Boolean(visibleFields[name]);
                 const VisibilityIcon = isVisible ? EyeOff : Eye;
@@ -103,6 +125,7 @@ export function ChangePasswordForm({ onCancel }: { onCancel: () => void }) {
                     key={name}
                     id={fieldId}
                     label={label}
+                    hint={hint}
                     error={error}
                     required
                   >
@@ -123,6 +146,7 @@ export function ChangePasswordForm({ onCancel }: { onCancel: () => void }) {
                         className="absolute inset-y-0 right-0 grid w-11 cursor-pointer place-items-center rounded-sm text-ink-muted hover:text-primary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
                         aria-label={`${isVisible ? 'Sembunyikan' : 'Tampilkan'} ${label.toLowerCase()}`}
                         aria-controls={fieldId}
+                        aria-pressed={isVisible}
                         onClick={() =>
                           setVisibleFields((fields) => ({
                             ...fields,
@@ -150,7 +174,7 @@ export function ChangePasswordForm({ onCancel }: { onCancel: () => void }) {
               Kata sandi yang panjang dan unik membantu melindungi akun Anda.
             </p>
             <ul className="mt-3 list-disc space-y-1 pl-6">
-              <li>Gunakan 12 karakter atau lebih.</li>
+              <li>Minimal 8 karakter dan harus mengandung minimal 1 angka.</li>
               <li>Hindari nama dan tanggal lahir.</li>
               <li>Jangan gunakan ulang kata sandi dari akun lain.</li>
             </ul>

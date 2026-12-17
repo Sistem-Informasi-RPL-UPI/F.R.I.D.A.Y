@@ -30,6 +30,14 @@
     min-height: 100vh;
   }
 
+  input[type='password']::-ms-reveal {
+    display: none;
+  }
+
+  input[type='password']::-ms-clear {
+    display: none;
+  }
+
   h1,
   h2,
   h3,
@@ -5503,9 +5511,14 @@ th[rowspan='3'].ds-matrix-corner {
     background-color var(--transition-fast);
 }
 
-.login-input__toggle:hover {
+.login-input__toggle:hover:not(:disabled) {
   color: var(--color-ink-primary);
   background-color: var(--color-surface-muted);
+}
+
+.login-input__toggle:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .login-input__toggle:focus-visible {

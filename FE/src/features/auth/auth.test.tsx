@@ -13,6 +13,7 @@ import { ApiError } from '../../shared/api/client';
 import { JadwalProvider } from '../../shared/jadwal';
 import { authQueryKey, type AuthUser } from './api/authApi';
 import { AdminWorkspaceLayout } from './components/AdminWorkspaceLayout';
+import { ChangePasswordForm } from './components/ChangePasswordForm';
 import { ProfileBiodataForm } from './components/ProfileBiodataForm';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { StudentWorkspaceLayout } from './components/StudentWorkspaceLayout';
@@ -337,8 +338,10 @@ describe('Identity authentication, route guards, and auth pages', () => {
     });
   });
 
-  it('enforces 8-character minimum password on reset password', async () => {
+  it('enforces 8-character minimum and at least 1 digit on reset password', async () => {
+    const reqSpy = vi.spyOn(apiClient, 'request');
     renderAuthRoutes('/reset-password?token=abc&email=mhs@upi.edu');
+
     fireEvent.change(screen.getByLabelText('Kata sandi baru'), {
       target: { value: 'short7' },
     });
@@ -351,6 +354,178 @@ describe('Identity authentication, route guards, and auth pages', () => {
 
     await waitFor(() => {
       expect(screen.getByText('Kata sandi minimal 8 karakter.')).toBeTruthy();
+    });
+
+    fireEvent.change(screen.getByLabelText('Kata sandi baru'), {
+      target: { value: 'abcdefgh' },
+    });
+    fireEvent.change(screen.getByLabelText('Konfirmasi kata sandi'), {
+      target: { value: 'abcdefgh' },
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Simpan kata sandi baru' }),
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('Kata sandi harus mengandung minimal 1 angka.'),
+      ).toBeTruthy();
+    });
+    expect(reqSpy).not.toHaveBeenCalled();
+  });
+
+  it('toggles password visibility independently on LoginPage and ResetPasswordPage', () => {
+    const loginView = renderAuthRoutes('/login');
+    const loginPasswordInput = screen.getByLabelText(
+      'Kata Sandi',
+    ) as HTMLInputElement;
+    const loginToggle = screen.getByRole('button', {
+      name: 'Tampilkan kata sandi',
+    });
+    expect(loginPasswordInput.type).toBe('password');
+    expect(loginToggle.getAttribute('aria-pressed')).toBe('false');
+
+    fireEvent.click(loginToggle);
+    expect(loginPasswordInput.type).toBe('text');
+    expect(
+      screen
+        .getByRole('button', { name: 'Sembunyikan kata sandi' })
+        .getAttribute('aria-pressed'),
+    ).toBe('true');
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Sembunyikan kata sandi' }),
+    );
+    expect(loginPasswordInput.type).toBe('password');
+    loginView.unmount();
+
+    renderAuthRoutes('/reset-password?token=abc&email=mhs@upi.edu');
+    const resetPasswordInput = screen.getByLabelText(
+      'Kata sandi baru',
+    ) as HTMLInputElement;
+    const resetConfirmInput = screen.getByLabelText(
+      'Konfirmasi kata sandi',
+    ) as HTMLInputElement;
+
+    const passwordToggle = screen.getByRole('button', {
+      name: 'Tampilkan kata sandi baru',
+    });
+    const confirmToggle = screen.getByRole('button', {
+      name: 'Tampilkan konfirmasi kata sandi',
+    });
+
+    expect(resetPasswordInput.type).toBe('password');
+    expect(resetConfirmInput.type).toBe('password');
+    expect(passwordToggle.getAttribute('aria-pressed')).toBe('false');
+    expect(confirmToggle.getAttribute('aria-pressed')).toBe('false');
+
+    fireEvent.click(passwordToggle);
+    expect(resetPasswordInput.type).toBe('text');
+    expect(resetConfirmInput.type).toBe('password');
+    expect(
+      screen
+        .getByRole('button', { name: 'Sembunyikan kata sandi baru' })
+        .getAttribute('aria-pressed'),
+    ).toBe('true');
+
+    fireEvent.click(confirmToggle);
+    expect(resetConfirmInput.type).toBe('text');
+    expect(
+      screen
+        .getByRole('button', { name: 'Sembunyikan konfirmasi kata sandi' })
+        .getAttribute('aria-pressed'),
+    ).toBe('true');
+  });
+
+  it('toggles visibility on all ChangePasswordForm fields and enforces digit requirement', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue({
+      status: 204,
+      data: undefined,
+    });
+    const reqSpy = vi
+      .spyOn(apiClient, 'request')
+      .mockResolvedValueOnce({ status: 204, data: undefined });
+
+    const queryClient = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+        mutations: { retry: false },
+      },
+    });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <ChangePasswordForm onCancel={() => {}} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    const currentInput = screen.getByLabelText(
+      /^Kata Sandi Saat Ini/i,
+    ) as HTMLInputElement;
+    const newInput = screen.getByLabelText(
+      /^Kata Sandi Baru/i,
+    ) as HTMLInputElement;
+    const confirmInput = screen.getByLabelText(
+      /^Konfirmasi Kata Sandi Baru/i,
+    ) as HTMLInputElement;
+
+    const currentToggle = screen.getByRole('button', {
+      name: 'Tampilkan kata sandi saat ini',
+    });
+    const newToggle = screen.getByRole('button', {
+      name: 'Tampilkan kata sandi baru',
+    });
+    const confirmToggle = screen.getByRole('button', {
+      name: 'Tampilkan konfirmasi kata sandi baru',
+    });
+
+    expect(currentToggle.getAttribute('aria-pressed')).toBe('false');
+    expect(newToggle.getAttribute('aria-pressed')).toBe('false');
+    expect(confirmToggle.getAttribute('aria-pressed')).toBe('false');
+
+    fireEvent.click(currentToggle);
+    fireEvent.click(newToggle);
+    fireEvent.click(confirmToggle);
+
+    expect(currentInput.type).toBe('text');
+    expect(newInput.type).toBe('text');
+    expect(confirmInput.type).toBe('text');
+    expect(
+      screen
+        .getByRole('button', { name: 'Sembunyikan kata sandi saat ini' })
+        .getAttribute('aria-pressed'),
+    ).toBe('true');
+
+    fireEvent.change(currentInput, { target: { value: 'oldpass123' } });
+    fireEvent.change(newInput, { target: { value: 'abcdefgh' } });
+    fireEvent.change(confirmInput, { target: { value: 'abcdefgh' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Simpan Kata Sandi' }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('Kata sandi harus mengandung minimal 1 angka.'),
+      ).toBeTruthy();
+    });
+    expect(reqSpy).not.toHaveBeenCalled();
+
+    fireEvent.change(newInput, { target: { value: 'newpass123' } });
+    fireEvent.change(confirmInput, { target: { value: 'newpass123' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Simpan Kata Sandi' }));
+
+    await waitFor(() => {
+      expect(reqSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: '/api/v1/auth/password/change',
+          method: 'POST',
+          data: {
+            current_password: 'oldpass123',
+            password: 'newpass123',
+            password_confirmation: 'newpass123',
+          },
+        }),
+      );
     });
   });
 

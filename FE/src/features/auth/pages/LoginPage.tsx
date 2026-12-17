@@ -292,6 +292,7 @@ export function LoginPage() {
                       ? 'Sembunyikan kata sandi'
                       : 'Tampilkan kata sandi'
                   }
+                  aria-controls="login-password"
                   aria-pressed={showPassword}
                 >
                   {showPassword ? (

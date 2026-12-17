@@ -14,6 +14,9 @@ class ResetPassword implements ResetsUserPasswords
     {
         validator($input, [
             'password' => ['required', 'string', 'confirmed', Password::defaults()],
+        ], [
+            'password.min' => 'Kata sandi minimal 8 karakter.',
+            'password.numbers' => 'Kata sandi harus mengandung minimal 1 angka.',
         ])->validate();
         DB::transaction(function () use ($user, $input): void {
             $user->forceFill([
