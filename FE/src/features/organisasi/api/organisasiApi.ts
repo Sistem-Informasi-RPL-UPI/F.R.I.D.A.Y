@@ -729,9 +729,7 @@ function getEffectiveDemoItemsCatalog(): Array<{
           description:
             matched.description || matched.subtitle || base.description,
           total_stock: matched.totalStock,
-          max_per_loan: hasStoredOverride
-            ? Math.max(1, matched.maxPerLoan.organisasi_mahasiswa)
-            : null,
+          max_per_loan: null,
         },
       ];
     }
@@ -753,9 +751,7 @@ function getEffectiveDemoItemsCatalog(): Array<{
       description: item.description || item.subtitle || '',
       condition: 'baik',
       total_stock: item.totalStock,
-      max_per_loan: hasStoredOverride
-        ? Math.max(1, item.maxPerLoan.organisasi_mahasiswa)
-        : null,
+      max_per_loan: null,
     }));
 
   return [...mergedBase, ...extraItems];
@@ -990,19 +986,6 @@ export async function submitOrganizationRoomLoan(
     let nextId = Math.max(500, ...demoRoomLoansStore.map((item) => item.id));
 
     const effectiveCatalog = getEffectiveDemoItemsCatalog();
-    for (const entry of payload.items ?? []) {
-      const catalog = effectiveCatalog.find((c) => c.id === entry.item_id);
-      if (
-        catalog?.max_per_loan != null &&
-        entry.quantity > catalog.max_per_loan
-      ) {
-        throw new ApiError(
-          `Jumlah barang "${catalog.name}" (${entry.quantity} unit) melebihi batas maksimal peminjaman organisasi (${catalog.max_per_loan} unit).`,
-          422,
-          'item_max_per_loan_exceeded',
-        );
-      }
-    }
 
     for (let rIdx = 0; rIdx < roomSummaries.length; rIdx++) {
       nextId += 1;

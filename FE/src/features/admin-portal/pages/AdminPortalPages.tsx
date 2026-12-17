@@ -25,19 +25,8 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { useAuth } from '../../auth';
 import { formatIsoDateId } from '../../../shared/campus-map';
-import { useJadwalStore } from '../../../shared/jadwal';
-import { requestFileDownload } from '../../../shared/lib/fileDownload';
-import {
-  Alert,
-  Badge,
-  Button,
-  Card,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '../../../shared/ui';
+import { matchesProdiFilter, useJadwalStore } from '../../../shared/jadwal';
+import { Alert, Badge, Button, Card } from '../../../shared/ui';
 import { getRoomLoanStatusMeta } from '../../organisasi';
 import {
   ADMIN_ROOM_LOANS_QUERY_KEYS,
@@ -94,46 +83,35 @@ function AdminStatGrid({
   );
 }
 
-interface AnalyticsMonthDatum {
-  month: string;
-  published: number;
-  secondary: number;
-  tertiary: number;
+const PRODI_ANALYTICS_LIST = [
+  'PGSD',
+  'PGPAUD',
+  'TEKKOM',
+  'RPL',
+  'PMM',
+  'MKDU',
+] as const;
+
+type AnalyticsMetricMode = 'mk' | 'sks';
+
+interface ProdiAnalyticsDatum {
+  prodi: string;
+  scheduledMk: number;
+  parkedMk: number;
+  totalMk: number;
+  scheduledSks: number;
+  parkedSks: number;
+  totalSks: number;
 }
 
-const ACADEMIC_ANALYTICS_BY_SEMESTER: Record<
-  string,
-  readonly AnalyticsMonthDatum[]
-> = {
-  'Semester Genap 2024/2025': [
-    { month: 'Jan', published: 4800, secondary: 4250, tertiary: 3950 },
-    { month: 'Feb', published: 5150, secondary: 4750, tertiary: 3850 },
-    { month: 'Mar', published: 4650, secondary: 3950, tertiary: 3000 },
-    { month: 'Apr', published: 6300, secondary: 3950, tertiary: 4350 },
-    { month: 'May', published: 5150, secondary: 3850, tertiary: 2550 },
-    { month: 'Jun', published: 4350, secondary: 2600, tertiary: 3250 },
-    { month: 'Jul', published: 6950, secondary: 4550, tertiary: 5650 },
-    { month: 'Aug', published: 4700, secondary: 3050, tertiary: 3150 },
-    { month: 'Sep', published: 5750, secondary: 4300, tertiary: 4100 },
-    { month: 'Okt', published: 7200, secondary: 4450, tertiary: 5450 },
-    { month: 'Nov', published: 5150, secondary: 4950, tertiary: 4200 },
-    { month: 'Des', published: 5050, secondary: 4650, tertiary: 3900 },
-  ],
-  'Semester Ganjil 2024/2025': [
-    { month: 'Jan', published: 4100, secondary: 3600, tertiary: 3200 },
-    { month: 'Feb', published: 4850, secondary: 4100, tertiary: 3500 },
-    { month: 'Mar', published: 5300, secondary: 4400, tertiary: 3800 },
-    { month: 'Apr', published: 5900, secondary: 4200, tertiary: 3950 },
-    { month: 'May', published: 4700, secondary: 3500, tertiary: 2900 },
-    { month: 'Jun', published: 3900, secondary: 2800, tertiary: 2400 },
-    { month: 'Jul', published: 6200, secondary: 4700, tertiary: 4950 },
-    { month: 'Aug', published: 5400, secondary: 3900, tertiary: 3600 },
-    { month: 'Sep', published: 6100, secondary: 4600, tertiary: 4300 },
-    { month: 'Okt', published: 6800, secondary: 4900, tertiary: 5100 },
-    { month: 'Nov', published: 5600, secondary: 4500, tertiary: 4100 },
-    { month: 'Des', published: 4800, secondary: 4000, tertiary: 3550 },
-  ],
-};
+function computeNiceAxisMax(rawMax: number): number {
+  if (rawMax <= 20) return 20;
+  if (rawMax <= 40) return 40;
+  if (rawMax <= 80) return 80;
+  if (rawMax <= 120) return 120;
+  if (rawMax <= 200) return 200;
+  return Math.ceil(rawMax / 40) * 40;
+}
 
 interface PendingApprovalPreview {
   id: string;
@@ -214,9 +192,8 @@ const DEFAULT_MANAGEMENT_ROWS: readonly DataManagementRow[] = [
 function SuperAdminDashboard() {
   const { dosenList, readyCourses, scheduledCourses, parkedCourses, rooms } =
     useJadwalStore();
-  const [selectedSemester, setSelectedSemester] = useState<string>(
-    'Semester Genap 2024/2025',
-  );
+  const [analyticsMetric, setAnalyticsMetric] =
+    useState<AnalyticsMetricMode>('mk');
   const [categoryFilter, setCategoryFilter] = useState<string>('Semua Data');
 
   const roomLoansQuery = useQuery({
@@ -283,9 +260,44 @@ function SuperAdminDashboard() {
     },
   ];
 
-  const chartData =
-    ACADEMIC_ANALYTICS_BY_SEMESTER[selectedSemester] ??
-    ACADEMIC_ANALYTICS_BY_SEMESTER['Semester Genap 2024/2025']!;
+  const prodiChartData: readonly ProdiAnalyticsDatum[] =
+    PRODI_ANALYTICS_LIST.map((prodi) => {
+      const sched = scheduledCourses.filter((c) =>
+        matchesProdiFilter(c.prodi, prodi),
+      );
+      const parked = parkedCourses.filter((c) =>
+        matchesProdiFilter(c.prodi, prodi),
+      );
+      const scheduledSks = sched.reduce((sum, c) => sum + (c.sks || 0), 0);
+      const parkedSks = parked.reduce((sum, c) => sum + (c.sks || 0), 0);
+      return {
+        prodi,
+        scheduledMk: sched.length,
+        parkedMk: parked.length,
+        totalMk: sched.length + parked.length,
+        scheduledSks,
+        parkedSks,
+        totalSks: scheduledSks + parkedSks,
+      };
+    });
+
+  const totalChartMk = prodiChartData.reduce((sum, d) => sum + d.totalMk, 0);
+  const totalChartSks = prodiChartData.reduce((sum, d) => sum + d.totalSks, 0);
+  const hasChartData = totalChartMk > 0;
+
+  const chartRawMax = prodiChartData.reduce((acc, d) => {
+    const primary = analyticsMetric === 'mk' ? d.scheduledMk : d.scheduledSks;
+    const secondary = analyticsMetric === 'mk' ? d.parkedMk : d.parkedSks;
+    return Math.max(acc, primary, secondary);
+  }, 0);
+  const chartAxisMax = computeNiceAxisMax(chartRawMax);
+  const chartYTicks = [
+    chartAxisMax,
+    Math.round(chartAxisMax * 0.75),
+    Math.round(chartAxisMax * 0.5),
+    Math.round(chartAxisMax * 0.25),
+    0,
+  ];
 
   const managementRows: readonly DataManagementRow[] =
     loans.length > 0
@@ -329,9 +341,15 @@ function SuperAdminDashboard() {
         ].join(','),
       ),
     ];
-    const mime = 'text/csv;charset=utf-8;';
-    const blob = new Blob([lines.join('\n')], { type: mime });
-    requestFileDownload(blob, 'manajemen-data-friday.csv', mime);
+    const blob = new Blob([lines.join('\n')], {
+      type: 'text/csv;charset=utf-8;',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'manajemen-data-friday.csv';
+    link.click();
+    URL.revokeObjectURL(url);
   }
 
   return (
@@ -372,111 +390,177 @@ function SuperAdminDashboard() {
               <h3 className="adm-card__title">Analitik Akademik</h3>
             </div>
 
-            <Select
-              value={selectedSemester}
-              onValueChange={(val) => {
-                if (val) setSelectedSemester(val);
-              }}
-            >
-              <SelectTrigger
-                aria-label="Pilih Semester Analitik"
-                className="min-h-9 w-auto min-w-[180px] rounded-[var(--radius-pill)] px-3.5 py-1.5 text-[length:var(--text-body-sm-size)] font-medium"
+            <div className="adm-select-pill">
+              <select
+                aria-label="Pilih Metrik Analitik Prodi"
+                value={analyticsMetric}
+                onChange={(e) =>
+                  setAnalyticsMetric(e.target.value as AnalyticsMetricMode)
+                }
+                className="adm-select-pill__native"
               >
-                <SelectValue>{(val: string | null) => val ?? ''}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {Object.keys(ACADEMIC_ANALYTICS_BY_SEMESTER).map((sem) => (
-                  <SelectItem key={sem} value={sem}>
-                    {sem}
-                  </SelectItem>
+                <option value="mk">Jumlah MK per Prodi</option>
+                <option value="sks">Jumlah SKS per Prodi</option>
+              </select>
+              <ChevronDown
+                size={14}
+                strokeWidth={2.2}
+                className="adm-select-pill__chevron"
+                aria-hidden="true"
+              />
+            </div>
+          </div>
+
+          <div className="adm-chart__legend-row">
+            <div className="adm-chart__legend">
+              <span className="adm-chart__legend-item">
+                <span
+                  className="adm-chart__legend-dot adm-chart__legend-dot--primary"
+                  aria-hidden="true"
+                />
+                <span>
+                  {analyticsMetric === 'mk' ? 'MK Terjadwal' : 'SKS Terjadwal'}
+                </span>
+              </span>
+              <span className="adm-chart__legend-item">
+                <span
+                  className="adm-chart__legend-dot adm-chart__legend-dot--draft"
+                  aria-hidden="true"
+                />
+                <span>
+                  {analyticsMetric === 'mk' ? 'MK Diparkir' : 'SKS Diparkir'}
+                </span>
+              </span>
+            </div>
+
+            {hasChartData && (
+              <div className="adm-chart__summary-pills">
+                <span className="adm-chart__summary-pill">
+                  <strong>{totalChartMk.toLocaleString('id-ID')}</strong> MK
+                </span>
+                <span className="adm-chart__summary-pill">
+                  <strong>{totalChartSks.toLocaleString('id-ID')}</strong> SKS
+                </span>
+              </div>
+            )}
+          </div>
+
+          {!hasChartData ? (
+            <div className="adm-chart-empty" role="status">
+              <div className="adm-chart-empty__icon" aria-hidden="true">
+                <BarChart2 size={22} strokeWidth={2} />
+              </div>
+              <p className="adm-chart-empty__title">
+                Belum ada data jadwal mata kuliah
+              </p>
+              <p className="adm-chart-empty__desc">
+                Unggah berkas mata kuliah atau jalankan generator jadwal di
+                Penjadwalan &amp; Mind Mapping untuk melihat distribusi MK &amp;
+                SKS per prodi.
+              </p>
+              <Link to="/admin/integrator" className="adm-chart-empty__cta">
+                <span>Buka Integrator Jadwal</span>
+                <ArrowRight size={14} strokeWidth={2.2} aria-hidden="true" />
+              </Link>
+            </div>
+          ) : (
+            <div
+              className="adm-chart"
+              role="img"
+              aria-label="Grafik Distribusi Jadwal dan SKS per Prodi"
+            >
+              <div className="adm-chart__y-axis" aria-hidden="true">
+                {chartYTicks.map((tick) => (
+                  <span key={tick}>{tick}</span>
                 ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="adm-chart__legend">
-            <span className="adm-chart__legend-item">
-              <span
-                className="adm-chart__legend-dot adm-chart__legend-dot--primary"
-                aria-hidden="true"
-              />
-              <span>Jadwal Dipublikasikan</span>
-            </span>
-            <span className="adm-chart__legend-item">
-              <span
-                className="adm-chart__legend-dot adm-chart__legend-dot--draft"
-                aria-hidden="true"
-              />
-              <span>Jadwal Dalam Draft</span>
-            </span>
-          </div>
-
-          <div
-            className="adm-chart"
-            role="img"
-            aria-label="Grafik Analitik Akademik Bulanan"
-          >
-            <div className="adm-chart__y-axis" aria-hidden="true">
-              <span>8K</span>
-              <span>6K</span>
-              <span>4K</span>
-              <span>2K</span>
-              <span>0</span>
-            </div>
-
-            <div className="adm-chart__plot">
-              <div className="adm-chart__gridlines" aria-hidden="true">
-                <span />
-                <span />
-                <span />
-                <span />
-                <span />
               </div>
 
-              <div className="adm-chart__bars-row">
-                {chartData.map((datum) => {
-                  const maxVal = 8000;
-                  const h1 = Math.min(
-                    100,
-                    Math.round((datum.published / maxVal) * 100),
-                  );
-                  const h2 = Math.min(
-                    100,
-                    Math.round((datum.secondary / maxVal) * 100),
-                  );
-                  const h3 = Math.min(
-                    100,
-                    Math.round((datum.tertiary / maxVal) * 100),
-                  );
-                  return (
-                    <div
-                      key={datum.month}
-                      className="adm-chart__month-col"
-                      title={`${datum.month}: ${datum.published.toLocaleString('id-ID')} jadwal dipublikasikan`}
-                    >
-                      <div className="adm-chart__bar-group">
-                        <span
-                          className="adm-chart__bar adm-chart__bar--primary"
-                          style={{ height: `${h1}%` }}
-                        />
-                        <span
-                          className="adm-chart__bar adm-chart__bar--secondary"
-                          style={{ height: `${h2}%` }}
-                        />
-                        <span
-                          className="adm-chart__bar adm-chart__bar--tertiary"
-                          style={{ height: `${h3}%` }}
-                        />
+              <div className="adm-chart__plot">
+                <div className="adm-chart__gridlines" aria-hidden="true">
+                  <span />
+                  <span />
+                  <span />
+                  <span />
+                  <span />
+                </div>
+
+                <div className="adm-chart__bars-row">
+                  {prodiChartData.map((datum) => {
+                    const primaryVal =
+                      analyticsMetric === 'mk'
+                        ? datum.scheduledMk
+                        : datum.scheduledSks;
+                    const secondaryVal =
+                      analyticsMetric === 'mk'
+                        ? datum.parkedMk
+                        : datum.parkedSks;
+                    const hPrimary =
+                      primaryVal === 0
+                        ? 0
+                        : Math.max(
+                            6,
+                            Math.min(
+                              100,
+                              Math.round((primaryVal / chartAxisMax) * 100),
+                            ),
+                          );
+                    const hSecondary =
+                      secondaryVal === 0
+                        ? 0
+                        : Math.max(
+                            6,
+                            Math.min(
+                              100,
+                              Math.round((secondaryVal / chartAxisMax) * 100),
+                            ),
+                          );
+                    return (
+                      <div
+                        key={datum.prodi}
+                        className="adm-chart__month-col"
+                        title={`${datum.prodi}: ${datum.scheduledMk} MK terjadwal, ${datum.parkedMk} MK diparkir • Total ${datum.totalSks} SKS (${datum.scheduledSks} terjadwal, ${datum.parkedSks} diparkir)`}
+                      >
+                        <div className="adm-chart__bar-group">
+                          <div className="adm-chart__bar-slot">
+                            {primaryVal > 0 && (
+                              <span className="adm-chart__bar-val adm-chart__bar-val--primary">
+                                {primaryVal}
+                              </span>
+                            )}
+                            <span
+                              className="adm-chart__bar adm-chart__bar--primary"
+                              style={{ height: `${hPrimary}%` }}
+                            />
+                          </div>
+                          <div className="adm-chart__bar-slot">
+                            {secondaryVal > 0 && (
+                              <span className="adm-chart__bar-val adm-chart__bar-val--secondary">
+                                {secondaryVal}
+                              </span>
+                            )}
+                            <span
+                              className="adm-chart__bar adm-chart__bar--secondary"
+                              style={{ height: `${hSecondary}%` }}
+                            />
+                          </div>
+                        </div>
+                        <div className="adm-chart__x-meta">
+                          <span className="adm-chart__month-label">
+                            {datum.prodi}
+                          </span>
+                          <span className="adm-chart__month-sublabel">
+                            {analyticsMetric === 'mk'
+                              ? `${datum.totalSks} SKS`
+                              : `${datum.totalMk} MK`}
+                          </span>
+                        </div>
                       </div>
-                      <span className="adm-chart__month-label">
-                        {datum.month}
-                      </span>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
               </div>
             </div>
-          </div>
+          )}
         </section>
 
         <section
@@ -533,28 +617,31 @@ function SuperAdminDashboard() {
           </div>
 
           <div className="adm-data-card__actions">
-            <Select
-              value={categoryFilter}
-              onValueChange={(val) => {
-                if (val) setCategoryFilter(val);
-              }}
-            >
-              <SelectTrigger
+            <div className="adm-select-pill adm-select-pill--with-icon">
+              <Filter
+                size={14}
+                strokeWidth={2}
+                className="adm-select-pill__lead-icon"
+                aria-hidden="true"
+              />
+              <select
                 aria-label="Filter Kategori Data"
-                className="min-h-9 w-auto min-w-[160px] rounded-[var(--radius-pill)] px-3.5 py-1.5 text-[length:var(--text-body-sm-size)] font-medium"
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value)}
+                className="adm-select-pill__native"
               >
-                <span className="inline-flex items-center gap-2">
-                  <Filter size={14} strokeWidth={2} aria-hidden="true" />
-                  <SelectValue>{(val: string | null) => val ?? ''}</SelectValue>
-                </span>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="Semua Data">Semua Data</SelectItem>
-                <SelectItem value="Akademik">Akademik</SelectItem>
-                <SelectItem value="Sarana">Sarana</SelectItem>
-                <SelectItem value="Ormawa">Ormawa</SelectItem>
-              </SelectContent>
-            </Select>
+                <option value="Semua Data">Semua Data</option>
+                <option value="Akademik">Akademik</option>
+                <option value="Sarana">Sarana</option>
+                <option value="Ormawa">Ormawa</option>
+              </select>
+              <ChevronDown
+                size={14}
+                strokeWidth={2.2}
+                className="adm-select-pill__chevron"
+                aria-hidden="true"
+              />
+            </div>
 
             <button
               type="button"
@@ -943,13 +1030,7 @@ function SarprasDashboard({ displayName }: { displayName: string }) {
   );
 }
 
-export function ArsipDashboard({
-  displayName,
-  loansBasePath = '/admin/peminjaman-ruangan',
-}: {
-  displayName: string;
-  loansBasePath?: string;
-}) {
+export function ArsipDashboard({ displayName }: { displayName: string }) {
   const roomLoansQuery = useQuery({
     queryKey: ADMIN_ROOM_LOANS_QUERY_KEYS.list(),
     queryFn: () => fetchAdminRoomLoans(),
@@ -1052,7 +1133,7 @@ export function ArsipDashboard({
 
         <div className="mhs-quick-access__cards">
           <Link
-            to={loansBasePath}
+            to="/admin/peminjaman-ruangan"
             className="mhs-action-card mhs-action-card--primary"
           >
             <div className="mhs-action-card__icon-wrap">
@@ -1093,7 +1174,10 @@ export function ArsipDashboard({
                 : 'Belum ada dokumen baru menunggu verifikasi saat ini'}
             </p>
           </div>
-          <Link to={loansBasePath} className="mhs-card__action-link">
+          <Link
+            to="/admin/peminjaman-ruangan"
+            className="mhs-card__action-link"
+          >
             Buka semua
           </Link>
         </div>
@@ -1153,7 +1237,7 @@ export function ArsipDashboard({
                         <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
                       </td>
                       <td>
-                        <Link to={loansBasePath}>
+                        <Link to="/admin/peminjaman-ruangan">
                           <Button size="sm" variant="primary">
                             Periksa
                           </Button>
@@ -1231,7 +1315,7 @@ export function AdminPeminjamanRuanganPage() {
       >
         <div>
           <Badge tone="primary">
-            Terintegrasi Portal Mahasiswa &amp; 48 Ruangan Jadwal
+            Terintegrasi Portal Mahasiswa &amp; 37 Ruangan Jadwal
           </Badge>
           <h4 style={{ marginTop: '0.35rem', marginBottom: '0.25rem' }}>
             Kelola Peminjaman Ruangan &amp; Laboratorium
@@ -1246,7 +1330,7 @@ export function AdminPeminjamanRuanganPage() {
 
         <Link to="/admin/jadwal/matriks">
           <Button variant="outline" size="sm">
-            Cek Matriks 48 Ruangan →
+            Cek Matriks 37 Ruangan →
           </Button>
         </Link>
       </header>

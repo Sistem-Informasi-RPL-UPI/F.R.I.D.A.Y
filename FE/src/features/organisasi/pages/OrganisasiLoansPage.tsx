@@ -71,7 +71,7 @@ type FilterTab =
 const FILTER_TABS: ReadonlyArray<{ key: FilterTab; label: string }> = [
   { key: 'all', label: 'Semua' },
   { key: 'needs_action', label: 'Unggah / Revisi Dokumen' },
-  { key: 'verifying', label: 'Verifikasi ke Admin' },
+  { key: 'verifying', label: 'Verifikasi Admin' },
   { key: 'awaiting_return', label: 'Pengembalian Barang' },
   { key: 'completed', label: 'Selesai (Arsip)' },
   { key: 'closed', label: 'Dibatalkan / Kedaluwarsa' },
@@ -276,12 +276,51 @@ function UploadFinalDocumentBox({ loan }: { loan: RoomLoanItem }) {
       </p>
 
       <ol className="org-manual-checklist">
-        <li>Siapkan Proposal Kegiatan &amp; Surat Peminjaman Ruangan/Barang</li>
         <li>
-          Lengkapi tanda tangan basah Kemahasiswaan Prodi, Wadir, dan Sarpras
+          <strong className="org-manual-checklist__title">
+            Penyiapan Dokumen
+          </strong>
+          <span className="org-manual-checklist__desc">
+            Siapkan Proposal Kegiatan, Surat Peminjaman Ruangan, dan Surat
+            Peminjaman Barang.
+          </span>
         </li>
-        <li>Urus SIK di Bagian Arsip dan lengkapi cap Akademik</li>
-        <li>Pindai (scan) seluruh dokumen final lalu unggah di bawah ini</li>
+        <li>
+          <strong className="org-manual-checklist__title">
+            Pengesahan Dokumen
+          </strong>
+          <span className="org-manual-checklist__desc">
+            Lengkapi tanda tangan basah dari Kemahasiswaan Prodi, Wadir, dan
+            Sarpras pada dokumen yang memerlukan pengesahan.
+          </span>
+        </li>
+        <li>
+          <strong className="org-manual-checklist__title">
+            Pengurusan SIK
+          </strong>
+          <span className="org-manual-checklist__desc">
+            Urus SIK di Bagian Arsip dan lengkapi cap pengesahan dari Bagian
+            Akademik.
+          </span>
+        </li>
+        <li>
+          <strong className="org-manual-checklist__title">
+            Pemindaian Dokumen
+          </strong>
+          <span className="org-manual-checklist__desc">
+            Pindai (scan) seluruh dokumen final yang telah dilengkapi tanda
+            tangan basah dan cap pengesahan sesuai kebutuhan.
+          </span>
+        </li>
+        <li>
+          <strong className="org-manual-checklist__title">
+            Pengumpulan Dokumen
+          </strong>
+          <span className="org-manual-checklist__desc">
+            Unggah seluruh hasil scan dokumen final melalui kolom pengumpulan
+            yang tersedia di aplikasi.
+          </span>
+        </li>
       </ol>
 
       <div className="org-file-field">

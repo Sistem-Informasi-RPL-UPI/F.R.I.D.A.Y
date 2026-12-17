@@ -853,3 +853,44 @@ it('persists and updates item storage location via facilities items endpoints', 
     $found = collect($listed->json('data'))->firstWhere('id', $itemId);
     expect($found['location'] ?? null)->toBe('Lab RPL Gedung E');
 });
+
+it('allows organization to borrow up to full available stock even when max_per_loan is set', function (): void {
+    $fx = createOrgRoomLoanFixture();
+    $fx['itemProjector']->update(['max_per_loan' => 2]);
+
+    $date = '2026-12-18';
+
+    $avail = $this->actingAs($fx['organisasiA'])
+        ->getJson("/api/v1/facilities/items/availability?booking_date={$date}&start_time=09:00&end_time=11:00")
+        ->assertOk();
+
+    $projector = collect($avail->json('data'))->firstWhere('id', $fx['itemProjector']->id);
+    expect($projector['max_per_loan'])->toBeNull()
+        ->and($projector['available_quantity'])->toBe(4);
+
+    // Exceeding available stock (5 > 4) is still rejected
+    $this->actingAs($fx['organisasiA'])
+        ->postJson('/api/v1/organisasi/room-loans', [
+            'event_name' => 'Melebihi Stok Tersedia',
+            'pic_name' => 'Alya',
+            'pic_phone' => '081234567001',
+            'booking_date' => $date,
+            'start_time' => '09:00',
+            'end_time' => '11:00',
+            'items' => [['item_id' => $fx['itemProjector']->id, 'quantity' => 5]],
+        ])
+        ->assertStatus(422);
+
+    // Borrowing all 4 available units succeeds even though max_per_loan=2
+    $this->actingAs($fx['organisasiA'])
+        ->postJson('/api/v1/organisasi/room-loans', [
+            'event_name' => 'Pinjam Semua Unit Tersedia',
+            'pic_name' => 'Alya',
+            'pic_phone' => '081234567001',
+            'booking_date' => $date,
+            'start_time' => '09:00',
+            'end_time' => '11:00',
+            'items' => [['item_id' => $fx['itemProjector']->id, 'quantity' => 4]],
+        ])
+        ->assertCreated();
+});

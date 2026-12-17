@@ -28,7 +28,7 @@ export function getRoomLoanStatusMeta(status: RoomLoanStatus): {
     case 'awaiting_final_document':
       return { label: 'Menunggu Dokumen Final', tone: 'warning' };
     case 'pending_archive_verification':
-      return { label: 'Menunggu Verifikasi Arsip', tone: 'warning' };
+      return { label: 'Menunggu Verifikasi Admin', tone: 'warning' };
     case 'needs_revision':
       return { label: 'Perlu Revisi', tone: 'warning' };
     case 'awaiting_item_return':
@@ -67,14 +67,14 @@ export function getRoomLoanStepperSteps(loan: RoomLoanItem): LoanStepperStep[] {
     ? [
         { key: 'submitted', label: 'Pengajuan Tersimpan' },
         { key: 'final_doc', label: 'Dokumen Manual & Upload Final' },
-        { key: 'archive_verify', label: 'Verifikasi ke Admin' },
+        { key: 'archive_verify', label: 'Verifikasi Admin' },
         { key: 'item_return', label: 'Pengembalian Barang' },
         { key: 'completed', label: 'Arsipkan & Selesai' },
       ]
     : [
         { key: 'submitted', label: 'Pengajuan Tersimpan' },
         { key: 'final_doc', label: 'Dokumen Manual & Upload Final' },
-        { key: 'archive_verify', label: 'Verifikasi ke Admin' },
+        { key: 'archive_verify', label: 'Verifikasi Admin' },
         { key: 'completed', label: 'Arsipkan & Selesai' },
       ];
 
