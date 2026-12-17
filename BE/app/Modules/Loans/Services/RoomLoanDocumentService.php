@@ -21,6 +21,17 @@ class RoomLoanDocumentService
 
     public const MAX_SIZE_KB = 10240;
 
+    public const FINAL_DOCUMENT_MIN_SIZE_KB = 150;
+
+    public const FINAL_DOCUMENT_MAX_SIZE_KB = 1024;
+
+    /**
+     * @var list<string>
+     */
+    public const FINAL_DOCUMENT_ALLOWED_MIMES = [
+        'application/pdf',
+    ];
+
     /**
      * @var list<string>
      */
@@ -50,6 +61,32 @@ class RoomLoanDocumentService
                 $detectedMime = self::detectRealMime($value);
                 if (! in_array($detectedMime, self::ALLOWED_MIMES, true)) {
                     $fail('Isi file tidak sesuai dengan format PDF, JPG, PNG, atau ZIP yang valid.');
+                }
+            },
+        ];
+    }
+
+    /**
+     * Validation rules khusus dokumen final: PDF only, min 150 KB, maks 1 MB.
+     *
+     * @return list<mixed>
+     */
+    public static function finalDocumentFileRulesOnly(): array
+    {
+        return [
+            'file',
+            'min:'.self::FINAL_DOCUMENT_MIN_SIZE_KB,
+            'max:'.self::FINAL_DOCUMENT_MAX_SIZE_KB,
+            'mimetypes:application/pdf',
+            'mimes:pdf',
+            static function (string $attribute, mixed $value, Closure $fail): void {
+                if (! $value instanceof UploadedFile) {
+                    return;
+                }
+
+                $detectedMime = self::detectRealMime($value);
+                if (! in_array($detectedMime, self::FINAL_DOCUMENT_ALLOWED_MIMES, true)) {
+                    $fail('Isi file dokumen final harus berupa PDF yang valid.');
                 }
             },
         ];

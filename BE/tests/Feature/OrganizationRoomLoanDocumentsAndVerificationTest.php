@@ -19,7 +19,7 @@ afterEach(function (): void {
     Carbon::setTestNow();
 });
 
-function makeDocPdf(string $name = 'dokumen-final.pdf', int $extraBytes = 0): UploadedFile
+function makeDocPdf(string $name = 'dokumen-final.pdf', int $extraBytes = 160 * 1024): UploadedFile
 {
     $padding = $extraBytes > 0 ? str_repeat('A', $extraBytes) : '';
 
@@ -112,18 +112,34 @@ it('validates real file MIME content and 10 MB size limit on final document uplo
         ->assertStatus(422)
         ->assertJsonValidationErrors(['final_file']);
 
-    // File > 10 MB rejected
+    // File < 150 KB rejected
     $this->actingAs($fx['orgA'])
         ->postJson("/api/v1/organisasi/room-loans/{$loanId}/final-document", [
-            'final_file' => makeDocPdf('besar.pdf', 10245 * 1024),
+            'final_file' => makeDocPdf('kecil.pdf', 10 * 1024),
         ])
         ->assertStatus(422)
         ->assertJsonValidationErrors(['final_file']);
 
-    // Valid JPG upload accepted and stored privately
-    $uploadResponse = $this->actingAs($fx['orgA'])
+    // File > 1 MB rejected
+    $this->actingAs($fx['orgA'])
+        ->postJson("/api/v1/organisasi/room-loans/{$loanId}/final-document", [
+            'final_file' => makeDocPdf('besar.pdf', 1100 * 1024),
+        ])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors(['final_file']);
+
+    // Non-PDF (JPG) rejected for final document
+    $this->actingAs($fx['orgA'])
         ->postJson("/api/v1/organisasi/room-loans/{$loanId}/final-document", [
             'final_file' => makeMinimalJpg('final-ttd.jpg'),
+        ])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors(['final_file']);
+
+    // Valid PDF upload (150 KB - 1 MB) accepted and stored privately
+    $uploadResponse = $this->actingAs($fx['orgA'])
+        ->postJson("/api/v1/organisasi/room-loans/{$loanId}/final-document", [
+            'final_file' => makeDocPdf('final-ttd.pdf'),
         ])
         ->assertOk()
         ->assertJsonPath('data.status', RoomLoanStatus::PendingArchiveVerification->value)
@@ -346,7 +362,7 @@ it('keeps all files in a multi-file final document upload visible to both Ormawa
         ->postJson("/api/v1/organisasi/room-loans/{$loanId}/final-document", [
             'final_files' => [
                 makeDocPdf('surat-peminjaman.pdf'),
-                makeMinimalPng('cap-akademik.png'),
+                makeDocPdf('cap-akademik.pdf'),
             ],
         ])
         ->assertOk();
@@ -359,5 +375,5 @@ it('keeps all files in a multi-file final document upload visible to both Ormawa
 
     expect($adminList->json('data.0.documents'))->toHaveCount(2);
     expect(collect($adminList->json('data.0.documents'))->pluck('original_filename')->all())
-        ->toEqualCanonicalizing(['surat-peminjaman.pdf', 'cap-akademik.png']);
+        ->toEqualCanonicalizing(['surat-peminjaman.pdf', 'cap-akademik.pdf']);
 });
