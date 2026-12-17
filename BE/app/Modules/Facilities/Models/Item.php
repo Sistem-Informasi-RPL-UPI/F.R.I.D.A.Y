@@ -11,6 +11,7 @@ class Item extends Model
         'name',
         'category',
         'description',
+        'location',
         'total_stock',
         'available_stock',
         'max_per_loan',

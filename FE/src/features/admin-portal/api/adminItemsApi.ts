@@ -11,6 +11,7 @@ export interface BackendFacilityItem {
   name: string;
   category: string;
   description: string | null;
+  location?: string | null;
   total_stock: number;
   available_stock: number;
   max_per_loan?: number | null;
@@ -45,7 +46,7 @@ export function mapBackendItemToLoanItem(item: BackendFacilityItem): LoanItem {
     name: item.name,
     subtitle,
     description,
-    location: 'Ruang Logistik & Lab RPL',
+    location: (item.location ?? '').trim() || 'Ruang Logistik & Lab RPL',
     purposeCategory: 'kegiatan',
     categoryLabel: item.category || 'Umum',
     mediaTone: 'sky',
@@ -89,6 +90,7 @@ export async function createAdminFacilityItem(
         name: form.name.trim(),
         category: form.categoryLabel || 'Umum',
         description: buildDescription(form),
+        location: form.location.trim() || null,
         total_stock: totalStock,
         available_stock: totalStock,
         max_per_loan: maxPerLoan,
@@ -123,6 +125,7 @@ export async function updateAdminFacilityItem(
         name: form.name.trim(),
         category: form.categoryLabel || 'Umum',
         description: buildDescription(form),
+        location: form.location.trim() || null,
         total_stock: parsedStock,
         available_stock: nextAvailableStock,
         max_per_loan: maxPerLoan,
