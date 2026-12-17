@@ -84,6 +84,8 @@ import {
   type SelectedLoanItemState,
 } from '../item-loans/components/ItemSelectionSection';
 import {
+  ORG_ROOM_BOOKING_MAX_TIME,
+  ORG_ROOM_BOOKING_MIN_TIME,
   createOrganizationBookingSchema,
   type OrganizationBookingFormValues,
 } from '../schemas/organisasiRoomLoanSchema';
@@ -377,13 +379,31 @@ export function OrganisasiRoomSelectionPage() {
   const effectiveTimeRange = useMemo(() => {
     if (!needsRoom) return DEFAULT_BOOKING_TIME;
 
+    let error: string | null = null;
+    if (
+      manualStartTime &&
+      (manualStartTime < ORG_ROOM_BOOKING_MIN_TIME ||
+        manualStartTime > ORG_ROOM_BOOKING_MAX_TIME)
+    ) {
+      error = `Jam mulai peminjaman ruangan harus antara ${ORG_ROOM_BOOKING_MIN_TIME} hingga ${ORG_ROOM_BOOKING_MAX_TIME} WIB.`;
+    } else if (
+      manualEndTime &&
+      (manualEndTime < ORG_ROOM_BOOKING_MIN_TIME ||
+        manualEndTime > ORG_ROOM_BOOKING_MAX_TIME)
+    ) {
+      error = `Jam selesai peminjaman ruangan harus antara ${ORG_ROOM_BOOKING_MIN_TIME} hingga ${ORG_ROOM_BOOKING_MAX_TIME} WIB.`;
+    } else if (
+      manualStartTime &&
+      manualEndTime &&
+      manualEndTime <= manualStartTime
+    ) {
+      error = 'Jam selesai harus lebih besar dari jam mulai.';
+    }
+
     return {
       start: manualStartTime,
       end: manualEndTime,
-      error:
-        manualStartTime && manualEndTime && manualEndTime <= manualStartTime
-          ? 'Jam selesai harus lebih besar dari jam mulai.'
-          : null,
+      error,
     };
   }, [needsRoom, manualStartTime, manualEndTime]);
 
@@ -394,6 +414,13 @@ export function OrganisasiRoomSelectionPage() {
     ) {
       return false;
     }
+    const isWithinRoomBounds = (start: string, end: string) =>
+      !needsRoom ||
+      (start >= ORG_ROOM_BOOKING_MIN_TIME &&
+        start <= ORG_ROOM_BOOKING_MAX_TIME &&
+        end >= ORG_ROOM_BOOKING_MIN_TIME &&
+        end <= ORG_ROOM_BOOKING_MAX_TIME);
+
     if (isMultiDate && perDateCustomMode) {
       return bookingDates.every((d) => {
         const entry = perDateTimes[d] ?? {
@@ -403,19 +430,22 @@ export function OrganisasiRoomSelectionPage() {
         return (
           /^\d{2}:\d{2}$/.test(entry.start) &&
           /^\d{2}:\d{2}$/.test(entry.end) &&
-          entry.end > entry.start
+          entry.end > entry.start &&
+          isWithinRoomBounds(entry.start, entry.end)
         );
       });
     }
     return (
       /^\d{2}:\d{2}$/.test(effectiveTimeRange.start) &&
       /^\d{2}:\d{2}$/.test(effectiveTimeRange.end) &&
-      effectiveTimeRange.end > effectiveTimeRange.start
+      effectiveTimeRange.end > effectiveTimeRange.start &&
+      isWithinRoomBounds(effectiveTimeRange.start, effectiveTimeRange.end)
     );
   }, [
     bookingDate,
     bookingDates,
     isMultiDate,
+    needsRoom,
     perDateCustomMode,
     perDateTimes,
     manualStartTime,
@@ -1702,6 +1732,8 @@ export function OrganisasiRoomSelectionPage() {
                                   <TimePicker
                                     id={`org-start-${d}`}
                                     ariaLabel={`Jam Mulai ${d}`}
+                                    minTime={ORG_ROOM_BOOKING_MIN_TIME}
+                                    maxTime={ORG_ROOM_BOOKING_MAX_TIME}
                                     minuteStep={1}
                                     value={rowTime.start}
                                     onChange={(nextStart) => {
@@ -1720,6 +1752,8 @@ export function OrganisasiRoomSelectionPage() {
                                   <TimePicker
                                     id={`org-end-${d}`}
                                     ariaLabel={`Jam Selesai ${d}`}
+                                    minTime={ORG_ROOM_BOOKING_MIN_TIME}
+                                    maxTime={ORG_ROOM_BOOKING_MAX_TIME}
                                     minuteStep={1}
                                     value={rowTime.end}
                                     onChange={(nextEnd) => {
@@ -1745,6 +1779,8 @@ export function OrganisasiRoomSelectionPage() {
                               <TimePicker
                                 id="org-step2-start-time"
                                 ariaLabel="Jam Mulai (HH:MM)"
+                                minTime={ORG_ROOM_BOOKING_MIN_TIME}
+                                maxTime={ORG_ROOM_BOOKING_MAX_TIME}
                                 minuteStep={1}
                                 value={manualStartTime}
                                 onChange={(nextStart) => {
@@ -1761,6 +1797,8 @@ export function OrganisasiRoomSelectionPage() {
                               <TimePicker
                                 id="org-step2-end-time"
                                 ariaLabel="Jam Selesai (HH:MM)"
+                                minTime={ORG_ROOM_BOOKING_MIN_TIME}
+                                maxTime={ORG_ROOM_BOOKING_MAX_TIME}
                                 minuteStep={1}
                                 value={manualEndTime}
                                 onChange={(nextEnd) => {
@@ -1771,9 +1809,11 @@ export function OrganisasiRoomSelectionPage() {
                             </FormField>
                           </div>
                           <p className="org-time-picker-surface__hint">
-                            Bandingkan langsung dengan panel Timeline Jam Nyata
-                            di sebelah kanan agar tidak bentrok dengan jadwal
-                            terdaftar.
+                            Waktu peminjaman ruangan dibatasi pukul{' '}
+                            {ORG_ROOM_BOOKING_MIN_TIME}–
+                            {ORG_ROOM_BOOKING_MAX_TIME} WIB. Bandingkan langsung
+                            dengan panel Timeline Jam Nyata di sebelah kanan
+                            agar tidak bentrok dengan jadwal terdaftar.
                           </p>
                         </div>
                       )}

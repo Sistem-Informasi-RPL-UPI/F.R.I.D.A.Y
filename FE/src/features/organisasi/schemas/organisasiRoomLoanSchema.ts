@@ -5,6 +5,12 @@ import {
 } from '../../../shared/lib/validation';
 import { timeToMinutes } from '../../../shared/campus-map';
 
+export const ORG_ROOM_BOOKING_MIN_TIME = '06:00';
+export const ORG_ROOM_BOOKING_MAX_TIME = '18:00';
+
+const ORG_ROOM_MIN_MINUTES = timeToMinutes(ORG_ROOM_BOOKING_MIN_TIME);
+const ORG_ROOM_MAX_MINUTES = timeToMinutes(ORG_ROOM_BOOKING_MAX_TIME);
+
 export function createOrganizationBookingSchema(roomCapacity: number | null) {
   return z
     .object({
@@ -93,23 +99,51 @@ export function createOrganizationBookingSchema(roomCapacity: number | null) {
           });
         }
       } else {
-        if (!/^\d{2}:\d{2}$/.test(values.start_time)) {
+        const startValid = /^\d{2}:\d{2}$/.test(values.start_time);
+        const endValid = /^\d{2}:\d{2}$/.test(values.end_time);
+        if (!startValid) {
           ctx.addIssue({
             code: 'custom',
             path: ['start_time'],
             message: 'Format jam mulai harus HH:MM.',
           });
         }
-        if (!/^\d{2}:\d{2}$/.test(values.end_time)) {
+        if (!endValid) {
           ctx.addIssue({
             code: 'custom',
             path: ['end_time'],
             message: 'Format jam selesai harus HH:MM.',
           });
         }
+        if (startValid && roomCapacity !== null) {
+          const startMinutes = timeToMinutes(values.start_time);
+          if (
+            startMinutes < ORG_ROOM_MIN_MINUTES ||
+            startMinutes > ORG_ROOM_MAX_MINUTES
+          ) {
+            ctx.addIssue({
+              code: 'custom',
+              path: ['start_time'],
+              message: `Jam mulai peminjaman ruangan harus antara ${ORG_ROOM_BOOKING_MIN_TIME} hingga ${ORG_ROOM_BOOKING_MAX_TIME} WIB.`,
+            });
+          }
+        }
+        if (endValid && roomCapacity !== null) {
+          const endMinutes = timeToMinutes(values.end_time);
+          if (
+            endMinutes < ORG_ROOM_MIN_MINUTES ||
+            endMinutes > ORG_ROOM_MAX_MINUTES
+          ) {
+            ctx.addIssue({
+              code: 'custom',
+              path: ['end_time'],
+              message: `Jam selesai peminjaman ruangan harus antara ${ORG_ROOM_BOOKING_MIN_TIME} hingga ${ORG_ROOM_BOOKING_MAX_TIME} WIB.`,
+            });
+          }
+        }
         if (
-          /^\d{2}:\d{2}$/.test(values.start_time) &&
-          /^\d{2}:\d{2}$/.test(values.end_time) &&
+          startValid &&
+          endValid &&
           timeToMinutes(values.end_time) <= timeToMinutes(values.start_time)
         ) {
           ctx.addIssue({

@@ -1212,4 +1212,53 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
       window.localStorage.clear();
     }
   });
+
+  it('restricts Ormawa room booking time pickers to 06:00–18:00 WIB', async () => {
+    renderWithProviders(
+      <Routes>
+        <Route path="/organisasi" element={<OrganisasiRoomSelectionPage />} />
+      </Routes>,
+      '/organisasi',
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /Lanjut Pilih Fasilitas/i }),
+    );
+    fireEvent.click(await screen.findByTestId('map-building-E'));
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: /Lanjut Pilih Lantai & Denah/i,
+      }),
+    );
+    fireEvent.click(await screen.findByTestId('floorplan-room-20.4E.01.000'));
+    expect(await screen.findByText('Timeline Jam Nyata')).toBeTruthy();
+
+    const startTimeBtn = screen.getByRole('button', {
+      name: 'Jam Mulai (HH:MM)',
+    });
+    fireEvent.click(startTimeBtn);
+    const startDialog = await screen.findByRole('dialog', {
+      name: 'Pilih waktu',
+    });
+    const hourGroup = within(startDialog).getByRole('group', {
+      name: 'Pilih jam',
+    });
+
+    expect(within(hourGroup).getByRole('button', { name: '06' })).toBeTruthy();
+    expect(within(hourGroup).getByRole('button', { name: '18' })).toBeTruthy();
+    expect(within(hourGroup).queryByRole('button', { name: '05' })).toBeNull();
+    expect(within(hourGroup).queryByRole('button', { name: '19' })).toBeNull();
+
+    // Selecting 18 restricts minutes to 00 only (max 18:00)
+    fireEvent.click(within(hourGroup).getByRole('button', { name: '18' }));
+    const minuteGroup = within(startDialog).getByRole('group', {
+      name: 'Pilih menit',
+    });
+    expect(
+      within(minuteGroup).getByRole('button', { name: '00' }),
+    ).toBeTruthy();
+    expect(
+      within(minuteGroup).queryByRole('button', { name: '01' }),
+    ).toBeNull();
+  });
 });
