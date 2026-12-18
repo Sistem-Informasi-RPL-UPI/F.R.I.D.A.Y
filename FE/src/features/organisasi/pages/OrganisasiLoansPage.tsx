@@ -697,9 +697,6 @@ export function OrganisasiLoansPage() {
           <span className="org-page-header__eyebrow">
             Portal Organisasi / Ormawa
           </span>
-          <h1 className="org-page-header__title">
-            Status Pengajuan, Dokumen Final &amp; Arsip
-          </h1>
           <p className="org-page-header__desc">
             Pantau satu pengajuan terpadu untuk ruangan dan barang, selesaikan
             dokumen manual dan unggah dokumen final, hingga tersimpan di arsip

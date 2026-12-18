@@ -47,10 +47,13 @@ export function ArsipNotificationsPage() {
       >
         <div>
           <Badge tone="primary">Pusat Notifikasi Arsip</Badge>
-          <h4 style={{ marginTop: '0.35rem', marginBottom: '0.25rem' }}>
-            Notifikasi &amp; Log Verifikasi Arsip
-          </h4>
-          <p style={{ color: 'var(--color-ink-secondary)', margin: 0 }}>
+          <p
+            style={{
+              color: 'var(--color-ink-secondary)',
+              marginTop: '0.45rem',
+              marginBottom: 0,
+            }}
+          >
             Pantau dokumen final Ormawa yang baru masuk, permintaan revisi,
             serta riwayat pengarsipan digital terbaru.
           </p>

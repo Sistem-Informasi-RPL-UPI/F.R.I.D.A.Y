@@ -136,7 +136,6 @@ export function RiwayatPeminjamanPage() {
     <main className="loan-history-page">
       <header className="loan-history-header">
         <span className="loan-history-eyebrow">AKTIVITAS PEMINJAMAN</span>
-        <h1>Riwayat Peminjaman</h1>
         <p>
           {isOrganisasi
             ? 'Riwayat pengajuan barang dan ruangan berdasarkan profil peminjam.'

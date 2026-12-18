@@ -77,10 +77,13 @@ export function AdminPeminjamanRuanganPage() {
           <Badge tone="primary">
             Terintegrasi Portal Mahasiswa &amp; 37 Ruangan Jadwal
           </Badge>
-          <h4 style={{ marginTop: '0.35rem', marginBottom: '0.25rem' }}>
-            Kelola Peminjaman Ruangan &amp; Laboratorium
-          </h4>
-          <p style={{ color: 'var(--color-ink-secondary)', margin: 0 }}>
+          <p
+            style={{
+              color: 'var(--color-ink-secondary)',
+              marginTop: '0.45rem',
+              marginBottom: 0,
+            }}
+          >
             Tinjau pengajuan peminjaman dari mahasiswa dengan pemeriksaan
             otomatis terhadap jadwal perkuliahan di{' '}
             <strong>{rooms.length} ruangan</strong> ({scheduledCourses.length}{' '}
@@ -196,10 +199,13 @@ export function AdminRiwayatLayananPage() {
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
       <header>
         <Badge tone="primary">Arsip &amp; Audit Layanan</Badge>
-        <h4 style={{ marginTop: '0.35rem', marginBottom: '0.25rem' }}>
-          Riwayat Peminjaman &amp; Penyusunan Jadwal
-        </h4>
-        <p style={{ color: 'var(--color-ink-secondary)', margin: 0 }}>
+        <p
+          style={{
+            color: 'var(--color-ink-secondary)',
+            marginTop: '0.45rem',
+            marginBottom: 0,
+          }}
+        >
           Rekap seluruh aktivitas persetujuan peminjaman fasilitas mahasiswa
           serta riwayat publikasi jadwal perkuliahan.
         </p>
@@ -222,10 +228,13 @@ export function AdminNotifikasiPage() {
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
       <header>
         <Badge tone="primary">Pusat Notifikasi Admin</Badge>
-        <h4 style={{ marginTop: '0.35rem', marginBottom: '0.25rem' }}>
-          Notifikasi &amp; Log Aktivitas Sistem
-        </h4>
-        <p style={{ color: 'var(--color-ink-secondary)', margin: 0 }}>
+        <p
+          style={{
+            color: 'var(--color-ink-secondary)',
+            marginTop: '0.45rem',
+            marginBottom: 0,
+          }}
+        >
           Log sinkronisasi jadwal perkuliahan dan notifikasi pengajuan baru dari
           Portal Mahasiswa.
         </p>

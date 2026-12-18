@@ -379,7 +379,6 @@ export function AccountManagementPage() {
       <header className="acc-header">
         <div className="acc-header__text">
           <span className="acc-header__eyebrow">Administrasi Identitas</span>
-          <h2 className="acc-header__title">Manajemen Akun</h2>
           <p className="acc-header__desc">
             Kelola akun terundang untuk PJ Mata Kuliah, Ormawa, Petugas Sarpras,
             dan Admin Utama beserta whitelist domain email universitas.

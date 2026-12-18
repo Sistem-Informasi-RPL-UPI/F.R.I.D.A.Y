@@ -262,7 +262,6 @@ export function KelolaDosenPage() {
       <header className="kd-card kd-header-card">
         <div className="kd-header-card__info">
           <span className="kd-eyebrow-pill">Data Dosen • 6.1</span>
-          <h4 className="kd-header-card__title">Kelola Dosen</h4>
           <p className="kd-header-card__desc">
             Pendaftaran master kode dosen unik, status kepegawaian, dan impor
             berkas data dosen (.xlsx / .csv).

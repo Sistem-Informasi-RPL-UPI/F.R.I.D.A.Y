@@ -705,9 +705,6 @@ export function AdminRoomLoansPage() {
           <span className="admin-rl-header__eyebrow">
             Portal Arsip, Sarpras &amp; Admin
           </span>
-          <h1 className="admin-rl-header__title">
-            Verifikasi Dokumen Final &amp; Arsip Digital Ormawa
-          </h1>
           <p className="admin-rl-header__desc">
             Periksa dokumen final kegiatan Ormawa (tanda tangan basah &amp; cap
             lengkap), pantau ceklis pengembalian barang, dan kelola arsip

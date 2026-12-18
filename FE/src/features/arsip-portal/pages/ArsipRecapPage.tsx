@@ -175,10 +175,13 @@ export function ArsipRecapPage() {
       >
         <div>
           <Badge tone="primary">Arsip Digital Ormawa</Badge>
-          <h4 style={{ marginTop: '0.4rem', marginBottom: '0.25rem' }}>
-            Rekap &amp; Ekspor Arsip Digital
-          </h4>
-          <p style={{ color: 'var(--color-ink-secondary)', margin: 0 }}>
+          <p
+            style={{
+              color: 'var(--color-ink-secondary)',
+              marginTop: '0.45rem',
+              marginBottom: 0,
+            }}
+          >
             Telusuri dokumen final kegiatan Ormawa yang telah terarsipkan dan
             ekspor laporan rekap ke format CSV.
           </p>

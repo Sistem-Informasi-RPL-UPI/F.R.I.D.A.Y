@@ -809,9 +809,6 @@ export function AdminScheduleApprovalsPage() {
           <span className="admin-sc-header__eyebrow">
             PERSETUJUAN &amp; KEPATUHAN SLA ADMIN
           </span>
-          <h3 className="admin-sc-header__title">
-            Persetujuan Perubahan Jadwal Kelas
-          </h3>
           <p className="admin-sc-header__desc">
             Kelola antrean ACC pengajuan pindah jadwal kuliah (permanen maupun
             sementara), batas hari kerja persetujuan, serta okupansi ruangan

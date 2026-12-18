@@ -418,10 +418,13 @@ export function AdminPeminjamanBarangPage() {
       >
         <div>
           <Badge tone="primary">Terintegrasi Portal Organisasi</Badge>
-          <h4 style={{ marginTop: '0.35rem', marginBottom: '0.25rem' }}>
-            Kelola Peminjaman Barang &amp; Alat Lab
-          </h4>
-          <p style={{ color: 'var(--color-ink-secondary)', margin: 0 }}>
+          <p
+            style={{
+              color: 'var(--color-ink-secondary)',
+              marginTop: '0.45rem',
+              marginBottom: 0,
+            }}
+          >
             Verifikasi pengajuan peminjaman perangkat laboratorium dari
             organisasi mahasiswa dan pantau pengembalian stok barang.
           </p>
