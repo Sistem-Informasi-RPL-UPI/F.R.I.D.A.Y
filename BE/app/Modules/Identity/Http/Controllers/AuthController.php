@@ -253,21 +253,27 @@ class AuthController extends Controller
         $data = $request->validate([
             'token' => ['required', 'string'],
             'email' => ['required', 'email'],
-            'password' => ['required', 'string', 'confirmed', PasswordRule::defaults()],
+            'password' => ['required', 'string', PasswordRule::defaults()],
+            'password_confirmation' => ['required', 'string', 'same:password'],
         ], [
+            'token.required' => 'Tautan pengaturan ulang tidak lengkap. Minta tautan baru.',
+            'token.string' => 'Tautan pengaturan ulang tidak valid. Minta tautan baru.',
+            'email.required' => 'Email pada tautan pengaturan ulang tidak ditemukan. Minta tautan baru.',
+            'email.email' => 'Email pada tautan pengaturan ulang tidak valid. Minta tautan baru.',
             'password.min' => 'Kata sandi minimal 8 karakter.',
             'password.numbers' => 'Kata sandi harus mengandung minimal 1 angka.',
             'password.regex' => 'Kata sandi hanya boleh mengandung huruf dan angka.',
+            'password_confirmation.required' => 'Konfirmasi kata sandi wajib diisi.',
+            'password_confirmation.same' => 'Konfirmasi kata sandi tidak sama.',
         ]);
         $credentials = [
             ...$data,
             'email' => strtolower($data['email']),
         ];
-        $status = Password::reset($credentials, function (User $user, string $password) use ($resetPassword, $credentials, $request): void {
+        $status = Password::reset($credentials, function (User $user, string $password) use ($resetPassword, $credentials): void {
             $resetPassword->reset($user, [
                 ...$credentials,
                 'password' => $password,
-                'password_confirmation' => $request->input('password_confirmation'),
             ]);
         });
 

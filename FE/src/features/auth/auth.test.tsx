@@ -731,6 +731,59 @@ describe('Identity authentication, route guards, and auth pages', () => {
     });
   });
 
+  it.each([
+    {
+      code: 'validation_failed',
+      message: 'Data yang dikirim tidak valid.',
+      errors: { password_confirmation: ['Konfirmasi kata sandi tidak sama.'] },
+      expected: 'Konfirmasi kata sandi tidak sama.',
+      canResend: false,
+    },
+    {
+      code: 'validation_failed',
+      message: 'Data yang dikirim tidak valid.',
+      errors: { email: ['Email pada tautan pengaturan ulang tidak valid.'] },
+      expected: 'Email pada tautan pengaturan ulang tidak valid.',
+      canResend: true,
+    },
+    {
+      code: 'invalid_reset_token',
+      message: 'Token pengaturan ulang tidak valid atau sudah kedaluwarsa.',
+      errors: undefined,
+      expected: 'Token pengaturan ulang tidak valid atau sudah kedaluwarsa.',
+      canResend: true,
+    },
+  ])('shows "$expected" after a reset password rejection', async (scenario) => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue({ status: 204 });
+    vi.spyOn(apiClient, 'request').mockRejectedValueOnce({
+      isAxiosError: true,
+      response: {
+        status: 422,
+        data: {
+          code: scenario.code,
+          message: scenario.message,
+          errors: scenario.errors,
+        },
+      },
+    });
+    renderAuthRoutes('/reset-password?token=tok123&email=mhs%40upi.edu');
+
+    for (const field of ['Kata sandi baru', 'Konfirmasi kata sandi']) {
+      fireEvent.change(screen.getByLabelText(field), {
+        target: { value: 'newpass123' },
+      });
+    }
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Simpan kata sandi baru' }),
+    );
+
+    expect(await screen.findByText(scenario.expected)).toBeTruthy();
+    expect(screen.queryByText('Data yang dikirim tidak valid.')).toBeNull();
+    expect(
+      Boolean(screen.queryByRole('button', { name: 'Kirim Ulang Tautan' })),
+    ).toBe(scenario.canResend);
+  });
+
   it('uses invite-only flow for PJ Mata Kuliah and admin-filled fields (without logo) for Ormawa/Sarpras', async () => {
     const superAdmin = makeUser({ role: 'super_admin', name: 'Super Admin' });
     vi.spyOn(apiClient, 'get').mockResolvedValue({

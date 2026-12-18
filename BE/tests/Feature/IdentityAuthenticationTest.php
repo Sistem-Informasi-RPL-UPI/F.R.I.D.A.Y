@@ -125,10 +125,11 @@ it('registers only students with an unclaimed course token and creates their app
     ]);
 
     // Email-only registration succeeds without requiring a course token
-    $this->postJson('/api/v1/auth/register', ['email' => 'emailonly@student.example.edu'])
+    $emailOnly = 'emailonly+activation@student.example.edu';
+    $this->postJson('/api/v1/auth/register', ['email' => $emailOnly])
         ->assertAccepted()
         ->assertJsonPath('course', null);
-    $emailOnlyStudent = User::query()->where('email', 'emailonly@student.example.edu')->sole();
+    $emailOnlyStudent = User::query()->where('email', $emailOnly)->sole();
     expect($emailOnlyStudent->role)->toBe('student')
         ->and($emailOnlyStudent->activated_at)->toBeNull()
         ->and($emailOnlyStudent->pjAssignments()->count())->toBe(0);
@@ -211,6 +212,19 @@ it('registers only students with an unclaimed course token and creates their app
     $replacement = User::query()->where('email', $student->email)->sole();
     expect($replacement->id)->not->toBe($student->id)
         ->and($replacement->activePjAssignment()->first()?->mata_kuliah_id)->toBe($course->id);
+
+    $activation = Notification::sent($emailOnlyStudent, ResetPasswordNotification::class)->sole();
+    $activationUrl = $activation->toMail($emailOnlyStudent)->actionUrl;
+    parse_str((string) parse_url($activationUrl, PHP_URL_QUERY), $linkParams);
+
+    $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.5'])
+        ->postJson('/api/v1/auth/reset-password', [
+            ...$linkParams,
+            'password' => 'newpass123',
+            'password_confirmation' => 'newpass123',
+        ])->assertOk();
+
+    expect($emailOnlyStudent->fresh()->canUseAccount())->toBeTrue();
 });
 
 it('assigns a verified student to the class token before a schedule exists', function (): void {
@@ -379,6 +393,16 @@ it('activates invited PJ Mata Kuliah accounts via a single password setup email'
 
         return true;
     });
+
+    $this->withHeaders(['Origin' => 'http://localhost:5173'])
+        ->postJson('/api/v1/auth/reset-password', [
+            'token' => $resetToken,
+            'email' => 'ALYA@upi.edu',
+            'password' => 'secret1234',
+            'password_confirmation' => 'different1234',
+        ])
+        ->assertUnprocessable()
+        ->assertJsonPath('errors.password_confirmation.0', 'Konfirmasi kata sandi tidak sama.');
 
     // Setting password verifies email and activates account in one step
     $this->withHeaders(['Origin' => 'http://localhost:5173'])
