@@ -1,8 +1,7 @@
 export function shouldSyncWithBackend(): boolean {
-  // Only fire network requests to backend when VITE_API_ORIGIN is explicitly configured in environment,
-  // and keep Vitest unit/component tests deterministic even when local .env sets VITE_API_ORIGIN.
+  // Production can use the same-origin API proxy. Local development can run offline.
   if (import.meta.env.MODE === 'test') {
     return false;
   }
-  return Boolean(import.meta.env.VITE_API_ORIGIN);
+  return import.meta.env.PROD || Boolean(import.meta.env.VITE_API_ORIGIN);
 }

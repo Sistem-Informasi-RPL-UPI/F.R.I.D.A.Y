@@ -24,6 +24,7 @@ interface BackendJadwalStateResponse {
       Partial<RawDosenRecord> & { ketersediaan?: Partial<KetersediaanDosen> }
     >;
     courses?: Array<Partial<MataKuliah> & { pjmkToken?: string }>;
+    scheduled_courses?: MataKuliah[];
     pengaturanWaktu?: PengaturanWaktu;
     temporaryChanges?: TemporaryScheduleOverlay[];
     roomLoans?: RoomLoanOverlay[];
@@ -46,20 +47,41 @@ export function useJadwalSyncController(
     setRoomLoans,
   } = state;
 
-  const syncSnapshotToBackend = useCallback(
+  const pendingSync = useRef(Promise.resolve());
+
+  const saveSnapshotToBackend = useCallback(
     (snapshot: {
       dosen: RawDosenRecord[];
       courses: RawCourseRecord[];
       pengaturanWaktu: PengaturanWaktu;
       lastAudit?: AuditReport | null;
     }) => {
-      if (!shouldSyncWithBackend()) return;
-      void apiRequest('/api/v1/jadwal/sync', {
-        method: 'POST',
-        body: JSON.stringify(snapshot),
-      }).catch(() => {});
+      if (!shouldSyncWithBackend()) return Promise.resolve();
+      const save = pendingSync.current.then(async () => {
+        const response = await apiRequest<BackendJadwalStateResponse>(
+          '/api/v1/jadwal/sync',
+          { method: 'POST', body: JSON.stringify(snapshot) },
+        );
+        const scheduled = response?.data?.scheduled_courses;
+        if (
+          !Array.isArray(scheduled) ||
+          (scheduled.length === 0 &&
+            (snapshot.lastAudit?.scheduled_count ?? 0) > 0)
+        ) {
+          throw new Error('Server tidak mengonfirmasi hasil jadwal.');
+        }
+      });
+      pendingSync.current = save.catch(() => {});
+      return save;
     },
     [],
+  );
+
+  const syncSnapshotToBackend = useCallback(
+    (snapshot: Parameters<typeof saveSnapshotToBackend>[0]) => {
+      void saveSnapshotToBackend(snapshot);
+    },
+    [saveSnapshotToBackend],
   );
 
   const refreshFromBackend = useCallback(async () => {
@@ -218,7 +240,7 @@ export function useJadwalSyncController(
     }
   }, [rawDosen, rawCourses, pengaturanWaktu]);
 
-  return { syncSnapshotToBackend, refreshFromBackend };
+  return { saveSnapshotToBackend, syncSnapshotToBackend, refreshFromBackend };
 }
 
 export type JadwalSync = ReturnType<typeof useJadwalSyncController>;

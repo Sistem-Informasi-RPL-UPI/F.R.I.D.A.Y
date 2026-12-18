@@ -23,6 +23,9 @@ interface PublicJadwalResponse {
 }
 
 export function usePublicScheduleData() {
+  const useServer =
+    import.meta.env.MODE !== 'test' &&
+    (import.meta.env.PROD || shouldUseBackendApi());
   const { scheduledCourses: fallbackScheduledCourses } = useJadwalCourses();
   const {
     roomLoans: fallbackRoomLoans,
@@ -38,12 +41,12 @@ export function usePublicScheduleData() {
     temporaryChanges: TemporaryScheduleOverlay[];
     roomLoans: RoomLoanOverlay[];
   } | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(useServer);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
 
   const fetchPublicSchedule = useCallback(async () => {
-    if (import.meta.env.MODE === 'test' || !shouldUseBackendApi()) {
+    if (!useServer) {
       return;
     }
     setLoading(true);
@@ -52,37 +55,35 @@ export function usePublicScheduleData() {
       const res = await apiRequest<PublicJadwalResponse>(
         '/api/v1/public/jadwal',
       );
-      if (res.data) {
-        setPublicData({
-          rooms:
-            Array.isArray(res.data.rooms) && res.data.rooms.length > 0
-              ? res.data.rooms
-              : DEFAULT_RUANGAN,
-          pengaturanWaktu: res.data.pengaturanWaktu ?? fallbackPengaturanWaktu,
-          courses: Array.isArray(res.data.courses) ? res.data.courses : [],
-          temporaryChanges: Array.isArray(res.data.temporaryChanges)
-            ? res.data.temporaryChanges
-            : [],
-          roomLoans: Array.isArray(res.data.roomLoans)
-            ? res.data.roomLoans
-            : [],
-        });
-        const now = new Date();
-        setLastUpdated(
-          now.toLocaleTimeString('id-ID', {
-            hour: '2-digit',
-            minute: '2-digit',
-          }),
-        );
+      if (!Array.isArray(res?.data?.courses)) {
+        throw new Error('Respons jadwal publik tidak valid.');
       }
-    } catch {
-      setLoadError(
-        'Gagal memuat peta jadwal terbaru dari server. Menampilkan data terakhir yang tersedia.',
+
+      setPublicData({
+        rooms:
+          Array.isArray(res.data.rooms) && res.data.rooms.length > 0
+            ? res.data.rooms
+            : DEFAULT_RUANGAN,
+        pengaturanWaktu: res.data.pengaturanWaktu ?? fallbackPengaturanWaktu,
+        courses: res.data.courses,
+        temporaryChanges: Array.isArray(res.data.temporaryChanges)
+          ? res.data.temporaryChanges
+          : [],
+        roomLoans: Array.isArray(res.data.roomLoans) ? res.data.roomLoans : [],
+      });
+      const now = new Date();
+      setLastUpdated(
+        now.toLocaleTimeString('id-ID', {
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
       );
+    } catch {
+      setLoadError('Gagal memuat peta jadwal terbaru dari server.');
     } finally {
       setLoading(false);
     }
-  }, [fallbackPengaturanWaktu]);
+  }, [fallbackPengaturanWaktu, useServer]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -91,19 +92,21 @@ export function usePublicScheduleData() {
     return () => window.clearTimeout(timer);
   }, [fetchPublicSchedule]);
 
-  const rooms = publicData?.rooms ?? fallbackRooms;
+  const rooms =
+    publicData?.rooms ?? (useServer ? DEFAULT_RUANGAN : fallbackRooms);
   const pengaturanWaktu =
     publicData?.pengaturanWaktu ?? fallbackPengaturanWaktu;
   const scheduledCourses = useMemo(
     () =>
-      (publicData?.courses ?? fallbackScheduledCourses).filter(
-        (c) => Array.isArray(c.segments) && c.segments.length > 0,
-      ),
-    [publicData?.courses, fallbackScheduledCourses],
+      (
+        publicData?.courses ?? (useServer ? [] : fallbackScheduledCourses)
+      ).filter((c) => Array.isArray(c.segments) && c.segments.length > 0),
+    [publicData?.courses, fallbackScheduledCourses, useServer],
   );
   const temporaryChanges =
-    publicData?.temporaryChanges ?? fallbackTemporaryChanges;
-  const roomLoans = publicData?.roomLoans ?? fallbackRoomLoans;
+    publicData?.temporaryChanges ?? (useServer ? [] : fallbackTemporaryChanges);
+  const roomLoans =
+    publicData?.roomLoans ?? (useServer ? [] : fallbackRoomLoans);
 
   return {
     rooms,

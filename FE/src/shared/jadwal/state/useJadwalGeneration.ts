@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { type ActiveDosenMode, type AuditReport } from '../types';
+import type { ActiveDosenMode } from '../types';
 import { generateSchedulePlan } from '../generateSchedule';
 import type { JadwalState } from './useJadwalState';
 import type { JadwalSync } from './useJadwalSyncController';
@@ -47,7 +47,7 @@ export function useJadwalGeneration(
     setLastAudit,
     dedicatedLabRouting,
   } = state;
-  const { syncSnapshotToBackend } = sync;
+  const { saveSnapshotToBackend, syncSnapshotToBackend } = sync;
   const { pushUndo } = history;
 
   const setCourseActiveDosenMode = useCallback(
@@ -94,7 +94,7 @@ export function useJadwalGeneration(
       currentSettings,
       dedicatedLabRouting,
     ];
-    function commit({ nextCourses, audit }: Plan): AuditReport {
+    function commit({ nextCourses, audit }: Plan) {
       if (
         rawCoursesRef.current !== currentCourses ||
         rawDosenRef.current !== currentDosen ||
@@ -109,14 +109,14 @@ export function useJadwalGeneration(
 
       setLastAudit(audit);
 
-      syncSnapshotToBackend({
+      const saved = saveSnapshotToBackend({
         dosen: currentDosen,
         courses: nextCourses,
         pengaturanWaktu: currentSettings,
         lastAudit: audit,
       });
 
-      return audit;
+      return { audit, saved };
     }
     return { inputs, commit };
   }, [
@@ -126,13 +126,13 @@ export function useJadwalGeneration(
     setLastAudit,
     dedicatedLabRouting,
     pushUndo,
-    syncSnapshotToBackend,
+    saveSnapshotToBackend,
     updateRawCourses,
   ]);
 
   const generateSchedule = useCallback(() => {
     const { inputs, commit } = prepareGeneration();
-    return commit(generateSchedulePlan(...inputs));
+    return commit(generateSchedulePlan(...inputs)).audit;
   }, [prepareGeneration]);
 
   const generateScheduleAsync = useCallback(
@@ -140,7 +140,16 @@ export function useJadwalGeneration(
       const { inputs, commit } = prepareGeneration();
       const plan = await planInBackground(inputs, signal);
       signal.throwIfAborted();
-      return commit(plan);
+      const { audit, saved } = commit(plan);
+      try {
+        await saved;
+      } catch (error) {
+        const reason = error instanceof Error ? ` ${error.message}` : '';
+        throw new Error(`Gagal menyimpan jadwal ke server.${reason}`, {
+          cause: error,
+        });
+      }
+      return audit;
     },
     [prepareGeneration],
   );

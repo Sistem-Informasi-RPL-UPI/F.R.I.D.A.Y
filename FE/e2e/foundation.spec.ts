@@ -84,9 +84,15 @@ test('matrix shows loading until generation completes and allows undo', async ({
   page,
 }) => {
   await mockSchedule(page);
-  await page.route('**/api/v1/jadwal/sync', (route) =>
-    route.fulfill({ status: 204 }),
-  );
+  let releaseSave!: () => void;
+  const saveGate = new Promise<void>((resolve) => {
+    releaseSave = resolve;
+  });
+  await page.route('**/api/v1/jadwal/sync', async (route) => {
+    const { courses } = route.request().postDataJSON();
+    await saveGate;
+    await route.fulfill({ json: { data: { scheduled_courses: courses } } });
+  });
   await page.route('**/sanctum/csrf-cookie', (route) =>
     route.fulfill({ status: 204 }),
   );
@@ -103,6 +109,7 @@ test('matrix shows loading until generation completes and allows undo', async ({
     name: 'Generate Jadwal Otomatis',
   });
   await expect(page.getByTestId('slot-SENIN-1-1')).toContainText('RL301');
+  const saveRequest = page.waitForRequest('**/api/v1/jadwal/sync');
   await generate.click();
   const spinner = page.getByText('Sedang menyusun jadwal perkuliahan…');
   try {
@@ -111,8 +118,16 @@ test('matrix shows loading until generation completes and allows undo', async ({
   } finally {
     releaseWorker();
   }
+  try {
+    await saveRequest;
+    await expect(spinner).toBeVisible();
+    await expect(page.getByText('Generate Jadwal Selesai')).toHaveCount(0);
+  } finally {
+    releaseSave();
+  }
   await expect(page.getByTestId('slot-RABU-27-7')).toContainText('TK402');
   await expect(spinner).toHaveCount(0);
+  await expect(page.getByText('Generate Jadwal Selesai')).toBeVisible();
   await expect(generate).toBeEnabled();
   await page.getByRole('button', { name: 'Undo (Ctrl+Z)' }).click();
   await expect(page.getByTestId('slot-RABU-27-7')).not.toContainText('TK402');

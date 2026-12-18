@@ -93,6 +93,9 @@ test('public schedule keeps read-only details, filters and latest data after a r
   ).toBeVisible();
   await dialog.getByRole('button', { name: 'Tutup', exact: true }).click();
 
+  await page.reload();
+  await expect(courseCard).toBeVisible();
+
   refreshFails = true;
   await page.getByRole('button', { name: 'Muat Ulang' }).click();
   await expect(
