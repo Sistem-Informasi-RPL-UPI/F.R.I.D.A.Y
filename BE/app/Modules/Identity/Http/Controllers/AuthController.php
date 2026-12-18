@@ -53,11 +53,10 @@ class AuthController extends Controller
         /** @var array{status: int, should_send_link: bool, body: array<string, mixed>} $result */
         $result = DB::transaction(function () use ($email, $token): array {
             if ($token === '') {
-                $existingUser = User::withTrashed()->where('email', $email)->lockForUpdate()->first();
+                $existingUser = User::query()->where('email', $email)->lockForUpdate()->first();
                 if ($existingUser !== null) {
                     if (
-                        $existingUser->trashed()
-                        || ! $existingUser->is_active
+                        ! $existingUser->is_active
                         || $existingUser->role !== 'student'
                         || $existingUser->activated_at !== null
                     ) {
@@ -164,11 +163,10 @@ class AuthController extends Controller
                 ];
             }
 
-            $existingUser = User::withTrashed()->where('email', $email)->lockForUpdate()->first();
+            $existingUser = User::query()->where('email', $email)->lockForUpdate()->first();
             if ($existingUser !== null) {
                 if (
-                    $existingUser->trashed()
-                    || ! $existingUser->is_active
+                    ! $existingUser->is_active
                     || $existingUser->role !== 'student'
                     || $existingUser->activated_at !== null
                 ) {
@@ -223,7 +221,7 @@ class AuthController extends Controller
                     'course' => $coursePayload,
                 ],
             ];
-        });
+        }, attempts: 3);
 
         if ($result['should_send_link']) {
             Password::sendResetLink(['email' => $email]);
@@ -456,7 +454,7 @@ class AuthController extends Controller
                     'required',
                     'string',
                     'max:32',
-                    Rule::unique('users', 'nim_nip')->ignore($user->id),
+                    Rule::unique('users', 'nim_nip')->withoutTrashed()->ignore($user->id),
                 ];
                 $rules['study_program_id'] = ['required', 'integer', 'exists:study_programs,id'];
                 $rules['semester'] = ['required', 'integer', 'min:1', 'max:8'];
@@ -468,7 +466,7 @@ class AuthController extends Controller
                 if ($user->avatar_path === null || $request->boolean('remove_avatar')) {
                     $avatarRules = array_values(array_filter(
                         ProfileMediaService::imageValidationRules(),
-                        static fn(mixed $rule): bool => $rule !== 'nullable',
+                        static fn (mixed $rule): bool => $rule !== 'nullable',
                     ));
                     $rules['avatar'] = array_merge(['required'], $avatarRules);
                 }
@@ -478,7 +476,7 @@ class AuthController extends Controller
                     'nullable',
                     'string',
                     'max:32',
-                    Rule::unique('users', 'nim_nip')->ignore($user->id),
+                    Rule::unique('users', 'nim_nip')->withoutTrashed()->ignore($user->id),
                 ];
                 $rules['study_program_id'] = ['nullable', 'integer', 'exists:study_programs,id'];
                 $rules['semester'] = ['nullable', 'integer', 'min:1', 'max:8'];
@@ -488,7 +486,7 @@ class AuthController extends Controller
                     'nullable',
                     'string',
                     'max:32',
-                    Rule::unique('users', 'nim_nip')->ignore($user->id),
+                    Rule::unique('users', 'nim_nip')->withoutTrashed()->ignore($user->id),
                 ];
             }
 

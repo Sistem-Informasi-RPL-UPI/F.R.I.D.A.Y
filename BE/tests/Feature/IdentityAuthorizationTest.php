@@ -8,6 +8,7 @@ use App\Modules\Facilities\Models\Room;
 use App\Modules\Identity\Models\UniversityDomain;
 use Database\Seeders\AdminUserSeeder;
 use Database\Seeders\UserSeeder;
+use Illuminate\Auth\Notifications\ResetPassword as ResetPasswordNotification;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -34,8 +35,13 @@ it('blocks unauthenticated guests from protected API endpoints', function (strin
 ]);
 
 it('allows an administrator to remove an account while preserving its history', function (): void {
+    Notification::fake();
+    UniversityDomain::factory()->create(['domain' => 'registration.example.edu', 'is_active' => true]);
     $admin = User::factory()->create(['role' => 'super_admin']);
-    $account = User::factory()->create(['role' => 'organization']);
+    $account = User::factory()->create([
+        'email' => 'reregister@registration.example.edu',
+        'role' => 'organization',
+    ]);
     $organization = $account->organization()->create(['code' => 'DELETE-TEST', 'name' => 'Account Deletion Test']);
     $resetToken = Password::createToken($account);
     DB::table('sessions')->insert([
@@ -60,6 +66,18 @@ it('allows an administrator to remove an account while preserving its history', 
         ->assertOk()
         ->assertJsonCount(0, 'data');
     $this->postJson("/api/v1/auth/users/{$account->id}/activate")->assertNotFound();
+
+    $this->withHeaders(['Origin' => 'http://localhost:5173'])
+        ->postJson('/api/v1/auth/register', ['email' => $account->email])
+        ->assertAccepted();
+
+    $replacement = User::query()->where('email', $account->email)->sole();
+    expect($replacement->id)->not->toBe($account->id)
+        ->and($replacement->role)->toBe('student')
+        ->and($replacement->activated_at)->toBeNull();
+    $this->assertSoftDeleted($account);
+    expect(Password::tokenExists($replacement, $resetToken))->toBeFalse();
+    Notification::assertSentTo($replacement, ResetPasswordNotification::class);
 });
 
 it('blocks account deletion by guests, non-admins, and administrators targeting themselves', function (): void {
@@ -337,6 +355,16 @@ it('allows super_admin to manage accounts, organizations, university domains, an
         ->json('data');
     expect($filtered)->toHaveCount(1);
     expect($filtered[0]['email'])->toBe('pj.rpl@upi.edu');
+
+    $this->deleteJson("/api/v1/auth/users/{$filtered[0]['id']}")->assertNoContent();
+    $this->postJson('/api/v1/auth/users', [
+        'name' => 'PJ Matkul RPL',
+        'email' => 'pj.rpl@upi.edu',
+        'role' => 'student',
+        'nim_nip' => '2301234',
+    ])->assertCreated()
+        ->assertJsonPath('data.email', 'pj.rpl@upi.edu')
+        ->assertJsonPath('data.nim_nip', '2301234');
 
     // Super admin can mutate scheduling resources
     Dosen::query()->create(['kode' => 'DSN900', 'nama' => 'Dr. Super', 'status' => 'Dosen Tetap']);

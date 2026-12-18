@@ -201,15 +201,16 @@ it('registers only students with an unclaimed course token and creates their app
         ->assertConflict()
         ->assertJsonPath('code', 'email_already_registered');
 
-    // Soft-deleting the PJ frees the course token for a new student registration
+    // Soft-deleting the PJ frees the email and course token for a new account
     $student->delete();
     $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.4'])
         ->postJson('/api/v1/auth/register', [
-            'email' => 'replacement@student.example.edu',
+            'email' => $student->email,
             'token' => $course->pjmk_token,
         ])->assertAccepted();
-    $replacement = User::query()->where('email', 'replacement@student.example.edu')->sole();
-    expect($replacement->activePjAssignment()->first()?->mata_kuliah_id)->toBe($course->id);
+    $replacement = User::query()->where('email', $student->email)->sole();
+    expect($replacement->id)->not->toBe($student->id)
+        ->and($replacement->activePjAssignment()->first()?->mata_kuliah_id)->toBe($course->id);
 });
 
 it('assigns a verified student to the class token before a schedule exists', function (): void {
