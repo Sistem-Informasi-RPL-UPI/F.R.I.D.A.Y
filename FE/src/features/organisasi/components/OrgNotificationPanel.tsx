@@ -1,3 +1,4 @@
+import { EmptyState, ErrorState } from '@/shared/components';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bell, Check, CheckCheck, ChevronDown, ChevronUp } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -115,10 +116,14 @@ export function OrgNotificationPanel() {
 
           {notificationsQuery.isLoading ? (
             <p className="org-notif-empty">Memuat notifikasi...</p>
+          ) : notificationsQuery.isError ? (
+            <ErrorState
+              title="Notifikasi gagal dimuat"
+              onRetry={() => void notificationsQuery.refetch()}
+              isRetrying={notificationsQuery.isFetching}
+            />
           ) : notifications.length === 0 ? (
-            <p className="org-notif-empty">
-              Belum ada pembaruan status peminjaman ruangan.
-            </p>
+            <EmptyState title="Belum ada pembaruan status peminjaman ruangan" />
           ) : (
             <div className="org-notif-list">
               {notifications.slice(0, 6).map((item: OrgNotificationItem) => {

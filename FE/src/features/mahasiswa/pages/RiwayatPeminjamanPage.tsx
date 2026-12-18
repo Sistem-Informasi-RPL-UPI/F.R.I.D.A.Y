@@ -1,4 +1,5 @@
 import { Archive, Building2, Package, Users } from 'lucide-react';
+import { EmptyState, ErrorState } from '@/shared/components';
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router';
 import { Badge, Card } from '../../../shared/ui';
@@ -56,6 +57,7 @@ export function RiwayatPeminjamanPage() {
   const [itemRecords] = useState(() => loadLoanState().records);
   const [roomRecords, setRoomRecords] = useState<RoomBookingRecord[]>([]);
   const [roomHistoryError, setRoomHistoryError] = useState(false);
+  const [roomHistoryAttempt, setRoomHistoryAttempt] = useState(0);
   const [roomHistoryLoading, setRoomHistoryLoading] = useState(
     shouldUseBackendApi(),
   );
@@ -80,7 +82,7 @@ export function RiwayatPeminjamanPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [roomHistoryAttempt]);
 
   const activeUser = DEMO_VERIFIED_USERS[activeRole];
   const organizationName = activeUser.organizationName;
@@ -236,9 +238,16 @@ export function RiwayatPeminjamanPage() {
             </div>
 
             {roomHistoryLoading ? (
-              <HistoryEmpty message="Memuat riwayat peminjaman ruangan..." />
+              <p role="status">Memuat riwayat peminjaman ruangan…</p>
             ) : roomHistoryError ? (
-              <HistoryEmpty message="Riwayat ruangan belum dapat dimuat. Coba buka kembali halaman ini." />
+              <ErrorState
+                title="Riwayat ruangan gagal dimuat"
+                onRetry={() => {
+                  setRoomHistoryLoading(true);
+                  setRoomHistoryError(false);
+                  setRoomHistoryAttempt((attempt) => attempt + 1);
+                }}
+              />
             ) : filteredRooms.length === 0 ? (
               <HistoryEmpty
                 message={`Belum ada riwayat ruangan atas nama ${activeRole === 'organisasi_mahasiswa' ? organizationName : activeUser.name}.`}
@@ -408,10 +417,5 @@ function HistoryPagination({
 }
 
 function HistoryEmpty({ message }: { message: string }) {
-  return (
-    <div className="loan-history-empty">
-      <Archive size={20} aria-hidden="true" />
-      <p>{message}</p>
-    </div>
-  );
+  return <EmptyState title={message} />;
 }

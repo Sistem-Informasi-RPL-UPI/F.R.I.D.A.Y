@@ -1,3 +1,4 @@
+import { EmptyState, ErrorState } from '@/shared/components';
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowRight,
@@ -197,16 +198,26 @@ export function SuperAdminDashboard() {
       id: 'perubahan-jadwal',
       count: scheduleChangesQuery.isLoading
         ? '...'
-        : String(pendingChangesCount),
-      subtext: `${changes.length} total pengajuan PJ`,
+        : scheduleChangesQuery.isError
+          ? '—'
+          : String(pendingChangesCount),
+      subtext: scheduleChangesQuery.isError
+        ? 'Pengajuan PJ'
+        : `${changes.length} total pengajuan PJ`,
       Icon: FileCheck2,
       iconBg: '#e9efff',
       iconColor: '#0038f5',
     },
     {
       id: 'pengajuan-ormawa',
-      count: roomLoansQuery.isLoading ? '...' : String(activeLoans.length),
-      subtext: `${pendingVerifyCount} menunggu verifikasi arsip`,
+      count: roomLoansQuery.isLoading
+        ? '...'
+        : roomLoansQuery.isError
+          ? '—'
+          : String(activeLoans.length),
+      subtext: roomLoansQuery.isError
+        ? 'Pengajuan Ormawa aktif'
+        : `${pendingVerifyCount} menunggu verifikasi arsip`,
       Icon: Building2,
       iconBg: '#fff4e5',
       iconColor: '#f59e0b',
@@ -326,6 +337,21 @@ export function SuperAdminDashboard() {
         ))}
       </section>
 
+      {scheduleChangesQuery.isError && (
+        <ErrorState
+          title="Pengajuan perubahan jadwal gagal dimuat"
+          onRetry={() => void scheduleChangesQuery.refetch()}
+          isRetrying={scheduleChangesQuery.isFetching}
+        />
+      )}
+      {roomLoansQuery.isError && (
+        <ErrorState
+          title="Peminjaman ruangan gagal dimuat"
+          onRetry={() => void roomLoansQuery.refetch()}
+          isRetrying={roomLoansQuery.isFetching}
+        />
+      )}
+
       {/* Row 2: Analitik Akademik + Persetujuan Tertunda */}
       <div className="adm-mid-grid">
         <section
@@ -399,23 +425,18 @@ export function SuperAdminDashboard() {
           </div>
 
           {!hasChartData ? (
-            <div className="adm-chart-empty" role="status">
-              <div className="adm-chart-empty__icon" aria-hidden="true">
-                <BarChart2 size={22} strokeWidth={2} />
-              </div>
-              <p className="adm-chart-empty__title">
-                Belum ada data jadwal mata kuliah
-              </p>
-              <p className="adm-chart-empty__desc">
-                Unggah berkas mata kuliah atau jalankan generator jadwal di
-                Penjadwalan &amp; Mind Mapping untuk melihat distribusi MK &amp;
-                SKS per prodi.
-              </p>
-              <Link to="/admin/integrator" className="adm-chart-empty__cta">
-                <span>Buka Integrator Jadwal</span>
-                <ArrowRight size={14} strokeWidth={2.2} aria-hidden="true" />
-              </Link>
-            </div>
+            <EmptyState
+              title="Belum ada data jadwal mata kuliah"
+              description="Unggah data mata kuliah atau jalankan generator untuk melihat distribusi SKS per prodi."
+              action={
+                <Link
+                  to="/admin/integrator"
+                  className="ds-btn ds-btn--link min-h-11 text-primary underline"
+                >
+                  Buka Integrator Jadwal
+                </Link>
+              }
+            />
           ) : (
             <div
               className="adm-chart"

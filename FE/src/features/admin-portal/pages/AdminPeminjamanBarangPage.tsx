@@ -1,3 +1,4 @@
+import { EmptyState } from '@/shared/components';
 import { Check, Eye, FileText, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -87,6 +88,7 @@ export function AdminPeminjamanBarangPage() {
     useBackend ? [] : initialState.items,
   );
   const [isLoadingItems, setIsLoadingItems] = useState(useBackend);
+  const [itemsError, setItemsError] = useState<string | null>(null);
   const [records, setRecords] = useState<ItemLoanRecord[]>(
     initialState.records,
   );
@@ -113,6 +115,7 @@ export function AdminPeminjamanBarangPage() {
         const fetchedItems = await fetchAdminFacilityItems();
         if (isMountedRef.current) {
           setItems(fetchedItems);
+          setItemsError(null);
         }
       } catch (error) {
         if (isMountedRef.current && !options?.silent) {
@@ -120,7 +123,7 @@ export function AdminPeminjamanBarangPage() {
             error instanceof ApiError
               ? error.message
               : 'Gagal memuat daftar barang dari server.';
-          toast.error('Gagal Memuat Inventaris', { description: message });
+          setItemsError(message);
         }
       } finally {
         isRefreshingRef.current = false;
@@ -147,6 +150,7 @@ export function AdminPeminjamanBarangPage() {
         .then((fetchedItems) => {
           if (!cancelled) {
             setItems(fetchedItems);
+            setItemsError(null);
           }
         })
         .catch((error) => {
@@ -155,7 +159,7 @@ export function AdminPeminjamanBarangPage() {
               error instanceof ApiError
                 ? error.message
                 : 'Gagal memuat daftar barang dari server.';
-            toast.error('Gagal Memuat Inventaris', { description: message });
+            setItemsError(message);
           }
         })
         .finally(() => {
@@ -462,6 +466,11 @@ export function AdminPeminjamanBarangPage() {
         onUpdateItem={useBackend ? handleUpdateItem : undefined}
         onDeleteItem={useBackend ? handleDeleteItem : undefined}
         isLoading={isLoadingItems}
+        loadError={itemsError}
+        onRetry={() => {
+          setIsLoadingItems(true);
+          void refreshBackendItems();
+        }}
       />
 
       {(() => {
@@ -479,11 +488,7 @@ export function AdminPeminjamanBarangPage() {
           <Card key={title}>
             <h5 style={{ marginTop: 0 }}>{title}</h5>
             {loans.length === 0 ? (
-              <p
-                style={{ color: 'var(--color-ink-secondary)', marginBottom: 0 }}
-              >
-                Tidak ada pengajuan peminjaman.
-              </p>
+              <EmptyState title="Belum ada pengajuan peminjaman" />
             ) : (
               <>
                 <div className="ds-table-wrap">

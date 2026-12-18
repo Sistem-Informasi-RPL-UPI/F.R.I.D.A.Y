@@ -1,3 +1,4 @@
+import { EmptyState } from '@/shared/components';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
@@ -294,11 +295,10 @@ export function KetersediaanDosenPage() {
       <div className="ds-grid">
         {filteredList.length === 0 ? (
           <div className="ds-col-12">
-            <Card>
-              <p style={{ margin: 0, color: 'var(--color-ink-muted)' }}>
-                Tidak ada dosen yang cocok dengan filter saat ini.
-              </p>
-            </Card>
+            <EmptyState
+              title="Tidak ada dosen yang cocok"
+              description="Ubah filter untuk melihat dosen lain."
+            />
           </div>
         ) : (
           filteredList.map((d) => (
@@ -712,14 +712,10 @@ export function KetersediaanDosenPage() {
                 {activeDosen.totalSks} SKS)
               </div>
               {activeDosen.mataKuliah.length === 0 ? (
-                <div
-                  style={{
-                    fontSize: 'var(--text-body-sm-size)',
-                    color: 'var(--color-ink-muted)',
-                  }}
-                >
-                  Belum mengampu mata kuliah pada semester ini.
-                </div>
+                <EmptyState
+                  title="Belum mengampu mata kuliah pada semester ini"
+                  className="py-4"
+                />
               ) : (
                 <div
                   style={{

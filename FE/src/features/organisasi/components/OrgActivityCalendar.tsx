@@ -1,3 +1,4 @@
+import { EmptyState, ErrorState } from '@/shared/components';
 import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
 import {
@@ -338,7 +339,15 @@ export function OrgActivityCalendar({
           </ul>
         </div>
 
-        {renderCalendarGrid(monthOffsetKey, handleDateClick, eventsByDate)}
+        {calendarQuery.isError ? (
+          <ErrorState
+            title="Kalender gagal dimuat"
+            onRetry={() => void calendarQuery.refetch()}
+            isRetrying={calendarQuery.isFetching}
+          />
+        ) : (
+          renderCalendarGrid(monthOffsetKey, handleDateClick, eventsByDate)
+        )}
       </Card>
 
       <div className="org-calendar-sidebar">
@@ -405,21 +414,23 @@ export function OrgActivityCalendar({
             aria-label="Daftar kegiatan pada tanggal terpilih"
             tabIndex={0}
           >
-            {!agendaDate ||
-            agendaQuery.isLoading ||
-            agendaQuery.isError ||
-            selectedDayEvents.length === 0 ? (
-              <div className="org-calendar-agenda__empty">
-                <p className="org-muted-text">
-                  {!agendaDate
-                    ? 'Pilih tanggal untuk melihat agenda.'
-                    : agendaQuery.isLoading
-                      ? 'Memuat agenda…'
-                      : agendaQuery.isError
-                        ? 'Agenda gagal dimuat.'
-                        : 'Belum ada kegiatan Ormawa terjadwal pada tanggal ini.'}
-                </p>
-              </div>
+            {!agendaDate ? (
+              <p className="org-muted-text">
+                Pilih tanggal untuk melihat agenda.
+              </p>
+            ) : agendaQuery.isLoading ? (
+              <p role="status">Memuat agenda…</p>
+            ) : agendaQuery.isError ? (
+              <ErrorState
+                title="Agenda gagal dimuat"
+                onRetry={() => void agendaQuery.refetch()}
+                isRetrying={agendaQuery.isFetching}
+              />
+            ) : selectedDayEvents.length === 0 ? (
+              <EmptyState
+                title="Belum ada kegiatan pada tanggal ini"
+                description="Pilih tanggal lain untuk melihat agenda Ormawa."
+              />
             ) : (
               <ul className="org-calendar-agenda__list">
                 {selectedDayEvents.map((ev) => {

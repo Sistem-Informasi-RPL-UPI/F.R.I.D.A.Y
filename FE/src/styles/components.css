@@ -37,6 +37,24 @@
   }
 
   /* Shared UI Primitives */
+  .page-fallback {
+    display: grid;
+    place-items: center;
+    min-height: 100dvh;
+    max-width: none;
+    margin: 0;
+    padding: var(--space-4);
+  }
+
+  section.page-fallback {
+    min-height: 60dvh;
+    padding-inline: 0;
+  }
+
+  .page-fallback a:hover {
+    text-decoration: none;
+  }
+
   .ds-btn {
     display: inline-flex;
     align-items: center;

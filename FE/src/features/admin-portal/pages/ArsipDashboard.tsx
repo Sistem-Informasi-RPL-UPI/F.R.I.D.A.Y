@@ -1,8 +1,9 @@
+import { EmptyState, ErrorState } from '@/shared/components';
 import { useQuery } from '@tanstack/react-query';
 import { Archive, ArrowRight, Clock, FileCheck2, Package } from 'lucide-react';
 import { Link } from 'react-router';
 import { formatIsoDateId } from '../../../shared/campus-map';
-import { Alert, Badge, Button } from '../../../shared/ui';
+import { Badge, Button } from '../../../shared/ui';
 import { getRoomLoanStatusMeta } from '../../organisasi';
 import {
   ADMIN_ROOM_LOANS_QUERY_KEYS,
@@ -166,13 +167,16 @@ export function ArsipDashboard({ displayName }: { displayName: string }) {
         {roomLoansQuery.isLoading ? (
           <p className="mhs-table__date">Memuat antrean dokumen final...</p>
         ) : roomLoansQuery.isError ? (
-          <Alert tone="danger">
-            Gagal memuat antrean verifikasi dokumen dari server.
-          </Alert>
+          <ErrorState
+            title="Antrean verifikasi gagal dimuat"
+            onRetry={() => void roomLoansQuery.refetch()}
+            isRetrying={roomLoansQuery.isFetching}
+          />
         ) : queueRows.length === 0 ? (
-          <p className="mhs-table__date">
-            Belum ada pengajuan Ormawa untuk diverifikasi.
-          </p>
+          <EmptyState
+            title="Belum ada dokumen untuk diverifikasi"
+            description="Pengajuan Ormawa dengan dokumen final akan muncul di sini."
+          />
         ) : (
           <div className="mhs-table-wrapper">
             <table className="mhs-table">

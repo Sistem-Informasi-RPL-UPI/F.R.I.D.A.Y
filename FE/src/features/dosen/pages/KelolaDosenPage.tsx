@@ -1,3 +1,4 @@
+import { EmptyState } from '@/shared/components';
 import {
   AlertTriangle,
   Briefcase,
@@ -513,8 +514,11 @@ export function KelolaDosenPage() {
             <tbody>
               {filteredDosen.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="kd-table__empty">
-                    Tidak ada data dosen yang sesuai filter.
+                  <td colSpan={6}>
+                    <EmptyState
+                      title="Tidak ada dosen yang sesuai filter"
+                      description="Ubah kata kunci atau filter pencarian."
+                    />
                   </td>
                 </tr>
               ) : (

@@ -1,3 +1,4 @@
+import { ErrorState } from '@/shared/components';
 import { useQuery } from '@tanstack/react-query';
 import {
   AlertTriangle,
@@ -53,10 +54,12 @@ export function OrganisasiApprovalProofPage() {
   if (detailQuery.isError || !detailQuery.data) {
     return (
       <div className="org-proof-shell">
-        <Alert tone="danger">
-          Data pengajuan tidak ditemukan atau Anda tidak memiliki akses ke
-          dokumen ini.
-        </Alert>
+        <ErrorState
+          title="Dokumen pengajuan tidak dapat dimuat"
+          description="Periksa kembali tautan atau akses akun Anda."
+          onRetry={() => void detailQuery.refetch()}
+          isRetrying={detailQuery.isFetching}
+        />
         <div>
           <Link to="/organisasi/pengajuan">
             <Button variant="outline" size="sm">

@@ -28,6 +28,58 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+test('retired standalone pages show the 404 fallback', async ({ page }) => {
+  const retiredRoutes = [
+    '/dashboard',
+    '/facilities',
+    '/loans',
+    '/scheduling',
+    '/mind-mapping',
+    '/design-system',
+  ];
+
+  for (const path of retiredRoutes) {
+    await page.goto(path);
+    await expect(
+      page.getByRole('heading', { name: 'Halaman tidak ditemukan' }),
+    ).toBeVisible();
+    await expect(page.getByRole('banner')).toHaveCount(0);
+  }
+});
+
+test('admin room loans shows error, retries, then shows empty results', async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  let failRequest = true;
+  await page.route('**/api/v1/admin/room-loans', (route) =>
+    route.fulfill({
+      status: failRequest ? 503 : 200,
+      json: failRequest
+        ? { message: 'Layanan sementara tidak tersedia' }
+        : { data: [] },
+    }),
+  );
+
+  await page.goto('/admin/peminjaman-ruangan');
+  const error = page.getByRole('heading', {
+    name: 'Peminjaman dan arsip Ormawa gagal dimuat',
+  });
+  const empty = page.getByRole('heading', {
+    name: 'Tidak ada pengajuan yang cocok',
+  });
+  await expect(error).toBeVisible({ timeout: 12_000 });
+  await expect(empty).toHaveCount(0);
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({ path: testInfo.outputPath('admin-gagal-muat.png') });
+
+  failRequest = false;
+  await page.getByRole('button', { name: 'Coba lagi', exact: true }).click();
+  await expect(empty).toBeVisible();
+  await expect(error).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath('admin-data-kosong.png') });
+});
+
 test('matrix shows loading until generation completes and allows undo', async ({
   page,
 }) => {
@@ -99,9 +151,9 @@ test('the built SPA boots and handles navigation without a backend', async ({
 
   await page.goto('/unknown');
   await expect(
-    page.getByRole('heading', { name: 'Page not found' }),
+    page.getByRole('heading', { name: 'Halaman tidak ditemukan' }),
   ).toBeVisible();
-  await page.getByRole('link', { name: 'Return home' }).click();
+  await page.getByRole('link', { name: 'Kembali ke beranda' }).click();
   await expect(
     page.getByRole('heading', { name: 'SIPPP', exact: true }),
   ).toBeVisible();

@@ -1,11 +1,5 @@
-import {
-  Link,
-  Navigate,
-  Route,
-  Routes,
-  useLocation,
-  useMatch,
-} from 'react-router';
+import { FileQuestionMark, House } from 'lucide-react';
+import { Link, Navigate, Route, Routes, useMatch } from 'react-router';
 import { getDefaultHomeRoute, useAuth } from '../features/auth';
 import {
   AdminDashboardPage,
@@ -35,24 +29,19 @@ import {
   UnauthorizedPage,
 } from '../features/auth';
 import { DaftarMataKuliahPage } from '../features/daftar-mata-kuliah';
-import { DashboardPage } from '../features/dashboard';
-import { DesignSystemPage } from '../features/design-system';
 import { KelolaDosenPage } from '../features/dosen';
-import { FacilitiesPage } from '../features/facilities';
 import { IntegratorPage } from '../features/integrator';
 import {
   JadwalMatriksPage,
   PublicPetaJadwalPage,
 } from '../features/jadwal-matriks';
 import { KetersediaanDosenPage } from '../features/ketersediaan-dosen';
-import { LoansPage } from '../features/loans';
 import { ActivityLogPage } from '../features/activity-log';
 import {
   MahasiswaDashboardPage,
   PengaturanAkunPage,
   RiwayatPeminjamanPage,
 } from '../features/mahasiswa';
-import { MindMappingPage } from '../features/mind-mapping';
 import {
   OrganisasiApprovalProofPage,
   OrganisasiLayout,
@@ -70,9 +59,9 @@ import {
   PjRoomSelectionPage,
   PjScheduleChangeFormPage,
 } from '../features/pj';
-import { SchedulingPage } from '../features/scheduling';
 import { JadwalProvider } from '../shared/jadwal';
-import { Button, GlobalDownloadDialog, Navbar } from '../shared/ui';
+import { PageFallback } from '../shared/components';
+import { buttonVariants, GlobalDownloadDialog } from '../shared/ui';
 
 function isOrganizationAccount(role: string | null | undefined): boolean {
   return role === 'organization' || role === 'organisasi';
@@ -137,93 +126,10 @@ function RiwayatPeminjamanRoute() {
 }
 
 export function App() {
-  const location = useLocation();
   const matrixRoute = useMatch('/admin/jadwal/matriks');
-
-  // Portal Mahasiswa, Area Admin Jadwal, dan halaman autentikasi memakai layout mandiri tanpa Navbar ganda
-  const isAuthRoute =
-    location.pathname === '/login' ||
-    location.pathname === '/register' ||
-    location.pathname === '/peta-jadwal' ||
-    location.pathname === '/complete-profile' ||
-    location.pathname === '/forgot-password' ||
-    location.pathname === '/reset-password' ||
-    location.pathname === '/unauthorized';
-
-  const isStandaloneSidebarRoute =
-    location.pathname === '/' ||
-    location.pathname === '/user' ||
-    isAuthRoute ||
-    location.pathname.startsWith('/pj') ||
-    location.pathname.startsWith('/organisasi') ||
-    location.pathname.startsWith('/peminjaman-barang') ||
-    location.pathname === '/peminjaman-ruangan' ||
-    location.pathname.startsWith('/riwayat-peminjaman') ||
-    location.pathname === '/log-aktivitas' ||
-    location.pathname === '/pengaturan-akun' ||
-    location.pathname === '/ubah-kata-sandi' ||
-    location.pathname.startsWith('/arsip') ||
-    location.pathname.startsWith('/admin');
 
   return (
     <JadwalProvider refreshOnEnter={Boolean(matrixRoute)}>
-      {!isStandaloneSidebarRoute && (
-        <Navbar
-          brand={
-            <Link
-              to="/"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.625rem',
-                color: 'var(--color-ink-inverse)',
-                fontFamily: 'var(--font-heading)',
-                fontWeight: 700,
-                fontSize: '1.2rem',
-                letterSpacing: '-0.02em',
-                textDecoration: 'none',
-              }}
-            >
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  padding: '3px 8px',
-                  borderRadius: '8px',
-                  backgroundColor: 'rgba(255, 255, 255, 0.96)',
-                }}
-              >
-                <img
-                  src="/images/upi-cibiru-logo.png"
-                  alt="Logo SIPPP UPI Kampus Cibiru"
-                  style={{
-                    height: '24px',
-                    width: 'auto',
-                    objectFit: 'contain',
-                    display: 'block',
-                  }}
-                />
-              </span>
-              <span>SIPPP</span>
-            </Link>
-          }
-          actions={
-            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-              <Link to="/admin/dosen">
-                <Button size="sm" variant="secondary">
-                  Area Admin Jadwal
-                </Button>
-              </Link>
-              <Link to="/design-system">
-                <Button size="sm" variant="accent">
-                  Design System
-                </Button>
-              </Link>
-            </div>
-          }
-        />
-      )}
-
       <Routes>
         <Route element={<ProtectedRoute />}>
           <Route path="/complete-profile" element={<CompleteProfilePage />} />
@@ -452,26 +358,6 @@ export function App() {
           </Route>
         </Route>
 
-        <Route
-          element={
-            <ProtectedRoute
-              allowedRoles={[
-                'student',
-                'organization',
-                'sarpras',
-                'arsip',
-                'super_admin',
-              ]}
-            />
-          }
-        >
-          <Route path="/dashboard" element={<DashboardPage />} />
-          <Route path="/facilities" element={<FacilitiesPage />} />
-          <Route path="/loans" element={<LoansPage />} />
-          <Route path="/scheduling" element={<SchedulingPage />} />
-          <Route path="/mind-mapping" element={<MindMappingPage />} />
-        </Route>
-
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/peta-jadwal" element={<PublicPetaJadwalPage />} />
@@ -483,20 +369,18 @@ export function App() {
         <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/unauthorized" element={<UnauthorizedPage />} />
         <Route
-          path="/design-system"
-          element={
-            <main>
-              <DesignSystemPage />
-            </main>
-          }
-        />
-        <Route
           path="*"
           element={
-            <main>
-              <h1>Page not found</h1>
-              <Link to="/">Return home</Link>
-            </main>
+            <PageFallback
+              icon={FileQuestionMark}
+              title="Halaman tidak ditemukan"
+              description="Alamat halaman mungkin salah atau sudah berubah. Periksa kembali tautan Anda atau buka beranda SIPPP."
+            >
+              <Link to="/" className={buttonVariants()}>
+                <House size={18} aria-hidden="true" />
+                Kembali ke beranda
+              </Link>
+            </PageFallback>
           }
         />
       </Routes>

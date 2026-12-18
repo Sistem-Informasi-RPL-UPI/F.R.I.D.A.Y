@@ -1,6 +1,7 @@
 import clsx from 'clsx';
 import { Calendar, CalendarDays, Clock, Coffee, Info } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { EmptyState } from '../components/empty-state/EmptyState';
 import { Badge } from '../ui';
 import {
   buildTimelineBarPosition,
@@ -388,17 +389,10 @@ export function SharedRoomScheduleTimeline({
         ) : (
           <div className="pj-slot-list" aria-label="Daftar blok waktu ruangan">
             {availability.time_slots.length === 0 ? (
-              <div className="pj-empty-group">
-                <div className="pj-empty-group__head">
-                  <span className="pj-empty-group__title">
-                    Belum ada konfigurasi blok waktu pada hari{' '}
-                    {availability.day_name}
-                  </span>
-                </div>
-                <span className="pj-slot-row__sub">
-                  Anda tetap dapat mengajukan menggunakan mode input jam manual.
-                </span>
-              </div>
+              <EmptyState
+                title={`Belum ada blok waktu pada hari ${availability.day_name}`}
+                description="Anda tetap bisa mengajukan dengan mengisi jam secara manual."
+              />
             ) : (
               segments.map((seg) => {
                 if (seg.kind === 'break') {
@@ -670,9 +664,10 @@ export function SharedRoomScheduleTimeline({
 
                 {availability.blocks.length === 0 && (
                   <div className="pj-timeline-empty">
-                    <span>
-                      Belum ada jadwal terisi pada hari {availability.day_name}
-                    </span>
+                    <EmptyState
+                      title={`Belum ada jadwal pada hari ${availability.day_name}`}
+                      className="py-4"
+                    />
                   </div>
                 )}
 
@@ -734,11 +729,9 @@ export function SharedRoomScheduleTimeline({
               </div>
             </div>
           ) : agendaRows.length === 0 ? (
-            <div className="pj-timeline-empty">
-              <span>
-                Belum ada jadwal terisi pada hari {availability.day_name}
-              </span>
-            </div>
+            <EmptyState
+              title={`Belum ada jadwal pada hari ${availability.day_name}`}
+            />
           ) : (
             <div
               className="pj-agenda-timeline"

@@ -13,6 +13,8 @@ import {
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useMemo, useState } from 'react';
 import { shouldUseBackendApi } from '../api/client';
+import { EmptyState } from '../components/empty-state/EmptyState';
+import { ErrorState } from '../components/error-state/ErrorState';
 import { useJadwalCourses, useJadwalRooms } from '../jadwal';
 import {
   Badge,
@@ -403,9 +405,10 @@ export function RoomMappingBoard({
                     aria-label="Hasil pencarian ruangan pemetaan"
                   >
                     {searchMatches.length === 0 ? (
-                      <div className="rmb-floorplan-search-empty">
-                        Ruangan tidak ditemukan
-                      </div>
+                      <EmptyState
+                        title="Ruangan tidak ditemukan"
+                        className="py-4"
+                      />
                     ) : (
                       searchMatches.map((room) => (
                         <button
@@ -525,7 +528,13 @@ export function RoomMappingBoard({
                 </Button>
               </div>
 
-              {availabilityQuery.data ? (
+              {availabilityQuery.isError ? (
+                <ErrorState
+                  title="Jadwal ruangan gagal dimuat"
+                  onRetry={() => void availabilityQuery.refetch()}
+                  isRetrying={availabilityQuery.isFetching}
+                />
+              ) : availabilityQuery.data ? (
                 <div style={{ marginTop: 'var(--space-4)' }}>
                   <SharedRoomScheduleTimeline
                     availability={availabilityQuery.data}
@@ -562,13 +571,10 @@ export function RoomMappingBoard({
         </div>
 
         {occupiedBuildingRooms.length === 0 ? (
-          <p
-            className="rmb-floorplan-card__subtitle"
-            style={{ marginTop: 'var(--space-3)' }}
-          >
-            Belum ada ruangan terjadwal yang tercatat pada tanggal ini di{' '}
-            {selectedBuilding.name}.
-          </p>
+          <EmptyState
+            title="Belum ada ruangan terjadwal"
+            description={`Pilih tanggal lain untuk melihat jadwal di ${selectedBuilding.name}.`}
+          />
         ) : (
           <div className="rmb-occupied-list">
             {occupiedBuildingRooms.map((room) => {

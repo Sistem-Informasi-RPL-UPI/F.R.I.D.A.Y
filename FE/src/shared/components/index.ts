@@ -12,6 +12,7 @@ export {
 } from './data-table/DataTable';
 export { EmptyState, type EmptyStateProps } from './empty-state/EmptyState';
 export { ErrorState, type ErrorStateProps } from './error-state/ErrorState';
+export { PageFallback } from './error-state/PageFallback';
 export {
   FilterToolbar,
   type FilterToolbarProps,

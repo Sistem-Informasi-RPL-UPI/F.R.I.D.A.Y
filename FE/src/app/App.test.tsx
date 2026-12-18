@@ -57,10 +57,10 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
     renderApp('/unknown');
 
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
-      'Page not found',
+      'Halaman tidak ditemukan',
     );
 
-    fireEvent.click(screen.getByRole('link', { name: 'Return home' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Kembali ke beranda' }));
 
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('SIPPP');
   });
@@ -366,7 +366,7 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
 
     const pjRouteRender = renderApp('/pj/peminjaman-barang', 'student');
     expect(
-      screen.getByRole('heading', { name: 'Page not found' }),
+      screen.getByRole('heading', { name: 'Halaman tidak ditemukan' }),
     ).toBeTruthy();
     pjRouteRender.unmount();
 

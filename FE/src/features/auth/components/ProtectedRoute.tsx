@@ -6,9 +6,9 @@ import { useAuth } from '../hooks/useAuth';
 import { AuthenticationLoadingState } from './AuthenticationLoadingState';
 import { ProfileCompletionModal } from './ProfileCompletionModal';
 import { ProfileGateActiveContext } from './ProfileGateContext';
-import { UnauthorizedPage } from '../pages/UnauthorizedPage';
+import { SessionErrorState } from './SessionErrorState';
+import { AccessDeniedState } from '../pages/UnauthorizedPage';
 import { ApiError } from '../../../shared/api/client';
-import { Alert, Button } from '../../../shared/ui';
 
 export interface ProtectedRouteProps {
   allowedRoles?: AuthUser['role'][];
@@ -32,7 +32,12 @@ export function ProtectedRoute({ allowedRoles }: ProtectedRouteProps) {
   }, [isInactiveAccountError, queryClient]);
 
   if (auth.isPending) {
-    return <AuthenticationLoadingState />;
+    return (
+      <AuthenticationLoadingState
+        paused={auth.isPaused}
+        embedded={hasParentGate}
+      />
+    );
   }
   if (isInactiveAccountError) {
     return (
@@ -41,22 +46,15 @@ export function ProtectedRoute({ allowedRoles }: ProtectedRouteProps) {
   }
   if (auth.isError) {
     if (isUnauthorizedError(auth.error)) {
-      return <UnauthorizedPage />;
+      return <AccessDeniedState role={auth.data?.role} />;
     }
     return (
-      <main className="auth-error-state">
-        <div className="ds-card auth-error-state__card">
-          <Alert tone="danger">
-            Gagal terhubung ke server. Periksa koneksi internet Anda lalu coba
-            lagi.
-          </Alert>
-          <div className="auth-error-state__actions">
-            <Button type="button" onClick={() => void auth.refetch()}>
-              Coba lagi
-            </Button>
-          </div>
-        </div>
-      </main>
+      <SessionErrorState
+        embedded={hasParentGate}
+        error={auth.error}
+        isFetching={auth.isFetching}
+        onRetry={() => void auth.refetch()}
+      />
     );
   }
   if (!auth.data) {
@@ -71,13 +69,13 @@ export function ProtectedRoute({ allowedRoles }: ProtectedRouteProps) {
     );
   }
   if (allowedRoles && !allowedRoles.includes(auth.data.role)) {
-    return <UnauthorizedPage />;
+    return <AccessDeniedState role={auth.data.role} />;
   }
   if (
     auth.data.is_active !== true ||
     (auth.data.role === 'student' && !auth.data.email_verified_at)
   ) {
-    return <UnauthorizedPage />;
+    return <AccessDeniedState role={auth.data.role} />;
   }
   const showProfileModal =
     !hasParentGate && auth.data.profile_completed_at === null;

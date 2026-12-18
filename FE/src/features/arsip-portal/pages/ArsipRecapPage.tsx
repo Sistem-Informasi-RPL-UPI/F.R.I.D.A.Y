@@ -1,3 +1,4 @@
+import { EmptyState, ErrorState } from '@/shared/components';
 import { useQuery } from '@tanstack/react-query';
 import {
   Archive,
@@ -11,7 +12,6 @@ import { toast } from 'sonner';
 import { formatIsoDateTimeId } from '../../../shared/campus-map';
 import { requestFileDownload } from '../../../shared/lib/fileDownload';
 import {
-  Alert,
   Badge,
   Button,
   Card,
@@ -292,13 +292,16 @@ export function ArsipRecapPage() {
         {loansQuery.isLoading ? (
           <Skeleton style={{ height: 160 }} />
         ) : loansQuery.isError ? (
-          <Alert tone="danger">
-            Gagal memuat rekap arsip digital dari server.
-          </Alert>
+          <ErrorState
+            title="Rekap arsip gagal dimuat"
+            onRetry={() => void loansQuery.refetch()}
+            isRetrying={loansQuery.isFetching}
+          />
         ) : filteredLoans.length === 0 ? (
-          <Alert tone="info">
-            Belum ada data arsip yang sesuai dengan filter pencarian saat ini.
-          </Alert>
+          <EmptyState
+            title="Tidak ada arsip yang cocok"
+            description="Ubah kata kunci atau filter untuk melihat arsip lain."
+          />
         ) : (
           <div className="ds-table-wrap">
             <table className="ds-table arsip-recap-table">

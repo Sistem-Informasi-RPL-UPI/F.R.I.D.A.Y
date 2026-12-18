@@ -1,10 +1,10 @@
+import { EmptyState, ErrorState } from '@/shared/components';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   CheckCircle2,
   Clock,
   GitMerge,
-  Inbox,
   Loader2,
   RotateCcw,
   ShieldAlert,
@@ -272,20 +272,16 @@ export function PjMergeInboxPage() {
           </div>
         </Card>
       ) : mergeQuery.isError ? (
-        <Alert tone="danger">
-          Gagal memuat permintaan gabung kelas. Silakan muat ulang halaman.
-        </Alert>
+        <ErrorState
+          title="Permintaan gabung kelas gagal dimuat"
+          onRetry={() => void mergeQuery.refetch()}
+          isRetrying={mergeQuery.isFetching}
+        />
       ) : requests.length === 0 ? (
-        <Card>
-          <div className="pj-empty-state">
-            <span className="pj-empty-state__icon" aria-hidden="true">
-              <Inbox size={20} />
-            </span>
-            <p className="pj-empty-state__text">
-              Tidak ada permintaan gabung kelas yang menunggu pada filter ini.
-            </p>
-          </div>
-        </Card>
+        <EmptyState
+          title="Tidak ada permintaan gabung kelas"
+          description="Ubah filter untuk melihat permintaan lainnya."
+        />
       ) : (
         <div className="pj-history-list">
           {requests.map((item) => {

@@ -1,3 +1,4 @@
+import { EmptyState, ErrorState } from '@/shared/components';
 import {
   AlertTriangle,
   Edit3,
@@ -92,6 +93,8 @@ export interface AdminItemCatalogProps {
   onUpdateItem?: (item: LoanItem, form: AdminItemFormData) => Promise<boolean>;
   onDeleteItem?: (item: LoanItem) => Promise<boolean>;
   isLoading?: boolean;
+  loadError?: string | null;
+  onRetry?: () => void;
 }
 
 export function AdminItemCatalog({
@@ -101,6 +104,8 @@ export function AdminItemCatalog({
   onUpdateItem,
   onDeleteItem,
   isLoading = false,
+  loadError,
+  onRetry,
 }: AdminItemCatalogProps) {
   const [itemSearch, setItemSearch] = useState('');
   const [modalMode, setModalMode] = useState<AdminItemFormMode | null>(null);
@@ -340,14 +345,25 @@ export function AdminItemCatalog({
               Sedang mengambil daftar barang peminjaman terbaru dari server.
             </AlertDescription>
           </Alert>
+        ) : loadError ? (
+          <ErrorState
+            title="Inventaris gagal dimuat"
+            description={loadError}
+            onRetry={onRetry}
+          />
         ) : filtered.length === 0 ? (
-          <Alert tone="info">
-            <AlertTitle>Belum ada barang yang cocok</AlertTitle>
-            <AlertDescription>
-              Ubah kata kunci pencarian atau tambahkan barang baru ke inventaris
-              peminjaman.
-            </AlertDescription>
-          </Alert>
+          <EmptyState
+            title={
+              items.length
+                ? 'Belum ada barang yang cocok'
+                : 'Belum ada barang di inventaris'
+            }
+            description={
+              items.length
+                ? 'Ubah kata kunci pencarian.'
+                : 'Tambahkan barang agar muncul di katalog peminjaman.'
+            }
+          />
         ) : (
           <div className="ds-table-wrap">
             <table

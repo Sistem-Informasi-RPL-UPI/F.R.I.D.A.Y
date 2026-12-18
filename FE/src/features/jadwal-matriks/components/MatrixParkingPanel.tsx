@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { EmptyState } from '@/shared/components';
 import {
   formatSemesterKelas,
   getProdiCardClass,
@@ -154,19 +155,19 @@ export function MatrixParkingPanel({
       </div>
 
       {filteredParked.length === 0 ? (
-        <div
-          style={{
-            padding: '0.75rem',
-            borderRadius: 'var(--radius-sm)',
-            border: '1px dashed var(--color-border-strong)',
-            textAlign: 'center',
-            color: 'var(--color-ink-muted)',
-            fontSize: 'var(--text-body-sm-size)',
-          }}
-        >
-          Tidak ada mata kuliah di panel parkir. Jatuhkan kartu ke sini untuk
-          memarkir sementara.
-        </div>
+        <EmptyState
+          title={
+            parkSearch.trim()
+              ? 'Tidak ada mata kuliah yang cocok'
+              : 'Panel parkir kosong'
+          }
+          description={
+            parkSearch.trim()
+              ? 'Ubah kata kunci pencarian.'
+              : 'Jatuhkan kartu ke sini untuk memarkir sementara.'
+          }
+          className="py-4"
+        />
       ) : (
         <div
           style={{

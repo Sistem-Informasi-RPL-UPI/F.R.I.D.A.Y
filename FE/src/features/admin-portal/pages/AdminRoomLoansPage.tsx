@@ -1,3 +1,4 @@
+import { EmptyState, ErrorState } from '@/shared/components';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Archive,
@@ -6,7 +7,6 @@ import {
   Clock,
   Download,
   ExternalLink,
-  FileCheck2,
   FileText,
   Info,
   Loader2,
@@ -471,27 +471,13 @@ function AdminLoanCard({
                 <Skeleton className="admin-rl-skeleton-row" />
               </div>
             ) : detailQuery.isError ? (
-              <Alert tone="danger">
-                <span>
-                  {extractErrorMessage(
-                    detailQuery.error,
-                    'Gagal memuat riwayat versi dokumen.',
-                  )}
-                </span>{' '}
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => void detailQuery.refetch()}
-                >
-                  <RefreshCw size={13} aria-hidden="true" />
-                  <span>Coba Lagi</span>
-                </Button>
-              </Alert>
+              <ErrorState
+                title="Riwayat versi dokumen gagal dimuat"
+                onRetry={() => void detailQuery.refetch()}
+                isRetrying={detailQuery.isFetching}
+              />
             ) : previousVersionDocs.length === 0 ? (
-              <p className="admin-rl-description">
-                Belum ada riwayat versi sebelumnya.
-              </p>
+              <EmptyState title="Belum ada riwayat versi sebelumnya" />
             ) : (
               <>
                 <p className="admin-rl-version-history__title">
@@ -870,36 +856,16 @@ export function AdminRoomLoansPage() {
                 </div>
               </Card>
             ) : loansQuery.isError ? (
-              <Alert tone="danger" className="admin-rl-error-alert">
-                <span>
-                  {extractErrorMessage(
-                    loansQuery.error,
-                    'Gagal memuat data peminjaman & arsip Ormawa.',
-                  )}
-                </span>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => void loansQuery.refetch()}
-                >
-                  <RefreshCw size={13} aria-hidden="true" />
-                  <span>Coba Lagi</span>
-                </Button>
-              </Alert>
+              <ErrorState
+                title="Peminjaman dan arsip Ormawa gagal dimuat"
+                onRetry={() => void loansQuery.refetch()}
+                isRetrying={loansQuery.isFetching}
+              />
             ) : filteredLoans.length === 0 ? (
-              <Card>
-                <div className="admin-rl-empty-state">
-                  <FileCheck2 size={28} aria-hidden="true" />
-                  <h3 className="admin-rl-empty-state__title">
-                    Tidak Ada Pengajuan
-                  </h3>
-                  <p className="admin-rl-empty-state__desc">
-                    Tidak ada pengajuan pada tab ini. Pilih tab lain atau ubah
-                    kata kunci pencarian.
-                  </p>
-                </div>
-              </Card>
+              <EmptyState
+                title="Tidak ada pengajuan yang cocok"
+                description="Ubah filter untuk melihat pengajuan Ormawa lainnya."
+              />
             ) : (
               <div className="admin-rl-queue-list">
                 {filteredLoans.map((loan) => (

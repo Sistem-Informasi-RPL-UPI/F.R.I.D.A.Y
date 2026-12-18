@@ -1,3 +1,4 @@
+import { EmptyState } from '@/shared/components';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { apiRequest, ApiError } from '../../../shared/api/client';
@@ -62,9 +63,10 @@ export function SchedulingPage() {
       <Card>
         <h6>Riwayat Generate Jadwal</h6>
         {runs.length === 0 ? (
-          <p style={{ margin: 0, color: 'var(--color-ink-muted)' }}>
-            Belum ada hasil generate jadwal.
-          </p>
+          <EmptyState
+            title="Belum ada hasil generate jadwal"
+            description="Jalankan pembuatan jadwal untuk melihat hasilnya di sini."
+          />
         ) : (
           <div
             style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}

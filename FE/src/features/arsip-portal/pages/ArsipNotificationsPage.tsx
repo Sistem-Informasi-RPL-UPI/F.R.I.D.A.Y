@@ -1,3 +1,4 @@
+import { EmptyState, ErrorState } from '@/shared/components';
 import { useQuery } from '@tanstack/react-query';
 import {
   Archive,
@@ -8,7 +9,7 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router';
 import { formatIsoDateTimeId } from '../../../shared/campus-map';
-import { Alert, Badge, Button, Card, Skeleton } from '../../../shared/ui';
+import { Badge, Button, Card, Skeleton } from '../../../shared/ui';
 import {
   ADMIN_ROOM_LOANS_QUERY_KEYS,
   fetchAdminRoomLoans,
@@ -71,13 +72,16 @@ export function ArsipNotificationsPage() {
         {loansQuery.isLoading ? (
           <Skeleton style={{ height: 140 }} />
         ) : loansQuery.isError ? (
-          <Alert tone="danger">
-            Gagal memuat log aktivitas verifikasi arsip.
-          </Alert>
+          <ErrorState
+            title="Aktivitas arsip gagal dimuat"
+            onRetry={() => void loansQuery.refetch()}
+            isRetrying={loansQuery.isFetching}
+          />
         ) : relevantLoans.length === 0 ? (
-          <Alert tone="info">
-            Belum ada aktivitas dokumen atau pengarsipan Ormawa saat ini.
-          </Alert>
+          <EmptyState
+            title="Belum ada aktivitas arsip"
+            description="Aktivitas akan muncul saat dokumen Ormawa diproses."
+          />
         ) : (
           <div
             style={{

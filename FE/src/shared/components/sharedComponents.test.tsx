@@ -81,7 +81,7 @@ describe('Layer 2 Shared Components', () => {
     expect(screen.getByText('Memuat jadwal...')).toBeTruthy();
     expect(screen.getByText('Loading skeleton')).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Coba Lagi' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Coba lagi' }));
     expect(onRetry).toHaveBeenCalledTimes(1);
 
     const approvedBadge = screen.getByText('Disetujui');

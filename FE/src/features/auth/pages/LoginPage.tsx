@@ -60,14 +60,7 @@ function isPathAllowedForRole(path: string, role: AuthUser['role']): boolean {
   ) {
     return false;
   }
-  return (
-    pathname.startsWith('/admin') ||
-    pathname === '/dashboard' ||
-    pathname === '/facilities' ||
-    pathname === '/loans' ||
-    pathname === '/scheduling' ||
-    pathname === '/mind-mapping'
-  );
+  return pathname.startsWith('/admin');
 }
 
 export function LoginPage() {

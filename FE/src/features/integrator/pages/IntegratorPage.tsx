@@ -1,3 +1,4 @@
+import { EmptyState } from '@/shared/components';
 import {
   ChevronDown,
   ChevronUp,
@@ -938,8 +939,11 @@ export function IntegratorPage() {
             <tbody>
               {filteredQueue.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="int-table__empty">
-                    Belum ada mata kuliah pada filter antrean ini.
+                  <td colSpan={10}>
+                    <EmptyState
+                      title="Tidak ada mata kuliah pada filter antrean ini"
+                      description="Ubah kata kunci atau filter pencarian."
+                    />
                   </td>
                 </tr>
               ) : (

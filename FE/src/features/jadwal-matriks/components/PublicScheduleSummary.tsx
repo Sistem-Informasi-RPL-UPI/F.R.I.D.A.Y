@@ -1,16 +1,19 @@
+import { ErrorState } from '@/shared/components';
 import { Moon } from 'lucide-react';
-import { Alert, Badge } from '../../../shared/ui';
+import { Badge } from '../../../shared/ui';
 
 export function PublicScheduleSummary({
   roomCount,
   courseCount,
   kbkScheduledCount,
   loadError,
+  onRetry,
 }: {
   roomCount: number;
   courseCount: number;
   kbkScheduledCount: number;
   loadError: string | null;
+  onRetry: () => void;
 }) {
   return (
     <>
@@ -49,9 +52,11 @@ export function PublicScheduleSummary({
       </section>
 
       {loadError ? (
-        <Alert tone="warning" role="status">
-          {loadError}
-        </Alert>
+        <ErrorState
+          title="Peta jadwal terbaru gagal dimuat"
+          description={loadError}
+          onRetry={onRetry}
+        />
       ) : null}
     </>
   );

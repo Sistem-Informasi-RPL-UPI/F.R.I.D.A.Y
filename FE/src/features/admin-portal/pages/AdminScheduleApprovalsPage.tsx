@@ -1,3 +1,4 @@
+import { EmptyState, ErrorState } from '@/shared/components';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -779,12 +780,17 @@ export function AdminScheduleApprovalsPage() {
                   <span>Memuat jadwal kegiatan Ormawa...</span>
                 </div>
               </Card>
+            ) : ormawaLoansQuery.isError ? (
+              <ErrorState
+                title="Jadwal kegiatan Ormawa gagal dimuat"
+                onRetry={() => void ormawaLoansQuery.refetch()}
+                isRetrying={ormawaLoansQuery.isFetching}
+              />
             ) : filteredOrmawaLoans.length === 0 ? (
-              <Card>
-                <p style={{ margin: 0, color: 'var(--color-ink-muted)' }}>
-                  Belum ada jadwal kegiatan Ormawa pada filter ini.
-                </p>
-              </Card>
+              <EmptyState
+                title="Tidak ada jadwal Ormawa yang cocok"
+                description="Ubah filter untuk melihat kegiatan lain."
+              />
             ) : (
               <div className="admin-sc-queue-list">
                 {filteredOrmawaLoans.map((loan) => (
@@ -988,12 +994,17 @@ export function AdminScheduleApprovalsPage() {
                 <span>Memuat antrean perubahan jadwal...</span>
               </div>
             </Card>
+          ) : changesQuery.isError ? (
+            <ErrorState
+              title="Pengajuan perubahan jadwal gagal dimuat"
+              onRetry={() => void changesQuery.refetch()}
+              isRetrying={changesQuery.isFetching}
+            />
           ) : changeList.length === 0 ? (
-            <Card>
-              <p style={{ margin: 0, color: 'var(--color-ink-muted)' }}>
-                Tidak ada pengajuan perubahan jadwal pada filter ini.
-              </p>
-            </Card>
+            <EmptyState
+              title="Tidak ada pengajuan perubahan jadwal"
+              description="Ubah filter untuk melihat pengajuan lain."
+            />
           ) : (
             <div className="admin-sc-queue-list">
               {changeList.map((item) => (

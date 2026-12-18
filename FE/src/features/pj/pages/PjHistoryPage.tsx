@@ -1,3 +1,4 @@
+import { EmptyState, ErrorState } from '@/shared/components';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
@@ -9,7 +10,6 @@ import {
   Clock,
   FileText,
   GraduationCap,
-  Inbox,
   Loader2,
   MapPin,
   MessageSquareText,
@@ -297,20 +297,16 @@ export function PjHistoryPage() {
           </div>
         </Card>
       ) : historyQuery.isError ? (
-        <Alert tone="danger">
-          Gagal memuat riwayat perubahan jadwal. Silakan coba lagi.
-        </Alert>
+        <ErrorState
+          title="Riwayat perubahan jadwal gagal dimuat"
+          onRetry={() => void historyQuery.refetch()}
+          isRetrying={historyQuery.isFetching}
+        />
       ) : changes.length === 0 ? (
-        <Card>
-          <div className="pj-empty-state">
-            <span className="pj-empty-state__icon" aria-hidden="true">
-              <Inbox size={20} />
-            </span>
-            <p className="pj-empty-state__text">
-              Belum ada riwayat perubahan jadwal yang sesuai dengan filter.
-            </p>
-          </div>
-        </Card>
+        <EmptyState
+          title="Belum ada riwayat perubahan jadwal"
+          description="Ubah filter untuk melihat pengajuan lainnya."
+        />
       ) : (
         <div className="pj-history-list">
           {changes.map((item) => {
