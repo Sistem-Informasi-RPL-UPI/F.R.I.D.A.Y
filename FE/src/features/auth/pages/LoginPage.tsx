@@ -166,12 +166,11 @@ export function LoginPage() {
             />
           </div>
 
-          <h2 className="login-card__title" id="login-title">
+          <h2 className="sr-only" id="login-title">
             Login Akun UPI
           </h2>
           <p className="login-card__subtitle">
-            Masuk ke SIPPP untuk mengakses layanan pemetaan perpindahan jadwal
-            dan peminjaman.
+            Masuk untuk mengakses layanan jadwal dan peminjaman.
           </p>
 
           {notice && !mutation.isError ? (
