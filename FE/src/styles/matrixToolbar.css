@@ -8,6 +8,113 @@
   gap: 18px;
 }
 
+.ds-course-card.mx-drag-preview {
+  position: fixed;
+  inset: 0 auto auto 0;
+  z-index: 9998;
+  pointer-events: none;
+  opacity: 0.82;
+  overflow: visible;
+  box-shadow: 0 6px 18px rgb(15 35 95 / 20%);
+  border-color: rgb(15 35 95 / 18%);
+  transition: none;
+}
+
+.mx-drag-preview[data-destination]::before {
+  content: attr(data-destination);
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 0;
+  width: 100%;
+  padding: 5px 3px;
+  background: var(--color-ink-primary);
+  color: white;
+  font-size: 0.69rem;
+  line-height: 1.25;
+  font-weight: 700;
+  text-align: center;
+  border-radius: var(--radius-sm);
+}
+
+.mx-drag-preview--label-below[data-destination]::before {
+  bottom: auto;
+  top: calc(100% + 4px);
+}
+
+.mx-drag-preview .mx-parking-note {
+  display: none;
+}
+
+/* Apply drag feedback and bulk search highlights in a single paint. */
+.mx-page .ds-matrix-slot,
+.mx-page .ds-course-card {
+  transition: none;
+}
+
+.mx-page .ds-course-card--dimmed {
+  filter: none;
+}
+
+.mx-main-grid {
+  --mx-rail-width: 224px;
+  --mx-room-width: 196px;
+  contain: layout paint;
+  scroll-padding: 86px 0 0 var(--mx-rail-width);
+}
+
+.mx-main-grid .ds-matrix-table {
+  table-layout: fixed;
+  width: 100%;
+}
+
+.mx-main-grid th.ds-matrix-sticky-top-1:not(.ds-matrix-corner) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Stick the header as a single layer instead of three layers per room. */
+.mx-main-grid thead {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+}
+
+.mx-main-grid thead th:not(.ds-matrix-corner) {
+  position: static;
+}
+
+.mx-main-grid .mx-row-label {
+  position: sticky;
+  left: 0;
+  z-index: 20;
+  height: 58px;
+  padding: 0;
+  background: #fafcff;
+}
+
+.mx-row-label > div {
+  position: absolute;
+  inset: 0;
+  display: flex;
+}
+
+.mx-row-label > div > span {
+  position: static;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-right: 1px solid #eef2f9;
+}
+
+.mx-main-grid .ds-matrix-break-row .mx-row-label span {
+  background-color: #f4f7fe;
+}
+
+.mx-main-grid .ds-matrix-sticky-col-3,
+.mx-main-grid .ds-course-card:not(:hover, .ds-course-card--highlight) {
+  box-shadow: none;
+}
+
 .mx-card {
   background-color: var(--color-surface);
   border: 1px solid color-mix(in srgb, var(--color-border) 82%, transparent);
@@ -384,6 +491,11 @@
     width: 170px !important;
     min-width: 170px !important;
     max-width: 170px !important;
+  }
+
+  .mx-main-grid {
+    --mx-rail-width: 170px;
+    --mx-room-width: 168px;
   }
 
   .ds-matrix-slot {

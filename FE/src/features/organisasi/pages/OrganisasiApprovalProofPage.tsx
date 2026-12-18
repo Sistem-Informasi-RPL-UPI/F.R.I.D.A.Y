@@ -1,3 +1,4 @@
+import { ErrorState } from '@/shared/components';
 import { useQuery } from '@tanstack/react-query';
 import {
   AlertTriangle,
@@ -53,10 +54,12 @@ export function OrganisasiApprovalProofPage() {
   if (detailQuery.isError || !detailQuery.data) {
     return (
       <div className="org-proof-shell">
-        <Alert tone="danger">
-          Data pengajuan tidak ditemukan atau Anda tidak memiliki akses ke
-          dokumen ini.
-        </Alert>
+        <ErrorState
+          title="Dokumen pengajuan tidak dapat dimuat"
+          description="Periksa kembali tautan atau akses akun Anda."
+          onRetry={() => void detailQuery.refetch()}
+          isRetrying={detailQuery.isFetching}
+        />
         <div>
           <Link to="/organisasi/pengajuan">
             <Button variant="outline" size="sm">
@@ -110,7 +113,7 @@ export function OrganisasiApprovalProofPage() {
           <div className="org-proof-header-band">
             <div>
               <span className="org-page-header__eyebrow">
-                F.R.I.D.A.Y • UPI Kampus Cibiru
+                SIPPP • UPI Kampus Cibiru
               </span>
               <h1 className="org-proof-title">
                 Bukti Arsip Digital Peminjaman Ormawa
@@ -213,7 +216,7 @@ export function OrganisasiApprovalProofPage() {
             <div className="org-proof-footer">
               <span className="org-proof-footer__status">
                 <CheckCircle2 size={16} aria-hidden="true" />
-                <span>Terarsipkan di Sistem F.R.I.D.A.Y</span>
+                <span>Terarsipkan di Sistem SIPPP</span>
               </span>
               <span>ID Pengajuan: #{loan.id}</span>
             </div>

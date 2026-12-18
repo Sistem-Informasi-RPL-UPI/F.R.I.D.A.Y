@@ -1,8 +1,6 @@
 import {
-  Archive,
   Bell,
   Building2,
-  ChevronDown,
   ChevronsLeft,
   ChevronsRight,
   FileSpreadsheet,
@@ -15,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
+import { HeaderProfileMenu } from '../../../shared/ui';
 import { useSidebarIndicator } from '../../../shared/ui/useSidebarIndicator';
 
 export interface ArsipLayoutProps {
@@ -153,16 +152,23 @@ export function ArsipLayout({
               onClick={() => setMobileMenuOpen(false)}
             >
               <div className="mhs-sidebar__logo-box" aria-hidden="true">
-                <Archive size={20} strokeWidth={2} />
+                <img
+                  src="/images/LOGO%20SIPPP%20full.png"
+                  alt=""
+                  className="mhs-sidebar__logo-img mhs-sidebar__logo-img--full"
+                />
+                <img
+                  src="/images/Logo%20S.png"
+                  alt=""
+                  className="mhs-sidebar__logo-img mhs-sidebar__logo-img--mini"
+                />
               </div>
               <div
                 className="mhs-sidebar__brand-text"
                 aria-hidden={collapsed || undefined}
               >
-                <h1 className="mhs-sidebar__brand-title">FRIDAY</h1>
-                <p className="mhs-sidebar__brand-subtitle">
-                  Bagian Arsip Digital
-                </p>
+                <h1 className="sr-only">SIPPP</h1>
+                <p className="mhs-sidebar__brand-subtitle">Bagian Arsip</p>
               </div>
             </Link>
 
@@ -260,15 +266,11 @@ export function ArsipLayout({
               <Menu size={20} strokeWidth={2.1} aria-hidden="true" />
             </button>
             <span className="mhs-mobile-brand" aria-hidden="true">
-              FRIDAY
+              SIPPP
             </span>
             <div className="mhs-header__left">
               <span className="mhs-header__subtitle">
-                Sistem Informasi RPL{' '}
-                <span className="mhs-header__subtitle-dot">•</span>{' '}
-                <span className="mhs-header__subtitle-accent">
-                  Portal Bagian Arsip
-                </span>
+                Sistem Informasi Pemetaan Perpindahan dan Peminjaman
               </span>
               <div className="mhs-header__title">{headerTitle}</div>
             </div>
@@ -285,31 +287,14 @@ export function ArsipLayout({
               <span className="mhs-header__icon-dot" />
             </button>
 
-            <div className="mhs-header__profile">
-              <div className="mhs-header__avatar" aria-hidden="true">
-                {avatarUrl ? (
-                  <img
-                    src={avatarUrl}
-                    alt={displayName}
-                    width={36}
-                    height={36}
-                    className="mhs-header__avatar-img"
-                  />
-                ) : (
-                  displayName.slice(0, 2).toUpperCase()
-                )}
-              </div>
-              <div className="mhs-header__user-info">
-                <span className="mhs-header__user-name">{displayName}</span>
-                <span className="mhs-header__user-meta">{roleLabel}</span>
-              </div>
-              <ChevronDown
-                size={16}
-                strokeWidth={2}
-                className="mhs-header__chevron"
-                aria-hidden="true"
-              />
-            </div>
+            <HeaderProfileMenu
+              displayName={displayName}
+              metaLabel={roleLabel}
+              avatarUrl={avatarUrl}
+              settingsPath="/arsip/pengaturan-akun"
+              notificationsPath="/arsip/notifikasi"
+              onLogout={onLogout ?? (() => navigate('/login'))}
+            />
           </div>
         </header>
 

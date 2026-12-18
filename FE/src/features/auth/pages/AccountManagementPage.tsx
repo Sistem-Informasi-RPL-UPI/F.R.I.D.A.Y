@@ -1,13 +1,6 @@
+import { EmptyState, ErrorState } from '@/shared/components';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  Globe,
-  Loader2,
-  RotateCcw,
-  Search,
-  Trash2,
-  UserPlus,
-  Users,
-} from 'lucide-react';
+import { Globe, Loader2, Search, Trash2, UserPlus, Users } from 'lucide-react';
 import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/shared/components';
@@ -379,7 +372,6 @@ export function AccountManagementPage() {
       <header className="acc-header">
         <div className="acc-header__text">
           <span className="acc-header__eyebrow">Administrasi Identitas</span>
-          <h2 className="acc-header__title">Manajemen Akun</h2>
           <p className="acc-header__desc">
             Kelola akun terundang untuk PJ Mata Kuliah, Ormawa, Petugas Sarpras,
             dan Admin Utama beserta whitelist domain email universitas.
@@ -477,64 +469,41 @@ export function AccountManagementPage() {
               <div className="acc-skeleton-row" aria-hidden="true" />
             </div>
           ) : accounts.isError ? (
-            <div className="acc-error-box">
-              <Alert tone="danger">
-                Daftar akun tidak dapat dimuat. Periksa koneksi lalu coba lagi.
-              </Alert>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => void accounts.refetch()}
-              >
-                <RotateCcw size={16} strokeWidth={1.75} aria-hidden="true" />
-                <span>Coba lagi</span>
-              </Button>
-            </div>
+            <ErrorState
+              title="Daftar akun gagal dimuat"
+              onRetry={() => void accounts.refetch()}
+              isRetrying={accounts.isFetching}
+            />
           ) : allAccounts.length === 0 ? (
-            <div className="acc-state">
-              <span className="acc-state__icon">
-                <Users size={20} strokeWidth={1.75} aria-hidden="true" />
-              </span>
-              <h3 className="acc-state__title">Belum ada akun terdaftar</h3>
-              <p className="acc-state__desc">
-                Mulai dengan mengundang PJ Mata Kuliah, Ormawa, atau Petugas
-                Sarpras pertama ke sistem.
-              </p>
-              <Button
-                type="button"
-                variant="primary"
-                size="md"
-                onClick={() => setInviteOpen(true)}
-              >
-                <UserPlus size={16} strokeWidth={2} aria-hidden="true" />
-                <span>Undang Akun</span>
-              </Button>
-            </div>
-          ) : filteredAccounts.length === 0 ? (
-            <div className="acc-state">
-              <span className="acc-state__icon">
-                <Search size={20} strokeWidth={1.75} aria-hidden="true" />
-              </span>
-              <h3 className="acc-state__title">
-                Tidak ada akun yang sesuai filter
-              </h3>
-              <p className="acc-state__desc">
-                Ubah kata kunci pencarian atau pilih jenis akun lain untuk
-                melihat daftar akun.
-              </p>
-              {hasActiveFilter ? (
+            <EmptyState
+              title="Belum ada akun terdaftar"
+              description="Undang PJ, Ormawa, atau Petugas Sarpras untuk mulai menggunakan SIPPP."
+              action={
                 <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={resetFilters}
+                  variant="link"
+                  className="min-h-11 underline"
+                  onClick={() => setInviteOpen(true)}
                 >
-                  <RotateCcw size={16} strokeWidth={1.75} aria-hidden="true" />
-                  <span>Reset filter</span>
+                  Undang Akun
                 </Button>
-              ) : null}
-            </div>
+              }
+            />
+          ) : filteredAccounts.length === 0 ? (
+            <EmptyState
+              title="Tidak ada akun yang sesuai filter"
+              description="Ubah kata kunci atau pilih jenis akun lain."
+              action={
+                hasActiveFilter ? (
+                  <Button
+                    variant="link"
+                    className="min-h-11 underline"
+                    onClick={resetFilters}
+                  >
+                    Reset filter
+                  </Button>
+                ) : null
+              }
+            />
           ) : (
             <>
               <div className="acc-table-wrap">
@@ -780,34 +749,16 @@ export function AccountManagementPage() {
               <div className="acc-skeleton-row" aria-hidden="true" />
             </div>
           ) : domains.isError ? (
-            <div className="acc-error-box">
-              <Alert tone="danger">
-                Daftar domain tidak dapat dimuat. Periksa koneksi lalu coba
-                lagi.
-              </Alert>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => void domains.refetch()}
-              >
-                <RotateCcw size={16} strokeWidth={1.75} aria-hidden="true" />
-                <span>Coba lagi</span>
-              </Button>
-            </div>
+            <ErrorState
+              title="Daftar domain gagal dimuat"
+              onRetry={() => void domains.refetch()}
+              isRetrying={domains.isFetching}
+            />
           ) : domains.data.data.length === 0 ? (
-            <div className="acc-state">
-              <span className="acc-state__icon">
-                <Globe size={20} strokeWidth={1.75} aria-hidden="true" />
-              </span>
-              <h4 className="acc-state__title">
-                Belum ada domain universitas terdaftar
-              </h4>
-              <p className="acc-state__desc">
-                Tambahkan domain email kampus agar admin dapat mengundang akun
-                PJ Mata Kuliah.
-              </p>
-            </div>
+            <EmptyState
+              title="Belum ada domain universitas terdaftar"
+              description="Tambahkan domain email kampus agar admin bisa mengundang akun PJ."
+            />
           ) : (
             <ul className="acc-domain-list">
               {domains.data.data.map((domain) => (

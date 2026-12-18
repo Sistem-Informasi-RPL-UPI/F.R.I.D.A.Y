@@ -1,3 +1,4 @@
+import { EmptyState } from '@/shared/components';
 import { AlertTriangle, Info, Search, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
@@ -233,14 +234,18 @@ export function DaftarMataKuliahPage() {
 
       {/* FR-L5: Empty state guidance */}
       {readyCourses.length === 0 ? (
-        <Alert tone="info">
-          Belum ada data mata kuliah di antrean jadwal. Silakan unggah berkas
-          Kaprodi atau tambah mata kuliah di halaman{' '}
-          <Link to="/admin/integrator">
-            <strong>Integrator &amp; Generator (/admin/integrator)</strong>
-          </Link>
-          .
-        </Alert>
+        <EmptyState
+          title="Belum ada data mata kuliah di antrean jadwal"
+          description="Unggah berkas Kaprodi atau tambah mata kuliah dari Integrator Jadwal."
+          action={
+            <Link
+              to="/admin/integrator"
+              className="ds-btn ds-btn--link min-h-11 text-primary underline"
+            >
+              Buka Integrator Jadwal
+            </Link>
+          }
+        />
       ) : null}
 
       {/* FR-L1 & FR-L2: Panel Filter AND & Pengelompokan */}
@@ -440,8 +445,11 @@ export function DaftarMataKuliahPage() {
             <tbody>
               {filteredCourses.length === 0 ? (
                 <tr>
-                  <td colSpan={14} className="dmk-table__empty">
-                    Tidak ada mata kuliah yang sesuai dengan filter.
+                  <td colSpan={14}>
+                    <EmptyState
+                      title="Tidak ada mata kuliah yang sesuai filter"
+                      description="Ubah kata kunci atau filter pencarian."
+                    />
                   </td>
                 </tr>
               ) : (

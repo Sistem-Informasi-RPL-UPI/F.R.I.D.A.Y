@@ -1,3 +1,4 @@
+import { EmptyState, ErrorState } from '@/shared/components';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bell, CheckCheck, CheckCircle2, Clock } from 'lucide-react';
 import { useMemo } from 'react';
@@ -130,8 +131,14 @@ export function PjNotificationPanel({
 
       {notificationsQuery.isLoading ? (
         <p className="pj-notif-empty">Memuat notifikasi...</p>
+      ) : notificationsQuery.isError ? (
+        <ErrorState
+          title="Notifikasi gagal dimuat"
+          onRetry={() => void notificationsQuery.refetch()}
+          isRetrying={notificationsQuery.isFetching}
+        />
       ) : notifications.length === 0 ? (
-        <p className="pj-notif-empty">Belum ada notifikasi baru.</p>
+        <EmptyState title="Belum ada notifikasi baru" />
       ) : (
         <div className="pj-notif-list">
           {notifications.slice(0, 6).map((item: AppNotificationItem) => {

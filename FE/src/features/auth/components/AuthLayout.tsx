@@ -37,9 +37,9 @@ export function AuthLayout({
             {heroTitle}
           </h1>
           <p className="login-hero__subtitle">
-            Universitas Pendidikan Indonesia
+            SIPPP — Sistem Informasi Pemetaan Perpindahan dan Peminjaman
             <br />
-            Kampus Cibiru
+            Universitas Pendidikan Indonesia Kampus Cibiru
           </p>
         </div>
 
@@ -53,8 +53,8 @@ export function AuthLayout({
         <div className="login-card">
           <div className="login-card__logo">
             <img
-              src="/images/Logo-upi.png"
-              alt="Logo Universitas Pendidikan Indonesia"
+              src="/images/Logo%20SIPPP%20(biru).png"
+              alt="Logo SIPPP - Sistem Informasi Pemetaan Perpindahan dan Peminjaman"
             />
           </div>
 

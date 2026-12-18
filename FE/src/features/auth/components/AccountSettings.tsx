@@ -98,7 +98,7 @@ export function AccountSettings({
           </h1>
           <p className="account-settings__desc">
             {isAdmin
-              ? 'Kelola foto profil, biodata diri, dan keamanan akun pengelola layanan FRIDAY.'
+              ? 'Kelola foto profil, biodata diri, dan keamanan akun pengelola layanan SIPPP.'
               : 'Kelola foto profil, biodata diri, dan keamanan kata sandi Anda.'}
           </p>
         </div>

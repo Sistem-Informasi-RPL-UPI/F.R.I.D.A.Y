@@ -1,3 +1,4 @@
+import { EmptyState, ErrorState } from '@/shared/components';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
@@ -1192,23 +1193,15 @@ export function OrganisasiRoomSelectionPage() {
           allRooms.length === 0 && (
             <Card>
               {roomCatalogQuery.isError ? (
-                <Alert tone="danger">
-                  Daftar ruangan gagal dimuat.{' '}
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => void roomCatalogQuery.refetch()}
-                  >
-                    Coba lagi
-                  </Button>
-                </Alert>
+                <ErrorState
+                  title="Daftar ruangan gagal dimuat"
+                  onRetry={() => void roomCatalogQuery.refetch()}
+                  isRetrying={roomCatalogQuery.isFetching}
+                />
+              ) : roomCatalogQuery.isPending ? (
+                <p role="status">Memuat daftar ruangan…</p>
               ) : (
-                <p role="status">
-                  {roomCatalogQuery.isPending
-                    ? 'Memuat daftar ruangan…'
-                    : 'Belum ada ruangan yang dapat dipinjam.'}
-                </p>
+                <EmptyState title="Belum ada ruangan yang dapat dipinjam" />
               )}
             </Card>
           )}
@@ -1518,9 +1511,10 @@ export function OrganisasiRoomSelectionPage() {
                             aria-label="Hasil pencarian ruangan"
                           >
                             {filteredFloorRooms.length === 0 ? (
-                              <div className="rmb-floorplan-search-empty">
-                                Ruangan tidak ditemukan
-                              </div>
+                              <EmptyState
+                                title="Ruangan tidak ditemukan"
+                                className="py-4"
+                              />
                             ) : (
                               filteredFloorRooms.map((room) => (
                                 <button
@@ -1806,9 +1800,11 @@ export function OrganisasiRoomSelectionPage() {
                   </div>
                 </Card>
               ) : availabilityQuery.isError ? (
-                <Alert tone="danger">
-                  Gagal memuat ketersediaan ruangan. Silakan coba lagi.
-                </Alert>
+                <ErrorState
+                  title="Ketersediaan ruangan gagal dimuat"
+                  onRetry={() => void availabilityQuery.refetch()}
+                  isRetrying={availabilityQuery.isFetching}
+                />
               ) : availabilityQuery.data ? (
                 <SharedRoomScheduleTimeline
                   availability={availabilityQuery.data}
@@ -2060,17 +2056,11 @@ export function OrganisasiRoomSelectionPage() {
               ) : null}
 
               {isMultiDate && otherDateAvailabilityQuery.isError && (
-                <Alert tone="danger">
-                  Jadwal tanggal lainnya gagal dimuat.{' '}
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => void otherDateAvailabilityQuery.refetch()}
-                  >
-                    Coba lagi
-                  </Button>
-                </Alert>
+                <ErrorState
+                  title="Jadwal tanggal lainnya gagal dimuat"
+                  onRetry={() => void otherDateAvailabilityQuery.refetch()}
+                  isRetrying={otherDateAvailabilityQuery.isFetching}
+                />
               )}
 
               {needsItems && (

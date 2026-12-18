@@ -1,12 +1,6 @@
-import {
-  ChevronRight,
-  Home,
-  Minus,
-  Plus,
-  ShoppingBasket,
-  Trash2,
-} from 'lucide-react';
-import { Badge, Card, PillButton } from '@/shared/ui';
+import { EmptyState } from '@/shared/components';
+import { ChevronRight, Home, Minus, Plus, Trash2 } from 'lucide-react';
+import { Badge, PillButton } from '@/shared/ui';
 import type { BorrowerType } from '@/shared/item-loans/demoData';
 import { useLoanBasket } from '../hooks/useLoanBasket';
 import { LoanBasketDetailModal } from './LoanBasketDetailModal';
@@ -170,20 +164,10 @@ export function LoanBasketView({
             <div className="mhs-basket-layout">
               <div className="mhs-basket-main">
                 {isBasketEmpty ? (
-                  <Card className="mhs-basket-empty">
-                    <div className="mhs-basket-empty__icon" aria-hidden="true">
-                      <ShoppingBasket
-                        size={24}
-                        strokeWidth={1.9}
-                        aria-hidden="true"
-                      />
-                    </div>
-                    <h3>Keranjang masih kosong</h3>
-                    <p>
-                      Tambahkan barang dari katalog untuk mulai mengajukan
-                      peminjaman.
-                    </p>
-                  </Card>
+                  <EmptyState
+                    title="Keranjang masih kosong"
+                    description="Tambahkan barang dari katalog untuk mengajukan peminjaman."
+                  />
                 ) : (
                   <div className="mhs-basket-grid">
                     {lines.map(
@@ -384,10 +368,10 @@ export function LoanBasketView({
                       ))}
                     </ul>
                   ) : (
-                    <p className="mhs-basket-summary__empty">
-                      Belum ada barang di keranjang. Klik tombol Pinjam pada
-                      kartu barang untuk menambahkan.
-                    </p>
+                    <EmptyState
+                      title="Belum ada barang di keranjang"
+                      className="py-4"
+                    />
                   )}
                 </div>
 

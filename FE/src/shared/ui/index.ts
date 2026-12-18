@@ -10,6 +10,10 @@ export {
 } from './Accordion';
 export { AdminLayout } from './AdminLayout';
 export {
+  HeaderProfileMenu,
+  type HeaderProfileMenuProps,
+} from './HeaderProfileMenu';
+export {
   Alert,
   AlertDescription,
   AlertTitle,

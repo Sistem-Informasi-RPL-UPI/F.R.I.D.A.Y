@@ -401,12 +401,12 @@ export function DesignSystemPage() {
               <Badge tone="secondary">Base UI + Tailwind v4</Badge>
             </div>
             <Heading as="h1" size="h4" className="m-0">
-              FRIDAY UI Design System &amp; Component Library
+              SIPPP UI Design System &amp; Component Library
             </Heading>
             <Text size="md" tone="secondary" className="max-w-2xl">
               Single Source of Truth untuk design tokens, tipografi, primitive
-              Base UI, komponen shared, dan panduan implementasi antarmuka
-              F.R.I.D.A.Y.
+              Base UI, komponen shared, dan panduan implementasi antarmuka SIPPP
+              (Sistem Informasi Pemetaan Perpindahan dan Peminjaman).
             </Text>
           </div>
 
@@ -432,9 +432,16 @@ export function DesignSystemPage() {
               </CardHeader>
               <CardContent>
                 <div className="flex items-center justify-between rounded-[var(--radius-md)] border border-dashed border-border-strong bg-neutral p-4">
-                  <span className="font-heading text-[length:var(--text-h5-size)] font-bold tracking-[-0.02em] text-primary">
-                    FRIDAY
-                  </span>
+                  <div className="flex items-center gap-3">
+                    <img
+                      src="/images/upi-cibiru-logo.png"
+                      alt="Logo SIPPP UPI Kampus Cibiru"
+                      className="h-8 w-auto object-contain"
+                    />
+                    <span className="font-heading text-[length:var(--text-h5-size)] font-bold tracking-[-0.02em] text-primary">
+                      SIPPP
+                    </span>
+                  </div>
                   <Code>16px safe area</Code>
                 </div>
               </CardContent>
@@ -451,9 +458,18 @@ export function DesignSystemPage() {
               </CardHeader>
               <CardContent>
                 <div className="flex items-center justify-between rounded-[var(--radius-md)] border border-ink-inverse/30 bg-primary-active p-4">
-                  <span className="font-heading text-[length:var(--text-h5-size)] font-bold tracking-[-0.02em] text-ink-inverse">
-                    FRIDAY
-                  </span>
+                  <div className="flex items-center gap-3">
+                    <span className="inline-flex items-center rounded-lg bg-white/95 px-2 py-1">
+                      <img
+                        src="/images/upi-cibiru-logo.png"
+                        alt="Logo SIPPP UPI Kampus Cibiru"
+                        className="h-6 w-auto object-contain"
+                      />
+                    </span>
+                    <span className="font-heading text-[length:var(--text-h5-size)] font-bold tracking-[-0.02em] text-ink-inverse">
+                      SIPPP
+                    </span>
+                  </div>
                   <span className="inline-flex items-center gap-1.5 text-[length:var(--text-caption-size)] font-semibold text-ink-inverse/90">
                     <GraduationCap className="size-4" aria-hidden="true" />
                     UPI Kampus Cibiru
@@ -1009,7 +1025,7 @@ export function DesignSystemPage() {
                   </AccordionItem>
                   <AccordionItem value="item-2">
                     <AccordionTrigger>
-                      Apa aturan penggunaan token warna FRIDAY?
+                      Apa aturan penggunaan token warna SIPPP?
                     </AccordionTrigger>
                     <AccordionContent>
                       Seluruh komponen fitur wajib merujuk variabel CSS pada
@@ -1421,10 +1437,10 @@ export function DesignSystemPage() {
           <Alert tone="info" className="mt-2">
             <div className="flex items-center gap-2 font-heading font-bold text-primary">
               <Sparkles className="size-4" aria-hidden="true" />
-              <span>FRIDAY UI Design System v2.0 Policy</span>
+              <span>SIPPP UI Design System v2.0 Policy</span>
             </div>
             <AlertDescription className="mt-1">
-              Build with shadcn. Power with Base UI. Style with FRIDAY Design
+              Build with shadcn. Power with Base UI. Style with SIPPP Design
               Tokens.
             </AlertDescription>
           </Alert>

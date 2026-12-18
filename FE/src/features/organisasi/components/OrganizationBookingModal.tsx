@@ -14,6 +14,7 @@ import { useForm, useWatch } from 'react-hook-form';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
 import { ApiError } from '../../../shared/api/client';
+import { EmptyState, ErrorState } from '../../../shared/components';
 import {
   deriveTimeRangeFromSlots,
   findBlockConflicts,
@@ -573,10 +574,11 @@ function OrganizationBookingModalContent({
         {room && watchedMode === 'slot' ? (
           <div>
             {selectableSlots.length === 0 ? (
-              <Alert tone="info">
-                Tidak ada blok waktu kuliah pada hari ini. Gunakan mode{' '}
-                <strong>Input Jam Manual</strong> untuk memilih jam kegiatan.
-              </Alert>
+              <EmptyState
+                title="Tidak ada blok waktu kuliah pada hari ini"
+                description="Gunakan Input Jam Manual untuk memilih jam kegiatan."
+                className="py-4"
+              />
             ) : (
               <>
                 <div className="pj-slot-picker-grid">
@@ -690,6 +692,18 @@ function OrganizationBookingModalContent({
               Pilih tanggal dan rentang jam yang valid untuk melihat
               ketersediaan stok barang.
             </p>
+          ) : itemAvailabilityQuery.isError ? (
+            <ErrorState
+              title="Stok barang gagal dimuat"
+              onRetry={() => void itemAvailabilityQuery.refetch()}
+              isRetrying={itemAvailabilityQuery.isFetching}
+            />
+          ) : !itemAvailabilityQuery.isLoading &&
+            itemAvailabilityQuery.data?.length === 0 ? (
+            <EmptyState
+              title="Belum ada barang untuk jadwal ini"
+              description="Pilih tanggal atau jam lain untuk memeriksa ketersediaan."
+            />
           ) : (
             <>
               <div className="org-item-picker-controls">

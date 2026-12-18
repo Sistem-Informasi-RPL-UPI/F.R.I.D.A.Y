@@ -1,43 +1,78 @@
-import { BookOpen, Clock, MoreVertical } from 'lucide-react';
+import { createContext, memo, useContext } from 'react';
 import {
   formatSemesterKelas,
   getProdiCardClass,
-  getSegmentTimeRange,
   matchesProdiFilter,
-  useJadwalTime,
   type MataKuliah,
 } from '../../../shared/jadwal';
 import type { OccupiedSlot } from '../types';
 import { getLecturerInitials } from '../utils/matrixFormatting';
-import type { MatrixFilterState } from '../hooks/useMatrixFilters';
-import type { MatrixSearch } from '../hooks/useMatrixSearch';
 import type { MatrixDragDrop } from '../hooks/useMatrixDragDrop';
+
+export const MatrixHighlightContext = createContext<{
+  highlightedCourseId: number | null;
+  prodiFilter: string;
+  matchedIds: ReadonlySet<number> | null;
+}>({ highlightedCourseId: null, prodiFilter: 'ALL', matchedIds: null });
 
 interface MatrixCourseCardProps {
   occ: OccupiedSlot;
-  filters: MatrixFilterState;
-  search: MatrixSearch;
-  drag: MatrixDragDrop;
+  drag: MatrixDragDrop['handlers'];
   openCourseDetailModal: (course: MataKuliah) => void;
 }
-export function MatrixCourseCard({
+export function MatrixCourseCard(props: MatrixCourseCardProps) {
+  const { highlightedCourseId, prodiFilter, matchedIds } = useContext(
+    MatrixHighlightContext,
+  );
+  const { course } = props.occ;
+  const isHighlighted =
+    highlightedCourseId === course.id || matchedIds?.has(course.id);
+  const isDimmed =
+    !matchesProdiFilter(course.prodi, prodiFilter) || matchedIds !== null;
+  return (
+    <CourseCard
+      {...props}
+      emphasis={
+        isHighlighted
+          ? 'ds-course-card--highlight'
+          : isDimmed
+            ? 'ds-course-card--dimmed'
+            : ''
+      }
+    />
+  );
+}
+
+const CourseCard = memo(function CourseCard({
   occ,
-  filters,
-  search,
   drag,
   openCourseDetailModal,
-}: MatrixCourseCardProps) {
-  const { pengaturanWaktu } = useJadwalTime();
+  emphasis,
+}: MatrixCourseCardProps & { emphasis: string }) {
   const { handleDragStart, handleDragEnd } = drag;
-  const { normalizedMatrixQuery, matrixMatchedIds } = search;
-  const { highlightedCourseId, prodiFilter } = filters;
-  const timeRangeLabel = getSegmentTimeRange(
-    occ.segment.day,
-    occ.segment.pos,
-    occ.segment.len,
-    pengaturanWaktu,
-    Boolean(occ.segment.includeBreak),
-  ).label;
+  return (
+    <div
+      draggable
+      onMouseDown={(e) => drag.handleMouseDown(e, occ.course)}
+      onDragStart={(e) => handleDragStart(e, occ.course.id)}
+      onDragEnd={handleDragEnd}
+      onClick={() => openCourseDetailModal(occ.course)}
+      className={`ds-course-card ${getProdiCardClass(occ.course.prodi)} ${emphasis}`}
+      style={{
+        height: '100%',
+        minHeight: `${occ.segment.len * 58 - 8}px`,
+      }}
+    >
+      <CourseDetails occ={occ} />
+    </div>
+  );
+});
+
+const CourseDetails = memo(function CourseDetails({
+  occ,
+}: {
+  occ: OccupiedSlot;
+}) {
   const dosen1Label =
     occ.course.dosen1?.nama ??
     occ.course.dosen1?.display ??
@@ -57,43 +92,14 @@ export function MatrixCourseCard({
         }`
       : '';
 
-  const matchesProdi = matchesProdiFilter(occ.course.prodi, prodiFilter);
-  const isHighlighted =
-    highlightedCourseId === occ.course.id ||
-    (normalizedMatrixQuery && matrixMatchedIds.has(occ.course.id));
-  const isDimmed =
-    !matchesProdi || (Boolean(normalizedMatrixQuery) && !isHighlighted);
-
   return (
-    <div
-      draggable
-      onDragStart={(e) => handleDragStart(e, occ.course.id)}
-      onDragEnd={handleDragEnd}
-      onClick={() => openCourseDetailModal(occ.course)}
-      className={`ds-course-card ${getProdiCardClass(occ.course.prodi)} ${
-        isHighlighted
-          ? 'ds-course-card--highlight'
-          : isDimmed
-            ? 'ds-course-card--dimmed'
-            : ''
-      }`}
-      style={{
-        height: '100%',
-        minHeight: `${occ.segment.len * 58 - 8}px`,
-      }}
-    >
-      <div className="ds-course-card__top-row">
-        <span className="ds-course-card__icon-circle" aria-hidden="true">
-          <BookOpen size={12} strokeWidth={2.2} />
-        </span>
-        <span className="ds-course-card__prodi-tag">{occ.course.prodi}</span>
-        <MoreVertical
-          size={13}
-          strokeWidth={2}
-          className="ds-course-card__more-icon"
-          aria-hidden="true"
-        />
-      </div>
+    <>
+      <span
+        className="ds-course-card__prodi-tag"
+        style={{ alignSelf: 'flex-start', maxWidth: '100%' }}
+      >
+        {occ.course.prodi}
+      </span>
 
       <div
         className="ds-course-card__title"
@@ -110,15 +116,7 @@ export function MatrixCourseCard({
         {occ.segment.len} SKS)
       </div>
 
-      <div className="ds-course-card__time">
-        <Clock
-          size={11}
-          strokeWidth={2}
-          className="ds-course-card__time-icon"
-          aria-hidden="true"
-        />
-        <span>{timeRangeLabel}</span>
-      </div>
+      <div className="ds-course-card__time">{occ.segment.timeDisplay}</div>
 
       {(occ.segment.badgeLabel || occ.segment.includeBreak) && (
         <div className="ds-course-card__flags">
@@ -152,6 +150,6 @@ export function MatrixCourseCard({
           {activeDosenSuffix}
         </span>
       </div>
-    </div>
+    </>
   );
-}
+});

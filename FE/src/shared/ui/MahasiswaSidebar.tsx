@@ -155,49 +155,19 @@ export function MahasiswaSidebar({
             onClick={onCloseMobile}
           >
             <div className="mhs-sidebar__logo-box" aria-hidden="true">
-              <svg
-                width="32"
-                height="32"
-                viewBox="0 0 32 32"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg"
-              >
-                <rect
-                  x="3"
-                  y="3"
-                  width="11"
-                  height="11"
-                  rx="3.2"
-                  stroke="currentColor"
-                  strokeWidth="2.1"
-                />
-                <rect
-                  x="18"
-                  y="3"
-                  width="11"
-                  height="11"
-                  rx="3.2"
-                  stroke="currentColor"
-                  strokeWidth="2.1"
-                />
-                <rect
-                  x="3"
-                  y="18"
-                  width="11"
-                  height="11"
-                  rx="3.2"
-                  stroke="currentColor"
-                  strokeWidth="2.1"
-                />
-                <path
-                  d="M18 21.2C18 19.4327 19.4327 18 21.2 18H25.8C27.5673 18 29 19.4327 29 21.2V23.5C29 26.5376 26.5376 29 23.5 29H21.2C19.4327 29 18 27.5673 18 25.8V21.2Z"
-                  stroke="currentColor"
-                  strokeWidth="2.1"
-                />
-              </svg>
+              <img
+                src="/images/LOGO%20SIPPP%20full.png"
+                alt=""
+                className="mhs-sidebar__logo-img mhs-sidebar__logo-img--full"
+              />
+              <img
+                src="/images/Logo%20S.png"
+                alt=""
+                className="mhs-sidebar__logo-img mhs-sidebar__logo-img--mini"
+              />
             </div>
             <div className="mhs-sidebar__brand-text">
-              <h1 className="mhs-sidebar__brand-title">FRIDAY</h1>
+              <h1 className="sr-only">SIPPP</h1>
               <p className="mhs-sidebar__brand-subtitle">{portalSubtitle}</p>
             </div>
           </Link>

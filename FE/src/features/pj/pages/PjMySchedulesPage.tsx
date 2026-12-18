@@ -1,3 +1,4 @@
+import { EmptyState, ErrorState } from '@/shared/components';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowRightLeft,
@@ -282,10 +283,11 @@ export function PjMySchedulesPage() {
           </div>
 
           {claimedSchedule.isError && (
-            <Alert tone="danger" role="alert">
-              Jadwal kelas belum dapat dimuat dari server. Silakan perbarui
-              jadwal.
-            </Alert>
+            <ErrorState
+              title="Jadwal kelas gagal dimuat"
+              onRetry={() => void claimedSchedule.refetch()}
+              isRetrying={claimedSchedule.isFetching}
+            />
           )}
           <ul className="pj-claimed-schedule-list" aria-label="Jadwal kelas">
             {approvedAssignments.map((item) => {
@@ -510,16 +512,16 @@ export function PjMySchedulesPage() {
           </Alert>
         </Card>
       ) : schedulesQuery.isError ? (
-        <Alert tone="danger">
-          Gagal memuat jadwal kelas dari server. Silakan muat ulang halaman.
-        </Alert>
+        <ErrorState
+          title="Jadwal kelas gagal dimuat"
+          onRetry={() => void schedulesQuery.refetch()}
+          isRetrying={schedulesQuery.isFetching}
+        />
       ) : (schedulesQuery.data?.length ?? 0) === 0 ? (
-        <Card>
-          <p style={{ margin: 0, color: 'var(--color-ink-secondary)' }}>
-            Belum ada entri jadwal resmi untuk mata kuliah dan kelas Anda pada
-            periode aktif.
-          </p>
-        </Card>
+        <EmptyState
+          title="Belum ada jadwal resmi"
+          description="Jadwal mata kuliah dan kelas Anda akan muncul setelah diterbitkan."
+        />
       ) : (
         <div className="pj-cards-grid">
           {schedulesQuery.data?.map((item) => {

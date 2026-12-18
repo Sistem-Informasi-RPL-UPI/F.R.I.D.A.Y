@@ -1,3 +1,4 @@
+import { EmptyState, ErrorState } from '@/shared/components';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import {
@@ -8,7 +9,6 @@ import {
   ChevronDown,
   ChevronUp,
   ClipboardList,
-  FileCheck2,
   FileUp,
   Info,
   Loader2,
@@ -697,9 +697,6 @@ export function OrganisasiLoansPage() {
           <span className="org-page-header__eyebrow">
             Portal Organisasi / Ormawa
           </span>
-          <h1 className="org-page-header__title">
-            Status Pengajuan, Dokumen Final &amp; Arsip
-          </h1>
           <p className="org-page-header__desc">
             Pantau satu pengajuan terpadu untuk ruangan dan barang, selesaikan
             dokumen manual dan unggah dokumen final, hingga tersimpan di arsip
@@ -864,26 +861,24 @@ export function OrganisasiLoansPage() {
               </div>
             </Card>
           ) : loansQuery.isError ? (
-            <Alert tone="danger">
-              Gagal memuat data pengajuan. Pastikan koneksi server berjalan
-              baik.
-            </Alert>
+            <ErrorState
+              title="Pengajuan gagal dimuat"
+              onRetry={() => void loansQuery.refetch()}
+              isRetrying={loansQuery.isFetching}
+            />
           ) : sortedLoans.length === 0 ? (
-            <Card>
-              <div className="org-empty-state">
-                <FileCheck2 size={28} aria-hidden="true" />
-                <h3 className="org-empty-state__title">Belum Ada Pengajuan</h3>
-                <p className="org-empty-state__desc">
-                  Tidak ada pengajuan pada kategori ini. Mulai dari halaman
-                  kalender untuk memilih ruangan dan barang kegiatan.
-                </p>
-                <Link to="/organisasi">
-                  <Button variant="primary" size="sm">
-                    <span>Buka Kalender &amp; Ajukan</span>
-                  </Button>
+            <EmptyState
+              title="Belum Ada Pengajuan"
+              description="Pilih ruangan atau barang dari kalender untuk membuat pengajuan."
+              action={
+                <Link
+                  to="/organisasi"
+                  className="ds-btn ds-btn--link min-h-11 text-primary underline"
+                >
+                  Buka Kalender &amp; Ajukan
                 </Link>
-              </div>
-            </Card>
+              }
+            />
           ) : (
             <div className="org-loan-list">
               {sortedLoans.map((loan) => {

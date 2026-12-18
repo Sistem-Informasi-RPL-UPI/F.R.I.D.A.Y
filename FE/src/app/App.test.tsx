@@ -50,29 +50,25 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
   it('renders the home screen without an API connection', () => {
     renderApp('/pj');
 
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
-      'FRIDAY',
-    );
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('SIPPP');
   });
 
   it('handles unknown routes and allows returning home', () => {
     renderApp('/unknown');
 
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
-      'Page not found',
+      'Halaman tidak ditemukan',
     );
 
-    fireEvent.click(screen.getByRole('link', { name: 'Return home' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Kembali ke beranda' }));
 
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
-      'FRIDAY',
-    );
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('SIPPP');
   });
 
-  it('navigates across multi-page /admin/... sidebar routes and auto-collapses on matrix page', () => {
+  it('navigates across multi-page /admin/... sidebar routes and auto-collapses on matrix page', async () => {
     renderApp('/admin/dosen', 'super_admin');
 
-    expect(screen.getByRole('heading', { name: 'Kelola Dosen' })).toBeTruthy();
+    expect(screen.getByText('Master Data & Kelola Dosen')).toBeTruthy();
 
     fireEvent.click(
       screen.getByRole('link', { name: /Penjadwalan & Mind Mapping/i }),
@@ -81,10 +77,16 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
       screen.getByRole('heading', { name: /Integrator & Generator Jadwal/i }),
     ).toBeTruthy();
 
-    fireEvent.click(
-      screen.getByRole('button', { name: /Generate Jadwal Otomatis/i }),
-    );
-    expect(screen.getByText(/Laporan Audit Generator/i)).toBeTruthy();
+    const generate = screen.getByRole('button', {
+      name: /Generate Jadwal Otomatis/i,
+    });
+    fireEvent.click(generate);
+    expect(generate.hasAttribute('disabled')).toBe(true);
+    expect(
+      screen.getByText(/Sedang menyusun jadwal perkuliahan/i),
+    ).toBeTruthy();
+    expect(await screen.findByText(/Laporan Audit Generator/i)).toBeTruthy();
+    expect(generate.hasAttribute('disabled')).toBe(false);
 
     fireEvent.click(
       screen.getByRole('button', {
@@ -105,6 +107,41 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
       name: /Sidebar Navigasi Admin/i,
     });
     expect(sidebar.className).toContain('ds-sidebar--collapsed');
+  });
+
+  it('moves feedback between matrix slots and clears it when dragging ends', () => {
+    renderApp('/admin/jadwal/matriks?hari=SENIN', 'super_admin');
+    const source = screen.getByText(/Praktikum Jaringan & Sistem Tertanam/i);
+    const occupied = screen.getByTestId('slot-SENIN-1-1');
+    const split = screen.getByTestId('slot-SENIN-3-4');
+    const free = screen.getByTestId('slot-SENIN-3-7');
+    fireEvent.dragStart(source, { dataTransfer: { setData() {} } });
+    fireEvent.dragOver(occupied);
+    expect(occupied.classList.contains('ds-matrix-slot--invalid')).toBe(true);
+    expect(screen.getByRole('alert').textContent).toContain('RL301');
+    fireEvent.dragOver(split);
+    expect(occupied.classList.contains('ds-matrix-slot--invalid')).toBe(false);
+    expect(split.classList.contains('ds-matrix-slot--split')).toBe(true);
+    expect(screen.queryByTestId('floating-rejection-alert')).toBeNull();
+    fireEvent.dragOver(free);
+    expect(split.classList.contains('ds-matrix-slot--split')).toBe(false);
+    expect(free.classList.contains('ds-matrix-slot--valid')).toBe(true);
+    fireEvent.dragEnd(source);
+    expect(free.classList.contains('ds-matrix-slot--valid')).toBe(false);
+  });
+
+  it('updates card highlights as the matrix search changes and clears', () => {
+    renderApp('/admin/jadwal/matriks?hari=SENIN', 'super_admin');
+    const search = screen.getByLabelText('Cari di Matriks Mind Mapping');
+    const card = screen
+      .getByTestId('slot-SENIN-1-1')
+      .querySelector('[draggable]');
+    fireEvent.change(search, { target: { value: 'RL301' } });
+    expect(card?.className).toContain('ds-course-card--highlight');
+    fireEvent.change(search, { target: { value: 'GD201' } });
+    expect(card?.className).toContain('ds-course-card--dimmed');
+    fireEvent.change(search, { target: { value: '' } });
+    expect(card?.className).not.toMatch(/--highlight|--dimmed/);
   });
 
   it('places a parked course in the first suggested slot and restores it on undo', () => {
@@ -220,18 +257,14 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
 
     const arsipLoans = renderApp('/arsip/peminjaman-ruangan', 'arsip');
     expect(
-      screen.getByRole('heading', {
-        name: /Verifikasi Dokumen Final & Arsip Digital Ormawa/i,
-      }),
+      screen.getByText(/Periksa dokumen final kegiatan Ormawa/i),
     ).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Manajemen Akun' })).toBeNull();
     arsipLoans.unmount();
 
     const arsipRecap = renderApp('/arsip/rekap-arsip', 'arsip');
     expect(
-      screen.getByRole('heading', {
-        name: /Rekap & Ekspor Arsip Digital/i,
-      }),
+      screen.getByText(/Telusuri dokumen final kegiatan Ormawa/i),
     ).toBeTruthy();
     arsipRecap.unmount();
 
@@ -299,7 +332,7 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
 
     expect(
       screen.getAllByRole('heading', { name: 'Riwayat Peminjaman' }),
-    ).toHaveLength(2);
+    ).toHaveLength(1);
     expect(
       screen.queryByRole('heading', { name: 'Riwayat Peminjaman Barang' }),
     ).toBeNull();
@@ -312,7 +345,6 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
 
     expect(
       screen.getByRole('heading', {
-        level: 1,
         name: /Status Pengajuan, Dokumen Final & Arsip/i,
       }),
     ).toBeTruthy();
@@ -334,7 +366,7 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
 
     const pjRouteRender = renderApp('/pj/peminjaman-barang', 'student');
     expect(
-      screen.getByRole('heading', { name: 'Page not found' }),
+      screen.getByRole('heading', { name: 'Halaman tidak ditemukan' }),
     ).toBeTruthy();
     pjRouteRender.unmount();
 
@@ -374,7 +406,7 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
   });
 
   it.each([
-    ['super_admin', 'Admin Utama', 'Dashboard Admin Akademik'],
+    ['super_admin', 'Admin Utama', 'Dashboard Admin Utama'],
     ['sarpras', 'Petugas Sarpras', 'Dashboard Petugas Sarpras'],
   ] as const)(
     'shows the admin dashboard without a student portal link for %s',

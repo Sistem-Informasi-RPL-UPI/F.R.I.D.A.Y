@@ -1,3 +1,4 @@
+import { EmptyState, ErrorState } from '@/shared/components';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
@@ -224,10 +225,18 @@ export function PjScheduleChangeFormPage() {
             })
           }
         />
-        <Alert tone="warning">
-          Anda belum memiliki jadwal kelas resmi yang ditetapkan oleh admin.
-          Silakan hubungi admin untuk penugasan kelas PJ.
-        </Alert>
+        {schedulesQuery.isError ? (
+          <ErrorState
+            title="Jadwal kelas gagal dimuat"
+            onRetry={() => void schedulesQuery.refetch()}
+            isRetrying={schedulesQuery.isFetching}
+          />
+        ) : (
+          <EmptyState
+            title="Jadwal kelas tidak ditemukan"
+            description="Pilih kembali jadwal asal atau hubungi admin untuk penugasan kelas PJ."
+          />
+        )}
       </div>
     );
   }
@@ -1315,6 +1324,13 @@ function PjScheduleChangeFormInner({
               </Badge>
             </div>
 
+            {availabilityQuery.isError && (
+              <ErrorState
+                title="Jadwal ruangan gagal dimuat"
+                onRetry={() => void availabilityQuery.refetch()}
+                isRetrying={availabilityQuery.isFetching}
+              />
+            )}
             <motion.div
               layout
               transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
@@ -1330,6 +1346,15 @@ function PjScheduleChangeFormInner({
                     transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
                     className="pj-time-mode-pane"
                   >
+                    {selectableSlots.length === 0 &&
+                      !availabilityQuery.isFetching &&
+                      !availabilityQuery.isError && (
+                        <EmptyState
+                          title="Belum ada blok waktu yang dapat dipilih"
+                          description="Pilih mode jam manual untuk mengisi rentang waktu."
+                          className="py-4"
+                        />
+                      )}
                     <div className="pj-slot-picker-grid">
                       {selectableSlots.map((slot) => {
                         const isOccupied =

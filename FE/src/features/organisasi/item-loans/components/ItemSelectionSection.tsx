@@ -1,7 +1,8 @@
+import { EmptyState, ErrorState } from '@/shared/components';
 import clsx from 'clsx';
-import { Minus, Plus, Search, ShoppingBag, Trash2 } from 'lucide-react';
+import { Minus, Plus, Search, Trash2 } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Alert, Badge, Button, Card, Input } from '@/shared/ui';
+import { Badge, Button, Card, Input } from '@/shared/ui';
 import type { LoanItemId } from '@/shared/item-loans/demoData';
 import type { ItemAvailabilityEntry } from '../../api/organisasiApi';
 import { LoanItemIcon } from './LoanItemIcon';
@@ -99,17 +100,7 @@ export function ItemSelectionSection({
                 : 'Pilih tanggal dan rentang jam yang valid untuk melihat stok.'}
             </p>
           ) : isError ? (
-            <Alert tone="danger">
-              Stok barang gagal dimuat.{' '}
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={onRetry}
-              >
-                Coba lagi
-              </Button>
-            </Alert>
+            <ErrorState title="Stok barang gagal dimuat" onRetry={onRetry} />
           ) : isLoading ? (
             <p className="org-muted-text org-inventory-caption" role="status">
               Mengecek stok pada jadwal yang dipilih…
@@ -134,11 +125,18 @@ export function ItemSelectionSection({
               </div>
 
               {filteredOptions.length === 0 && (
-                <p className="org-muted-text" role="status">
-                  {itemAvailabilityMap.size > 0
-                    ? 'Tidak ada barang yang cocok. Coba nama atau kode lain.'
-                    : 'Belum ada barang dalam katalog.'}
-                </p>
+                <EmptyState
+                  title={
+                    itemAvailabilityMap.size > 0
+                      ? 'Tidak ada barang yang cocok'
+                      : 'Belum ada barang dalam katalog'
+                  }
+                  description={
+                    itemAvailabilityMap.size > 0
+                      ? 'Cari dengan nama atau kode barang lain.'
+                      : undefined
+                  }
+                />
               )}
 
               {filteredOptions.length > 0 && (
@@ -264,15 +262,11 @@ export function ItemSelectionSection({
             </Badge>
           </div>
           {selectedItems.length === 0 && (
-            <div className="org-inventory-basket-empty">
-              <span className="org-item-catalog-card__icon">
-                <ShoppingBag size={20} aria-hidden="true" />
-              </span>
-              <strong>Belum ada barang</strong>
-              <p className="org-muted-text org-inventory-caption">
-                Barang yang dipilih dari katalog akan tampil di sini.
-              </p>
-            </div>
+            <EmptyState
+              title="Belum ada barang"
+              description="Barang yang dipilih dari katalog akan tampil di sini."
+              className="py-4"
+            />
           )}
           <ul className="org-selected-items-list" role="list">
             {selectedItems.map((sel) => {

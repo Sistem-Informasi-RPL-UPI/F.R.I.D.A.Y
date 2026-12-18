@@ -1,3 +1,4 @@
+import { EmptyState, ErrorState } from '@/shared/components';
 import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
 import {
@@ -36,7 +37,6 @@ import {
 } from '../../../shared/campus-map';
 import { useJadwalCourses, useJadwalRooms } from '../../../shared/jadwal';
 import {
-  Alert,
   Badge,
   Button,
   Card,
@@ -367,11 +367,19 @@ export function PjRoomSelectionPage() {
   return (
     <div className="pj-page">
       {/* Konteks Jadwal Asal */}
-      {!selectedSchedule ? (
-        <Alert tone="warning">
-          Anda belum memiliki jadwal kelas resmi yang ditetapkan oleh admin.
-          Silakan hubungi admin untuk penugasan kelas PJ.
-        </Alert>
+      {schedulesQuery.isLoading ? (
+        <p role="status">Memuat jadwal kelas…</p>
+      ) : schedulesQuery.isError ? (
+        <ErrorState
+          title="Jadwal kelas gagal dimuat"
+          onRetry={() => void schedulesQuery.refetch()}
+          isRetrying={schedulesQuery.isFetching}
+        />
+      ) : !selectedSchedule ? (
+        <EmptyState
+          title="Belum ada jadwal kelas"
+          description="Hubungi admin untuk penugasan kelas PJ."
+        />
       ) : (
         <div className="pj-context-bar">
           <div className="pj-context-bar__main">
@@ -781,9 +789,10 @@ export function PjRoomSelectionPage() {
                             aria-label="Hasil pencarian ruangan"
                           >
                             {filteredFloorRooms.length === 0 ? (
-                              <div className="rmb-floorplan-search-empty">
-                                Ruangan tidak ditemukan
-                              </div>
+                              <EmptyState
+                                title="Ruangan tidak ditemukan"
+                                className="py-4"
+                              />
                             ) : (
                               filteredFloorRooms.map((room) => (
                                 <button
@@ -931,9 +940,11 @@ export function PjRoomSelectionPage() {
                   </div>
                 </Card>
               ) : availabilityQuery.isError || !availabilityQuery.data ? (
-                <Alert tone="danger">
-                  Gagal memuat ketersediaan jadwal ruangan dari server.
-                </Alert>
+                <ErrorState
+                  title="Ketersediaan ruangan gagal dimuat"
+                  onRetry={() => void availabilityQuery.refetch()}
+                  isRetrying={availabilityQuery.isFetching}
+                />
               ) : (
                 <RoomScheduleTimeline
                   availability={availabilityQuery.data}

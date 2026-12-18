@@ -1,37 +1,45 @@
+import { House, LogIn, ShieldAlert } from 'lucide-react';
+import { useContext } from 'react';
 import { Link } from 'react-router';
-import { Alert } from '../../../shared/ui';
-import { getDefaultHomeRoute } from '../api/authApi';
+import { PageFallback } from '../../../shared/components';
+import { buttonVariants } from '../../../shared/ui';
+import { getDefaultHomeRoute, type UserRole } from '../api/authApi';
 import { useAuth } from '../hooks/useAuth';
-import { AuthLayout } from '../components/AuthLayout';
+import { ProfileGateActiveContext } from '../components/ProfileGateContext';
 
 export function UnauthorizedPage() {
   const auth = useAuth();
-  const role = auth.data?.role;
-  const homePath = role ? getDefaultHomeRoute(role) : '/login';
-  const homeLabel =
-    homePath === '/login' ? 'Ke halaman masuk' : 'Kembali ke beranda';
+  return <AccessDeniedState role={auth.data?.role} />;
+}
+
+export function AccessDeniedState({
+  role = null,
+  allowSwitch = false,
+}: {
+  role?: UserRole;
+  allowSwitch?: boolean;
+}) {
+  const embedded = useContext(ProfileGateActiveContext);
+  const homePath = getDefaultHomeRoute(role);
+  const needsLogin = homePath === '/login';
+  const Icon = needsLogin ? LogIn : House;
 
   return (
-    <AuthLayout
-      heroTitle={
-        <>
-          Akses
-          <br />
-          Ditolak
-        </>
-      }
-      cardTitle="Akses tidak diizinkan"
-      cardSubtitle="Akun Anda tidak memiliki hak untuk membuka halaman ini."
+    <PageFallback
+      embedded={embedded}
+      icon={ShieldAlert}
+      title="Akses tidak diizinkan"
+      description="Halaman ini hanya tersedia untuk akun tertentu. Hubungi administrator jika Anda memerlukan akses."
     >
-      <Alert tone="warning" className="login-card__alert">
-        Hubungi administrator jika Anda merasa seharusnya memiliki akses.
-      </Alert>
-      <Link
-        to={homePath}
-        className="ds-btn ds-btn--primary ds-btn--lg login-submit"
-      >
-        {homeLabel}
+      <Link to={homePath} className={buttonVariants()}>
+        <Icon size={18} aria-hidden="true" />
+        {needsLogin ? 'Ke halaman masuk' : 'Kembali ke beranda'}
       </Link>
-    </AuthLayout>
+      {allowSwitch && !needsLogin && (
+        <Link to="/login" className={buttonVariants({ variant: 'outline' })}>
+          Ganti akun
+        </Link>
+      )}
+    </PageFallback>
   );
 }

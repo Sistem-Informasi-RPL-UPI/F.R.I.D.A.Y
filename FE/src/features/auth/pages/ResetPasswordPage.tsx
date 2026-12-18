@@ -109,8 +109,24 @@ export function ResetPasswordPage() {
     },
   });
 
+  const resetError = mutation.error instanceof ApiError ? mutation.error : null;
+  const invalidLinkEmail = resetError?.errors?.email?.[0];
+  const linkError = isIncompleteLink
+    ? 'Tautan pengaturan ulang tidak lengkap. Minta tautan baru.'
+    : (invalidLinkEmail ??
+      resetError?.errors?.token?.[0] ??
+      (resetError?.code === 'invalid_reset_token' ? resetError.message : null));
+  const hasPasswordError = Boolean(
+    resetError?.errors?.password?.[0] ||
+    resetError?.errors?.password_confirmation?.[0],
+  );
+  const submitError =
+    mutation.isError && !linkError && !hasPasswordError
+      ? (resetError?.message ?? 'Kata sandi tidak dapat diatur ulang.')
+      : null;
+
   function handleResendLink(): void {
-    if (!email) {
+    if (!email || invalidLinkEmail) {
       navigate('/forgot-password');
       return;
     }
@@ -129,11 +145,9 @@ export function ResetPasswordPage() {
       cardTitle="Atur ulang kata sandi"
       cardSubtitle="Buat kata sandi baru untuk mengaktifkan akun. Setelah masuk pertama kali, Anda akan diminta melengkapi data profil."
     >
-      {isIncompleteLink ? (
-        <Alert tone="warning" className="login-card__alert">
-          <p className="m-0">
-            Tautan pengaturan ulang tidak lengkap. Minta tautan baru.
-          </p>
+      {linkError ? (
+        <Alert tone="warning" role="alert" className="login-card__alert">
+          <p className="m-0">{linkError}</p>
           <div className="mt-3">
             <Button
               type="button"
@@ -163,24 +177,9 @@ export function ResetPasswordPage() {
         </Alert>
       ) : null}
 
-      {mutation.isError ? (
+      {submitError ? (
         <Alert tone="danger" role="alert" className="login-card__alert">
-          <p className="m-0">
-            {mutation.error instanceof ApiError
-              ? mutation.error.message
-              : 'Kata sandi tidak dapat diatur ulang.'}
-          </p>
-          <div className="mt-3">
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              isLoading={resendMutation.isPending}
-              onClick={handleResendLink}
-            >
-              Kirim Ulang Tautan
-            </Button>
-          </div>
+          {submitError}
         </Alert>
       ) : null}
       <form

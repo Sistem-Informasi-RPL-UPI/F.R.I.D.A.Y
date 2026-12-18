@@ -1,3 +1,4 @@
+import { EmptyState } from '@/shared/components';
 import { Badge, Card, PillButton } from '@/shared/ui';
 import {
   getBorrowerLabel,
@@ -44,9 +45,7 @@ export function LoanRecordsTable({
         </div>
 
         {records.length === 0 ? (
-          <p className="mhs-loan-empty-state">
-            Belum ada pengajuan peminjaman untuk akun ini.
-          </p>
+          <EmptyState title="Belum ada pengajuan peminjaman" />
         ) : (
           <div className="ds-table-wrap">
             <table className="ds-table">

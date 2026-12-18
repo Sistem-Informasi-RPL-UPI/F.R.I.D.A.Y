@@ -1,16 +1,16 @@
-import { Loader2, ShieldAlert } from 'lucide-react';
+import { LogIn, UserRoundX } from 'lucide-react';
 import { useContext, type ReactNode } from 'react';
 import { Link, Navigate, Outlet, useLocation } from 'react-router';
 import { ApiError } from '../../../shared/api/client';
-import { Alert, Button, Card } from '../../../shared/ui';
-import {
-  getDefaultHomeRoute,
-  type AuthUser,
-  type UserRole,
-} from '../api/authApi';
+import { PageFallback } from '../../../shared/components';
+import { buttonVariants } from '../../../shared/ui';
+import type { AuthUser, UserRole } from '../api/authApi';
 import { useCurrentUser } from '../hooks/useCurrentUser';
+import { AccessDeniedState } from '../pages/UnauthorizedPage';
+import { AuthenticationLoadingState } from './AuthenticationLoadingState';
 import { ProfileCompletionModal } from './ProfileCompletionModal';
 import { ProfileGateActiveContext } from './ProfileGateContext';
+import { SessionErrorState } from './SessionErrorState';
 
 type AllowedRole = Exclude<UserRole, null>;
 
@@ -89,57 +89,6 @@ function buildDemoUser(role: AllowedRole): AuthUser {
   };
 }
 
-function ForbiddenView({ user }: { user: AuthUser }) {
-  const homePath = getDefaultHomeRoute(user.role);
-
-  return (
-    <div
-      style={{
-        maxWidth: '34rem',
-        margin: 'var(--space-12) auto',
-        padding: '0 var(--space-4)',
-      }}
-    >
-      <Card>
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 'var(--space-3)',
-            marginBottom: 'var(--space-4)',
-          }}
-        >
-          <ShieldAlert
-            size={24}
-            strokeWidth={1.9}
-            style={{ color: 'var(--color-danger)' }}
-            aria-hidden="true"
-          />
-          <h4 style={{ margin: 0 }}>Akses Ditolak (403)</h4>
-        </div>
-
-        <Alert tone="danger" style={{ marginBottom: 'var(--space-4)' }}>
-          Akun Anda dengan peran <strong>{user.role ?? 'tanpa peran'}</strong>{' '}
-          tidak memiliki izin untuk membuka halaman ini.
-        </Alert>
-
-        <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
-          <Link to={homePath}>
-            <Button variant="primary" size="md">
-              Kembali ke Beranda Peran Saya
-            </Button>
-          </Link>
-          <Link to="/login">
-            <Button variant="outline" size="md">
-              Ganti Akun
-            </Button>
-          </Link>
-        </div>
-      </Card>
-    </div>
-  );
-}
-
 function AuthenticatedRoleGuard({
   allowedRoles,
   children,
@@ -149,31 +98,15 @@ function AuthenticatedRoleGuard({
 }) {
   const location = useLocation();
   const hasParentGate = useContext(ProfileGateActiveContext);
-  const { data: user, isLoading, error } = useCurrentUser(true);
+  const auth = useCurrentUser(true);
+  const { data: user, error } = auth;
 
-  if (isLoading) {
+  if (auth.isPending) {
     return (
-      <div
-        style={{
-          maxWidth: '28rem',
-          margin: 'var(--space-12) auto',
-          padding: '0 var(--space-4)',
-        }}
-      >
-        <Card>
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 'var(--space-3)',
-              color: 'var(--color-ink-secondary)',
-            }}
-          >
-            <Loader2 size={18} aria-hidden="true" />
-            <span>Memeriksa sesi pengguna...</span>
-          </div>
-        </Card>
-      </div>
+      <AuthenticationLoadingState
+        paused={auth.isPaused}
+        embedded={hasParentGate}
+      />
     );
   }
 
@@ -182,31 +115,36 @@ function AuthenticatedRoleGuard({
   }
 
   if (!user) {
+    if (error instanceof ApiError && error.status === 403) {
+      return <AccessDeniedState />;
+    }
+    if (error) {
+      return (
+        <SessionErrorState
+          embedded={hasParentGate}
+          error={error}
+          isFetching={auth.isFetching}
+          onRetry={() => void auth.refetch()}
+        />
+      );
+    }
     return (
-      <div
-        style={{
-          maxWidth: '32rem',
-          margin: 'var(--space-12) auto',
-          padding: '0 var(--space-4)',
-        }}
+      <PageFallback
+        embedded={hasParentGate}
+        icon={UserRoundX}
+        title="Sesi tidak tersedia"
+        description="Silakan masuk kembali untuk melanjutkan ke SIPPP."
       >
-        <Card>
-          <Alert tone="warning" style={{ marginBottom: 'var(--space-4)' }}>
-            Sesi tidak tersedia atau server belum terhubung. Silakan masuk
-            kembali.
-          </Alert>
-          <Link to="/login">
-            <Button variant="primary" size="md">
-              Ke Halaman Masuk
-            </Button>
-          </Link>
-        </Card>
-      </div>
+        <Link to="/login" className={buttonVariants()}>
+          <LogIn size={18} aria-hidden="true" />
+          Ke halaman masuk
+        </Link>
+      </PageFallback>
     );
   }
 
   if (!user.role || !allowedRoles.includes(user.role)) {
-    return <ForbiddenView user={user} />;
+    return <AccessDeniedState role={user.role} allowSwitch />;
   }
 
   const showProfileModal = !hasParentGate && user.profile_completed_at === null;
@@ -234,7 +172,7 @@ export function RoleGuard({
       );
     }
     if (!overrideUser.role || !allowedRoles.includes(overrideUser.role)) {
-      return <ForbiddenView user={overrideUser} />;
+      return <AccessDeniedState role={overrideUser.role} allowSwitch />;
     }
     return <>{children ?? <Outlet />}</>;
   }
@@ -249,7 +187,7 @@ export function RoleGuard({
 
   const demoUser = buildDemoUser(demoRole ?? allowedRoles[0]);
   if (!demoUser.role || !allowedRoles.includes(demoUser.role)) {
-    return <ForbiddenView user={demoUser} />;
+    return <AccessDeniedState role={demoUser.role} allowSwitch />;
   }
 
   return <>{children ?? <Outlet />}</>;

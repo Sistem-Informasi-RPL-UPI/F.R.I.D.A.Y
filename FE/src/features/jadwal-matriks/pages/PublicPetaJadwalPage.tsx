@@ -105,6 +105,7 @@ export function PublicPetaJadwalPage() {
           courseCount={scheduledCourses.length}
           kbkScheduledCount={kbkScheduledCount}
           loadError={loadError}
+          onRetry={() => void fetchPublicSchedule()}
         />
 
         <PublicScheduleFilters

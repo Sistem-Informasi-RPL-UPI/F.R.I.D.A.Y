@@ -1,4 +1,8 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+} from '@tanstack/react-query';
 import {
   fireEvent,
   render,
@@ -129,9 +133,7 @@ describe('Identity authentication, route guards, and auth pages', () => {
     });
 
     renderAuthRoutes('/peminjaman-ruangan');
-    const status = screen.getByRole('status', { name: 'Memuat' });
-    expect(status).toBeTruthy();
-    expect(status.textContent).toBe('');
+    expect(screen.getByRole('status').textContent).toBe('Memeriksa sesi Anda…');
 
     await waitFor(() => {
       expect(
@@ -141,16 +143,66 @@ describe('Identity authentication, route guards, and auth pages', () => {
   });
 
   it('shows recoverable connectivity error when /auth/me fails with network error', async () => {
-    vi.spyOn(apiClient, 'request').mockRejectedValueOnce(
-      new Error('Network down'),
-    );
+    const request = vi
+      .spyOn(apiClient, 'request')
+      .mockRejectedValueOnce(new ApiError('Network down', 0))
+      .mockResolvedValueOnce({ status: 200, data: { data: makeUser() } });
 
+    renderAuthRoutes('/peminjaman-ruangan');
+
+    expect(
+      await screen.findByRole('heading', { name: 'Gagal terhubung ke server' }),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Coba lagi' }));
+    expect(await screen.findByText('Room Loan')).toBeTruthy();
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  it('suggests waiting instead of troubleshooting the network on a server error', async () => {
+    vi.spyOn(apiClient, 'request').mockRejectedValueOnce(
+      new ApiError('Service unavailable', 503),
+    );
+    renderAuthRoutes('/');
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('Tunggu sebentar');
+    expect(alert.textContent).not.toContain('koneksi internet');
+  });
+
+  it('resumes a paused session check after reconnecting', async () => {
+    const request = vi.spyOn(apiClient, 'request').mockResolvedValueOnce({
+      status: 200,
+      data: { data: makeUser() },
+    });
+    onlineManager.setOnline(false);
+    try {
+      renderAuthRoutes('/');
+      expect(
+        await screen.findByRole('heading', {
+          name: 'Tidak ada koneksi internet',
+        }),
+      ).toBeTruthy();
+      expect(request).not.toHaveBeenCalled();
+    } finally {
+      onlineManager.setOnline(true);
+    }
+    expect(await screen.findByText('Borrower Home')).toBeTruthy();
+  });
+
+  it('shows access guidance without requesting a forbidden session again', async () => {
+    const request = vi
+      .spyOn(apiClient, 'request')
+      .mockRejectedValue(new ApiError('Forbidden', 403));
     renderAuthRoutes('/');
 
-    await waitFor(() => {
-      expect(screen.getByText(/Gagal terhubung ke server/i)).toBeTruthy();
-    });
-    expect(screen.getByRole('button', { name: 'Coba lagi' })).toBeTruthy();
+    expect(
+      await screen.findByRole('heading', { name: 'Akses tidak diizinkan' }),
+    ).toBeTruthy();
+    expect(
+      screen
+        .getByRole('link', { name: 'Ke halaman masuk' })
+        .getAttribute('href'),
+    ).toBe('/login');
+    expect(request).toHaveBeenCalledTimes(1);
   });
 
   it('redirects to /login when 403 account_inactive is thrown during session check', async () => {
@@ -729,6 +781,59 @@ describe('Identity authentication, route guards, and auth pages', () => {
         }),
       );
     });
+  });
+
+  it.each([
+    {
+      code: 'validation_failed',
+      message: 'Data yang dikirim tidak valid.',
+      errors: { password_confirmation: ['Konfirmasi kata sandi tidak sama.'] },
+      expected: 'Konfirmasi kata sandi tidak sama.',
+      canResend: false,
+    },
+    {
+      code: 'validation_failed',
+      message: 'Data yang dikirim tidak valid.',
+      errors: { email: ['Email pada tautan pengaturan ulang tidak valid.'] },
+      expected: 'Email pada tautan pengaturan ulang tidak valid.',
+      canResend: true,
+    },
+    {
+      code: 'invalid_reset_token',
+      message: 'Token pengaturan ulang tidak valid atau sudah kedaluwarsa.',
+      errors: undefined,
+      expected: 'Token pengaturan ulang tidak valid atau sudah kedaluwarsa.',
+      canResend: true,
+    },
+  ])('shows "$expected" after a reset password rejection', async (scenario) => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue({ status: 204 });
+    vi.spyOn(apiClient, 'request').mockRejectedValueOnce({
+      isAxiosError: true,
+      response: {
+        status: 422,
+        data: {
+          code: scenario.code,
+          message: scenario.message,
+          errors: scenario.errors,
+        },
+      },
+    });
+    renderAuthRoutes('/reset-password?token=tok123&email=mhs%40upi.edu');
+
+    for (const field of ['Kata sandi baru', 'Konfirmasi kata sandi']) {
+      fireEvent.change(screen.getByLabelText(field), {
+        target: { value: 'newpass123' },
+      });
+    }
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Simpan kata sandi baru' }),
+    );
+
+    expect(await screen.findByText(scenario.expected)).toBeTruthy();
+    expect(screen.queryByText('Data yang dikirim tidak valid.')).toBeNull();
+    expect(
+      Boolean(screen.queryByRole('button', { name: 'Kirim Ulang Tautan' })),
+    ).toBe(scenario.canResend);
   });
 
   it('uses invite-only flow for PJ Mata Kuliah and admin-filled fields (without logo) for Ormawa/Sarpras', async () => {

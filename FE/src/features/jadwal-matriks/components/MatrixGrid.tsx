@@ -1,13 +1,18 @@
+import { memo } from 'react';
 import { Calendar } from 'lucide-react';
 import { buildDayTimeSlots, getTotalPosForDay } from '../../../shared/jadwal';
 import { MatrixCell, type MatrixGridProps } from './MatrixCell';
 
-export function MatrixGrid(props: MatrixGridProps) {
-  const { filters, pengaturanWaktu } = props;
-  const { visibleRooms, visibleDays } = filters;
+export const MatrixGrid = memo(function MatrixGrid(props: MatrixGridProps) {
+  const { visibleRooms, visibleDays, pengaturanWaktu } = props;
   return (
-    <div className="ds-matrix-scroll">
-      <table className="ds-matrix-table">
+    <div className="ds-matrix-scroll mx-main-grid">
+      <table
+        className="ds-matrix-table"
+        style={{
+          minWidth: `calc(var(--mx-rail-width) + ${visibleRooms.length} * var(--mx-room-width))`,
+        }}
+      >
         <thead>
           <tr>
             <th
@@ -29,7 +34,11 @@ export function MatrixGrid(props: MatrixGridProps) {
               Pos
             </th>
             {visibleRooms.map((r) => (
-              <th key={`lbl-${r.id}`} className="ds-matrix-sticky-top-1">
+              <th
+                key={`lbl-${r.id}`}
+                title={r.label}
+                className="ds-matrix-sticky-top-1"
+              >
                 {r.label}
               </th>
             ))}
@@ -74,52 +83,31 @@ export function MatrixGrid(props: MatrixGridProps) {
                 </td>
               </tr>,
               ...slots.map((slot, sIdx) => {
-                if (slot.isBreak) {
-                  return (
-                    <tr key={`${day}-break`} className="ds-matrix-break-row">
-                      <td className="ds-matrix-sticky-col-1">
-                        <span className="ds-matrix-day-pill">{day}</span>
-                      </td>
-                      <td className="ds-matrix-sticky-col-2">{slot.label}</td>
-                      <td className="ds-matrix-sticky-col-3">-</td>
-                      {visibleRooms.map((room) => (
-                        <MatrixCell
-                          {...props}
-                          key={room.id}
-                          day={day}
-                          roomId={room.id}
-                          pos={0}
-                        />
-                      ))}
-                    </tr>
-                  );
-                }
-
-                const pos = slot.pos ?? 1;
+                const pos = slot.isBreak ? 0 : (slot.pos ?? 1);
+                const rowClass = slot.isBreak
+                  ? 'ds-matrix-break-row'
+                  : isAltDay
+                    ? 'ds-matrix-day-row--alt'
+                    : 'ds-matrix-day-row';
                 return (
-                  <tr
-                    key={`${day}-pos-${pos}`}
-                    className={
-                      isAltDay ? 'ds-matrix-day-row--alt' : 'ds-matrix-day-row'
-                    }
-                  >
-                    <td
-                      className={`ds-matrix-sticky-col-1 ${
-                        sIdx === 0 ? 'ds-matrix-sticky-col-1--start' : ''
-                      }`.trim()}
-                    >
-                      <span
-                        className={`ds-matrix-day-pill ${
-                          sIdx === 0
-                            ? 'ds-matrix-day-pill--primary'
-                            : 'ds-matrix-day-pill--sub'
-                        }`}
-                      >
-                        {day}
-                      </span>
-                    </td>
-                    <td className="ds-matrix-sticky-col-2">{slot.label}</td>
-                    <td className="ds-matrix-sticky-col-3">{pos}</td>
+                  <tr key={`${day}-pos-${pos}`} className={rowClass}>
+                    <th scope="row" colSpan={3} className="mx-row-label">
+                      <div>
+                        <span className="ds-matrix-sticky-col-1">
+                          <span
+                            className={`ds-matrix-day-pill ${sIdx === 0 ? 'ds-matrix-day-pill--primary' : 'ds-matrix-day-pill--sub'}`}
+                          >
+                            {day}
+                          </span>
+                        </span>
+                        <span className="ds-matrix-sticky-col-2">
+                          {slot.label}
+                        </span>
+                        <span className="ds-matrix-sticky-col-3">
+                          {slot.isBreak ? '-' : pos}
+                        </span>
+                      </div>
+                    </th>
                     {visibleRooms.map((room) => (
                       <MatrixCell
                         {...props}
@@ -138,4 +126,4 @@ export function MatrixGrid(props: MatrixGridProps) {
       </table>
     </div>
   );
-}
+});

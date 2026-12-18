@@ -1,3 +1,5 @@
+import { useMemo } from 'react';
+import { EmptyState } from '@/shared/components';
 import {
   formatSemesterKelas,
   getProdiCardClass,
@@ -23,13 +25,89 @@ export function MatrixParkingPanel({
   setFloatingAlert,
 }: MatrixParkingPanelProps) {
   const { readyCourses, parkedCourses } = useJadwalCourses();
-  const { handleDragStart, handleDragEnd, handleDropToPark } = drag;
+  const {
+    handlers: { handleDragStart, handleDragEnd, handleMouseDown },
+    handleDropToPark,
+    clearHover,
+  } = drag;
   const { highlightedCourseId, parkSearch, setParkSearch, filteredParked } =
     filters;
+  const cards = useMemo(
+    () =>
+      filteredParked.map((mk) => (
+        <div
+          key={mk.id}
+          draggable
+          onMouseDown={(e) => handleMouseDown(e, mk)}
+          onDragStart={(e) => handleDragStart(e, mk.id)}
+          onDragEnd={handleDragEnd}
+          onClick={() => openCourseDetailModal(mk)}
+          className={`ds-course-card ${getProdiCardClass(mk.prodi)} ${
+            highlightedCourseId === mk.id ? 'ds-course-card--highlight' : ''
+          }`}
+        >
+          <div className="ds-course-card__header">
+            {mk.kode} • {formatSemesterKelas(mk.semester, mk.kelas)} ({mk.sks}{' '}
+            SKS)
+          </div>
+          <div className="ds-course-card__title">{mk.nama}</div>
+          <div className="ds-course-card__lecturer">
+            {mk.dosen1?.nama ?? mk.dosen1?.display ?? mk.kodeDosen1 ?? '-'}
+            {mk.dosen2 ? ` / ${mk.dosen2.nama || mk.dosen2.display}` : ''}
+            {mk.kodeDosen2 &&
+            mk.activeDosenMode &&
+            mk.activeDosenMode !== 'both'
+              ? ` • Jadwal: ${
+                  mk.activeDosenMode === 'dosen1'
+                    ? mk.kodeDosen1
+                    : mk.kodeDosen2
+                }`
+              : ''}
+          </div>
+          {mk.parkedReason && (
+            <div
+              className="mx-parking-note"
+              style={{
+                fontSize: '0.68rem',
+                color: 'var(--color-warning)',
+                fontWeight: 600,
+              }}
+            >
+              {mk.parkedReason}
+            </div>
+          )}
+          {mk.sks > 0 && (
+            <div
+              className="mx-parking-note"
+              style={{
+                fontSize: '0.66rem',
+                color: 'var(--color-primary)',
+                fontWeight: 700,
+                marginTop: '2px',
+              }}
+            >
+              {mk.kebutuhanRuang === 'Online'
+                ? 'Seret ke tabel KBK Malam Online atau klik →'
+                : 'Klik untuk lihat saran slot →'}
+            </div>
+          )}
+        </div>
+      )),
+    [
+      filteredParked,
+      handleDragStart,
+      handleDragEnd,
+      handleMouseDown,
+      highlightedCourseId,
+      openCourseDetailModal,
+    ],
+  );
   return (
     <Card
+      data-matrix-parking
       onDragOver={(e) => {
         e.preventDefault();
+        clearHover();
         if (floatingAlert) {
           setFloatingAlert(null);
         }
@@ -77,19 +155,19 @@ export function MatrixParkingPanel({
       </div>
 
       {filteredParked.length === 0 ? (
-        <div
-          style={{
-            padding: '0.75rem',
-            borderRadius: 'var(--radius-sm)',
-            border: '1px dashed var(--color-border-strong)',
-            textAlign: 'center',
-            color: 'var(--color-ink-muted)',
-            fontSize: 'var(--text-body-sm-size)',
-          }}
-        >
-          Tidak ada mata kuliah di panel parkir. Jatuhkan kartu ke sini untuk
-          memarkir sementara.
-        </div>
+        <EmptyState
+          title={
+            parkSearch.trim()
+              ? 'Tidak ada mata kuliah yang cocok'
+              : 'Panel parkir kosong'
+          }
+          description={
+            parkSearch.trim()
+              ? 'Ubah kata kunci pencarian.'
+              : 'Jatuhkan kartu ke sini untuk memarkir sementara.'
+          }
+          className="py-4"
+        />
       ) : (
         <div
           style={{
@@ -100,62 +178,7 @@ export function MatrixParkingPanel({
             overflowY: 'auto',
           }}
         >
-          {filteredParked.map((mk) => (
-            <div
-              key={mk.id}
-              draggable
-              onDragStart={(e) => handleDragStart(e, mk.id)}
-              onDragEnd={handleDragEnd}
-              onClick={() => openCourseDetailModal(mk)}
-              className={`ds-course-card ${getProdiCardClass(mk.prodi)} ${
-                highlightedCourseId === mk.id ? 'ds-course-card--highlight' : ''
-              }`}
-            >
-              <div className="ds-course-card__header">
-                {mk.kode} • {formatSemesterKelas(mk.semester, mk.kelas)} (
-                {mk.sks} SKS)
-              </div>
-              <div className="ds-course-card__title">{mk.nama}</div>
-              <div className="ds-course-card__lecturer">
-                {mk.dosen1?.nama ?? mk.dosen1?.display ?? mk.kodeDosen1 ?? '-'}
-                {mk.dosen2 ? ` / ${mk.dosen2.nama || mk.dosen2.display}` : ''}
-                {mk.kodeDosen2 &&
-                mk.activeDosenMode &&
-                mk.activeDosenMode !== 'both'
-                  ? ` • Jadwal: ${
-                      mk.activeDosenMode === 'dosen1'
-                        ? mk.kodeDosen1
-                        : mk.kodeDosen2
-                    }`
-                  : ''}
-              </div>
-              {mk.parkedReason && (
-                <div
-                  style={{
-                    fontSize: '0.68rem',
-                    color: 'var(--color-warning)',
-                    fontWeight: 600,
-                  }}
-                >
-                  {mk.parkedReason}
-                </div>
-              )}
-              {mk.sks > 0 && (
-                <div
-                  style={{
-                    fontSize: '0.66rem',
-                    color: 'var(--color-primary)',
-                    fontWeight: 700,
-                    marginTop: '2px',
-                  }}
-                >
-                  {mk.kebutuhanRuang === 'Online'
-                    ? 'Seret ke tabel KBK Malam Online atau klik →'
-                    : 'Klik untuk lihat saran slot →'}
-                </div>
-              )}
-            </div>
-          ))}
+          {cards}
         </div>
       )}
     </Card>

@@ -2,6 +2,7 @@ import {
   getDosenDayTimeWindow,
   getEffectiveDosenCodes,
   getMorningMaxPos,
+  getSegmentBounds,
   getSegmentTimeRange,
   getSegmentVisualSpan,
   getTotalPosForDay,
@@ -257,12 +258,12 @@ export function evaluatePlacementAgainstList(
       for (const otherSeg of other.segments) {
         if (otherSeg.day !== seg.day) continue;
         if (isKbkPos(seg.pos) !== isKbkPos(otherSeg.pos)) continue;
-        const otherSpan = getSegmentVisualSpan(
-          otherSeg.day,
+        const otherSpan = getSegmentBounds(
           otherSeg.pos,
           otherSeg.len,
           Boolean(otherSeg.includeBreak),
-          pengaturanWaktu,
+          span.morningMax,
+          span.slots.length,
         );
         if (!otherSpan.valid) continue;
         const overlaps =

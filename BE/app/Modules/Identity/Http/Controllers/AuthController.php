@@ -53,11 +53,10 @@ class AuthController extends Controller
         /** @var array{status: int, should_send_link: bool, body: array<string, mixed>} $result */
         $result = DB::transaction(function () use ($email, $token): array {
             if ($token === '') {
-                $existingUser = User::withTrashed()->where('email', $email)->lockForUpdate()->first();
+                $existingUser = User::query()->where('email', $email)->lockForUpdate()->first();
                 if ($existingUser !== null) {
                     if (
-                        $existingUser->trashed()
-                        || ! $existingUser->is_active
+                        ! $existingUser->is_active
                         || $existingUser->role !== 'student'
                         || $existingUser->activated_at !== null
                     ) {
@@ -164,11 +163,10 @@ class AuthController extends Controller
                 ];
             }
 
-            $existingUser = User::withTrashed()->where('email', $email)->lockForUpdate()->first();
+            $existingUser = User::query()->where('email', $email)->lockForUpdate()->first();
             if ($existingUser !== null) {
                 if (
-                    $existingUser->trashed()
-                    || ! $existingUser->is_active
+                    ! $existingUser->is_active
                     || $existingUser->role !== 'student'
                     || $existingUser->activated_at !== null
                 ) {
@@ -223,7 +221,7 @@ class AuthController extends Controller
                     'course' => $coursePayload,
                 ],
             ];
-        });
+        }, attempts: 3);
 
         if ($result['should_send_link']) {
             Password::sendResetLink(['email' => $email]);
@@ -255,21 +253,27 @@ class AuthController extends Controller
         $data = $request->validate([
             'token' => ['required', 'string'],
             'email' => ['required', 'email'],
-            'password' => ['required', 'string', 'confirmed', PasswordRule::defaults()],
+            'password' => ['required', 'string', PasswordRule::defaults()],
+            'password_confirmation' => ['required', 'string', 'same:password'],
         ], [
+            'token.required' => 'Tautan pengaturan ulang tidak lengkap. Minta tautan baru.',
+            'token.string' => 'Tautan pengaturan ulang tidak valid. Minta tautan baru.',
+            'email.required' => 'Email pada tautan pengaturan ulang tidak ditemukan. Minta tautan baru.',
+            'email.email' => 'Email pada tautan pengaturan ulang tidak valid. Minta tautan baru.',
             'password.min' => 'Kata sandi minimal 8 karakter.',
             'password.numbers' => 'Kata sandi harus mengandung minimal 1 angka.',
             'password.regex' => 'Kata sandi hanya boleh mengandung huruf dan angka.',
+            'password_confirmation.required' => 'Konfirmasi kata sandi wajib diisi.',
+            'password_confirmation.same' => 'Konfirmasi kata sandi tidak sama.',
         ]);
         $credentials = [
             ...$data,
             'email' => strtolower($data['email']),
         ];
-        $status = Password::reset($credentials, function (User $user, string $password) use ($resetPassword, $credentials, $request): void {
+        $status = Password::reset($credentials, function (User $user, string $password) use ($resetPassword, $credentials): void {
             $resetPassword->reset($user, [
                 ...$credentials,
                 'password' => $password,
-                'password_confirmation' => $request->input('password_confirmation'),
             ]);
         });
 
@@ -456,7 +460,7 @@ class AuthController extends Controller
                     'required',
                     'string',
                     'max:32',
-                    Rule::unique('users', 'nim_nip')->ignore($user->id),
+                    Rule::unique('users', 'nim_nip')->withoutTrashed()->ignore($user->id),
                 ];
                 $rules['study_program_id'] = ['required', 'integer', 'exists:study_programs,id'];
                 $rules['semester'] = ['required', 'integer', 'min:1', 'max:8'];
@@ -468,7 +472,7 @@ class AuthController extends Controller
                 if ($user->avatar_path === null || $request->boolean('remove_avatar')) {
                     $avatarRules = array_values(array_filter(
                         ProfileMediaService::imageValidationRules(),
-                        static fn(mixed $rule): bool => $rule !== 'nullable',
+                        static fn (mixed $rule): bool => $rule !== 'nullable',
                     ));
                     $rules['avatar'] = array_merge(['required'], $avatarRules);
                 }
@@ -478,7 +482,7 @@ class AuthController extends Controller
                     'nullable',
                     'string',
                     'max:32',
-                    Rule::unique('users', 'nim_nip')->ignore($user->id),
+                    Rule::unique('users', 'nim_nip')->withoutTrashed()->ignore($user->id),
                 ];
                 $rules['study_program_id'] = ['nullable', 'integer', 'exists:study_programs,id'];
                 $rules['semester'] = ['nullable', 'integer', 'min:1', 'max:8'];
@@ -488,7 +492,7 @@ class AuthController extends Controller
                     'nullable',
                     'string',
                     'max:32',
-                    Rule::unique('users', 'nim_nip')->ignore($user->id),
+                    Rule::unique('users', 'nim_nip')->withoutTrashed()->ignore($user->id),
                 ];
             }
 

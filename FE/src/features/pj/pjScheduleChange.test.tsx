@@ -559,11 +559,11 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
     expect(screen.getByLabelText('Alasan Pengajuan Perubahan')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: /Kirim Pengajuan/i }));
-    await waitFor(() => {
-      expect(screen.getByRole('alert').textContent).toContain(
-        'minimal 5 karakter',
-      );
-    });
+    expect(
+      await screen.findByText(
+        'Alasan pengajuan wajib diisi minimal 5 karakter.',
+      ),
+    ).toBeTruthy();
   });
 
   it('submits permanent move with required reason in PjScheduleChangeFormPage', async () => {
@@ -698,7 +698,7 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
       </MemoryRouter>,
     );
 
-    expect(screen.getByText(/Akses Ditolak \(403\)/i)).toBeTruthy();
+    expect(screen.getByText('Akses tidak diizinkan')).toBeTruthy();
     expect(screen.queryByText('Konten PJ')).toBeNull();
 
     rerender(
@@ -709,7 +709,7 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
       </MemoryRouter>,
     );
 
-    expect(screen.getByText(/Akses Ditolak \(403\)/i)).toBeTruthy();
+    expect(screen.getByText('Akses tidak diizinkan')).toBeTruthy();
     expect(screen.queryByText('Konten Organisasi')).toBeNull();
 
     rerender(

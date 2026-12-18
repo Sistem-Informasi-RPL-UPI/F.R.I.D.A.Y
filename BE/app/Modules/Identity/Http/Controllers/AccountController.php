@@ -90,13 +90,13 @@ class AccountController extends Controller
                 'string',
                 'max:255',
             ],
-            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
+            'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->withoutTrashed()],
             'role' => ['required', Rule::in(['student', 'organization', 'sarpras', 'arsip', 'super_admin'])],
             'nim_nip' => [
                 'nullable',
                 'string',
                 'max:32',
-                'unique:users,nim_nip',
+                Rule::unique('users', 'nim_nip')->withoutTrashed(),
             ],
             'phone' => ['nullable', 'string', 'max:24'],
             'organization' => ['required_if:role,organization', 'array'],
@@ -162,9 +162,9 @@ class AccountController extends Controller
 
         $data = $request->validate([
             'name' => ['sometimes', 'string', 'max:255'],
-            'email' => ['sometimes', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
+            'email' => ['sometimes', 'email', 'max:255', Rule::unique('users', 'email')->withoutTrashed()->ignore($user->id)],
             'role' => ['sometimes', Rule::in(['student', 'organization', 'sarpras', 'arsip', 'super_admin'])],
-            'nim_nip' => ['sometimes', 'nullable', 'string', 'max:32', Rule::unique('users', 'nim_nip')->ignore($user->id)],
+            'nim_nip' => ['sometimes', 'nullable', 'string', 'max:32', Rule::unique('users', 'nim_nip')->withoutTrashed()->ignore($user->id)],
             'phone' => ['sometimes', 'nullable', 'string', 'max:24'],
             'organization' => ['sometimes', 'array'],
             'organization.code' => ['required_if:role,organization', 'string', 'max:64', Rule::unique('organizations', 'code')->ignore($user->organization?->id)],

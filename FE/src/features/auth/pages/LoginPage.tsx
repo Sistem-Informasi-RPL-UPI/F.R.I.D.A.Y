@@ -60,14 +60,7 @@ function isPathAllowedForRole(path: string, role: AuthUser['role']): boolean {
   ) {
     return false;
   }
-  return (
-    pathname.startsWith('/admin') ||
-    pathname === '/dashboard' ||
-    pathname === '/facilities' ||
-    pathname === '/loans' ||
-    pathname === '/scheduling' ||
-    pathname === '/mind-mapping'
-  );
+  return pathname.startsWith('/admin');
 }
 
 export function LoginPage() {
@@ -142,12 +135,12 @@ export function LoginPage() {
           <h1 className="login-hero__title" id="login-hero-title">
             Selamat Datang
             <br />
-            di Portal UPI
+            di SIPPP
           </h1>
           <p className="login-hero__subtitle">
-            Universitas Pendidikan Indonesia
+            Sistem Informasi Pemetaan Perpindahan dan Peminjaman
             <br />
-            Kampus Cibiru
+            Universitas Pendidikan Indonesia Kampus Cibiru
           </p>
         </div>
 
@@ -161,16 +154,16 @@ export function LoginPage() {
         <div className="login-card">
           <div className="login-card__logo">
             <img
-              src="/images/Logo-upi.png"
-              alt="Logo Universitas Pendidikan Indonesia"
+              src="/images/Logo%20SIPPP%20(biru).png"
+              alt="Logo SIPPP - Sistem Informasi Pemetaan Perpindahan dan Peminjaman"
             />
           </div>
 
-          <h2 className="login-card__title" id="login-title">
+          <h2 className="sr-only" id="login-title">
             Login Akun UPI
           </h2>
           <p className="login-card__subtitle">
-            Masuk untuk mengakses layanan peminjaman dan informasi jadwal.
+            Masuk untuk mengakses layanan jadwal dan peminjaman.
           </p>
 
           {notice && !mutation.isError ? (

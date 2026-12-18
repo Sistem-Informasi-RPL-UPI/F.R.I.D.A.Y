@@ -1,3 +1,4 @@
+import { EmptyState } from '@/shared/components';
 import {
   AlertTriangle,
   Briefcase,
@@ -262,7 +263,6 @@ export function KelolaDosenPage() {
       <header className="kd-card kd-header-card">
         <div className="kd-header-card__info">
           <span className="kd-eyebrow-pill">Data Dosen • 6.1</span>
-          <h4 className="kd-header-card__title">Kelola Dosen</h4>
           <p className="kd-header-card__desc">
             Pendaftaran master kode dosen unik, status kepegawaian, dan impor
             berkas data dosen (.xlsx / .csv).
@@ -514,8 +514,11 @@ export function KelolaDosenPage() {
             <tbody>
               {filteredDosen.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="kd-table__empty">
-                    Tidak ada data dosen yang sesuai filter.
+                  <td colSpan={6}>
+                    <EmptyState
+                      title="Tidak ada dosen yang sesuai filter"
+                      description="Ubah kata kunci atau filter pencarian."
+                    />
                   </td>
                 </tr>
               ) : (

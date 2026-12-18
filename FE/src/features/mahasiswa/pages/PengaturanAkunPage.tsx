@@ -1,10 +1,11 @@
+import { ErrorState } from '@/shared/components';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useLocation } from 'react-router';
 import { toast } from 'sonner';
 
 import { shouldUseBackendApi } from '../../../shared/api/client';
-import { Alert, Card, CardContent, Skeleton } from '../../../shared/ui';
+import { Card, CardContent, Skeleton } from '../../../shared/ui';
 import {
   AccountSettings,
   authQueryKey,
@@ -25,6 +26,8 @@ export function PengaturanAkunPage() {
     data: liveUser,
     isLoading: isLoadingLive,
     error: liveError,
+    refetch: refetchProfile,
+    isFetching: isFetchingProfile,
   } = useQuery({
     queryKey: authQueryKey,
     queryFn: ({ signal }) => fetchMe(signal),
@@ -128,9 +131,11 @@ export function PengaturanAkunPage() {
 
   if (error) {
     return (
-      <Alert tone="danger" role="alert">
-        Gagal memuat data profil. Silakan coba lagi.
-      </Alert>
+      <ErrorState
+        title="Profil gagal dimuat"
+        onRetry={() => void refetchProfile()}
+        isRetrying={isFetchingProfile}
+      />
     );
   }
 

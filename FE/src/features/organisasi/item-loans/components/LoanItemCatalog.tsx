@@ -1,4 +1,5 @@
 import { ArrowRight } from 'lucide-react';
+import { EmptyState } from '@/shared/components';
 import { Badge, Card, PillButton } from '@/shared/ui';
 import {
   getBorrowerLabel,
@@ -38,6 +39,9 @@ export function LoanItemCatalog({
           </div>
         </div>
 
+        {items.length === 0 && (
+          <EmptyState title="Belum ada barang dalam katalog" />
+        )}
         <div className="ds-grid">
           {items.map((item) => {
             const isSelectedInModal = activeModalItemId === item.id;

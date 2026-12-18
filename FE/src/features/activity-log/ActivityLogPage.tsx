@@ -5,7 +5,6 @@ export function ActivityLogPage() {
   return (
     <div className="mhs-placeholder-page">
       <div className="mhs-placeholder-page__header">
-        <h3 className="mhs-placeholder-page__title">Log Aktivitas</h3>
         <p className="mhs-placeholder-page__desc">
           Riwayat aktivitas akun dan sistem terbaru Anda.
         </p>

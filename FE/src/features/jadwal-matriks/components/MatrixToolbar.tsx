@@ -5,15 +5,13 @@ import {
   FileSpreadsheet,
   Moon,
   RotateCcw,
-  Sparkles,
 } from 'lucide-react';
-import { toast } from 'sonner';
+import { GenerateScheduleButton } from '../../../shared/jadwal/GenerateScheduleButton';
 import {
   exportMatrixImage,
   useJadwalCourses,
   useJadwalTime,
   useJadwalHistory,
-  useJadwalGenerator,
 } from '../../../shared/jadwal';
 import type { MatrixFilterState } from '../hooks/useMatrixFilters';
 import type { MatrixOccupancy } from '../hooks/useMatrixOccupancy';
@@ -27,7 +25,6 @@ export function MatrixToolbar({ filters, occupancy }: MatrixToolbarProps) {
   const { readyCourses } = useJadwalCourses();
   const { pengaturanWaktu } = useJadwalTime();
   const { canUndo, undoLastScheduleAction } = useJadwalHistory();
-  const { generateSchedule } = useJadwalGenerator();
   const { kbkScheduledCount } = occupancy;
   const { visibleRooms, visibleDays } = filters;
   const exportsMenu = useMatrixExport(filters.matrixRooms);
@@ -185,20 +182,7 @@ export function MatrixToolbar({ filters, occupancy }: MatrixToolbarProps) {
             )}
           </div>
 
-          <button
-            type="button"
-            className="mx-btn mx-btn--primary"
-            onClick={() => {
-              const audit = generateSchedule();
-              toast.success('Generate Jadwal Selesai', {
-                description: `${audit.scheduled_count} MK terjadwal otomatis di Ruang 1–22, ${audit.parked_count} MK diparkir, ${audit.conflicts_count} bentrok.`,
-              });
-            }}
-            disabled={readyCourses.length === 0}
-          >
-            <Sparkles size={15} strokeWidth={2} aria-hidden="true" />
-            <span>Generate Jadwal Otomatis</span>
-          </button>
+          <GenerateScheduleButton className="mx-btn mx-btn--primary" />
         </div>
       </div>
 

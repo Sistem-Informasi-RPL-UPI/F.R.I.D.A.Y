@@ -1,7 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   useJadwalTime,
-  useJadwalSync,
   type TemporaryScheduleOverlay,
 } from '../../../shared/jadwal';
 import { useMatrixFilters } from '../hooks/useMatrixFilters';
@@ -16,19 +15,12 @@ import { MatrixFloatingAlert } from '../components/MatrixFloatingAlert';
 import { BreakConfirmationDialog } from '../dialogs/BreakConfirmationDialog';
 import { BookingDetailDialog } from '../dialogs/BookingDetailDialog';
 import { CourseDetailDialog } from '../dialogs/CourseDetailDialog';
+import { MatrixHighlightContext } from '../components/MatrixCourseCard';
 import { MatrixGrid } from '../components/MatrixGrid';
 import { MatrixKbkTable } from '../components/MatrixKbkTable';
 
 export function JadwalMatriksPage() {
   const { pengaturanWaktu } = useJadwalTime();
-  const { refreshFromBackend } = useJadwalSync();
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      void refreshFromBackend();
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [refreshFromBackend]);
-
   const filters = useMatrixFilters();
   const search = useMatrixSearch(filters);
   const occupancy = useMatrixOccupancy();
@@ -42,11 +34,20 @@ export function JadwalMatriksPage() {
   const drag = useMatrixDragDrop(placement, floatingAlert, setFloatingAlert);
 
   const { openCourseDetailModal } = placement;
+  const { highlightedCourseId, prodiFilter, visibleRooms, visibleDays } =
+    filters;
+  const matchedIds = search.normalizedMatrixQuery
+    ? search.matrixMatchedIds
+    : null;
+  const highlight = useMemo(
+    () => ({ highlightedCourseId, prodiFilter, matchedIds }),
+    [highlightedCourseId, prodiFilter, matchedIds],
+  );
   const gridProps = {
-    filters,
-    search,
-    occupancy,
-    drag,
+    visibleRooms,
+    visibleDays,
+    ...occupancy,
+    drag: drag.handlers,
     openCourseDetailModal,
     setDetailOverlay,
     pengaturanWaktu,
@@ -62,8 +63,10 @@ export function JadwalMatriksPage() {
         setFloatingAlert={setFloatingAlert}
       />
       <MatrixFilters filters={filters} search={search} />
-      <MatrixGrid {...gridProps} />
-      <MatrixKbkTable {...gridProps} />
+      <MatrixHighlightContext value={highlight}>
+        <MatrixGrid {...gridProps} />
+        <MatrixKbkTable {...gridProps} />
+      </MatrixHighlightContext>
       <MatrixFloatingAlert
         drag={drag}
         floatingAlert={floatingAlert}
