@@ -63,7 +63,7 @@ test('public schedule keeps read-only details, filters and latest data after a r
           },
         }),
   );
-  await page.clock.setFixedTime(new Date('2026-11-02T08:00:00Z'));
+  await page.clock.install({ time: new Date('2026-11-02T08:00:00Z') });
 
   await page.goto('/peta-jadwal');
   const kbk = page.getByRole('region', {
@@ -97,9 +97,21 @@ test('public schedule keeps read-only details, filters and latest data after a r
   await expect(courseCard).toBeVisible();
 
   refreshFails = true;
-  await page.getByRole('button', { name: 'Muat Ulang' }).click();
-  await expect(
-    page.getByText(/Gagal memuat peta jadwal terbaru/),
-  ).toBeVisible();
+  const reload = page.getByRole('button', { name: 'Muat Ulang' });
+  const notice = page.getByRole('banner').getByRole('status');
+  await reload.click();
+  await expect(notice).toHaveText('Jadwal gagal diperbarui');
+  await expect(page.getByRole('button', { name: 'Coba lagi' })).toHaveCount(0);
+  await expect(courseCard).toBeVisible();
+
+  await page.clock.fastForward(5001);
+  await expect(notice).toBeEmpty();
+
+  refreshFails = false;
+  const retry = page.waitForResponse('**/api/v1/public/jadwal');
+  await reload.click();
+  expect((await retry).ok()).toBe(true);
+  await expect(reload).toBeEnabled();
+  await expect(notice).toBeEmpty();
   await expect(courseCard).toBeVisible();
 });

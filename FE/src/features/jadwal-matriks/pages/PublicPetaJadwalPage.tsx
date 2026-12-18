@@ -26,7 +26,7 @@ export function PublicPetaJadwalPage() {
     temporaryChanges,
     roomLoans,
     loading,
-    loadError,
+    loadFailed,
     lastUpdated,
     fetchPublicSchedule,
   } = usePublicScheduleData();
@@ -96,6 +96,7 @@ export function PublicPetaJadwalPage() {
       <PublicScheduleTopbar
         lastUpdated={lastUpdated}
         loading={loading}
+        loadFailed={loadFailed}
         fetchPublicSchedule={fetchPublicSchedule}
       />
 
@@ -104,8 +105,6 @@ export function PublicPetaJadwalPage() {
           roomCount={regularRooms.length}
           courseCount={scheduledCourses.length}
           kbkScheduledCount={kbkScheduledCount}
-          loadError={loadError}
-          onRetry={() => void fetchPublicSchedule()}
         />
 
         <PublicScheduleFilters

@@ -42,7 +42,7 @@ export function usePublicScheduleData() {
     roomLoans: RoomLoanOverlay[];
   } | null>(null);
   const [loading, setLoading] = useState(useServer);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
 
   const fetchPublicSchedule = useCallback(async () => {
@@ -50,7 +50,7 @@ export function usePublicScheduleData() {
       return;
     }
     setLoading(true);
-    setLoadError(null);
+    setLoadFailed(false);
     try {
       const res = await apiRequest<PublicJadwalResponse>(
         '/api/v1/public/jadwal',
@@ -79,7 +79,7 @@ export function usePublicScheduleData() {
         }),
       );
     } catch {
-      setLoadError('Gagal memuat peta jadwal terbaru dari server.');
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -91,6 +91,13 @@ export function usePublicScheduleData() {
     }, 0);
     return () => window.clearTimeout(timer);
   }, [fetchPublicSchedule]);
+
+  useEffect(() => {
+    if (!loadFailed) return;
+
+    const timer = window.setTimeout(() => setLoadFailed(false), 5000);
+    return () => window.clearTimeout(timer);
+  }, [loadFailed]);
 
   const rooms =
     publicData?.rooms ?? (useServer ? DEFAULT_RUANGAN : fallbackRooms);
@@ -115,7 +122,7 @@ export function usePublicScheduleData() {
     temporaryChanges,
     roomLoans,
     loading,
-    loadError,
+    loadFailed,
     lastUpdated,
     fetchPublicSchedule,
   };
