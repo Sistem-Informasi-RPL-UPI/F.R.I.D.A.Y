@@ -2,3 +2,8 @@ AGENTS.md
 .postman
 /postman
 .vscode
+test-results/
+playwright-report/
+*.log
+tmp/
+temp/

@@ -290,6 +290,19 @@ export function SettingWaktuPage() {
                       durasiSks: undefined,
                     }));
                   }}
+                  onBlur={() => {
+                    if (
+                      !Number.isInteger(durasiSks) ||
+                      durasiSks < 15 ||
+                      durasiSks > 120
+                    ) {
+                      setFieldErrors((prev) => ({
+                        ...prev,
+                        durasiSks:
+                          'Durasi SKS harus berupa angka bulat 15–120 menit.',
+                      }));
+                    }
+                  }}
                 />
               </FormField>
             </div>
