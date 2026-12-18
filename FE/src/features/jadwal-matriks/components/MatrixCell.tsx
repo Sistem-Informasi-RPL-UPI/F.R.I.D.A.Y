@@ -1,23 +1,21 @@
+import { useState } from 'react';
 import { matrixSlotKey } from '../utils/matrixFormatting';
 import {
-  getSegmentVisualSpan,
   type DayName,
   type MataKuliah,
   type TemporaryScheduleOverlay,
   type PengaturanWaktu,
 } from '../../../shared/jadwal';
 import type { MatrixFilterState } from '../hooks/useMatrixFilters';
-import type { MatrixSearch } from '../hooks/useMatrixSearch';
 import type { MatrixOccupancy } from '../hooks/useMatrixOccupancy';
-import type { MatrixDragDrop } from '../hooks/useMatrixDragDrop';
+import type { MatrixDragDrop, SlotHover } from '../hooks/useMatrixDragDrop';
 import { MatrixCourseCard } from './MatrixCourseCard';
 import { MatrixOverlayCard } from './MatrixOverlayCard';
 
-export interface MatrixGridProps {
-  filters: MatrixFilterState;
-  search: MatrixSearch;
-  occupancy: MatrixOccupancy;
-  drag: MatrixDragDrop;
+export interface MatrixGridProps extends MatrixOccupancy {
+  visibleDays: MatrixFilterState['visibleDays'];
+  visibleRooms: MatrixFilterState['visibleRooms'];
+  drag: MatrixDragDrop['handlers'];
   openCourseDetailModal: (course: MataKuliah) => void;
   setDetailOverlay: (item: TemporaryScheduleOverlay | null) => void;
   pengaturanWaktu: PengaturanWaktu;
@@ -35,21 +33,19 @@ export function MatrixCell({
   roomId,
   pos,
   night = false,
-  filters,
-  search,
-  occupancy,
+  slotOccupancy,
+  tempOccupancy,
   drag,
   openCourseDetailModal,
   setDetailOverlay,
-  pengaturanWaktu,
 }: MatrixCellProps) {
-  const { hoveredSlotKey, hoveredState, handleSlotDragOver, handleSlotDrop } =
-    drag;
+  const [hover, setHover] = useState<SlotHover>(null);
+  const { handleSlotDragOver, handleSlotDrop } = drag;
   const isBreak = pos === 0;
   const rowKey = isBreak ? 'BREAK' : pos;
   const slotKey = matrixSlotKey(day, roomId, pos);
-  const occ = occupancy.slotOccupancy.get(slotKey);
-  const tempOcc = night ? undefined : occupancy.tempOccupancy.get(slotKey);
+  const occ = slotOccupancy.get(slotKey);
+  const tempOcc = night ? undefined : tempOccupancy.get(slotKey);
   if (occ && !occ.isStart) {
     return null;
   }
@@ -68,40 +64,24 @@ export function MatrixCell({
       ? tempOcc?.maxSpanLen
       : undefined;
 
-  const isHovered = occ
-    ? getSegmentVisualSpan(
-        occ.segment.day,
-        occ.segment.pos,
-        occ.segment.len,
-        night ? false : Boolean(occ.segment.includeBreak),
-        pengaturanWaktu,
-      ).occupiedSlots.some(
-        (row) =>
-          matrixSlotKey(
-            day,
-            occ.segment.room,
-            !night && row.isBreak ? 'BREAK' : row.pos,
-          ) === hoveredSlotKey,
-      )
-    : hoveredSlotKey === slotKey;
-  const hoverClass =
-    isHovered && hoveredState ? hoverClasses[hoveredState] : '';
+  const hoverClass = hover ? hoverClasses[hover] : '';
   const baseClass = isBreak
     ? 'ds-matrix-slot ds-matrix-break-cell'
     : 'ds-matrix-slot';
   return (
     <td
+      ref={(node) =>
+        drag.registerSlot(node, { day, roomId, basePos: pos, setHover, occ })
+      }
       rowSpan={cellRowSpan}
       data-testid={`slot-${day}-${roomId}-${rowKey}`}
       className={`${baseClass} ${hoverClass}`.trim()}
-      onDragOver={(e) => handleSlotDragOver(e, day, roomId, pos, occ)}
-      onDrop={(e) => handleSlotDrop(e, day, roomId, pos, occ)}
+      onDragOver={handleSlotDragOver}
+      onDrop={handleSlotDrop}
     >
       {occ ? (
         <MatrixCourseCard
           occ={occ}
-          filters={filters}
-          search={search}
           drag={drag}
           openCourseDetailModal={openCourseDetailModal}
         />

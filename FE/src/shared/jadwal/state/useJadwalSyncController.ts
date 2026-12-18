@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { apiRequest } from '../../api/client';
 import {
   generatePjmkToken,
@@ -30,7 +30,10 @@ interface BackendJadwalStateResponse {
   };
 }
 
-export function useJadwalSyncController(state: JadwalState) {
+export function useJadwalSyncController(
+  state: JadwalState,
+  refreshOnEnter: boolean,
+) {
   const {
     rawDosen,
     rawCourses,
@@ -188,12 +191,16 @@ export function useJadwalSyncController(state: JadwalState) {
     updateRawDosen,
   ]);
 
+  // A direct visit to a route that requests fresh data also counts as startup.
+  const started = useRef(false);
   useEffect(() => {
+    if (started.current && !refreshOnEnter) return;
     const timer = window.setTimeout(() => {
+      started.current = true;
       void refreshFromBackend();
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [refreshFromBackend]);
+  }, [refreshFromBackend, refreshOnEnter]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;

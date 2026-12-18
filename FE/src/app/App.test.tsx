@@ -50,9 +50,7 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
   it('renders the home screen without an API connection', () => {
     renderApp('/pj');
 
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
-      'SIPPP',
-    );
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('SIPPP');
   });
 
   it('handles unknown routes and allows returning home', () => {
@@ -64,9 +62,7 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
 
     fireEvent.click(screen.getByRole('link', { name: 'Return home' }));
 
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
-      'SIPPP',
-    );
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('SIPPP');
   });
 
   it('navigates across multi-page /admin/... sidebar routes and auto-collapses on matrix page', () => {
@@ -105,6 +101,41 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
       name: /Sidebar Navigasi Admin/i,
     });
     expect(sidebar.className).toContain('ds-sidebar--collapsed');
+  });
+
+  it('moves feedback between matrix slots and clears it when dragging ends', () => {
+    renderApp('/admin/jadwal/matriks?hari=SENIN', 'super_admin');
+    const source = screen.getByText(/Praktikum Jaringan & Sistem Tertanam/i);
+    const occupied = screen.getByTestId('slot-SENIN-1-1');
+    const split = screen.getByTestId('slot-SENIN-3-4');
+    const free = screen.getByTestId('slot-SENIN-3-7');
+    fireEvent.dragStart(source, { dataTransfer: { setData() {} } });
+    fireEvent.dragOver(occupied);
+    expect(occupied.classList.contains('ds-matrix-slot--invalid')).toBe(true);
+    expect(screen.getByRole('alert').textContent).toContain('RL301');
+    fireEvent.dragOver(split);
+    expect(occupied.classList.contains('ds-matrix-slot--invalid')).toBe(false);
+    expect(split.classList.contains('ds-matrix-slot--split')).toBe(true);
+    expect(screen.queryByTestId('floating-rejection-alert')).toBeNull();
+    fireEvent.dragOver(free);
+    expect(split.classList.contains('ds-matrix-slot--split')).toBe(false);
+    expect(free.classList.contains('ds-matrix-slot--valid')).toBe(true);
+    fireEvent.dragEnd(source);
+    expect(free.classList.contains('ds-matrix-slot--valid')).toBe(false);
+  });
+
+  it('updates card highlights as the matrix search changes and clears', () => {
+    renderApp('/admin/jadwal/matriks?hari=SENIN', 'super_admin');
+    const search = screen.getByLabelText('Cari di Matriks Mind Mapping');
+    const card = screen
+      .getByTestId('slot-SENIN-1-1')
+      .querySelector('[draggable]');
+    fireEvent.change(search, { target: { value: 'RL301' } });
+    expect(card?.className).toContain('ds-course-card--highlight');
+    fireEvent.change(search, { target: { value: 'GD201' } });
+    expect(card?.className).toContain('ds-course-card--dimmed');
+    fireEvent.change(search, { target: { value: '' } });
+    expect(card?.className).not.toMatch(/--highlight|--dimmed/);
   });
 
   it('places a parked course in the first suggested slot and restores it on undo', () => {

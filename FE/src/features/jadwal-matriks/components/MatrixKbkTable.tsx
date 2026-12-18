@@ -1,12 +1,14 @@
+import { memo } from 'react';
 import { Moon } from 'lucide-react';
 import { KBK_ONLINE_ROOMS, KBK_POS_START } from '../../../shared/jadwal';
 import { Badge } from '../../../shared/ui';
 import { MatrixCell, type MatrixGridProps } from './MatrixCell';
 
-export function MatrixKbkTable(props: MatrixGridProps) {
-  const { filters, pengaturanWaktu, occupancy } = props;
-  const { visibleDays } = filters;
-  const { kbkNightSlots, kbkScheduledCount } = occupancy;
+export const MatrixKbkTable = memo(function MatrixKbkTable(
+  props: MatrixGridProps,
+) {
+  const { visibleDays, pengaturanWaktu, kbkNightSlots, kbkScheduledCount } =
+    props;
   return (
     <section
       id="kbk-malam-section"
@@ -167,4 +169,4 @@ export function MatrixKbkTable(props: MatrixGridProps) {
       </div>
     </section>
   );
-}
+});

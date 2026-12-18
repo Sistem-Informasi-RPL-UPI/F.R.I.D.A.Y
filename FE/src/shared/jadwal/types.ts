@@ -1047,26 +1047,45 @@ export function getSegmentVisualSpan(
   includeBreak: boolean,
   settings: PengaturanWaktu,
 ): SegmentVisualSpan {
-  const safeLen = Math.max(1, len);
+  const night = isKbkPos(pos);
+  const slots = night
+    ? buildKbkNightTimeSlots(settings)
+    : buildDayTimeSlots(day, settings);
+  const morningMax = night ? -1 : getMorningMaxPos(day, settings);
+  const bounds = getSegmentBounds(
+    pos,
+    len,
+    includeBreak,
+    morningMax,
+    slots.length,
+  );
+  return {
+    slots,
+    morningMax,
+    ...bounds,
+    occupiedSlots: bounds.valid
+      ? slots.slice(bounds.startIdx, bounds.endIdx + 1)
+      : [],
+  };
+}
 
+// Segments in the same day and session share the same timeline.
+export function getSegmentBounds(
+  pos: number,
+  len: number,
+  includeBreak: boolean,
+  morningMax: number,
+  slotCount: number,
+) {
+  const safeLen = Math.max(1, len);
   if (isKbkPos(pos)) {
-    const slots = buildKbkNightTimeSlots(settings);
     const startIdx = pos - KBK_POS_START;
     const endIdx = startIdx + safeLen - 1;
-    const valid = startIdx >= 0 && len >= 1 && endIdx < slots.length;
-    return {
-      slots,
-      morningMax: -1,
-      startIdx,
-      endIdx,
-      valid,
-      occupiedSlots: valid ? slots.slice(startIdx, endIdx + 1) : [],
-    };
+    const valid = startIdx >= 0 && len >= 1 && endIdx < slotCount;
+    return { startIdx, endIdx, valid };
   }
 
-  const slots = buildDayTimeSlots(day, settings);
-  const morningMax = getMorningMaxPos(day, settings);
-  const totalPos = getTotalPosForDay(day);
+  const totalPos = slotCount - 1; // One row is reserved for the break.
 
   let startIdx = -1;
   if (pos === 0) {
@@ -1079,18 +1098,9 @@ export function getSegmentVisualSpan(
 
   const endIdx = startIdx >= 0 ? startIdx + safeLen - 1 : -1;
   const touchesBreak = startIdx <= morningMax && endIdx >= morningMax;
-  const inBounds = startIdx >= 0 && len >= 1 && endIdx < slots.length;
+  const inBounds = startIdx >= 0 && len >= 1 && endIdx < slotCount;
   const valid = inBounds && (includeBreak || !touchesBreak);
-  const occupiedSlots = valid ? slots.slice(startIdx, endIdx + 1) : [];
-
-  return {
-    slots,
-    morningMax,
-    startIdx,
-    endIdx,
-    valid,
-    occupiedSlots,
-  };
+  return { startIdx, endIdx, valid };
 }
 
 export function getSegmentTimeRange(

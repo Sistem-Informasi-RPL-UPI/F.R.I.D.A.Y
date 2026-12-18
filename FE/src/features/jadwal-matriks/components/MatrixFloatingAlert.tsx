@@ -12,7 +12,7 @@ export function MatrixFloatingAlert({
   floatingAlert,
   setFloatingAlert,
 }: MatrixFloatingAlertProps) {
-  const { draggedCourseId, floatingAlertRef } = drag;
+  const { isDragging, floatingAlertRef } = drag;
   if (!floatingAlert) return null;
   return (
     <div
@@ -20,7 +20,7 @@ export function MatrixFloatingAlert({
       role="alert"
       data-testid="floating-rejection-alert"
       className={`ds-floating-alert ${
-        draggedCourseId !== null ? 'ds-floating-alert--dragging' : ''
+        isDragging ? 'ds-floating-alert--dragging' : ''
       }`.trim()}
     >
       <div

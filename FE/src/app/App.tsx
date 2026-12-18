@@ -1,4 +1,11 @@
-import { Link, Navigate, Route, Routes, useLocation } from 'react-router';
+import {
+  Link,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useMatch,
+} from 'react-router';
 import { getDefaultHomeRoute, useAuth } from '../features/auth';
 import {
   AdminDashboardPage,
@@ -131,6 +138,7 @@ function RiwayatPeminjamanRoute() {
 
 export function App() {
   const location = useLocation();
+  const matrixRoute = useMatch('/admin/jadwal/matriks');
 
   // Portal Mahasiswa, Area Admin Jadwal, dan halaman autentikasi memakai layout mandiri tanpa Navbar ganda
   const isAuthRoute =
@@ -158,7 +166,7 @@ export function App() {
     location.pathname.startsWith('/admin');
 
   return (
-    <JadwalProvider>
+    <JadwalProvider refreshOnEnter={Boolean(matrixRoute)}>
       {!isStandaloneSidebarRoute && (
         <Navbar
           brand={

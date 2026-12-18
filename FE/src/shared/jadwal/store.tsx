@@ -16,9 +16,15 @@ import { useJadwalGeneration } from './state/useJadwalGeneration';
 import { useJadwalTimeSettings } from './state/useJadwalTimeSettings';
 import { JadwalStoreContext } from './state/context';
 
-export function JadwalProvider({ children }: { children: ReactNode }) {
+export function JadwalProvider({
+  children,
+  refreshOnEnter = false,
+}: {
+  children: ReactNode;
+  refreshOnEnter?: boolean;
+}) {
   const state = useJadwalState();
-  const sync = useJadwalSyncController(state);
+  const sync = useJadwalSyncController(state, refreshOnEnter);
   const selectors = useJadwalSelectors(state);
   const history = useJadwalHistoryController(state, sync);
   const dosen = useJadwalDosenController(state);

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import {
   KBK_ONLINE_ROOMS,
@@ -35,8 +35,10 @@ export function useMatrixPlacement(
         : (readyCourses.find((c) => c.id === detailCourseId) ?? null),
     [detailCourseId, readyCourses],
   );
-  const setDetailCourse = (mk: MataKuliah | null) =>
-    setDetailCourseId(mk ? mk.id : null);
+  const setDetailCourse = useCallback(
+    (mk: MataKuliah | null) => setDetailCourseId(mk ? mk.id : null),
+    [],
+  );
   const prevUndoMsgRef = useRef<string | null>(lastUndoMessage);
   const suppressNextUndoToastRef = useRef(false);
   useEffect(() => {
@@ -81,74 +83,77 @@ export function useMatrixPlacement(
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [undoLastScheduleAction]);
 
-  function evaluateSlotTarget(
-    sourceCourseId: number,
-    day: DayName,
-    roomId: number,
-    pos: number,
-  ) {
-    return validateSlotTarget(
-      { readyCourses, rooms, validatePlacement },
-      slotOccupancy,
-      sourceCourseId,
-      day,
-      roomId,
-      pos,
-    );
-  }
-  function applyMoveToSlot(
-    courseId: number,
-    day: DayName,
-    roomId: number,
-    pos: number,
-  ) {
-    const sourceCourse = readyCourses.find((c) => c.id === courseId);
-    if (!sourceCourse) return;
-
-    const evaluation = evaluateSlotTarget(courseId, day, roomId, pos);
-    if (evaluation.mode === 'invalid') {
-      setFloatingAlert(
-        evaluation.reason ?? 'Penempatan jadwal ditolak karena konflik.',
+  const evaluateSlotTarget = useCallback(
+    (sourceCourseId: number, day: DayName, roomId: number, pos: number) => {
+      return validateSlotTarget(
+        { readyCourses, rooms, validatePlacement },
+        slotOccupancy,
+        sourceCourseId,
+        day,
+        roomId,
+        pos,
       );
-      return;
-    }
+    },
+    [readyCourses, rooms, validatePlacement, slotOccupancy],
+  );
+  const applyMoveToSlot = useCallback(
+    (courseId: number, day: DayName, roomId: number, pos: number) => {
+      const sourceCourse = readyCourses.find((c) => c.id === courseId);
+      if (!sourceCourse) return;
 
-    if (evaluation.mode === 'split' && evaluation.crashProposal) {
-      setPendingSplit({
-        course: sourceCourse,
-        splitProposal: evaluation.splitProposal,
-        splitValid: evaluation.splitValid,
-        splitReason: evaluation.splitReason,
-        crashProposal: evaluation.crashProposal,
-        crashValid: evaluation.crashValid,
-        crashReason: evaluation.crashReason,
-        message: evaluation.splitMessage,
-      });
-      setDetailCourse(null);
-      return;
-    }
+      const evaluation = evaluateSlotTarget(courseId, day, roomId, pos);
+      if (evaluation.mode === 'invalid') {
+        setFloatingAlert(
+          evaluation.reason ?? 'Penempatan jadwal ditolak karena konflik.',
+        );
+        return;
+      }
 
-    if ('swapTargetId' in evaluation && evaluation.swapTargetId) {
-      const swapRes = swapCourses(courseId, evaluation.swapTargetId);
-      if (!swapRes.valid) {
-        setFloatingAlert(swapRes.reason ?? 'Gagal menukar mata kuliah.');
+      if (evaluation.mode === 'split' && evaluation.crashProposal) {
+        setPendingSplit({
+          course: sourceCourse,
+          splitProposal: evaluation.splitProposal,
+          splitValid: evaluation.splitValid,
+          splitReason: evaluation.splitReason,
+          crashProposal: evaluation.crashProposal,
+          crashValid: evaluation.crashValid,
+          crashReason: evaluation.crashReason,
+          message: evaluation.splitMessage,
+        });
+        setDetailCourse(null);
+        return;
+      }
+
+      if ('swapTargetId' in evaluation && evaluation.swapTargetId) {
+        const swapRes = swapCourses(courseId, evaluation.swapTargetId);
+        if (!swapRes.valid) {
+          setFloatingAlert(swapRes.reason ?? 'Gagal menukar mata kuliah.');
+        } else {
+          setFloatingAlert(null);
+          setDetailCourse(null);
+        }
+        return;
+      }
+
+      const res = placeCourse(courseId, [
+        { day, room: roomId, pos, len: Math.max(1, sourceCourse.sks) },
+      ]);
+      if (!res.valid) {
+        setFloatingAlert(res.reason ?? 'Penempatan jadwal ditolak.');
       } else {
         setFloatingAlert(null);
         setDetailCourse(null);
       }
-      return;
-    }
-
-    const res = placeCourse(courseId, [
-      { day, room: roomId, pos, len: Math.max(1, sourceCourse.sks) },
-    ]);
-    if (!res.valid) {
-      setFloatingAlert(res.reason ?? 'Penempatan jadwal ditolak.');
-    } else {
-      setFloatingAlert(null);
-      setDetailCourse(null);
-    }
-  }
+    },
+    [
+      readyCourses,
+      evaluateSlotTarget,
+      setFloatingAlert,
+      setDetailCourse,
+      swapCourses,
+      placeCourse,
+    ],
+  );
 
   function handleConfirmBreakSplit() {
     if (!pendingSplit || !pendingSplit.splitValid) return;
@@ -197,23 +202,26 @@ export function useMatrixPlacement(
     setPendingSplit(null);
   }
 
-  function openCourseDetailModal(mk: MataKuliah) {
-    setDetailCourse(mk);
-    const firstSeg = mk.segments[0];
-    if (firstSeg) {
-      setQuickDay(firstSeg.day);
-      setQuickRoom(firstSeg.room);
-      setQuickPos(firstSeg.pos);
-    } else if (mk.kebutuhanRuang === 'Online') {
-      setQuickDay('SENIN');
-      setQuickRoom(KBK_ONLINE_ROOMS[0]!.id);
-      setQuickPos(KBK_POS_START);
-    } else {
-      setQuickDay('SENIN');
-      setQuickRoom(1);
-      setQuickPos(1);
-    }
-  }
+  const openCourseDetailModal = useCallback(
+    (mk: MataKuliah) => {
+      setDetailCourse(mk);
+      const firstSeg = mk.segments[0];
+      if (firstSeg) {
+        setQuickDay(firstSeg.day);
+        setQuickRoom(firstSeg.room);
+        setQuickPos(firstSeg.pos);
+      } else if (mk.kebutuhanRuang === 'Online') {
+        setQuickDay('SENIN');
+        setQuickRoom(KBK_ONLINE_ROOMS[0]!.id);
+        setQuickPos(KBK_POS_START);
+      } else {
+        setQuickDay('SENIN');
+        setQuickRoom(1);
+        setQuickPos(1);
+      }
+    },
+    [setDetailCourse],
+  );
 
   const placementHints = useMemo(
     () =>
