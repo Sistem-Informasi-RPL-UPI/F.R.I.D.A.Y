@@ -69,9 +69,7 @@ function isOrganizationAccount(role: string | null | undefined): boolean {
 
 function RoleHomeRoute() {
   const auth = useAuth();
-  const route = isOrganizationAccount(auth.data?.role) ? '/organisasi' : '/pj';
-
-  return <Navigate to={route} replace />;
+  return <Navigate to={getDefaultHomeRoute(auth.data?.role ?? null)} replace />;
 }
 
 function RoleSubRoute({ subpath }: { subpath: string }) {
@@ -132,6 +130,8 @@ export function App() {
     <JadwalProvider refreshOnEnter={Boolean(matrixRoute)}>
       <Routes>
         <Route element={<ProtectedRoute />}>
+          <Route index element={<RoleHomeRoute />} />
+          <Route path="user/*" element={<RoleHomeRoute />} />
           <Route path="/complete-profile" element={<CompleteProfilePage />} />
           <Route
             path="/pengaturan-akun"
@@ -158,9 +158,6 @@ export function App() {
             />
           }
         >
-          <Route index element={<RoleHomeRoute />} />
-          <Route path="user" element={<RoleHomeRoute />} />
-          <Route path="user/*" element={<RoleHomeRoute />} />
           <Route
             path="peminjaman-barang/*"
             element={<PeminjamanBarangRoute />}
