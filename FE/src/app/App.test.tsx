@@ -65,7 +65,7 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('SIPPP');
   });
 
-  it('navigates across multi-page /admin/... sidebar routes and auto-collapses on matrix page', () => {
+  it('navigates across multi-page /admin/... sidebar routes and auto-collapses on matrix page', async () => {
     renderApp('/admin/dosen', 'super_admin');
 
     expect(screen.getByText('Master Data & Kelola Dosen')).toBeTruthy();
@@ -77,10 +77,16 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
       screen.getByRole('heading', { name: /Integrator & Generator Jadwal/i }),
     ).toBeTruthy();
 
-    fireEvent.click(
-      screen.getByRole('button', { name: /Generate Jadwal Otomatis/i }),
-    );
-    expect(screen.getByText(/Laporan Audit Generator/i)).toBeTruthy();
+    const generate = screen.getByRole('button', {
+      name: /Generate Jadwal Otomatis/i,
+    });
+    fireEvent.click(generate);
+    expect(generate.hasAttribute('disabled')).toBe(true);
+    expect(
+      screen.getByText(/Sedang menyusun jadwal perkuliahan/i),
+    ).toBeTruthy();
+    expect(await screen.findByText(/Laporan Audit Generator/i)).toBeTruthy();
+    expect(generate.hasAttribute('disabled')).toBe(false);
 
     fireEvent.click(
       screen.getByRole('button', {

@@ -74,6 +74,7 @@ export function JadwalProvider({
     deleteCourse: courseActions.deleteCourse,
     clearAllCourses: courseActions.clearAllCourses,
     generateSchedule: generation.generateSchedule,
+    generateScheduleAsync: generation.generateScheduleAsync,
     validatePlacement: validation.validatePlacement,
     placeCourse: placement.placeCourse,
     relocateAndPlace: placement.relocateAndPlace,

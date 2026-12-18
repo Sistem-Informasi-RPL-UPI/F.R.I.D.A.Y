@@ -7,7 +7,6 @@ import {
   Plus,
   Search,
   SlidersHorizontal,
-  Sparkles,
   Trash2,
   Upload,
   X,
@@ -41,6 +40,7 @@ import {
   type MataKuliah,
 } from '../../../shared/jadwal';
 import { ConfirmDialog } from '../../../shared/components';
+import { GenerateScheduleButton } from '../../../shared/jadwal/GenerateScheduleButton';
 import {
   Alert,
   Badge,
@@ -79,12 +79,8 @@ export function IntegratorPage() {
   } = useJadwalCourseActions();
   const { rooms } = useJadwalRooms();
   const { pengaturanWaktu } = useJadwalTime();
-  const {
-    lastAudit,
-    dedicatedLabRouting,
-    setDedicatedLabRouting,
-    generateSchedule,
-  } = useJadwalGenerator();
+  const { lastAudit, dedicatedLabRouting, setDedicatedLabRouting } =
+    useJadwalGenerator();
 
   function handleExportQueueMatrixXlsx() {
     const matrixRooms = sortMatrixRooms(rooms);
@@ -426,13 +422,9 @@ export function IntegratorPage() {
     setMappingCourse(null);
   }
 
-  function handleRunGenerator() {
-    const audit = generateSchedule();
+  function showGeneratedAudit() {
     setAuditDismissed(false);
     setShowBalancingDetail(false);
-    toast.success('Generate Jadwal Selesai', {
-      description: `${audit.scheduled_count} MK terjadwal otomatis di Ruang 1–22, ${audit.parked_count} MK diparkir, ${audit.conflicts_count} bentrok.`,
-    });
   }
 
   const sortedBalancingNotes = useMemo(() => {
@@ -466,15 +458,10 @@ export function IntegratorPage() {
             </p>
           </div>
 
-          <button
-            type="button"
+          <GenerateScheduleButton
             className="int-btn int-btn--primary"
-            onClick={handleRunGenerator}
-            disabled={readyCourses.length === 0}
-          >
-            <Sparkles size={15} strokeWidth={2} aria-hidden="true" />
-            <span>Generate Jadwal Otomatis</span>
-          </button>
+            onGenerated={showGeneratedAudit}
+          />
         </div>
 
         <div className="int-header-card__toolbar">

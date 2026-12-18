@@ -116,6 +116,7 @@ export function useJadwalGenerator() {
     setStrictConflictValidation,
     setDedicatedLabRouting,
     generateSchedule,
+    generateScheduleAsync,
   } = useRequiredContext();
   return {
     lastAudit,
@@ -124,6 +125,7 @@ export function useJadwalGenerator() {
     setStrictConflictValidation,
     setDedicatedLabRouting,
     generateSchedule,
+    generateScheduleAsync,
   };
 }
 

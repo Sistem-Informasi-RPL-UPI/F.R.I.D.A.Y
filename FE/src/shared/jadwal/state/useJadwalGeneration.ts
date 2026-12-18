@@ -5,6 +5,35 @@ import type { JadwalState } from './useJadwalState';
 import type { JadwalSync } from './useJadwalSyncController';
 import type { JadwalHistory } from './useJadwalHistoryController';
 
+type Plan = ReturnType<typeof generateSchedulePlan>;
+type Inputs = Parameters<typeof generateSchedulePlan>;
+
+async function planInBackground(inputs: Inputs, signal: AbortSignal) {
+  signal.throwIfAborted();
+  if (typeof Worker === 'undefined') {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    signal.throwIfAborted();
+    return generateSchedulePlan(...inputs);
+  }
+  const worker = new Worker(
+    new URL('../generateSchedule.worker.ts', import.meta.url),
+    { type: 'module' },
+  );
+  try {
+    return await new Promise<Plan>((resolve, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason), {
+        once: true,
+      });
+      worker.onmessage = (event: MessageEvent<Plan>) => resolve(event.data);
+      worker.onerror = worker.onmessageerror = () =>
+        reject(new Error('Gagal menyusun jadwal.'));
+      worker.postMessage(inputs);
+    });
+  } finally {
+    worker.terminate();
+  }
+}
+
 export function useJadwalGeneration(
   state: JadwalState,
   sync: JadwalSync,
@@ -55,29 +84,41 @@ export function useJadwalGeneration(
    * Rooms 23..37 left empty. Online & 0 SKS parked. Never splits across break.
    * Soft constraints: daily SKS balancing per lecturer (target diff <= 2 SKS), matrix daily SKS balance, room variety per lecturer.
    */
-  const generateSchedule = useCallback((): AuditReport => {
+  const prepareGeneration = useCallback(() => {
     const currentCourses = rawCoursesRef.current;
     const currentDosen = rawDosenRef.current;
     const currentSettings = pengaturanWaktuRef.current;
-    pushUndo('Menjalankan Generator Jadwal Otomatis', currentCourses);
-    const { nextCourses, audit } = generateSchedulePlan(
+    const inputs: Inputs = [
       currentCourses,
       currentDosen,
       currentSettings,
       dedicatedLabRouting,
-    );
-    updateRawCourses(nextCourses);
+    ];
+    function commit({ nextCourses, audit }: Plan): AuditReport {
+      if (
+        rawCoursesRef.current !== currentCourses ||
+        rawDosenRef.current !== currentDosen ||
+        pengaturanWaktuRef.current !== currentSettings
+      ) {
+        throw new Error(
+          'Data jadwal berubah. Silakan jalankan generator kembali.',
+        );
+      }
+      pushUndo('Menjalankan Generator Jadwal Otomatis', currentCourses);
+      updateRawCourses(nextCourses);
 
-    setLastAudit(audit);
+      setLastAudit(audit);
 
-    syncSnapshotToBackend({
-      dosen: currentDosen,
-      courses: nextCourses,
-      pengaturanWaktu: currentSettings,
-      lastAudit: audit,
-    });
+      syncSnapshotToBackend({
+        dosen: currentDosen,
+        courses: nextCourses,
+        pengaturanWaktu: currentSettings,
+        lastAudit: audit,
+      });
 
-    return audit;
+      return audit;
+    }
+    return { inputs, commit };
   }, [
     pengaturanWaktuRef,
     rawCoursesRef,
@@ -89,5 +130,20 @@ export function useJadwalGeneration(
     updateRawCourses,
   ]);
 
-  return { setCourseActiveDosenMode, generateSchedule };
+  const generateSchedule = useCallback(() => {
+    const { inputs, commit } = prepareGeneration();
+    return commit(generateSchedulePlan(...inputs));
+  }, [prepareGeneration]);
+
+  const generateScheduleAsync = useCallback(
+    async (signal: AbortSignal) => {
+      const { inputs, commit } = prepareGeneration();
+      const plan = await planInBackground(inputs, signal);
+      signal.throwIfAborted();
+      return commit(plan);
+    },
+    [prepareGeneration],
+  );
+
+  return { setCourseActiveDosenMode, generateSchedule, generateScheduleAsync };
 }

@@ -98,6 +98,7 @@ export interface JadwalStoreContextValue {
   deleteCourse: (courseId: number) => void;
   clearAllCourses: () => void;
   generateSchedule: () => AuditReport;
+  generateScheduleAsync: (signal: AbortSignal) => Promise<AuditReport>;
   validatePlacement: (
     courseId: number,
     candidateSegments: CandidateSegmentInput[],

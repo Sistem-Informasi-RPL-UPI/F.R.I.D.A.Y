@@ -28,6 +28,44 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+test('matrix shows loading until generation completes and allows undo', async ({
+  page,
+}) => {
+  await mockSchedule(page);
+  await page.route('**/api/v1/jadwal/sync', (route) =>
+    route.fulfill({ status: 204 }),
+  );
+  await page.route('**/sanctum/csrf-cookie', (route) =>
+    route.fulfill({ status: 204 }),
+  );
+  let releaseWorker!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    releaseWorker = resolve;
+  });
+  await page.route('**/generateSchedule.worker-*.js', async (route) => {
+    await gate;
+    await route.continue();
+  });
+  await page.goto('/admin/jadwal/matriks');
+  const generate = page.getByRole('button', {
+    name: 'Generate Jadwal Otomatis',
+  });
+  await expect(page.getByTestId('slot-SENIN-1-1')).toContainText('RL301');
+  await generate.click();
+  const spinner = page.getByText('Sedang menyusun jadwal perkuliahan…');
+  try {
+    await expect(spinner).toBeVisible();
+    await expect(page.locator('button[aria-busy="true"]')).toBeDisabled();
+  } finally {
+    releaseWorker();
+  }
+  await expect(page.getByTestId('slot-RABU-27-7')).toContainText('TK402');
+  await expect(spinner).toHaveCount(0);
+  await expect(generate).toBeEnabled();
+  await page.getByRole('button', { name: 'Undo (Ctrl+Z)' }).click();
+  await expect(page.getByTestId('slot-RABU-27-7')).not.toContainText('TK402');
+});
+
 test('the built SPA boots and handles navigation without a backend', async ({
   page,
   baseURL,
