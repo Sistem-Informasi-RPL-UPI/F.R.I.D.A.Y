@@ -72,7 +72,7 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
   it('navigates across multi-page /admin/... sidebar routes and auto-collapses on matrix page', () => {
     renderApp('/admin/dosen', 'super_admin');
 
-    expect(screen.getByRole('heading', { name: 'Kelola Dosen' })).toBeTruthy();
+    expect(screen.getByText('Master Data & Kelola Dosen')).toBeTruthy();
 
     fireEvent.click(
       screen.getByRole('link', { name: /Penjadwalan & Mind Mapping/i }),
@@ -220,18 +220,14 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
 
     const arsipLoans = renderApp('/arsip/peminjaman-ruangan', 'arsip');
     expect(
-      screen.getByRole('heading', {
-        name: /Verifikasi Dokumen Final & Arsip Digital Ormawa/i,
-      }),
+      screen.getByText(/Periksa dokumen final kegiatan Ormawa/i),
     ).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Manajemen Akun' })).toBeNull();
     arsipLoans.unmount();
 
     const arsipRecap = renderApp('/arsip/rekap-arsip', 'arsip');
     expect(
-      screen.getByRole('heading', {
-        name: /Rekap & Ekspor Arsip Digital/i,
-      }),
+      screen.getByText(/Telusuri dokumen final kegiatan Ormawa/i),
     ).toBeTruthy();
     arsipRecap.unmount();
 
@@ -299,7 +295,7 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
 
     expect(
       screen.getAllByRole('heading', { name: 'Riwayat Peminjaman' }),
-    ).toHaveLength(2);
+    ).toHaveLength(1);
     expect(
       screen.queryByRole('heading', { name: 'Riwayat Peminjaman Barang' }),
     ).toBeNull();

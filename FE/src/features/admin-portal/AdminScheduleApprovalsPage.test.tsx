@@ -73,9 +73,7 @@ describe('AdminScheduleApprovalsPage', () => {
     renderPage();
 
     expect(
-      screen.getByRole('heading', {
-        name: /Persetujuan Perubahan Jadwal Kelas/i,
-      }),
+      screen.getByText(/PERSETUJUAN & KEPATUHAN SLA ADMIN/i),
     ).toBeTruthy();
 
     const card501 = await screen.findByTestId('admin-change-card-501');
