@@ -110,7 +110,7 @@ export function OrganisasiApprovalProofPage() {
           <div className="org-proof-header-band">
             <div>
               <span className="org-page-header__eyebrow">
-                F.R.I.D.A.Y • UPI Kampus Cibiru
+                SIPPP • UPI Kampus Cibiru
               </span>
               <h1 className="org-proof-title">
                 Bukti Arsip Digital Peminjaman Ormawa
@@ -213,7 +213,7 @@ export function OrganisasiApprovalProofPage() {
             <div className="org-proof-footer">
               <span className="org-proof-footer__status">
                 <CheckCircle2 size={16} aria-hidden="true" />
-                <span>Terarsipkan di Sistem F.R.I.D.A.Y</span>
+                <span>Terarsipkan di Sistem SIPPP</span>
               </span>
               <span>ID Pengajuan: #{loan.id}</span>
             </div>

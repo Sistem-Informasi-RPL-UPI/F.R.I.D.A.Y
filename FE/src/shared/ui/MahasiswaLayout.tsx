@@ -1,6 +1,7 @@
 import { Menu } from 'lucide-react';
 import { useState } from 'react';
-import { Link, Outlet, useLocation } from 'react-router';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router';
+import { HeaderProfileMenu } from './HeaderProfileMenu';
 import { MahasiswaSidebar } from './MahasiswaSidebar';
 
 export interface MahasiswaLayoutProps {
@@ -21,6 +22,7 @@ export function MahasiswaLayout({
   showAdminSwitch = false,
 }: MahasiswaLayoutProps) {
   const location = useLocation();
+  const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // Dynamic header titles based on pathname
@@ -88,7 +90,9 @@ export function MahasiswaLayout({
               <Menu size={20} strokeWidth={2.1} aria-hidden="true" />
             </button>
             <div className="mhs-header__left">
-              <span className="mhs-header__subtitle">Sistem Informasi RPL</span>
+              <span className="mhs-header__subtitle">
+                Sistem Informasi Pemetaan Perpindahan dan Peminjaman
+              </span>
               <h2 className="mhs-header__title">{currentTitle}</h2>
             </div>
           </div>
@@ -103,25 +107,17 @@ export function MahasiswaLayout({
             ) : null}
 
             {/* User Profile Pill */}
-            <div className="mhs-header__profile">
-              <div className="mhs-header__avatar" aria-hidden="true">
-                {avatarUrl ? (
-                  <img
-                    src={avatarUrl}
-                    alt={displayName}
-                    width={36}
-                    height={36}
-                    className="mhs-header__avatar-img"
-                  />
-                ) : (
-                  displayName.slice(0, 2).toUpperCase()
-                )}
-              </div>
-              <div className="mhs-header__user-info">
-                <span className="mhs-header__user-name">{displayName}</span>
-                <span className="mhs-header__user-meta">{roleLabel}</span>
-              </div>
-            </div>
+            <HeaderProfileMenu
+              displayName={displayName}
+              metaLabel={roleLabel}
+              avatarUrl={avatarUrl}
+              settingsPath={
+                rolePrefix === 'organisasi'
+                  ? '/organisasi/pengaturan-akun'
+                  : '/pj/pengaturan-akun'
+              }
+              onLogout={onLogout ?? (() => navigate('/login'))}
+            />
           </div>
         </header>
 

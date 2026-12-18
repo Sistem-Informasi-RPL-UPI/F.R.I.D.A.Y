@@ -30,7 +30,7 @@ export function PublicScheduleTopbar({
           <div className="pub-peta-topbar__identity">
             <span className="pub-peta-topbar__eyebrow">
               <span className="pub-peta-topbar__dot" aria-hidden="true" />
-              Layanan Informasi Akademik
+              SIPPP • Sistem Informasi Pemetaan Perpindahan dan Peminjaman
             </span>
             <span className="pub-peta-topbar__title">
               Peta Jadwal &amp; Ruangan Publik

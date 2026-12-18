@@ -20,7 +20,7 @@ class AdminUserSeeder extends Seeder
             throw new RuntimeException('AdminUserSeeder cannot be run in production. Use php artisan app:bootstrap-admin instead.');
         }
 
-        $name = (string) env('SEED_ADMIN_NAME', 'Admin Utama FRIDAY');
+        $name = (string) env('SEED_ADMIN_NAME', 'Admin Utama SIPPP');
         $email = strtolower(trim((string) env('SEED_ADMIN_EMAIL', 'admin@upi.edu')));
         $password = (string) env('SEED_ADMIN_PASSWORD', 'password123');
 

@@ -165,15 +165,38 @@ export function App() {
             <Link
               to="/"
               style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.625rem',
                 color: 'var(--color-ink-inverse)',
                 fontFamily: 'var(--font-heading)',
                 fontWeight: 700,
-                fontSize: '1.25rem',
+                fontSize: '1.2rem',
                 letterSpacing: '-0.02em',
                 textDecoration: 'none',
               }}
             >
-              FRIDAY
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  padding: '3px 8px',
+                  borderRadius: '8px',
+                  backgroundColor: 'rgba(255, 255, 255, 0.96)',
+                }}
+              >
+                <img
+                  src="/images/upi-cibiru-logo.png"
+                  alt="Logo SIPPP UPI Kampus Cibiru"
+                  style={{
+                    height: '24px',
+                    width: 'auto',
+                    objectFit: 'contain',
+                    display: 'block',
+                  }}
+                />
+              </span>
+              <span>SIPPP</span>
             </Link>
           }
           actions={

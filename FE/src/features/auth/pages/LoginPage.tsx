@@ -142,12 +142,12 @@ export function LoginPage() {
           <h1 className="login-hero__title" id="login-hero-title">
             Selamat Datang
             <br />
-            di Portal UPI
+            di SIPPP
           </h1>
           <p className="login-hero__subtitle">
-            Universitas Pendidikan Indonesia
+            Sistem Informasi Pemetaan Perpindahan dan Peminjaman
             <br />
-            Kampus Cibiru
+            Universitas Pendidikan Indonesia Kampus Cibiru
           </p>
         </div>
 
@@ -161,8 +161,8 @@ export function LoginPage() {
         <div className="login-card">
           <div className="login-card__logo">
             <img
-              src="/images/Logo-upi.png"
-              alt="Logo Universitas Pendidikan Indonesia"
+              src="/images/Logo%20SIPPP%20(biru).png"
+              alt="Logo SIPPP - Sistem Informasi Pemetaan Perpindahan dan Peminjaman"
             />
           </div>
 
@@ -170,7 +170,8 @@ export function LoginPage() {
             Login Akun UPI
           </h2>
           <p className="login-card__subtitle">
-            Masuk untuk mengakses layanan peminjaman dan informasi jadwal.
+            Masuk ke SIPPP untuk mengakses layanan pemetaan perpindahan jadwal
+            dan peminjaman.
           </p>
 
           {notice && !mutation.isError ? (

@@ -75,7 +75,7 @@ export function ProfileCompletionModal({ user }: ProfileCompletionModalProps) {
           <DialogTitle>Lengkapi Biodata Profil</DialogTitle>
           <DialogDescription>
             Biodata Anda belum lengkap. Lengkapi data profil terlebih dahulu
-            untuk mulai menggunakan layanan FRIDAY.
+            untuk mulai menggunakan layanan SIPPP.
           </DialogDescription>
         </DialogHeader>
 

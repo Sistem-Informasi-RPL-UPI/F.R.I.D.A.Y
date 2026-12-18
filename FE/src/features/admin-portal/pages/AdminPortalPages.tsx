@@ -23,7 +23,7 @@ export function AdminDashboardPage() {
       ? 'Petugas Sarpras'
       : role === 'arsip'
         ? 'Bagian Arsip'
-        : 'Admin Akademik');
+        : 'Admin Utama');
 
   if (role === 'arsip') {
     return <ArsipDashboard displayName={displayName} />;

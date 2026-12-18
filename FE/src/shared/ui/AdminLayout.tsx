@@ -7,7 +7,6 @@ import {
   Building2,
   Calendar,
   CalendarCheck2,
-  ChevronDown,
   ChevronsLeft,
   ChevronsRight,
   ClipboardCheck,
@@ -28,6 +27,7 @@ import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useJadwalCourses } from '../jadwal';
 import { Button } from './Button';
+import { HeaderProfileMenu } from './HeaderProfileMenu';
 import { useSidebarIndicator } from './useSidebarIndicator';
 
 interface WorkflowStep {
@@ -256,14 +256,21 @@ export function AdminLayout({
       ? 'Dashboard Bagian Arsip'
       : userRole === 'sarpras'
         ? 'Dashboard Petugas Sarpras'
-        : 'Dashboard Admin Akademik';
+        : 'Dashboard Admin Utama';
 
   const sidebarSubtitle =
     userRole === 'arsip'
-      ? 'Bagian Arsip Digital'
+      ? 'Bagian Arsip'
       : userRole === 'sarpras'
-        ? 'Sarana & Prasarana'
-        : 'Admin Akademik';
+        ? 'Petugas Sarpras'
+        : 'Admin Utama';
+
+  const panelContextLabel =
+    userRole === 'arsip'
+      ? 'Panel Bagian Arsip'
+      : userRole === 'sarpras'
+        ? 'Panel Petugas Sarpras'
+        : 'Panel Admin Utama';
 
   const adminPageTitles: Record<string, string> = {
     '/admin/dashboard': dashboardPageTitle,
@@ -278,12 +285,12 @@ export function AdminLayout({
     '/admin/riwayat-layanan': 'Riwayat & Laporan Layanan',
     '/admin/notifikasi': 'Notifikasi & Log Aktivitas',
     '/admin/users': 'Manajemen Akun & Domain Universitas',
-    '/admin/pengaturan-akun': 'Pengaturan Akun Admin',
+    '/admin/pengaturan-akun': `Pengaturan Akun ${sidebarSubtitle}`,
   };
 
   const headerTitle = isWizardSchedulingRoute
     ? 'Penjadwalan & Mind Mapping Perkuliahan'
-    : (adminPageTitles[location.pathname] ?? 'Panel Admin Akademik');
+    : (adminPageTitles[location.pathname] ?? panelContextLabel);
 
   return (
     <div className="mhs-container ds-admin-layout">
@@ -310,52 +317,22 @@ export function AdminLayout({
               onClick={() => setMobileMenuOpen(false)}
             >
               <div className="mhs-sidebar__logo-box" aria-hidden="true">
-                <svg
-                  width="32"
-                  height="32"
-                  viewBox="0 0 32 32"
-                  fill="none"
-                  xmlns="http://www.w3.org/2000/svg"
-                >
-                  <rect
-                    x="3"
-                    y="3"
-                    width="11"
-                    height="11"
-                    rx="3.2"
-                    stroke="currentColor"
-                    strokeWidth="2.1"
-                  />
-                  <rect
-                    x="18"
-                    y="3"
-                    width="11"
-                    height="11"
-                    rx="3.2"
-                    stroke="currentColor"
-                    strokeWidth="2.1"
-                  />
-                  <rect
-                    x="3"
-                    y="18"
-                    width="11"
-                    height="11"
-                    rx="3.2"
-                    stroke="currentColor"
-                    strokeWidth="2.1"
-                  />
-                  <path
-                    d="M18 21.2C18 19.4327 19.4327 18 21.2 18H25.8C27.5673 18 29 19.4327 29 21.2V23.5C29 26.5376 26.5376 29 23.5 29H21.2C19.4327 29 18 27.5673 18 25.8V21.2Z"
-                    stroke="currentColor"
-                    strokeWidth="2.1"
-                  />
-                </svg>
+                <img
+                  src="/images/LOGO%20SIPPP%20full.png"
+                  alt=""
+                  className="mhs-sidebar__logo-img mhs-sidebar__logo-img--full"
+                />
+                <img
+                  src="/images/Logo%20S.png"
+                  alt=""
+                  className="mhs-sidebar__logo-img mhs-sidebar__logo-img--mini"
+                />
               </div>
               <div
                 className="mhs-sidebar__brand-text"
                 aria-hidden={collapsed || undefined}
               >
-                <h1 className="mhs-sidebar__brand-title">FRIDAY</h1>
+                <h1 className="sr-only">SIPPP</h1>
                 <p className="mhs-sidebar__brand-subtitle">{sidebarSubtitle}</p>
               </div>
             </Link>
@@ -488,26 +465,20 @@ export function AdminLayout({
               <Menu size={20} strokeWidth={2.1} aria-hidden="true" />
             </button>
             <span className="mhs-mobile-brand" aria-hidden="true">
-              FRIDAY
+              SIPPP
             </span>
             <div className="mhs-header__left">
               <span className="mhs-header__subtitle">
                 {isWizardSchedulingRoute ? (
                   <>
-                    Sistem Informasi RPL{' '}
+                    Sistem Informasi Pemetaan Perpindahan dan Peminjaman{' '}
                     <span className="mhs-header__subtitle-dot">•</span>{' '}
                     <span className="mhs-header__subtitle-accent">
                       Tahap {activeStep.stepNumber} dari {workflowSteps.length}
                     </span>
                   </>
                 ) : (
-                  <>
-                    Sistem Informasi RPL{' '}
-                    <span className="mhs-header__subtitle-dot">•</span>{' '}
-                    <span className="mhs-header__subtitle-accent">
-                      Panel Admin
-                    </span>
-                  </>
+                  'Sistem Informasi Pemetaan Perpindahan dan Peminjaman'
                 )}
               </span>
               <div className="mhs-header__title">{headerTitle}</div>
@@ -525,31 +496,14 @@ export function AdminLayout({
               <span className="mhs-header__icon-dot" />
             </button>
 
-            <div className="mhs-header__profile">
-              <div className="mhs-header__avatar" aria-hidden="true">
-                {avatarUrl ? (
-                  <img
-                    src={avatarUrl}
-                    alt={displayName}
-                    width={36}
-                    height={36}
-                    className="mhs-header__avatar-img"
-                  />
-                ) : (
-                  displayName.slice(0, 2).toUpperCase()
-                )}
-              </div>
-              <div className="mhs-header__user-info">
-                <span className="mhs-header__user-name">{displayName}</span>
-                <span className="mhs-header__user-meta">{roleLabel}</span>
-              </div>
-              <ChevronDown
-                size={16}
-                strokeWidth={2}
-                className="mhs-header__chevron"
-                aria-hidden="true"
-              />
-            </div>
+            <HeaderProfileMenu
+              displayName={displayName}
+              metaLabel={roleLabel}
+              avatarUrl={avatarUrl}
+              settingsPath="/admin/pengaturan-akun"
+              notificationsPath="/admin/notifikasi"
+              onLogout={onLogout ?? (() => navigate('/login'))}
+            />
           </div>
         </header>
 

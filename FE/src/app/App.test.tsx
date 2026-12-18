@@ -51,7 +51,7 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
     renderApp('/pj');
 
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
-      'FRIDAY',
+      'SIPPP',
     );
   });
 
@@ -65,7 +65,7 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
     fireEvent.click(screen.getByRole('link', { name: 'Return home' }));
 
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
-      'FRIDAY',
+      'SIPPP',
     );
   });
 
@@ -374,7 +374,7 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
   });
 
   it.each([
-    ['super_admin', 'Admin Utama', 'Dashboard Admin Akademik'],
+    ['super_admin', 'Admin Utama', 'Dashboard Admin Utama'],
     ['sarpras', 'Petugas Sarpras', 'Dashboard Petugas Sarpras'],
   ] as const)(
     'shows the admin dashboard without a student portal link for %s',

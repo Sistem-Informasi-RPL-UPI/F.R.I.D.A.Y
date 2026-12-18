@@ -173,16 +173,19 @@
 
 .login-card__logo {
   display: flex;
+  align-items: center;
   justify-content: center;
   margin-bottom: var(--space-3);
+  overflow: hidden;
 }
 
 .login-card__logo img {
   display: block;
-  width: 4.25rem;
-  height: 4.25rem;
+  width: 15rem;
+  max-width: 85%;
+  height: auto;
+  margin: -2.8rem 0 -3.2rem;
   object-fit: contain;
-  filter: drop-shadow(0 10px 22px rgba(1, 1, 183, 0.16));
 }
 
 .login-card__title {
@@ -310,8 +313,8 @@
 
 .login-input__control:focus {
   outline: none;
-  border-color: var(--color-primary);
-  box-shadow: 0 0 0 4px rgba(1, 1, 183, 0.12);
+  border-color: #0038f5;
+  box-shadow: 0 0 0 4px rgba(0, 56, 245, 0.14);
 }
 
 .login-input__control:disabled {
@@ -375,8 +378,8 @@
   margin-top: var(--space-1);
   padding: 0.95rem var(--space-6);
   border-radius: 0.75rem;
-  background: linear-gradient(135deg, #0b3486 0%, #041f52 100%);
-  box-shadow: 0 12px 26px rgba(4, 31, 82, 0.28);
+  background: linear-gradient(135deg, #0044ff 0%, #0038f5 55%, #0031e8 100%);
+  box-shadow: 0 12px 26px rgba(0, 56, 245, 0.28);
   font-size: 0.9375rem;
   letter-spacing: 0.01em;
   text-decoration: none;
@@ -387,8 +390,8 @@
 }
 
 .login-submit:hover:not(:disabled) {
-  background: linear-gradient(135deg, #0e3fa0 0%, #062b6b 100%);
-  box-shadow: 0 16px 32px rgba(4, 31, 82, 0.34);
+  background: linear-gradient(135deg, #1a57ff 0%, #0044ff 55%, #0038f5 100%);
+  box-shadow: 0 16px 32px rgba(0, 56, 245, 0.36);
   transform: translateY(-1px);
 }
 
@@ -421,7 +424,12 @@
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  color: var(--color-primary);
+  color: #0038f5;
+  transition: color var(--transition-fast);
+}
+
+.login-links a:hover {
+  color: #0028c8;
 }
 
 .register-sent {

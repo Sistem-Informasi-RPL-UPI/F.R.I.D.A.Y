@@ -4,7 +4,7 @@ import { Outlet, useLocation, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import '../../../shared/campus-map/campusMap.css';
 import { shouldUseBackendApi } from '../../../shared/api/client';
-import { MahasiswaSidebar } from '../../../shared/ui';
+import { HeaderProfileMenu, MahasiswaSidebar } from '../../../shared/ui';
 import {
   AUTH_ME_QUERY_KEY,
   logout,
@@ -41,6 +41,24 @@ function getInitials(name: string): string {
 function LiveOrganisasiLayout({ user }: { user: AuthUser }) {
   const location = useLocation();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+
+  async function handleLogout() {
+    if (!shouldUseBackendApi()) {
+      toast.success('Sesi demo organisasi berakhir.');
+      navigate('/login');
+      return;
+    }
+    try {
+      await logout();
+      queryClient.removeQueries({ queryKey: AUTH_ME_QUERY_KEY });
+      queryClient.clear();
+      toast.success('Berhasil keluar dari akun organisasi.');
+      navigate('/login');
+    } catch {
+      toast.error('Gagal menghubungi server saat keluar.');
+    }
+  }
 
   const currentTitle = getPageTitle(location.pathname);
   const identity = resolveOrgProfileIdentity(user);
@@ -79,7 +97,7 @@ function LiveOrganisasiLayout({ user }: { user: AuthUser }) {
         <header className="mhs-header">
           <div className="mhs-header__left">
             <span className="mhs-header__subtitle">
-              Portal Organisasi • UPI Kampus Cibiru
+              Portal Organisasi / Ormawa • UPI Kampus Cibiru
             </span>
             <h2 className="mhs-header__title">{currentTitle}</h2>
           </div>
@@ -94,29 +112,15 @@ function LiveOrganisasiLayout({ user }: { user: AuthUser }) {
               <Bell size={18} strokeWidth={1.9} aria-hidden="true" />
             </button>
 
-            <div className="mhs-header__profile">
-              <div className="mhs-header__avatar" aria-hidden="true">
-                {identity.logoUrl ? (
-                  <img
-                    src={identity.logoUrl}
-                    alt={identity.organizationName}
-                    width={36}
-                    height={36}
-                    className="mhs-header__avatar-img"
-                  />
-                ) : (
-                  getInitials(identity.organizationName)
-                )}
-              </div>
-              <div className="mhs-header__user-info">
-                <span className="mhs-header__user-name">
-                  {identity.organizationName}
-                </span>
-                <span className="mhs-header__user-meta">
-                  Ormawa • {identity.organizationCode} • PIC: {identity.picName}
-                </span>
-              </div>
-            </div>
+            <HeaderProfileMenu
+              displayName={identity.organizationName}
+              metaLabel={`Ormawa • ${identity.organizationCode} • PIC: ${identity.picName}`}
+              avatarUrl={identity.logoUrl}
+              avatarInitials={getInitials(identity.organizationName)}
+              settingsPath="/organisasi/pengaturan-akun"
+              notificationsPath="/organisasi/pengajuan"
+              onLogout={() => void handleLogout()}
+            />
           </div>
         </header>
 
