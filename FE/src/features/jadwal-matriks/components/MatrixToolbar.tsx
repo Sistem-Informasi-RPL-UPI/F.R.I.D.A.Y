@@ -44,7 +44,7 @@ export function MatrixToolbar({ filters, occupancy }: MatrixToolbarProps) {
             Penjadwalan • 6.5, 6.6 &amp; 6.9
           </span>
           <h4 className="mx-header-card__title">
-            Matriks Mind Mapping (48 Ruangan)
+            Matriks Mind Mapping ({filters.matrixRooms.length} Ruangan)
           </h4>
           <p className="mx-header-card__desc">
             Drag &amp; drop ke slot kosong, swap antar kartu, parkir, undo

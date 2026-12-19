@@ -13,11 +13,11 @@ const PRODI_FILTERS = [
 ] as const;
 
 const BUILDING_OPTIONS: ReadonlyArray<readonly [BuildingFilter, string]> = [
-  ['ALL', 'Semua 48'],
+  ['ALL', 'Semua 47'],
   ['Gedung B', 'Gedung B (1–18)'],
   ['Gedung E', 'Gedung E (19–22)'],
   ['Smart Class & Lab', 'Smart Class & Lab (23–37)'],
-  ['Ruang Peminjaman', 'Ruang Peminjaman (38–48)'],
+  ['Ruang Peminjaman', 'Ruang Peminjaman (38–47)'],
 ];
 
 export function PublicScheduleFilters({

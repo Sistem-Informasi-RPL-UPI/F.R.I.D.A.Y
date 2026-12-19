@@ -780,7 +780,7 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
     );
 
     expect(
-      await screen.findByText(/Terarsipkan di Sistem F\.R\.I\.D\.A\.Y/i),
+      await screen.findByText(/Terarsipkan di Sistem SIPPP/i),
     ).toBeTruthy();
     expect(screen.getByText('Acara Resmi Terarsip')).toBeTruthy();
   });

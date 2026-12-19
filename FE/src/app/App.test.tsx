@@ -90,12 +90,12 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
 
     fireEvent.click(
       screen.getByRole('button', {
-        name: /Buka Matriks Mind Mapping \(48 Ruangan\)/i,
+        name: /Buka Matriks Mind Mapping \(47 Ruangan\)/i,
       }),
     );
     expect(
       screen.getByRole('heading', {
-        name: /Matriks Mind Mapping \(48 Ruangan\)/i,
+        name: /Matriks Mind Mapping \(47 Ruangan\)/i,
       }),
     ).toBeTruthy();
 
