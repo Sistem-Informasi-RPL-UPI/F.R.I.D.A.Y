@@ -81,7 +81,11 @@ function formatScheduleRange(record: ItemLoanRecord): string {
 const ITEMS_PER_PAGE = 5;
 const AUTO_REFRESH_INTERVAL_MS = 10_000;
 
-export function AdminPeminjamanBarangPage() {
+export function AdminPeminjamanBarangPage({
+  readOnly = false,
+}: {
+  readOnly?: boolean;
+}) {
   const useBackend = shouldUseBackendApi();
   const [initialState] = useState(() => loadLoanState());
   const [items, setItems] = useState<LoanItem[]>(() =>
@@ -373,7 +377,7 @@ export function AdminPeminjamanBarangPage() {
           </button>
         ) : null}
 
-        {record.status === 'menunggu' ? (
+        {readOnly ? null : record.status === 'menunggu' ? (
           <>
             <button
               type="button"
@@ -429,8 +433,9 @@ export function AdminPeminjamanBarangPage() {
               marginBottom: 0,
             }}
           >
-            Verifikasi pengajuan peminjaman perangkat laboratorium dari
-            organisasi mahasiswa dan pantau pengembalian stok barang.
+            {readOnly
+              ? 'Anda dapat melihat stok, detail peminjaman, dan status pengembalian barang.'
+              : 'Verifikasi pengajuan peminjaman perangkat laboratorium dari organisasi mahasiswa dan pantau pengembalian stok barang.'}
           </p>
         </div>
 
@@ -460,6 +465,7 @@ export function AdminPeminjamanBarangPage() {
       </header>
 
       <AdminItemCatalog
+        readOnly={readOnly}
         items={items}
         onSave={handleItemsChange}
         onCreateItem={useBackend ? handleCreateItem : undefined}

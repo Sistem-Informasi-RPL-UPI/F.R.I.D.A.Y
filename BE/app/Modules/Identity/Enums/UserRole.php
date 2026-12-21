@@ -8,7 +8,7 @@ enum UserRole: string
     case Student = 'student';
     case Organization = 'organization';
     case Sarpras = 'sarpras';
-    case Arsip = 'arsip';
+    case Akademik = 'akademik';
 
     /**
      * @return list<string>

@@ -51,9 +51,6 @@ function isPathAllowedForRole(path: string, role: AuthUser['role']): boolean {
   if (role === 'organization') {
     return !pathname.startsWith('/admin') && !pathname.startsWith('/pj');
   }
-  if (role === 'arsip') {
-    return pathname.startsWith('/arsip');
-  }
   if (
     role === 'sarpras' &&
     SUPER_ADMIN_ONLY_PREFIXES.some((prefix) => pathname.startsWith(prefix))

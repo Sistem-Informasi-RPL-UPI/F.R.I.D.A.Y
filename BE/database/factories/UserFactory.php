@@ -59,10 +59,10 @@ class UserFactory extends Factory
         ]);
     }
 
-    public function arsip(): static
+    public function akademik(): static
     {
         return $this->state(fn (array $attributes) => [
-            'role' => UserRole::Arsip->value,
+            'role' => UserRole::Akademik->value,
         ]);
     }
 

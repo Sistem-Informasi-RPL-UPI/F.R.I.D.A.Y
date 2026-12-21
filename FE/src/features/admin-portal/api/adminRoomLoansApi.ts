@@ -74,7 +74,7 @@ function buildAdminDemoSeedLoans(): RoomLoanItem[] {
       end_at: `${datePendingArchive}T16:30:00Z`,
       attendee_count: 50,
       status: 'pending_archive_verification',
-      status_label: 'Menunggu Verifikasi Arsip',
+      status_label: 'Menunggu Verifikasi Admin',
       execution_status: 'upcoming',
       is_holding_slot: true,
       is_blocking_slot: true,
@@ -251,7 +251,7 @@ export async function verifyArchiveRoomLoan(
     throw new Error('Pengajuan tidak ditemukan.');
   }
   if (target.status !== 'pending_archive_verification') {
-    throw new Error('Pengajuan tidak berada pada tahap verifikasi Arsip.');
+    throw new Error('Pengajuan tidak berada pada tahap verifikasi admin.');
   }
   if (payload.decision === 'needs_revision' && !payload.revision_note?.trim()) {
     throw new Error('Catatan revisi wajib diisi.');
@@ -272,8 +272,8 @@ export async function verifyArchiveRoomLoan(
         ? 'Menunggu Pengembalian Barang'
         : 'Selesai',
       archived_at: nowIso,
-      archived_by: { id: 5, name: 'Bagian Arsip' },
-      reviewer: { id: 5, name: 'Bagian Arsip' },
+      archived_by: { id: 5, name: 'Admin' },
+      reviewer: { id: 5, name: 'Admin' },
       reviewed_at: nowIso,
       revision_note: null,
       expires_at: null,
@@ -286,7 +286,7 @@ export async function verifyArchiveRoomLoan(
       updated,
       hasUnreturnedItems
         ? `Dokumen final "${updated.event_name}" valid. Ceklis pengembalian barang setelah kegiatan selesai.`
-        : `Dokumen final "${updated.event_name}" diverifikasi Arsip dan masuk arsip digital.`,
+        : `Dokumen final "${updated.event_name}" diverifikasi admin dan masuk arsip digital.`,
     );
   } else {
     updated = {
@@ -295,7 +295,7 @@ export async function verifyArchiveRoomLoan(
       status_label: 'Perlu Revisi',
       revision_note: payload.revision_note!.trim(),
       expires_at: target.start_at,
-      reviewer: { id: 5, name: 'Bagian Arsip' },
+      reviewer: { id: 5, name: 'Admin' },
       reviewed_at: nowIso,
     };
     pushDemoOrgNotification(

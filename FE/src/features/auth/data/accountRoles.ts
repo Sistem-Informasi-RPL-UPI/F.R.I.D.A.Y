@@ -1,5 +1,5 @@
 import {
-  Archive,
+  BookOpen,
   GraduationCap,
   ShieldCheck,
   Users,
@@ -10,7 +10,7 @@ import type { BadgeTone } from '../../../shared/ui';
 import type { UserRole } from '../api/authApi';
 
 export type ManagedAccountRole =
-  'student' | 'organization' | 'sarpras' | 'arsip' | 'super_admin';
+  'student' | 'organization' | 'sarpras' | 'akademik' | 'super_admin';
 
 export interface AccountRoleOption {
   role: ManagedAccountRole;
@@ -55,13 +55,13 @@ export const ACCOUNT_ROLE_OPTIONS: readonly AccountRoleOption[] = [
     requirement: 'NIP bersifat opsional.',
   },
   {
-    role: 'arsip',
-    label: 'Bagian Arsip',
-    shortLabel: 'Arsip',
+    role: 'akademik',
+    label: 'Akademik',
+    shortLabel: 'Akademik',
     badgeTone: 'info',
-    Icon: Archive,
+    Icon: BookOpen,
     description:
-      'Petugas verifikasi dokumen final kegiatan Ormawa dan pengelola arsip digital.',
+      'Mengelola layanan akademik dan memeriksa dokumen Ormawa. Akses barang hanya baca.',
     requirement: 'NIP bersifat opsional.',
   },
   {

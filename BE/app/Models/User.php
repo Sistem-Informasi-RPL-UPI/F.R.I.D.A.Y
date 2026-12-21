@@ -27,7 +27,7 @@ class User extends Authenticatable implements MustVerifyEmail
 
     public function isAdmin(): bool
     {
-        return $this->role === UserRole::SuperAdmin->value;
+        return $this->hasRole(UserRole::SuperAdmin->value, UserRole::Akademik->value);
     }
 
     public function canManageLoans(): bool
@@ -35,19 +35,9 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->isAdmin() || $this->role === UserRole::Sarpras->value;
     }
 
-    public function isArsip(): bool
-    {
-        return $this->role === UserRole::Arsip->value;
-    }
-
-    public function canVerifyArchive(): bool
-    {
-        return $this->isAdmin() || $this->isArsip();
-    }
-
     public function canViewAllLoans(): bool
     {
-        return $this->canManageLoans() || $this->isArsip();
+        return $this->canManageLoans();
     }
 
     public function isOrganisasi(): bool

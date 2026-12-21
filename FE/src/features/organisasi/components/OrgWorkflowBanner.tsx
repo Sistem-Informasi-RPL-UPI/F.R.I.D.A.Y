@@ -79,7 +79,7 @@ export function OrgWorkflowBanner({
       case 'awaiting_item_return':
         return 'Selesaikan Ceklis Pengembalian Barang';
       case 'pending_archive_verification':
-        return 'Menunggu Verifikasi Dokumen oleh Bagian Arsip';
+        return 'Menunggu Verifikasi Dokumen oleh Admin';
       default:
         return 'Lanjutkan Proses Dokumen Manual hingga Arsip';
     }

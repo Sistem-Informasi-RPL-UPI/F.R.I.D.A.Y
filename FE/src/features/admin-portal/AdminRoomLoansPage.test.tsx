@@ -38,7 +38,7 @@ function makeBaseLoans(): RoomLoanItem[] {
       end_at: '2026-12-12T12:00:00Z',
       attendee_count: 45,
       status: 'pending_archive_verification',
-      status_label: 'Menunggu Verifikasi Arsip',
+      status_label: 'Menunggu Verifikasi Admin',
       execution_status: 'upcoming',
       is_holding_slot: true,
       is_blocking_slot: true,
@@ -94,13 +94,13 @@ function makeBaseLoans(): RoomLoanItem[] {
   ];
 }
 
-function renderPage(role: AuthUser['role'] = 'arsip') {
+function renderPage(role: AuthUser['role'] = 'akademik') {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   client.setQueryData(authQueryKey, {
     id: 5,
-    name: role === 'sarpras' ? 'Petugas Sarpras' : 'Petugas Arsip',
+    name: role === 'sarpras' ? 'Petugas Sarpras' : 'Petugas Akademik',
     email: `${role}@upi.edu`,
     role,
     nim_nip: null,
@@ -118,7 +118,7 @@ function renderPage(role: AuthUser['role'] = 'arsip') {
   );
 }
 
-describe('AdminRoomLoansPage (Verifikasi Arsip & Monitoring)', () => {
+describe('AdminRoomLoansPage (Verifikasi Admin & Monitoring)', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     vi.stubEnv('VITE_API_ORIGIN', '');
@@ -130,15 +130,34 @@ describe('AdminRoomLoansPage (Verifikasi Arsip & Monitoring)', () => {
     vi.unstubAllEnvs();
   });
 
-  it('allows Arsip to approve room-only submission directly into Arsip Digital (completed)', async () => {
-    renderPage('arsip');
+  it('starts collapsed and toggles each loan independently', async () => {
+    renderPage('super_admin');
+    const first = await screen.findByTestId('admin-room-loan-card-501');
+    const second = await screen.findByTestId('admin-room-loan-card-504');
+    expect(first.textContent).not.toContain('Dokumen-Final-Muker-501.pdf');
+    fireEvent.click(
+      within(first).getByRole('button', { name: 'Detail', expanded: false }),
+    );
+    expect(first.textContent).toContain('Dokumen-Final-Muker-501.pdf');
+    expect(screen.getByText(/1 Terbuka, 1 Terlipat/)).toBeTruthy();
+    fireEvent.click(within(second).getByRole('button', { name: 'Detail' }));
+    fireEvent.click(
+      within(first).getByRole('button', { name: 'Tutup', expanded: true }),
+    );
+    expect(first.textContent).not.toContain('Dokumen-Final-Muker-501.pdf');
+    expect(second.textContent).toContain('Proyektor Epson LCD');
+  });
+
+  it('allows Akademik to approve room-only submission directly into Arsip Digital (completed)', async () => {
+    renderPage('akademik');
 
     const card = await screen.findByTestId('admin-room-loan-card-501');
+    fireEvent.click(within(card).getByRole('button', { name: 'Detail' }));
     expect(card.textContent).toContain('Musyawarah Kerja Himpunan RPL');
     expect(card.textContent).toContain('Dokumen-Final-Muker-501.pdf');
 
     fireEvent.click(
-      within(card).getByRole('button', { name: /Verifikasi & Arsipkan/i }),
+      within(card).getByRole('button', { name: /Setujui Dokumen/i }),
     );
 
     await waitFor(() => {
@@ -150,15 +169,18 @@ describe('AdminRoomLoansPage (Verifikasi Arsip & Monitoring)', () => {
     expect(archivedCard.textContent).toContain('Selesai (Arsip Digital)');
   });
 
-  it('moves loan with unreturned items to awaiting_item_return upon Arsip approval', async () => {
-    renderPage('arsip');
+  it('moves loan with unreturned items to awaiting_item_return upon Akademik approval', async () => {
+    renderPage('akademik');
 
     const cardWithItems = await screen.findByTestId('admin-room-loan-card-504');
+    fireEvent.click(
+      within(cardWithItems).getByRole('button', { name: 'Detail' }),
+    );
     expect(cardWithItems.textContent).toContain('Proyektor Epson LCD');
 
     fireEvent.click(
       within(cardWithItems).getByRole('button', {
-        name: /Verifikasi & Arsipkan/i,
+        name: /Setujui Dokumen/i,
       }),
     );
 
@@ -170,13 +192,17 @@ describe('AdminRoomLoansPage (Verifikasi Arsip & Monitoring)', () => {
       screen.getByRole('tab', { name: /Menunggu Pengembalian Barang/i }),
     );
     const awaitingCard = await screen.findByTestId('admin-room-loan-card-504');
+    fireEvent.click(
+      within(awaitingCard).getByRole('button', { name: 'Detail' }),
+    );
     expect(awaitingCard.textContent).toContain('Menunggu Pengembalian Barang');
   });
 
-  it('validates mandatory revision note when Arsip requests revision', async () => {
-    renderPage('arsip');
+  it('validates mandatory revision note when Akademik requests revision', async () => {
+    renderPage('akademik');
 
     const card = await screen.findByTestId('admin-room-loan-card-501');
+    fireEvent.click(within(card).getByRole('button', { name: 'Detail' }));
     fireEvent.click(
       within(card).getByRole('button', { name: /Minta Revisi/i }),
     );
@@ -203,6 +229,9 @@ describe('AdminRoomLoansPage (Verifikasi Arsip & Monitoring)', () => {
       screen.getByRole('tab', { name: /Menunggu Dokumen \/ Revisi/i }),
     );
     const revisedCard = await screen.findByTestId('admin-room-loan-card-501');
+    fireEvent.click(
+      within(revisedCard).getByRole('button', { name: 'Detail' }),
+    );
     expect(revisedCard.textContent).toContain('Cap Akademik kurang jelas.');
   });
 
@@ -210,9 +239,10 @@ describe('AdminRoomLoansPage (Verifikasi Arsip & Monitoring)', () => {
     renderPage('sarpras');
 
     const card = await screen.findByTestId('admin-room-loan-card-501');
+    fireEvent.click(within(card).getByRole('button', { name: 'Detail' }));
     expect(screen.getByText(/Mode Petugas Sarpras/i)).toBeTruthy();
     expect(
-      within(card).queryByRole('button', { name: /Verifikasi & Arsipkan/i }),
+      within(card).queryByRole('button', { name: /Setujui Dokumen/i }),
     ).toBeNull();
     expect(
       within(card).queryByRole('button', { name: /Minta Revisi/i }),
@@ -257,7 +287,7 @@ describe('AdminRoomLoansPage (Verifikasi Arsip & Monitoring)', () => {
       },
     ]);
 
-    renderPage('arsip');
+    renderPage('akademik');
 
     fireEvent.click(screen.getByRole('tab', { name: /Arsip Digital/i }));
     await screen.findByTestId('admin-room-loan-card-602');
@@ -268,6 +298,9 @@ describe('AdminRoomLoansPage (Verifikasi Arsip & Monitoring)', () => {
     );
     expect(cardsNewestFirst[1].getAttribute('data-testid')).toBe(
       'admin-room-loan-card-601',
+    );
+    fireEvent.click(
+      within(cardsNewestFirst[1]).getByRole('button', { name: 'Detail' }),
     );
     expect(cardsNewestFirst[1].textContent).toContain('file-satu.pdf');
     expect(cardsNewestFirst[1].textContent).toContain('file-dua.png');
@@ -365,9 +398,10 @@ describe('AdminRoomLoansPage (Verifikasi Arsip & Monitoring)', () => {
       document_versions: [...currentRevDocs, ...olderDocs],
     });
 
-    renderPage('arsip');
+    renderPage('akademik');
 
     const revCard = await screen.findByTestId('admin-room-loan-card-701');
+    fireEvent.click(within(revCard).getByRole('button', { name: 'Detail' }));
     expect(
       within(revCard).getByText('Dokumen Hasil Revisi (2 file)'),
     ).toBeTruthy();
@@ -398,6 +432,9 @@ describe('AdminRoomLoansPage (Verifikasi Arsip & Monitoring)', () => {
       screen.getByRole('tab', { name: /Menunggu Pengembalian Barang/i }),
     );
     const awaitingCard = await screen.findByTestId('admin-room-loan-card-702');
+    fireEvent.click(
+      within(awaitingCard).getByRole('button', { name: 'Detail' }),
+    );
     expect(
       within(awaitingCard).getByText('Dokumen Hasil Revisi (1 file)'),
     ).toBeTruthy();

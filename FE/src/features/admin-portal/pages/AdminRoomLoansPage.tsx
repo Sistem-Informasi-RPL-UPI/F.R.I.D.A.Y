@@ -4,6 +4,8 @@ import {
   Archive,
   Calendar,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Download,
   ExternalLink,
@@ -193,8 +195,12 @@ function LoanDocumentRow({
 
 function AdminLoanCard({
   loan,
+  expanded,
+  onToggle,
   canVerifyArchive,
 }: {
+  expanded: boolean;
+  onToggle: () => void;
   loan: RoomLoanItem;
   canVerifyArchive: boolean;
 }) {
@@ -210,7 +216,7 @@ function AdminLoanCard({
   const detailQuery = useQuery({
     queryKey: ADMIN_ROOM_LOANS_QUERY_KEYS.detail(loan.id),
     queryFn: () => fetchAdminRoomLoanDetail(loan.id),
-    enabled: showVersions,
+    enabled: expanded && showVersions,
   });
 
   const verifyMutation = useMutation({
@@ -236,13 +242,13 @@ function AdminLoanCard({
         updated.status === 'completed'
           ? `"${loan.event_name}" terverifikasi dan resmi masuk arsip digital.`
           : updated.status === 'awaiting_item_return'
-            ? `"${loan.event_name}" terverifikasi Arsip; menunggu ceklis pengembalian barang Ormawa.`
+            ? `"${loan.event_name}" terverifikasi admin; menunggu ceklis pengembalian barang Ormawa.`
             : `Permintaan revisi untuk "${loan.event_name}" dikirim ke Ormawa.`,
       );
     },
     onError: (err) => {
       toast.error(
-        extractErrorMessage(err, 'Gagal memproses verifikasi Arsip.'),
+        extractErrorMessage(err, 'Gagal memproses verifikasi admin.'),
       );
     },
   });
@@ -290,303 +296,326 @@ function AdminLoanCard({
       data-testid={`admin-room-loan-card-${loan.id}`}
     >
       <div className="admin-rl-card__top">
-        <div>
+        <div className="admin-rl-card__summary">
+          <div className="admin-rl-card__badges">
+            <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
+            <span>
+              {expanded ? execMeta.label : formatRoomLoanDates(loan)} ·{' '}
+              {loan.room
+                ? (loan.room.short_code ?? loan.room.code)
+                : 'Barang Saja'}
+              {loan.has_items && <> · {loan.items.length} jenis barang</>}
+            </span>
+          </div>
           <h3 className="admin-rl-card__title">{loan.event_name}</h3>
           <p className="admin-rl-card__subtitle">
-            {loan.organization_name} • PIC: {loan.pic_name ?? '-'} (
-            {loan.pic_phone ?? '-'})
+            {loan.organization_name} · PIC: {loan.pic_name ?? '-'}
+            {expanded && loan.pic_phone && <> ({loan.pic_phone})</>}
           </p>
         </div>
-
-        <div className="admin-rl-card__badges">
-          <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
-          <Badge tone={execMeta.tone}>{execMeta.label}</Badge>
-          {loan.room ? (
-            <Badge tone="secondary">
-              {loan.room.short_code ?? loan.room.code}
-            </Badge>
+        <Button
+          type="button"
+          variant="outline"
+          shape="pill"
+          size="sm"
+          aria-expanded={expanded}
+          onClick={onToggle}
+        >
+          {expanded ? 'Tutup' : 'Detail'}
+          {expanded ? (
+            <ChevronUp size={14} aria-hidden="true" />
           ) : (
-            <Badge tone="secondary">Barang Saja</Badge>
+            <ChevronDown size={14} aria-hidden="true" />
           )}
-          {loan.has_items && (
-            <Badge tone="secondary">{loan.items.length} jenis barang</Badge>
-          )}
-        </div>
+        </Button>
       </div>
 
-      <div className="admin-rl-meta-grid">
-        <div className="admin-rl-meta-item">
-          <span className="admin-rl-meta-item__label">Tanggal &amp; Jam</span>
-          <span className="admin-rl-meta-item__value">
-            <Calendar className="admin-rl-meta-icon" aria-hidden="true" />
-            {loan.day_name ? `${loan.day_name}, ` : ''}
-            {formatRoomLoanDates(loan)}
-          </span>
-          <span className="admin-rl-meta-item__value">
-            <Clock className="admin-rl-meta-icon" aria-hidden="true" />
-            {loan.start_time ?? '-'} – {loan.end_time ?? '-'}
-          </span>
-        </div>
-
-        <div className="admin-rl-meta-item">
-          <span className="admin-rl-meta-item__label">
-            Ruangan &amp; Peserta
-          </span>
-          {loan.room ? (
-            <>
-              <span className="admin-rl-meta-item__value">
-                <MapPin className="admin-rl-meta-icon" aria-hidden="true" />
-                {loan.room.name} ({loan.room.building_name ?? 'Kampus Cibiru'})
-              </span>
-              <span className="admin-rl-meta-item__value">
-                <Users className="admin-rl-meta-icon" aria-hidden="true" />
-                {loan.attendee_count ?? '-'} peserta
-              </span>
-            </>
-          ) : (
-            <span className="admin-rl-meta-item__value">
-              Peminjaman Barang Saja
-            </span>
-          )}
-        </div>
-
-        <div className="admin-rl-meta-item">
-          <span className="admin-rl-meta-item__label">Status Arsip</span>
-          <span className="admin-rl-meta-item__value">
-            {loan.archived_at ? (
-              <>
-                <ShieldCheck
-                  className="admin-rl-meta-icon"
-                  aria-hidden="true"
-                />
-                {loan.archived_by?.name ?? 'Arsip'} •{' '}
-                {formatIsoDateTimeId(loan.archived_at)}
-              </>
-            ) : loan.final_document_submitted_at ? (
-              `Dokumen diunggah ${formatIsoDateTimeId(loan.final_document_submitted_at)}`
-            ) : (
-              'Menunggu dokumen final Ormawa'
-            )}
-          </span>
-        </div>
-      </div>
-
-      {loan.event_description && (
-        <p className="admin-rl-description">{loan.event_description}</p>
-      )}
-
-      {loan.items.length > 0 && (
-        <div className="admin-rl-doc-section">
-          <h4 className="admin-rl-doc-section__title">
-            <Package className="admin-rl-inline-icon" aria-hidden="true" />
-            Daftar Barang Dipinjam &amp; Status Pengembalian
-          </h4>
-          <div className="admin-rl-doc-grid">
-            {loan.items.map((item) => (
-              <div key={item.id} className="admin-rl-doc-item">
-                <div className="admin-rl-doc-item__info">
-                  <span className="admin-rl-doc-item__name">
-                    {item.item_name ?? 'Barang'} ({item.quantity} unit)
-                  </span>
-                  <span className="admin-rl-doc-item__meta">
-                    Kode: {item.item_code ?? '-'}
-                    {item.return_condition_note
-                      ? ` • ${item.return_condition_note}`
-                      : ''}
-                  </span>
-                </div>
-                <Badge tone={item.is_returned_checked ? 'success' : 'accent'}>
-                  {item.is_returned_checked
-                    ? 'Sudah Dikembalikan'
-                    : 'Belum Dikembalikan'}
-                </Badge>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {loan.revision_note &&
-        (loan.status === 'needs_revision' ||
-          loan.status === 'pending_archive_verification') && (
-          <Alert tone="warning">
-            <strong>
-              {loan.status === 'needs_revision'
-                ? 'Catatan Revisi Arsip:'
-                : 'Catatan Revisi Sebelumnya (Hasil Revisi Diunggah):'}
-            </strong>{' '}
-            {loan.revision_note}
-          </Alert>
-        )}
-
-      <div className="admin-rl-doc-section">
-        <div className="admin-rl-doc-section__header">
-          <h4 className="admin-rl-doc-section__title">
-            {activeDocLabel}
-            {loan.documents.length > 0
-              ? ` (${loan.documents.length} file)`
-              : ''}
-          </h4>
-          {canShowVersionHistory && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              aria-expanded={showVersions}
-              onClick={() => setShowVersions((prev) => !prev)}
-            >
-              <FileText size={13} aria-hidden="true" />
-              <span>
-                {showVersions ? 'Sembunyikan Riwayat' : 'Riwayat Versi'}
-              </span>
-            </Button>
-          )}
-        </div>
-
-        {loan.documents.length === 0 ? (
-          <p className="admin-rl-description">
-            Ormawa belum mengunggah dokumen final.
-          </p>
-        ) : (
-          <div className="admin-rl-doc-grid">
-            {loan.documents.map((doc) => (
-              <LoanDocumentRow
-                key={doc.id}
-                doc={doc}
-                labelOverride={activeDocLabel}
-                variant={activeDocVariant}
-              />
-            ))}
-          </div>
-        )}
-
-        {canShowVersionHistory && showVersions && (
-          <div className="admin-rl-version-history">
-            {detailQuery.isLoading ? (
-              <div
-                className="admin-rl-version-skeleton"
-                aria-label="Memuat riwayat versi"
-              >
-                <Skeleton className="admin-rl-skeleton-row" />
-                <Skeleton className="admin-rl-skeleton-row" />
-              </div>
-            ) : detailQuery.isError ? (
-              <ErrorState
-                title="Riwayat versi dokumen gagal dimuat"
-                onRetry={() => void detailQuery.refetch()}
-                isRetrying={detailQuery.isFetching}
-              />
-            ) : previousVersionDocs.length === 0 ? (
-              <EmptyState title="Belum ada riwayat versi sebelumnya" />
-            ) : (
-              <>
-                <p className="admin-rl-version-history__title">
-                  Riwayat Dokumen Sebelumnya ({previousVersionDocs.length} file)
-                </p>
-                <div className="admin-rl-doc-grid">
-                  {previousVersionDocs.map((doc) => (
-                    <LoanDocumentRow
-                      key={doc.id}
-                      doc={doc}
-                      labelOverride="Dokumen Final (Versi Sebelumnya)"
-                      variant="history"
-                    />
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
-        )}
-      </div>
-
-      {loan.status === 'pending_archive_verification' && canVerifyArchive && (
+      {expanded && (
         <>
-          <div className="admin-rl-action-bar">
-            <Button
-              type="button"
-              variant="primary"
-              size="sm"
-              disabled={verifyMutation.isPending}
-              onClick={() => verifyMutation.mutate({ decision: 'approve' })}
-            >
-              {verifyMutation.isPending && !showRevisionForm ? (
-                <Loader2
-                  size={14}
-                  className="admin-rl-spin"
-                  aria-hidden="true"
-                />
+          <div className="admin-rl-meta-grid">
+            <div className="admin-rl-meta-item">
+              <span className="admin-rl-meta-item__label">
+                Tanggal &amp; Jam
+              </span>
+              <span className="admin-rl-meta-item__value">
+                <Calendar className="admin-rl-meta-icon" aria-hidden="true" />
+                {loan.day_name ? `${loan.day_name}, ` : ''}
+                {formatRoomLoanDates(loan)}
+              </span>
+              <span className="admin-rl-meta-item__value">
+                <Clock className="admin-rl-meta-icon" aria-hidden="true" />
+                {loan.start_time ?? '-'} – {loan.end_time ?? '-'}
+              </span>
+            </div>
+
+            <div className="admin-rl-meta-item">
+              <span className="admin-rl-meta-item__label">
+                Ruangan &amp; Peserta
+              </span>
+              {loan.room ? (
+                <>
+                  <span className="admin-rl-meta-item__value">
+                    <MapPin className="admin-rl-meta-icon" aria-hidden="true" />
+                    {loan.room.name} (
+                    {loan.room.building_name ?? 'Kampus Cibiru'})
+                  </span>
+                  <span className="admin-rl-meta-item__value">
+                    <Users className="admin-rl-meta-icon" aria-hidden="true" />
+                    {loan.attendee_count ?? '-'} peserta
+                  </span>
+                </>
               ) : (
-                <CheckCircle2 size={14} aria-hidden="true" />
+                <span className="admin-rl-meta-item__value">
+                  Peminjaman Barang Saja
+                </span>
               )}
-              <span>Verifikasi &amp; Arsipkan</span>
-            </Button>
+            </div>
 
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setShowRevisionForm((prev) => !prev);
-                setNoteError(null);
-              }}
-            >
-              <RotateCcw size={14} aria-hidden="true" />
-              <span>Minta Revisi</span>
-            </Button>
-          </div>
-
-          {showRevisionForm && (
-            <div className="admin-rl-inline-panel admin-rl-inline-panel--warning">
-              <h5 className="admin-rl-inline-panel__title">
-                Kembalikan Dokumen ke Ormawa untuk Revisi
-              </h5>
-              <FormField
-                id={`archive-rev-${loan.id}`}
-                label="Catatan Revisi (Wajib)"
-                error={noteError ?? undefined}
-              >
-                <Textarea
-                  id={`archive-rev-${loan.id}`}
-                  placeholder="Contoh: Cap Akademik atau tanda tangan basah Sapras belum jelas/terlampir."
-                  value={revisionNote}
-                  maxLength={500}
-                  hasError={Boolean(noteError)}
-                  onChange={(e) => {
-                    setRevisionNote(e.target.value);
-                    setNoteError(null);
-                  }}
-                />
-              </FormField>
-              <div className="admin-rl-panel-actions">
-                <Button
-                  type="button"
-                  variant="primary"
-                  size="sm"
-                  disabled={verifyMutation.isPending}
-                  onClick={handleRequestRevision}
-                >
-                  {verifyMutation.isPending ? (
-                    <Loader2
-                      size={14}
-                      className="admin-rl-spin"
+            <div className="admin-rl-meta-item">
+              <span className="admin-rl-meta-item__label">Status Arsip</span>
+              <span className="admin-rl-meta-item__value">
+                {loan.archived_at ? (
+                  <>
+                    <ShieldCheck
+                      className="admin-rl-meta-icon"
                       aria-hidden="true"
                     />
-                  ) : (
-                    <RotateCcw size={14} aria-hidden="true" />
-                  )}
-                  <span>Kirim Catatan Revisi</span>
-                </Button>
+                    {loan.archived_by?.name ?? 'Admin'} •{' '}
+                    {formatIsoDateTimeId(loan.archived_at)}
+                  </>
+                ) : loan.final_document_submitted_at ? (
+                  `Dokumen diunggah ${formatIsoDateTimeId(loan.final_document_submitted_at)}`
+                ) : (
+                  'Menunggu dokumen final Ormawa'
+                )}
+              </span>
+            </div>
+          </div>
+
+          {loan.event_description && (
+            <p className="admin-rl-description">{loan.event_description}</p>
+          )}
+
+          {loan.items.length > 0 && (
+            <div className="admin-rl-doc-section">
+              <h4 className="admin-rl-doc-section__title">
+                <Package className="admin-rl-inline-icon" aria-hidden="true" />
+                Daftar Barang Dipinjam &amp; Status Pengembalian
+              </h4>
+              <div className="admin-rl-doc-grid">
+                {loan.items.map((item) => (
+                  <div key={item.id} className="admin-rl-doc-item">
+                    <div className="admin-rl-doc-item__info">
+                      <span className="admin-rl-doc-item__name">
+                        {item.item_name ?? 'Barang'} ({item.quantity} unit)
+                      </span>
+                      <span className="admin-rl-doc-item__meta">
+                        Kode: {item.item_code ?? '-'}
+                        {item.return_condition_note
+                          ? ` • ${item.return_condition_note}`
+                          : ''}
+                      </span>
+                    </div>
+                    <Badge
+                      tone={item.is_returned_checked ? 'success' : 'accent'}
+                    >
+                      {item.is_returned_checked
+                        ? 'Sudah Dikembalikan'
+                        : 'Belum Dikembalikan'}
+                    </Badge>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {loan.revision_note &&
+            (loan.status === 'needs_revision' ||
+              loan.status === 'pending_archive_verification') && (
+              <Alert tone="warning">
+                <strong>
+                  {loan.status === 'needs_revision'
+                    ? 'Catatan Revisi Admin:'
+                    : 'Catatan Revisi Sebelumnya (Hasil Revisi Diunggah):'}
+                </strong>{' '}
+                {loan.revision_note}
+              </Alert>
+            )}
+
+          <div className="admin-rl-doc-section">
+            <div className="admin-rl-doc-section__header">
+              <h4 className="admin-rl-doc-section__title">
+                {activeDocLabel}
+                {loan.documents.length > 0
+                  ? ` (${loan.documents.length} file)`
+                  : ''}
+              </h4>
+              {canShowVersionHistory && (
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
-                  onClick={() => setShowRevisionForm(false)}
+                  aria-expanded={showVersions}
+                  onClick={() => setShowVersions((prev) => !prev)}
                 >
-                  Batal
+                  <FileText size={13} aria-hidden="true" />
+                  <span>
+                    {showVersions ? 'Sembunyikan Riwayat' : 'Riwayat Versi'}
+                  </span>
                 </Button>
-              </div>
+              )}
             </div>
-          )}
+
+            {loan.documents.length === 0 ? (
+              <p className="admin-rl-description">
+                Ormawa belum mengunggah dokumen final.
+              </p>
+            ) : (
+              <div className="admin-rl-doc-grid">
+                {loan.documents.map((doc) => (
+                  <LoanDocumentRow
+                    key={doc.id}
+                    doc={doc}
+                    labelOverride={activeDocLabel}
+                    variant={activeDocVariant}
+                  />
+                ))}
+              </div>
+            )}
+
+            {canShowVersionHistory && showVersions && (
+              <div className="admin-rl-version-history">
+                {detailQuery.isLoading ? (
+                  <div
+                    className="admin-rl-version-skeleton"
+                    aria-label="Memuat riwayat versi"
+                  >
+                    <Skeleton className="admin-rl-skeleton-row" />
+                    <Skeleton className="admin-rl-skeleton-row" />
+                  </div>
+                ) : detailQuery.isError ? (
+                  <ErrorState
+                    title="Riwayat versi dokumen gagal dimuat"
+                    onRetry={() => void detailQuery.refetch()}
+                    isRetrying={detailQuery.isFetching}
+                  />
+                ) : previousVersionDocs.length === 0 ? (
+                  <EmptyState title="Belum ada riwayat versi sebelumnya" />
+                ) : (
+                  <>
+                    <p className="admin-rl-version-history__title">
+                      Riwayat Dokumen Sebelumnya ({previousVersionDocs.length}{' '}
+                      file)
+                    </p>
+                    <div className="admin-rl-doc-grid">
+                      {previousVersionDocs.map((doc) => (
+                        <LoanDocumentRow
+                          key={doc.id}
+                          doc={doc}
+                          labelOverride="Dokumen Final (Versi Sebelumnya)"
+                          variant="history"
+                        />
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+
+          {loan.status === 'pending_archive_verification' &&
+            canVerifyArchive && (
+              <>
+                <div className="admin-rl-action-bar">
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    disabled={verifyMutation.isPending}
+                    onClick={() =>
+                      verifyMutation.mutate({ decision: 'approve' })
+                    }
+                  >
+                    {verifyMutation.isPending && !showRevisionForm ? (
+                      <Loader2
+                        size={14}
+                        className="admin-rl-spin"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <CheckCircle2 size={14} aria-hidden="true" />
+                    )}
+                    <span>Setujui Dokumen</span>
+                  </Button>
+
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setShowRevisionForm((prev) => !prev);
+                      setNoteError(null);
+                    }}
+                  >
+                    <RotateCcw size={14} aria-hidden="true" />
+                    <span>Minta Revisi</span>
+                  </Button>
+                </div>
+
+                {showRevisionForm && (
+                  <div className="admin-rl-inline-panel admin-rl-inline-panel--warning">
+                    <h5 className="admin-rl-inline-panel__title">
+                      Kembalikan Dokumen ke Ormawa untuk Revisi
+                    </h5>
+                    <FormField
+                      id={`archive-rev-${loan.id}`}
+                      label="Catatan Revisi (Wajib)"
+                      error={noteError ?? undefined}
+                    >
+                      <Textarea
+                        id={`archive-rev-${loan.id}`}
+                        placeholder="Contoh: Halaman kedua buram. Mohon pindai ulang agar tanda tangan terbaca."
+                        value={revisionNote}
+                        maxLength={500}
+                        hasError={Boolean(noteError)}
+                        onChange={(e) => {
+                          setRevisionNote(e.target.value);
+                          setNoteError(null);
+                        }}
+                      />
+                    </FormField>
+                    <div className="admin-rl-panel-actions">
+                      <Button
+                        type="button"
+                        variant="primary"
+                        size="sm"
+                        disabled={verifyMutation.isPending}
+                        onClick={handleRequestRevision}
+                      >
+                        {verifyMutation.isPending ? (
+                          <Loader2
+                            size={14}
+                            className="admin-rl-spin"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <RotateCcw size={14} aria-hidden="true" />
+                        )}
+                        <span>Kirim Catatan Revisi</span>
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setShowRevisionForm(false)}
+                      >
+                        Batal
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
         </>
       )}
     </article>
@@ -595,12 +624,13 @@ function AdminLoanCard({
 
 export function AdminRoomLoansPage() {
   const auth = useAuth();
+  const [expandedIds, setExpandedIds] = useState<Set<number>>(() => new Set());
   const [activeTab, setActiveTab] = useState<AdminLoanTab>('pending_archive');
   const [searchInput, setSearchInput] = useState('');
   const [sortOrder, setSortOrder] = useState<SortOrder>('newest');
 
   const role = auth.data?.role;
-  const canVerifyArchive = role !== 'sarpras';
+  const canVerifyArchive = role === 'super_admin' || role === 'akademik';
 
   const loansQuery = useQuery({
     queryKey: ADMIN_ROOM_LOANS_QUERY_KEYS.list({}),
@@ -684,17 +714,33 @@ export function AdminRoomLoansPage() {
     });
   }, [allLoans, activeTab, searchInput, sortOrder]);
 
+  const expandedCount = filteredLoans.filter((loan) =>
+    expandedIds.has(loan.id),
+  ).length;
+
+  function toggleLoan(id: number) {
+    setExpandedIds((previous) => {
+      const next = new Set(previous);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  }
+
   return (
     <div className="admin-rl-page">
       <header className="admin-rl-header">
         <div>
           <span className="admin-rl-header__eyebrow">
-            Portal Arsip, Sarpras &amp; Admin
+            Peminjaman Ruangan Ormawa
           </span>
           <p className="admin-rl-header__desc">
-            Periksa dokumen final kegiatan Ormawa (tanda tangan basah &amp; cap
-            lengkap), pantau ceklis pengembalian barang, dan kelola arsip
-            digital kegiatan.
+            {canVerifyArchive
+              ? 'Persuratan diselesaikan secara manual. Setujui dokumen final yang lengkap dan terbaca, atau minta revisi dengan catatan yang jelas.'
+              : 'Pantau dokumen final dan pengembalian barang Ormawa.'}
           </p>
         </div>
 
@@ -723,7 +769,7 @@ export function AdminRoomLoansPage() {
             <span>
               Mode Petugas Sarpras: Anda dapat memantau seluruh pengajuan
               ruangan, daftar barang, dan status pengembalian. Verifikasi
-              dokumen final dilakukan oleh Bagian Arsip atau Admin Utama.
+              dokumen final dilakukan oleh Akademik atau Admin Utama.
             </span>
           </div>
         </Alert>
@@ -764,7 +810,10 @@ export function AdminRoomLoansPage() {
       {/* Tabs */}
       <Tabs
         value={activeTab}
-        onValueChange={(value) => setActiveTab(value as AdminLoanTab)}
+        onValueChange={(value) => {
+          setActiveTab(value as AdminLoanTab);
+          setExpandedIds(new Set());
+        }}
         className="admin-rl-tabs"
       >
         <TabsList
@@ -868,10 +917,16 @@ export function AdminRoomLoansPage() {
               />
             ) : (
               <div className="admin-rl-queue-list">
+                <span className="admin-rl-card__subtitle">
+                  Daftar Pengajuan ({filteredLoans.length} · {expandedCount}{' '}
+                  Terbuka, {filteredLoans.length - expandedCount} Terlipat)
+                </span>
                 {filteredLoans.map((loan) => (
                   <AdminLoanCard
                     key={loan.id}
                     loan={loan}
+                    expanded={expandedIds.has(loan.id)}
+                    onToggle={() => toggleLoan(loan.id)}
                     canVerifyArchive={canVerifyArchive}
                   />
                 ))}

@@ -217,7 +217,7 @@ export function SuperAdminDashboard() {
           : String(activeLoans.length),
       subtext: roomLoansQuery.isError
         ? 'Pengajuan Ormawa aktif'
-        : `${pendingVerifyCount} menunggu verifikasi arsip`,
+        : `${pendingVerifyCount} menunggu verifikasi admin`,
       Icon: Building2,
       iconBg: '#fff4e5',
       iconColor: '#f59e0b',
@@ -319,7 +319,7 @@ export function SuperAdminDashboard() {
   return (
     <div className="adm-dash">
       {/* Row 1: 4 Horizontal KPI Stat Cards */}
-      <section className="adm-kpi-grid" aria-label="Statistik Admin Utama">
+      <section className="adm-kpi-grid" aria-label="Statistik Admin">
         {kpiCards.map((card) => (
           <div key={card.id} className="adm-kpi-card">
             <div

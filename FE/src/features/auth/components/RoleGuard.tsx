@@ -22,12 +22,12 @@ export interface RoleGuardProps {
 }
 
 function buildDemoUser(role: AllowedRole): AuthUser {
-  if (role === 'super_admin') {
+  if (role === 'super_admin' || role === 'akademik') {
     return {
       id: 1,
       name: 'Admin Akademik',
-      email: 'admin@upi.edu',
-      role: 'super_admin',
+      email: role === 'akademik' ? 'akademik@upi.edu' : 'admin@upi.edu',
+      role,
       nim_nip: 'ADM001',
       phone: null,
       is_active: true,

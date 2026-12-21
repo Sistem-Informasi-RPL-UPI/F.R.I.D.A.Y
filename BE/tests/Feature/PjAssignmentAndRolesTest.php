@@ -390,7 +390,7 @@ it('seeds only the five supported roles without recreating legacy accounts', fun
     $this->seed(DatabaseSeeder::class);
 
     expect(User::query()->distinct()->pluck('role')->all())
-        ->toEqualCanonicalizing(['super_admin', 'organization', 'student', 'arsip', 'sarpras']);
+        ->toEqualCanonicalizing(['super_admin', 'organization', 'student', 'akademik', 'sarpras']);
     expect(User::query()->whereIn('email', [
         'admin@friday.upi.edu', 'pj.rpl@friday.upi.edu', 'org.hima@friday.upi.edu',
     ])->exists())->toBeFalse();

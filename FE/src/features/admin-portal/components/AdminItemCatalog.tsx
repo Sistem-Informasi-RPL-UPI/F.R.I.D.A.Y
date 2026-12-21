@@ -87,6 +87,7 @@ function toFormData(item: LoanItem): AdminItemFormData {
 }
 
 export interface AdminItemCatalogProps {
+  readOnly?: boolean;
   items: LoanItem[];
   onSave: (items: LoanItem[]) => void;
   onCreateItem?: (form: AdminItemFormData) => Promise<boolean>;
@@ -98,6 +99,7 @@ export interface AdminItemCatalogProps {
 }
 
 export function AdminItemCatalog({
+  readOnly = false,
   items,
   onSave,
   onCreateItem,
@@ -294,9 +296,9 @@ export function AdminItemCatalog({
               Barang Peminjaman &amp; Alat Lab
             </h5>
             <p className="admin-item-catalog__desc">
-              Kelola barang yang dapat dipinjamkan agar inventaris selalu
-              dinamis: tambah barang baru, ubah stok, atau hapus barang yang
-              tidak lagi tersedia.
+              {readOnly
+                ? 'Lihat lokasi dan ketersediaan barang.'
+                : 'Kelola barang yang dapat dipinjamkan dan perbarui stoknya.'}
             </p>
           </div>
 
@@ -308,10 +310,12 @@ export function AdminItemCatalog({
               onChange={(e) => setItemSearch(e.target.value)}
               aria-label="Cari barang"
             />
-            <Button variant="primary" size="sm" onClick={openCreate}>
-              <PackagePlus size={16} strokeWidth={2.2} aria-hidden="true" />
-              Tambah Barang
-            </Button>
+            {!readOnly && (
+              <Button variant="primary" size="sm" onClick={openCreate}>
+                <PackagePlus size={16} strokeWidth={2.2} aria-hidden="true" />
+                Tambah Barang
+              </Button>
+            )}
           </div>
         </div>
 
@@ -361,7 +365,7 @@ export function AdminItemCatalog({
             description={
               items.length
                 ? 'Ubah kata kunci pencarian.'
-                : 'Tambahkan barang agar muncul di katalog peminjaman.'
+                : 'Belum ada barang di katalog peminjaman.'
             }
           />
         ) : (
@@ -377,7 +381,7 @@ export function AdminItemCatalog({
                   <th>Lokasi</th>
                   <th>Stok</th>
                   <th>Status</th>
-                  <th>Aksi</th>
+                  {!readOnly && <th>Aksi</th>}
                 </tr>
               </thead>
               <tbody>
@@ -434,36 +438,38 @@ export function AdminItemCatalog({
                       <td>
                         <Badge tone={stockMeta.tone}>{stockMeta.label}</Badge>
                       </td>
-                      <td>
-                        <div className="admin-item-catalog__row-actions">
-                          <button
-                            type="button"
-                            className="admin-item-catalog__icon-btn admin-item-catalog__icon-btn--edit"
-                            aria-label={`Ubah ${item.name}`}
-                            title="Ubah Data Barang"
-                            onClick={() => openEdit(item)}
-                          >
-                            <Edit3
-                              size={15}
-                              strokeWidth={2}
-                              aria-hidden="true"
-                            />
-                          </button>
-                          <button
-                            type="button"
-                            className="admin-item-catalog__icon-btn admin-item-catalog__icon-btn--delete"
-                            aria-label={`Hapus ${item.name}`}
-                            title="Hapus Barang"
-                            onClick={() => removeItem(item.id)}
-                          >
-                            <Trash2
-                              size={15}
-                              strokeWidth={2}
-                              aria-hidden="true"
-                            />
-                          </button>
-                        </div>
-                      </td>
+                      {!readOnly && (
+                        <td>
+                          <div className="admin-item-catalog__row-actions">
+                            <button
+                              type="button"
+                              className="admin-item-catalog__icon-btn admin-item-catalog__icon-btn--edit"
+                              aria-label={`Ubah ${item.name}`}
+                              title="Ubah Data Barang"
+                              onClick={() => openEdit(item)}
+                            >
+                              <Edit3
+                                size={15}
+                                strokeWidth={2}
+                                aria-hidden="true"
+                              />
+                            </button>
+                            <button
+                              type="button"
+                              className="admin-item-catalog__icon-btn admin-item-catalog__icon-btn--delete"
+                              aria-label={`Hapus ${item.name}`}
+                              title="Hapus Barang"
+                              onClick={() => removeItem(item.id)}
+                            >
+                              <Trash2
+                                size={15}
+                                strokeWidth={2}
+                                aria-hidden="true"
+                              />
+                            </button>
+                          </div>
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
@@ -474,7 +480,7 @@ export function AdminItemCatalog({
       </Card>
 
       <Dialog
-        open={modalMode !== null}
+        open={!readOnly && modalMode !== null}
         onOpenChange={(open) => !open && closeModal()}
       >
         {modalMode !== null && form ? (
@@ -633,7 +639,7 @@ export function AdminItemCatalog({
       </Dialog>
 
       <ConfirmDialog
-        open={itemToDelete !== null}
+        open={!readOnly && itemToDelete !== null}
         onOpenChange={(open) => {
           if (!open) setItemToDelete(null);
         }}

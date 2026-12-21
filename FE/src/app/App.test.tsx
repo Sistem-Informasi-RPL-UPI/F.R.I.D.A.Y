@@ -234,44 +234,18 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
     ).toBe('/admin/dashboard');
   });
 
-  it('renders dedicated Arsip portal (/arsip/*) with Kelola Peminjaman Ruangan & Arsip and blocks /admin routes', () => {
-    const arsipDashboard = renderApp('/arsip/dashboard', 'arsip');
-
-    expect(screen.getByText('Dashboard Bagian Arsip')).toBeTruthy();
+  it('gives Akademik the admin navigation and read-only item management', () => {
+    renderApp('/admin/peminjaman-barang', 'akademik');
+    expect(screen.getByRole('link', { name: /Manajemen Akun/i })).toBeTruthy();
     expect(
-      screen.getAllByText(/Perlu Verifikasi Arsip/i).length,
-    ).toBeGreaterThan(0);
-    expect(
-      screen.getByRole('link', { name: /Kelola Peminjaman Ruangan & Arsip/i }),
+      screen.getByRole('link', { name: /Penjadwalan & Mind Mapping/i }),
     ).toBeTruthy();
+    expect(screen.getByLabelText('Cari barang')).toBeTruthy();
     expect(
-      screen.getByRole('link', { name: /Rekap & Ekspor Arsip/i }),
-    ).toBeTruthy();
-    expect(
-      screen.queryByRole('link', { name: /Lihat Portal Mahasiswa/i }),
+      screen.queryByRole('button', {
+        name: /Tambah Barang|Ubah |Hapus |Setujui|Tolak|Tandai Dikembalikan/i,
+      }),
     ).toBeNull();
-    expect(
-      screen.queryByRole('link', { name: /Penjadwalan & Mind Mapping/i }),
-    ).toBeNull();
-    arsipDashboard.unmount();
-
-    const arsipLoans = renderApp('/arsip/peminjaman-ruangan', 'arsip');
-    expect(
-      screen.getByText(/Periksa dokumen final kegiatan Ormawa/i),
-    ).toBeTruthy();
-    expect(screen.queryByRole('link', { name: 'Manajemen Akun' })).toBeNull();
-    arsipLoans.unmount();
-
-    const arsipRecap = renderApp('/arsip/rekap-arsip', 'arsip');
-    expect(
-      screen.getByText(/Telusuri dokumen final kegiatan Ormawa/i),
-    ).toBeTruthy();
-    arsipRecap.unmount();
-
-    renderApp('/admin/users', 'arsip');
-    expect(
-      screen.getByRole('heading', { name: 'Akses tidak diizinkan' }),
-    ).toBeTruthy();
   });
 
   it('routes organization (Ormawa) directly into unified single-flow workspace with profile identity', () => {
@@ -406,6 +380,7 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
   });
 
   it.each([
+    ['akademik', 'Akademik', 'Dashboard Akademik'],
     ['super_admin', 'Admin Utama', 'Dashboard Admin Utama'],
     ['sarpras', 'Petugas Sarpras', 'Dashboard Petugas Sarpras'],
   ] as const)(

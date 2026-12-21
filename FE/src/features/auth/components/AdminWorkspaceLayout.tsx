@@ -9,14 +9,14 @@ export function AdminWorkspaceLayout() {
   const userRole =
     auth.data?.role === 'sarpras'
       ? 'sarpras'
-      : auth.data?.role === 'arsip'
-        ? 'arsip'
+      : auth.data?.role === 'akademik'
+        ? 'akademik'
         : 'super_admin';
   const roleLabel =
     userRole === 'sarpras'
       ? 'Petugas Sarpras'
-      : userRole === 'arsip'
-        ? 'Bagian Arsip'
+      : userRole === 'akademik'
+        ? 'Akademik'
         : 'Admin Utama';
 
   return (

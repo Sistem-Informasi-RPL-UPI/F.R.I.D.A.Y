@@ -71,7 +71,7 @@ function LiveOrganisasiLayout({ user }: { user: AuthUser }) {
       <div className="mhs-help-card__title">Alur Peminjaman Ormawa</div>
       <div className="mhs-help-card__desc">
         Cek kalender, pilih ruangan/barang, urus tanda tangan &amp; cap manual,
-        lalu unggah dokumen final untuk diverifikasi Bagian Arsip.
+        lalu unggah dokumen final untuk diverifikasi Admin.
       </div>
       <button
         type="button"

@@ -48,7 +48,7 @@ function makeMinimalJpg(string $name = 'scan-final.jpg'): UploadedFile
 }
 
 /**
- * @return array{admin: User, arsip: User, sarpras: User, orgA: User, orgB: User, pj: User, room: Room, item: Item}
+ * @return array{admin: User, akademik: User, sarpras: User, orgA: User, orgB: User, pj: User, room: Room, item: Item}
  */
 function createVerificationFixture(): array
 {
@@ -56,7 +56,7 @@ function createVerificationFixture(): array
     Carbon::setTestNow(Carbon::parse('2026-11-30 09:00:00'));
 
     $admin = User::factory()->admin()->create(['is_active' => true]);
-    $arsip = User::factory()->arsip()->create(['name' => 'Petugas Arsip', 'is_active' => true]);
+    $akademik = User::factory()->akademik()->create(['name' => 'Petugas Akademik', 'is_active' => true]);
     $sarpras = User::factory()->sarpras()->create(['name' => 'Petugas Sarpras', 'is_active' => true]);
     $orgA = User::factory()->organisasi()->create(['name' => 'HIMARPL', 'is_active' => true]);
     $orgB = User::factory()->organisasi()->create(['name' => 'UKM Musik', 'is_active' => true]);
@@ -83,7 +83,7 @@ function createVerificationFixture(): array
         'is_active' => true,
     ]);
 
-    return compact('admin', 'arsip', 'sarpras', 'orgA', 'orgB', 'pj', 'room', 'item');
+    return compact('admin', 'akademik', 'sarpras', 'orgA', 'orgB', 'pj', 'room', 'item');
 }
 
 it('validates real file MIME content and 10 MB size limit on final document upload while keeping storage private', function (): void {
@@ -150,12 +150,12 @@ it('validates real file MIME content and 10 MB size limit on final document uplo
     Storage::disk('local')->assertExists($doc->storage_path);
     expect(json_encode($uploadResponse->json('data')))->not->toContain($doc->storage_path);
 
-    // Owner, arsip, sarpras, admin can download; other org & PJ get 403
+    // Owner, akademik, sarpras, admin can download; other org & PJ get 403
     $this->actingAs($fx['orgA'])
         ->get("/api/v1/room-loan-documents/{$docId}/download")
         ->assertOk();
 
-    $this->actingAs($fx['arsip'])
+    $this->actingAs($fx['akademik'])
         ->get("/api/v1/room-loan-documents/{$docId}/download")
         ->assertOk();
 
@@ -172,7 +172,7 @@ it('validates real file MIME content and 10 MB size limit on final document uplo
         ->assertStatus(403);
 });
 
-it('completes room-only workflow through arsip verification and supports revision versioning', function (): void {
+it('completes room-only workflow through akademik verification and supports revision versioning', function (): void {
     $fx = createVerificationFixture();
     $date = '2026-12-16';
 
@@ -218,15 +218,15 @@ it('completes room-only workflow through arsip verification and supports revisio
         ])
         ->assertForbidden();
 
-    // Arsip requests revision without note -> 422
-    $this->actingAs($fx['arsip'])
+    // Akademik requests revision without note -> 422
+    $this->actingAs($fx['akademik'])
         ->postJson("/api/v1/admin/room-loans/{$loanId}/verify-archive", [
             'decision' => 'needs_revision',
         ])
         ->assertStatus(422);
 
-    // Arsip requests revision with note -> needs_revision
-    $this->actingAs($fx['arsip'])
+    // Akademik requests revision with note -> needs_revision
+    $this->actingAs($fx['akademik'])
         ->postJson("/api/v1/admin/room-loans/{$loanId}/verify-archive", [
             'decision' => 'needs_revision',
             'revision_note' => 'Cap Bagian Akademik belum terlihat jelas.',
@@ -250,8 +250,8 @@ it('completes room-only workflow through arsip verification and supports revisio
         ->assertJsonPath('data.documents.0.version', 2)
         ->assertJsonPath('data.revision_note', 'Cap Bagian Akademik belum terlihat jelas.');
 
-    // Arsip approves -> directly completed & archived for room-only submission
-    $approvedResponse = $this->actingAs($fx['arsip'])
+    // Akademik approves -> directly completed & archived for room-only submission
+    $approvedResponse = $this->actingAs($fx['akademik'])
         ->postJson("/api/v1/admin/room-loans/{$loanId}/verify-archive", [
             'decision' => 'approve',
         ])
@@ -260,20 +260,20 @@ it('completes room-only workflow through arsip verification and supports revisio
     $approvedResponse
         ->assertJsonPath('data.revision_note', null)
         ->assertJsonPath('data.status', RoomLoanStatus::Completed->value)
-        ->assertJsonPath('data.archived_by.id', $fx['arsip']->id);
+        ->assertJsonPath('data.archived_by.id', $fx['akademik']->id);
 
     $loan = RoomLoan::query()->findOrFail($loanId);
     expect($loan->archived_at)->not->toBeNull();
 
     // Admin archived_only filter returns archived submission
-    $this->actingAs($fx['arsip'])
+    $this->actingAs($fx['akademik'])
         ->getJson('/api/v1/admin/room-loans?archived_only=1')
         ->assertOk()
         ->assertJsonCount(1, 'data')
         ->assertJsonPath('data.0.id', $loanId);
 
     // Both v1 and v2 are recorded in document_versions
-    $detail = $this->actingAs($fx['arsip'])
+    $detail = $this->actingAs($fx['akademik'])
         ->getJson("/api/v1/admin/room-loans/{$loanId}")
         ->assertOk();
 
@@ -309,15 +309,15 @@ it('requires Ormawa item return checklist after archive approval before marking 
         ])
         ->assertOk();
 
-    // Arsip verifies -> transitions to awaiting_item_return because items are not checked returned yet
-    $this->actingAs($fx['arsip'])
+    // Akademik verifies -> transitions to awaiting_item_return because items are not checked returned yet
+    $this->actingAs($fx['akademik'])
         ->postJson("/api/v1/admin/room-loans/{$loanId}/verify-archive", [
             'decision' => 'approve',
         ])
         ->assertOk()
         ->assertJsonPath('data.status', RoomLoanStatus::AwaitingItemReturn->value)
         ->assertJsonPath('data.all_items_returned', false)
-        ->assertJsonPath('data.archived_by.id', $fx['arsip']->id);
+        ->assertJsonPath('data.archived_by.id', $fx['akademik']->id);
 
     // Another organization cannot check off items -> 403
     $this->actingAs($fx['orgB'])
@@ -375,7 +375,7 @@ it('keeps all files in a multi-file final document upload visible to both Ormawa
 
     expect($uploadResponse->json('data.documents'))->toHaveCount(2);
 
-    $adminList = $this->actingAs($fx['arsip'])
+    $adminList = $this->actingAs($fx['akademik'])
         ->getJson('/api/v1/admin/room-loans')
         ->assertOk();
 

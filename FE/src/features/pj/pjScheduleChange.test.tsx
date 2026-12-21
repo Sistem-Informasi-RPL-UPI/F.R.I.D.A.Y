@@ -331,7 +331,7 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
             pic_name: 'Raden',
             attendee_count: 50,
             status: 'pending_archive_verification',
-            status_label: 'Menunggu Verifikasi Arsip',
+            status_label: 'Menunggu Verifikasi Admin',
           },
         },
       ],

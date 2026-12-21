@@ -20,9 +20,9 @@ const accountRoles = [
     field: 'NIP (Opsional)',
   },
   {
-    role: 'arsip',
-    portal: 'arsip',
-    home: '/arsip/dashboard',
+    role: 'akademik',
+    portal: 'admin',
+    home: '/admin/dashboard',
     field: 'NIP (Opsional)',
   },
   {

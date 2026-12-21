@@ -36,7 +36,7 @@ Route::prefix('auth')->name('identity.')->group(function (): void {
         Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])
             ->middleware('spa.session')
             ->name('logout');
-        Route::middleware('role:super_admin')->prefix('users')->name('users.')->group(function (): void {
+        Route::middleware('role:super_admin,akademik')->prefix('users')->name('users.')->group(function (): void {
             Route::get('/', [AccountController::class, 'index'])->name('index');
             Route::post('/', [AccountController::class, 'store'])->name('store');
             Route::patch('/{user}', [AccountController::class, 'update'])->name('update');
@@ -45,7 +45,7 @@ Route::prefix('auth')->name('identity.')->group(function (): void {
             Route::post('/{user}/deactivate', [AccountController::class, 'deactivate'])->name('deactivate');
             Route::post('/{user}/resend-invite', [AccountController::class, 'resendInvite'])->name('resend-invite');
         });
-        Route::middleware('role:super_admin')->group(function (): void {
+        Route::middleware('role:super_admin,akademik')->group(function (): void {
             Route::get('/university-domains', [DomainController::class, 'index'])->name('university-domains.index');
             Route::post('/university-domains', [DomainController::class, 'store'])->name('university-domains.store');
             Route::patch('/university-domains/{universityDomain}', [DomainController::class, 'update'])->name('university-domains.update');

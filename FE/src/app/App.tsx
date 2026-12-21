@@ -11,12 +11,6 @@ import {
   AdminScheduleApprovalsPage,
 } from '../features/admin-portal';
 import {
-  ArsipDashboardPage,
-  ArsipNotificationsPage,
-  ArsipRecapPage,
-  ArsipWorkspaceLayout,
-} from '../features/arsip-portal';
-import {
   AdminWorkspaceLayout,
   AccountManagementPage,
   CompleteProfilePage,
@@ -91,11 +85,9 @@ function AccountSettingsRedirect({ security = false }: { security?: boolean }) {
 
   const portal = isOrganizationAccount(role)
     ? '/organisasi'
-    : homePath.startsWith('/arsip/')
-      ? '/arsip'
-      : homePath.startsWith('/admin/')
-        ? '/admin'
-        : '/pj';
+    : homePath.startsWith('/admin/')
+      ? '/admin'
+      : '/pj';
 
   return (
     <Navigate
@@ -103,6 +95,11 @@ function AccountSettingsRedirect({ security = false }: { security?: boolean }) {
       replace
     />
   );
+}
+
+function AdminItemsRoute() {
+  const { data } = useAuth();
+  return <AdminPeminjamanBarangPage readOnly={data?.role === 'akademik'} />;
 }
 
 function PeminjamanBarangRoute() {
@@ -150,6 +147,7 @@ export function App() {
                 'student',
                 'organization',
                 'super_admin',
+                'akademik',
                 'sarpras',
               ]}
             />
@@ -176,7 +174,7 @@ export function App() {
         <Route
           element={
             <ProtectedRoute
-              allowedRoles={['student', 'super_admin', 'sarpras']}
+              allowedRoles={['student', 'super_admin', 'akademik', 'sarpras']}
             />
           }
         >
@@ -255,29 +253,11 @@ export function App() {
         </Route>
 
         <Route
-          element={<ProtectedRoute allowedRoles={['arsip', 'super_admin']} />}
-        >
-          <Route path="/arsip" element={<ArsipWorkspaceLayout />}>
-            <Route index element={<Navigate to="/arsip/dashboard" replace />} />
-            <Route
-              path="ubah-kata-sandi"
-              element={
-                <Navigate to="/arsip/pengaturan-akun?tab=keamanan" replace />
-              }
+          element={
+            <ProtectedRoute
+              allowedRoles={['super_admin', 'akademik', 'sarpras']}
             />
-            <Route path="dashboard" element={<ArsipDashboardPage />} />
-            <Route path="peminjaman-ruangan" element={<AdminRoomLoansPage />} />
-            <Route path="rekap-arsip" element={<ArsipRecapPage />} />
-            <Route path="notifikasi" element={<ArsipNotificationsPage />} />
-            <Route
-              path="pengaturan-akun"
-              element={<AdminPengaturanAkunPage />}
-            />
-          </Route>
-        </Route>
-
-        <Route
-          element={<ProtectedRoute allowedRoles={['super_admin', 'sarpras']} />}
+          }
         >
           <Route
             path="/admin/ubah-kata-sandi"
@@ -288,10 +268,7 @@ export function App() {
           <Route path="/admin" element={<AdminWorkspaceLayout />}>
             <Route index element={<Navigate to="/admin/dashboard" replace />} />
             <Route path="dashboard" element={<AdminDashboardPage />} />
-            <Route
-              path="peminjaman-barang"
-              element={<AdminPeminjamanBarangPage />}
-            />
+            <Route path="peminjaman-barang" element={<AdminItemsRoute />} />
             <Route path="peminjaman-ruangan" element={<AdminRoomLoansPage />} />
             <Route
               path="persetujuan-jadwal"
@@ -306,7 +283,11 @@ export function App() {
               path="pengaturan-akun"
               element={<AdminPengaturanAkunPage />}
             />
-            <Route element={<ProtectedRoute allowedRoles={['super_admin']} />}>
+            <Route
+              element={
+                <ProtectedRoute allowedRoles={['super_admin', 'akademik']} />
+              }
+            >
               <Route path="users" element={<AccountManagementPage />} />
               <Route path="dosen" element={<KelolaDosenPage />} />
               <Route
