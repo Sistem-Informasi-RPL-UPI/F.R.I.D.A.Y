@@ -698,14 +698,20 @@ const MATRIX_BUILDING_ORDER: Record<string, number> = {
   F: 4,
 };
 
+const LEFT_SIDE_LOAN_ROOM_CODES = new Set(['B.04.000', 'B.04.005']);
+
 function parseMatrixRoomSortKey(room: Ruangan): {
   groupRank: number;
   buildingRank: number;
   floor: number;
   num: number;
 } {
-  const groupRank = room.gedung === 'Ruang Peminjaman' ? 1 : 0;
   const code = room.kode.trim();
+  const groupRank =
+    room.gedung === 'Ruang Peminjaman' &&
+    !LEFT_SIDE_LOAN_ROOM_CODES.has(code.toUpperCase())
+      ? 1
+      : 0;
 
   if (/^lobby\s+b$/i.test(code)) {
     return {
