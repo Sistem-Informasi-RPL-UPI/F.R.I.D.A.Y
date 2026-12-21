@@ -11,7 +11,7 @@ export function ArsipWorkspaceLayout() {
   const navigate = useNavigate();
 
   const roleLabel =
-    auth.data?.role === 'super_admin' || auth.data?.role === 'admin'
+    auth.data?.role === 'super_admin'
       ? 'Admin Utama (Mode Arsip)'
       : 'Bagian Arsip';
 

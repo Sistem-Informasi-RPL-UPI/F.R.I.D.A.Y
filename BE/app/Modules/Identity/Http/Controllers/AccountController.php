@@ -4,6 +4,7 @@ namespace App\Modules\Identity\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Modules\Identity\Enums\UserRole;
 use App\Modules\Identity\Http\Resources\UserResource;
 use App\Modules\Identity\Models\AuditLog;
 use App\Modules\Identity\Models\UniversityDomain;
@@ -25,7 +26,7 @@ class AccountController extends Controller
         $filters = $request->validate([
             'page' => ['sometimes', 'integer', 'min:1'],
             'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
-            'role' => ['sometimes', Rule::in(['student', 'organization', 'sarpras', 'arsip', 'super_admin'])],
+            'role' => ['sometimes', Rule::in(UserRole::values())],
             'search' => ['sometimes', 'nullable', 'string', 'max:120'],
         ]);
         $perPage = (int) ($filters['per_page'] ?? 25);
@@ -91,7 +92,7 @@ class AccountController extends Controller
                 'max:255',
             ],
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->withoutTrashed()],
-            'role' => ['required', Rule::in(['student', 'organization', 'sarpras', 'arsip', 'super_admin'])],
+            'role' => ['required', Rule::in(UserRole::values())],
             'nim_nip' => [
                 'nullable',
                 'string',
@@ -163,7 +164,7 @@ class AccountController extends Controller
         $data = $request->validate([
             'name' => ['sometimes', 'string', 'max:255'],
             'email' => ['sometimes', 'email', 'max:255', Rule::unique('users', 'email')->withoutTrashed()->ignore($user->id)],
-            'role' => ['sometimes', Rule::in(['student', 'organization', 'sarpras', 'arsip', 'super_admin'])],
+            'role' => ['sometimes', Rule::in(UserRole::values())],
             'nim_nip' => ['sometimes', 'nullable', 'string', 'max:32', Rule::unique('users', 'nim_nip')->withoutTrashed()->ignore($user->id)],
             'phone' => ['sometimes', 'nullable', 'string', 'max:24'],
             'organization' => ['sometimes', 'array'],
@@ -221,7 +222,7 @@ class AccountController extends Controller
             $data['email'] = strtolower($data['email']);
             $changes['email_changed'] = true;
             $data['activated_at'] = null;
-            if (in_array($user->role, ['student', 'mahasiswa'], true)) {
+            if ($user->hasRole('student')) {
                 $data['email_verified_at'] = null;
                 $data['activated_at'] = null;
             }

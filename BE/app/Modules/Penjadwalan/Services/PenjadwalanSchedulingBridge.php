@@ -49,7 +49,7 @@ class PenjadwalanSchedulingBridge
         }
 
         $actorId = $actor?->id
-            ?? User::query()->whereIn('role', ['super_admin', 'admin'])->value('id')
+            ?? User::query()->where('role', 'super_admin')->value('id')
             ?? User::query()->value('id');
 
         if ($actorId === null) {

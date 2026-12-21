@@ -22,12 +22,12 @@ export interface RoleGuardProps {
 }
 
 function buildDemoUser(role: AllowedRole): AuthUser {
-  if (role === 'admin') {
+  if (role === 'super_admin') {
     return {
       id: 1,
       name: 'Admin Akademik',
-      email: 'admin@friday.upi.edu',
-      role: 'admin',
+      email: 'admin@upi.edu',
+      role: 'super_admin',
       nim_nip: 'ADM001',
       phone: null,
       is_active: true,
@@ -36,12 +36,12 @@ function buildDemoUser(role: AllowedRole): AuthUser {
     };
   }
 
-  if (role === 'organisasi' || role === 'organization') {
+  if (role === 'organization') {
     return {
       id: 3,
       name: 'Alya Rahmadani',
-      email: 'org.hima@friday.upi.edu',
-      role: 'organisasi',
+      email: 'ormawa@upi.edu',
+      role: 'organization',
       nim_nip: 'ORG001',
       phone: '081234567890',
       profile_completed_at: '2026-01-01T00:00:00.000Z',
@@ -53,7 +53,7 @@ function buildDemoUser(role: AllowedRole): AuthUser {
         name: 'Himpunan Mahasiswa RPL',
         faculty: 'Kampus Cibiru',
         logo_url: null,
-        contact_email: 'org.hima@friday.upi.edu',
+        contact_email: 'ormawa@upi.edu',
         contact_phone: '081234567890',
       },
       active_pj_assignment: null,
@@ -63,8 +63,8 @@ function buildDemoUser(role: AllowedRole): AuthUser {
   return {
     id: 2,
     name: 'Alya Rahmadani',
-    email: 'pj.rpl@friday.upi.edu',
-    role: 'pj_mata_kuliah',
+    email: 'mahasiswa@upi.edu',
+    role: 'student',
     nim_nip: '2201024',
     study_program_id: 1,
     study_program: {

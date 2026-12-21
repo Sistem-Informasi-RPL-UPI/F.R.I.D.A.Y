@@ -79,7 +79,7 @@ class ScheduleChangeDeadlineService
 
         if ($reminderCandidates->isNotEmpty()) {
             $admins = User::query()
-                ->where('role', UserRole::Admin->value)
+                ->where('role', UserRole::SuperAdmin->value)
                 ->where('is_active', true)
                 ->get();
 

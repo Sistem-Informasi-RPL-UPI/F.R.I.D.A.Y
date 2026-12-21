@@ -679,12 +679,12 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
     });
   });
 
-  it('enforces role separation in RoleGuard for pj_mata_kuliah and organisasi', () => {
+  it('enforces role separation in RoleGuard for student and organization', () => {
     const orgUser: AuthUser = {
       id: 3,
       name: 'Hima RPL',
       email: 'org@friday.upi.edu',
-      role: 'organisasi',
+      role: 'organization',
       nim_nip: 'ORG001',
       phone: null,
       is_active: true,
@@ -692,7 +692,7 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
 
     const { rerender } = render(
       <MemoryRouter>
-        <RoleGuard allowedRoles={['pj_mata_kuliah']} overrideUser={orgUser}>
+        <RoleGuard allowedRoles={['student']} overrideUser={orgUser}>
           <div>Konten PJ</div>
         </RoleGuard>
       </MemoryRouter>,
@@ -703,7 +703,7 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
 
     rerender(
       <MemoryRouter>
-        <RoleGuard allowedRoles={['organisasi']} overrideUser={DEMO_PJ_USER}>
+        <RoleGuard allowedRoles={['organization']} overrideUser={DEMO_PJ_USER}>
           <div>Konten Organisasi</div>
         </RoleGuard>
       </MemoryRouter>,
@@ -714,10 +714,7 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
 
     rerender(
       <MemoryRouter>
-        <RoleGuard
-          allowedRoles={['pj_mata_kuliah']}
-          overrideUser={DEMO_PJ_USER}
-        >
+        <RoleGuard allowedRoles={['student']} overrideUser={DEMO_PJ_USER}>
           <div>Konten PJ</div>
         </RoleGuard>
       </MemoryRouter>,

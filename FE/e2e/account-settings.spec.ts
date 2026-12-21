@@ -8,19 +8,7 @@ test.beforeEach(async ({ page }) => {
 const accountRoles = [
   { role: 'student', portal: 'pj', home: '/pj', field: 'Program Studi' },
   {
-    role: 'pj_mata_kuliah',
-    portal: 'pj',
-    home: '/pj/jadwal',
-    field: 'Program Studi',
-  },
-  {
     role: 'organization',
-    portal: 'organisasi',
-    home: '/organisasi',
-    field: 'Kode Organisasi',
-  },
-  {
-    role: 'organisasi',
     portal: 'organisasi',
     home: '/organisasi',
     field: 'Kode Organisasi',
@@ -38,7 +26,7 @@ const accountRoles = [
     field: 'NIP (Opsional)',
   },
   {
-    role: 'admin',
+    role: 'super_admin',
     portal: 'admin',
     home: '/admin/dashboard',
     field: 'NIP (Opsional)',

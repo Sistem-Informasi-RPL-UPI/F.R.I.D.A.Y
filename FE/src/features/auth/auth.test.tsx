@@ -1867,7 +1867,7 @@ describe('Identity authentication, route guards, and auth pages', () => {
     const onDemoSubmit = vi.fn();
 
     const pjUserWithoutAcademic = makeUser({
-      role: 'pj_mata_kuliah',
+      role: 'student',
       name: 'Alya Rahmadani',
       nim_nip: '2301099',
       study_program_id: null,

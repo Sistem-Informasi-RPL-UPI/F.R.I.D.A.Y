@@ -46,8 +46,7 @@ export function PengaturanAkunPage() {
   const isLoading = isLive ? isLoadingLive : false;
   const error = isLive ? liveError : null;
 
-  const isStudentRole =
-    currentUser?.role === 'student' || currentUser?.role === 'pj_mata_kuliah';
+  const isStudentRole = currentUser?.role === 'student';
 
   const { data: studyPrograms = [] } = useQuery({
     queryKey: ['auth', 'study-programs'],

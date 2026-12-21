@@ -54,7 +54,7 @@ function LivePjLayout({ user }: { user: AuthUser }) {
     PAGE_TITLES[location.pathname] ?? 'Portal PJ Mata Kuliah';
   const needsToken =
     shouldUseBackendApi() &&
-    (user.role === 'student' || user.role === 'pj_mata_kuliah') &&
+    user.role === 'student' &&
     !user.active_pj_assignment;
 
   return (

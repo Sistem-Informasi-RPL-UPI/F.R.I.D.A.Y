@@ -76,18 +76,9 @@ export const ACCOUNT_ROLE_OPTIONS: readonly AccountRoleOption[] = [
   },
 ];
 
-const ROLE_ALIAS_MAP: Partial<
-  Record<NonNullable<UserRole>, ManagedAccountRole>
-> = {
-  pj_mata_kuliah: 'student',
-  organisasi: 'organization',
-  admin: 'super_admin',
-};
-
 export function getAccountRoleMeta(role: UserRole): AccountRoleOption {
-  const normalized = role ? (ROLE_ALIAS_MAP[role] ?? role) : 'student';
   return (
-    ACCOUNT_ROLE_OPTIONS.find((item) => item.role === normalized) ??
+    ACCOUNT_ROLE_OPTIONS.find((item) => item.role === role) ??
     ACCOUNT_ROLE_OPTIONS[0]!
   );
 }

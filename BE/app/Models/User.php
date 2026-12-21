@@ -27,12 +27,12 @@ class User extends Authenticatable implements MustVerifyEmail
 
     public function isAdmin(): bool
     {
-        return in_array($this->role, ['super_admin', UserRole::Admin->value], true);
+        return $this->role === UserRole::SuperAdmin->value;
     }
 
     public function canManageLoans(): bool
     {
-        return in_array($this->role, ['super_admin', 'sarpras', UserRole::Admin->value], true);
+        return $this->isAdmin() || $this->role === UserRole::Sarpras->value;
     }
 
     public function isArsip(): bool
@@ -50,42 +50,14 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->canManageLoans() || $this->isArsip();
     }
 
-    public function isPjMataKuliah(): bool
-    {
-        return $this->role === UserRole::PjMataKuliah->value;
-    }
-
     public function isOrganisasi(): bool
     {
-        return in_array($this->role, [UserRole::Organisasi->value, 'organization'], true);
+        return $this->role === UserRole::Organization->value;
     }
 
     public function hasRole(string ...$roles): bool
     {
-        if ($this->role === null) {
-            return false;
-        }
-
-        if (in_array($this->role, $roles, true)) {
-            return true;
-        }
-
-        $aliases = [
-            'admin' => ['super_admin'],
-            'super_admin' => ['admin'],
-            'organization' => ['organisasi'],
-            'organisasi' => ['organization'],
-            'student' => ['pj_mata_kuliah'],
-            'pj_mata_kuliah' => ['student'],
-        ];
-
-        foreach ($aliases[$this->role] ?? [] as $alias) {
-            if (in_array($alias, $roles, true)) {
-                return true;
-            }
-        }
-
-        return false;
+        return in_array($this->role, $roles, true);
     }
 
     public function organization(): HasOne
@@ -97,7 +69,7 @@ class User extends Authenticatable implements MustVerifyEmail
     {
         return $this->is_active
             && $this->activated_at !== null
-            && (! in_array($this->role, ['student', 'mahasiswa'], true) || $this->hasVerifiedEmail());
+            && ($this->role !== UserRole::Student->value || $this->hasVerifiedEmail());
     }
 
     public function studyProgram(): BelongsTo

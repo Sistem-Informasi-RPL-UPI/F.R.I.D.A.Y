@@ -85,8 +85,7 @@ export function PjMySchedulesPage() {
   const hasClaimedCourse = claimedAssignments.length > 0;
   const needsToken =
     useBackend &&
-    (userQuery.data?.role === 'student' ||
-      userQuery.data?.role === 'pj_mata_kuliah') &&
+    userQuery.data?.role === 'student' &&
     assignments.length === 0;
 
   const schedulesQuery = useQuery({

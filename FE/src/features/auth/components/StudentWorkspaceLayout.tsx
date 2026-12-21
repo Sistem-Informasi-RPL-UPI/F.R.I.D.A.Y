@@ -26,9 +26,7 @@ export function StudentWorkspaceLayout() {
       : auth.data?.avatar_url;
 
   const showAdminSwitch =
-    auth.data?.role === 'super_admin' ||
-    auth.data?.role === 'sarpras' ||
-    auth.data?.role === 'admin';
+    auth.data?.role === 'super_admin' || auth.data?.role === 'sarpras';
 
   return (
     <MahasiswaLayout

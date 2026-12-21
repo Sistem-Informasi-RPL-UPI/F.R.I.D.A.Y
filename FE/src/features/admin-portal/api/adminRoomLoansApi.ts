@@ -122,7 +122,7 @@ function buildAdminDemoSeedLoans(): RoomLoanItem[] {
       user: {
         id: 3,
         name: 'Himpunan Mahasiswa RPL',
-        email: 'org.hima@friday.upi.edu',
+        email: 'ormawa@upi.edu',
         nim_nip: 'ORG-HIMA-RPL',
       },
       reviewer: null,

@@ -385,13 +385,13 @@ it('handles admin rejection with reason, approval, auto-rejection of competing c
         ->assertJsonPath('code', 'requirement_already_assigned');
 });
 
-it('runs DatabaseSeeder idempotently with admin, pj_mata_kuliah, and organisasi roles only', function (): void {
+it('seeds only the five supported roles without recreating legacy accounts', function (): void {
     $this->seed(DatabaseSeeder::class);
     $this->seed(DatabaseSeeder::class);
 
-    expect(User::query()->where('role', 'mahasiswa')->count())->toBe(0);
-    expect(User::query()->where('email', 'admin@friday.upi.edu')->value('role'))->toBe('admin');
-    expect(User::query()->where('email', 'pj.rpl@friday.upi.edu')->value('role'))->toBe('pj_mata_kuliah');
-    expect(User::query()->where('email', 'pj.rpl@friday.upi.edu')->value('study_program_id'))->not->toBeNull();
-    expect(User::query()->where('email', 'org.hima@friday.upi.edu')->value('role'))->toBe('organisasi');
+    expect(User::query()->distinct()->pluck('role')->all())
+        ->toEqualCanonicalizing(['super_admin', 'organization', 'student', 'arsip', 'sarpras']);
+    expect(User::query()->whereIn('email', [
+        'admin@friday.upi.edu', 'pj.rpl@friday.upi.edu', 'org.hima@friday.upi.edu',
+    ])->exists())->toBeFalse();
 });

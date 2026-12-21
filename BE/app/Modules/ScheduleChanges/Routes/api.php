@@ -7,7 +7,7 @@ use App\Modules\ScheduleChanges\Http\Controllers\ScheduleChangeController;
 use App\Modules\ScheduleChanges\Http\Controllers\ScheduleChangeSettingsController;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware(['auth', 'role:pj_mata_kuliah'])
+Route::middleware(['auth', 'role:student'])
     ->prefix('pj')
     ->name('pj.')
     ->group(function (): void {

@@ -210,7 +210,7 @@ describe('PJ Token Claim & Schedule Flow', () => {
         <Route
           path="/pj"
           element={
-            <RoleGuard allowedRoles={['pj_mata_kuliah', 'student']}>
+            <RoleGuard allowedRoles={['student']}>
               <div>Konten PJ</div>
             </RoleGuard>
           }

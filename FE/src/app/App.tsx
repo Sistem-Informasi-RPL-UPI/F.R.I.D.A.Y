@@ -64,7 +64,7 @@ import { PageFallback } from '../shared/components';
 import { buttonVariants, GlobalDownloadDialog } from '../shared/ui';
 
 function isOrganizationAccount(role: string | null | undefined): boolean {
-  return role === 'organization' || role === 'organisasi';
+  return role === 'organization';
 }
 
 function RoleHomeRoute() {
@@ -149,11 +149,8 @@ export function App() {
               allowedRoles={[
                 'student',
                 'organization',
-                'pj_mata_kuliah',
-                'organisasi',
                 'super_admin',
                 'sarpras',
-                'admin',
               ]}
             />
           }
@@ -179,13 +176,7 @@ export function App() {
         <Route
           element={
             <ProtectedRoute
-              allowedRoles={[
-                'student',
-                'pj_mata_kuliah',
-                'super_admin',
-                'sarpras',
-                'admin',
-              ]}
+              allowedRoles={['student', 'super_admin', 'sarpras']}
             />
           }
         >
@@ -208,11 +199,7 @@ export function App() {
                 <Navigate to="/pj/pengaturan-akun?tab=keamanan" replace />
               }
             />
-            <Route
-              element={
-                <ProtectedRoute allowedRoles={['student', 'pj_mata_kuliah']} />
-              }
-            >
+            <Route element={<ProtectedRoute allowedRoles={['student']} />}>
               <Route element={<PjAssignmentGate />}>
                 <Route path="pj/jadwal" element={<PjMySchedulesPage />} />
                 <Route path="pj/ruangan" element={<PjRoomSelectionPage />} />
@@ -227,11 +214,7 @@ export function App() {
         </Route>
 
         {/* Portal Organisasi Terpadu */}
-        <Route
-          element={
-            <ProtectedRoute allowedRoles={['organization', 'organisasi']} />
-          }
-        >
+        <Route element={<ProtectedRoute allowedRoles={['organization']} />}>
           <Route path="/organisasi" element={<OrganisasiLayout />}>
             <Route index element={<OrganisasiRoomSelectionPage />} />
             <Route
@@ -272,9 +255,7 @@ export function App() {
         </Route>
 
         <Route
-          element={
-            <ProtectedRoute allowedRoles={['arsip', 'super_admin', 'admin']} />
-          }
+          element={<ProtectedRoute allowedRoles={['arsip', 'super_admin']} />}
         >
           <Route path="/arsip" element={<ArsipWorkspaceLayout />}>
             <Route index element={<Navigate to="/arsip/dashboard" replace />} />
@@ -296,11 +277,7 @@ export function App() {
         </Route>
 
         <Route
-          element={
-            <ProtectedRoute
-              allowedRoles={['super_admin', 'sarpras', 'admin']}
-            />
-          }
+          element={<ProtectedRoute allowedRoles={['super_admin', 'sarpras']} />}
         >
           <Route
             path="/admin/ubah-kata-sandi"
@@ -329,11 +306,7 @@ export function App() {
               path="pengaturan-akun"
               element={<AdminPengaturanAkunPage />}
             />
-            <Route
-              element={
-                <ProtectedRoute allowedRoles={['super_admin', 'admin']} />
-              }
-            >
+            <Route element={<ProtectedRoute allowedRoles={['super_admin']} />}>
               <Route path="users" element={<AccountManagementPage />} />
               <Route path="dosen" element={<KelolaDosenPage />} />
               <Route

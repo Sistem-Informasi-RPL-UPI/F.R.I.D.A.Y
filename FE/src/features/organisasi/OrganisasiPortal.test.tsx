@@ -107,7 +107,7 @@ function makeSampleLoan(overrides: Partial<RoomLoanItem> = {}): RoomLoanItem {
       room_type: 'kelas',
     },
     items: [],
-    user: { id: 3, name: 'HIMARPL', email: 'org.hima@friday.upi.edu' },
+    user: { id: 3, name: 'HIMARPL', email: 'ormawa@upi.edu' },
     reviewer: null,
     archived_by: null,
     documents: [],

@@ -41,21 +41,21 @@ class UserFactory extends Factory
     public function admin(): static
     {
         return $this->state(fn (array $attributes) => [
-            'role' => UserRole::Admin->value,
+            'role' => UserRole::SuperAdmin->value,
         ]);
     }
 
     public function pjMataKuliah(): static
     {
         return $this->state(fn (array $attributes) => [
-            'role' => UserRole::PjMataKuliah->value,
+            'role' => UserRole::Student->value,
         ]);
     }
 
     public function organisasi(): static
     {
         return $this->state(fn (array $attributes) => [
-            'role' => UserRole::Organisasi->value,
+            'role' => UserRole::Organization->value,
         ]);
     }
 

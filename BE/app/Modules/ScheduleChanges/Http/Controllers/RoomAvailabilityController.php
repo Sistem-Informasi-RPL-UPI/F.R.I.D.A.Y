@@ -22,7 +22,7 @@ class RoomAvailabilityController extends Controller
             'day_of_week' => ['nullable', 'integer', 'min:1', 'max:6', 'required_without:date'],
         ]);
 
-        $includeOrgLoans = $request->user()?->role !== UserRole::PjMataKuliah->value;
+        $includeOrgLoans = $request->user()?->role !== UserRole::Student->value;
 
         if (! empty($validated['date'])) {
             $data = $this->availabilityService->getRoomScheduleForDate(

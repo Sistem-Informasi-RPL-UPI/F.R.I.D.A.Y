@@ -204,8 +204,8 @@ export const ORGANISASI_QUERY_KEYS = {
 export const DEMO_ORGANISASI_USER: AuthUser = {
   id: 3,
   name: 'Alya Rahmadani',
-  email: 'org.hima@friday.upi.edu',
-  role: 'organisasi',
+  email: 'ormawa@upi.edu',
+  role: 'organization',
   nim_nip: 'ORG-HIMA-RPL',
   study_program_id: null,
   study_program: null,
@@ -218,7 +218,7 @@ export const DEMO_ORGANISASI_USER: AuthUser = {
     name: 'Himpunan Mahasiswa RPL',
     faculty: 'Kampus Cibiru',
     logo_url: null,
-    contact_email: 'org.hima@friday.upi.edu',
+    contact_email: 'ormawa@upi.edu',
     contact_phone: '081234567890',
   },
 };
@@ -387,7 +387,7 @@ const INITIAL_DEMO_ROOM_LOANS: RoomLoanItem[] = [
     user: {
       id: 3,
       name: 'Himpunan Mahasiswa RPL',
-      email: 'org.hima@friday.upi.edu',
+      email: 'ormawa@upi.edu',
       nim_nip: 'ORG-HIMA-RPL',
     },
     reviewer: null,
@@ -445,7 +445,7 @@ const INITIAL_DEMO_ROOM_LOANS: RoomLoanItem[] = [
     user: {
       id: 3,
       name: 'Himpunan Mahasiswa RPL',
-      email: 'org.hima@friday.upi.edu',
+      email: 'ormawa@upi.edu',
       nim_nip: 'ORG-HIMA-RPL',
     },
     reviewer: { id: 5, name: 'Petugas Arsip' },
@@ -536,7 +536,7 @@ const INITIAL_DEMO_ROOM_LOANS: RoomLoanItem[] = [
     user: {
       id: 3,
       name: 'Himpunan Mahasiswa RPL',
-      email: 'org.hima@friday.upi.edu',
+      email: 'ormawa@upi.edu',
       nim_nip: 'ORG-HIMA-RPL',
     },
     reviewer: { id: 5, name: 'Petugas Arsip' },
