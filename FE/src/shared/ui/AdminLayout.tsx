@@ -47,7 +47,6 @@ interface AdminSidebarMenuItem {
   forceActive?: boolean;
   badge?: string;
   superAdminOnly?: boolean;
-  arsipVisible?: boolean;
 }
 
 const WIZARD_SCHEDULING_PATHS = [
@@ -61,7 +60,7 @@ const WIZARD_SCHEDULING_PATHS = [
 export interface AdminLayoutProps {
   displayName?: string;
   roleLabel?: string;
-  userRole?: 'super_admin' | 'sarpras' | 'arsip';
+  userRole?: 'super_admin' | 'sarpras' | 'akademik';
   avatarUrl?: string | null;
   onLogout?: () => void;
 }
@@ -165,11 +164,7 @@ export function AdminLayout({
 
   // Dedicated Admin Sidebar menus with Kelola Dosen and Daftar Mata Kuliah separated as standalone menus
   const dashboardLabel =
-    userRole === 'arsip'
-      ? 'Dashboard Arsip'
-      : userRole === 'sarpras'
-        ? 'Dashboard Sarpras'
-        : 'Dashboard Admin';
+    userRole === 'sarpras' ? 'Dashboard Sarpras' : 'Dashboard Admin';
 
   const allAdminSidebarMenus: AdminSidebarMenuItem[] = [
     {
@@ -177,7 +172,6 @@ export function AdminLayout({
       label: dashboardLabel,
       Icon: LayoutGrid,
       end: true,
-      arsipVisible: true,
     },
     {
       to: '/admin/integrator',
@@ -212,12 +206,8 @@ export function AdminLayout({
     },
     {
       to: '/admin/peminjaman-ruangan',
-      label:
-        userRole === 'arsip'
-          ? 'Verifikasi & Arsip Ormawa'
-          : 'Kelola Peminjaman Ruangan & Arsip',
+      label: 'Kelola Peminjaman Ruangan & Arsip',
       Icon: Building2,
-      arsipVisible: true,
     },
     {
       to: '/admin/riwayat-layanan',
@@ -228,7 +218,6 @@ export function AdminLayout({
       to: '/admin/notifikasi',
       label: 'Notifikasi/Log Aktivitas',
       Icon: Bell,
-      arsipVisible: true,
     },
     {
       to: '/admin/users',
@@ -240,34 +229,31 @@ export function AdminLayout({
       to: '/admin/pengaturan-akun',
       label: 'Pengaturan Akun',
       Icon: Settings,
-      arsipVisible: true,
     },
   ];
 
   const adminSidebarMenus =
-    userRole === 'arsip'
-      ? allAdminSidebarMenus.filter((item) => item.arsipVisible)
-      : userRole === 'sarpras'
-        ? allAdminSidebarMenus.filter((item) => !item.superAdminOnly)
-        : allAdminSidebarMenus;
+    userRole === 'sarpras'
+      ? allAdminSidebarMenus.filter((item) => !item.superAdminOnly)
+      : allAdminSidebarMenus;
 
   const dashboardPageTitle =
-    userRole === 'arsip'
-      ? 'Dashboard Bagian Arsip'
+    userRole === 'akademik'
+      ? 'Dashboard Akademik'
       : userRole === 'sarpras'
         ? 'Dashboard Petugas Sarpras'
         : 'Dashboard Admin Utama';
 
   const sidebarSubtitle =
-    userRole === 'arsip'
-      ? 'Bagian Arsip'
+    userRole === 'akademik'
+      ? 'Akademik'
       : userRole === 'sarpras'
         ? 'Petugas Sarpras'
         : 'Admin Utama';
 
   const panelContextLabel =
-    userRole === 'arsip'
-      ? 'Panel Bagian Arsip'
+    userRole === 'akademik'
+      ? 'Panel Akademik'
       : userRole === 'sarpras'
         ? 'Panel Petugas Sarpras'
         : 'Panel Admin Utama';
@@ -278,10 +264,7 @@ export function AdminLayout({
     '/admin/daftar-mata-kuliah': 'Rekap Daftar Mata Kuliah',
     '/admin/persetujuan-jadwal': 'Persetujuan Perubahan Jadwal',
     '/admin/peminjaman-barang': 'Kelola Peminjaman Barang',
-    '/admin/peminjaman-ruangan':
-      userRole === 'arsip'
-        ? 'Verifikasi Dokumen Final & Arsip Ormawa'
-        : 'Kelola Peminjaman Ruangan & Arsip',
+    '/admin/peminjaman-ruangan': 'Kelola Peminjaman Ruangan & Arsip',
     '/admin/riwayat-layanan': 'Riwayat & Laporan Layanan',
     '/admin/notifikasi': 'Notifikasi & Log Aktivitas',
     '/admin/users': 'Manajemen Akun & Domain Universitas',

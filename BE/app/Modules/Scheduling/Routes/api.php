@@ -10,7 +10,7 @@ Route::middleware(['auth:sanctum', 'active.account'])->prefix('scheduling')->nam
     Route::get('/mind-mapping', [MindMappingController::class, 'show'])->name('mind-mapping.show');
     Route::get('/mind-mapping/export-html', [MindMappingController::class, 'exportHtml'])->name('mind-mapping.export');
 
-    Route::middleware('role:super_admin')->group(function (): void {
+    Route::middleware('role:super_admin,akademik')->group(function (): void {
         Route::post('/requirements', [ScheduleController::class, 'storeRequirement'])->name('requirements.store');
         Route::post('/generate', [ScheduleController::class, 'generate'])->name('generate');
         Route::post('/runs/{scheduleRun}/validate', [ScheduleController::class, 'validateRun'])->name('runs.validate');

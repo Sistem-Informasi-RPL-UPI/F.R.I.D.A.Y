@@ -204,8 +204,8 @@ export const ORGANISASI_QUERY_KEYS = {
 export const DEMO_ORGANISASI_USER: AuthUser = {
   id: 3,
   name: 'Alya Rahmadani',
-  email: 'org.hima@friday.upi.edu',
-  role: 'organisasi',
+  email: 'ormawa@upi.edu',
+  role: 'organization',
   nim_nip: 'ORG-HIMA-RPL',
   study_program_id: null,
   study_program: null,
@@ -218,7 +218,7 @@ export const DEMO_ORGANISASI_USER: AuthUser = {
     name: 'Himpunan Mahasiswa RPL',
     faculty: 'Kampus Cibiru',
     logo_url: null,
-    contact_email: 'org.hima@friday.upi.edu',
+    contact_email: 'ormawa@upi.edu',
     contact_phone: '081234567890',
   },
 };
@@ -387,7 +387,7 @@ const INITIAL_DEMO_ROOM_LOANS: RoomLoanItem[] = [
     user: {
       id: 3,
       name: 'Himpunan Mahasiswa RPL',
-      email: 'org.hima@friday.upi.edu',
+      email: 'ormawa@upi.edu',
       nim_nip: 'ORG-HIMA-RPL',
     },
     reviewer: null,
@@ -445,11 +445,11 @@ const INITIAL_DEMO_ROOM_LOANS: RoomLoanItem[] = [
     user: {
       id: 3,
       name: 'Himpunan Mahasiswa RPL',
-      email: 'org.hima@friday.upi.edu',
+      email: 'ormawa@upi.edu',
       nim_nip: 'ORG-HIMA-RPL',
     },
-    reviewer: { id: 5, name: 'Petugas Arsip' },
-    archived_by: { id: 5, name: 'Petugas Arsip' },
+    reviewer: { id: 5, name: 'Petugas Akademik' },
+    archived_by: { id: 5, name: 'Petugas Akademik' },
     documents: [
       {
         id: 7006,
@@ -536,11 +536,11 @@ const INITIAL_DEMO_ROOM_LOANS: RoomLoanItem[] = [
     user: {
       id: 3,
       name: 'Himpunan Mahasiswa RPL',
-      email: 'org.hima@friday.upi.edu',
+      email: 'ormawa@upi.edu',
       nim_nip: 'ORG-HIMA-RPL',
     },
-    reviewer: { id: 5, name: 'Petugas Arsip' },
-    archived_by: { id: 5, name: 'Petugas Arsip' },
+    reviewer: { id: 5, name: 'Petugas Akademik' },
+    archived_by: { id: 5, name: 'Petugas Akademik' },
     documents: [
       {
         id: 7007,
@@ -588,7 +588,7 @@ let demoOrgNotificationsStore: OrgNotificationItem[] = [
       room_loan_id: 502,
       status: 'completed',
       title:
-        'Dokumen final "Workshop UI/UX Kampus Cibiru" telah diverifikasi Arsip dan masuk arsip digital.',
+        'Dokumen final "Workshop UI/UX Kampus Cibiru" telah diverifikasi admin dan masuk arsip digital.',
     },
     read_at: null,
     created_at: new Date(Date.now() - 3600_000).toISOString(),
@@ -1159,7 +1159,7 @@ export async function uploadFinalDocument(
       const updated: RoomLoanItem = {
         ...item,
         status: 'pending_archive_verification',
-        status_label: 'Menunggu Verifikasi Arsip',
+        status_label: 'Menunggu Verifikasi Admin',
         final_document_submitted_at: nowIso,
         expires_at: null,
         documents: newDocs,
@@ -1170,7 +1170,7 @@ export async function uploadFinalDocument(
       };
       pushDemoOrgNotification(
         updated,
-        `Dokumen final "${updated.event_name}" berhasil diunggah dan menunggu verifikasi Bagian Arsip.`,
+        `Dokumen final "${updated.event_name}" berhasil diunggah dan menunggu verifikasi Admin.`,
       );
       return updated;
     });

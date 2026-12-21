@@ -230,8 +230,8 @@ export const PJ_QUERY_KEYS = {
 export const DEMO_PJ_USER: AuthUser = {
   id: 2,
   name: 'Alya Rahmadani',
-  email: 'pj.rpl@friday.upi.edu',
-  role: 'pj_mata_kuliah',
+  email: 'mahasiswa@upi.edu',
+  role: 'student',
   nim_nip: '2201024',
   study_program_id: 1,
   study_program: {

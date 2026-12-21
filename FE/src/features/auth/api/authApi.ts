@@ -5,15 +5,7 @@ import {
 } from '../../../shared/api/client';
 
 export type UserRole =
-  | 'student'
-  | 'organization'
-  | 'sarpras'
-  | 'arsip'
-  | 'super_admin'
-  | 'admin'
-  | 'pj_mata_kuliah'
-  | 'organisasi'
-  | null;
+  'student' | 'organization' | 'sarpras' | 'akademik' | 'super_admin' | null;
 
 export interface AuthStudyProgram {
   id: number;
@@ -65,17 +57,12 @@ export const AUTH_ME_QUERY_KEY = ['auth', 'me'] as const;
 
 export function getDefaultHomeRoute(role: UserRole): string {
   switch (role) {
-    case 'admin':
+    case 'akademik':
     case 'super_admin':
     case 'sarpras':
       return '/admin/dashboard';
-    case 'arsip':
-      return '/arsip/dashboard';
-    case 'pj_mata_kuliah':
-      return '/pj/jadwal';
     case 'student':
       return '/pj';
-    case 'organisasi':
     case 'organization':
       return '/organisasi';
     default:

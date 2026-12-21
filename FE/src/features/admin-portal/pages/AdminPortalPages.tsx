@@ -10,24 +10,10 @@ import { Badge, Button, Card } from '../../../shared/ui';
 
 import { SuperAdminDashboard } from './SuperAdminDashboard';
 import { SarprasDashboard } from './SarprasDashboard';
-import { ArsipDashboard } from './ArsipDashboard';
-
-export { ArsipDashboard };
-
 export function AdminDashboardPage() {
   const auth = useAuth();
   const role = auth.data?.role;
-  const displayName =
-    auth.data?.name ??
-    (role === 'sarpras'
-      ? 'Petugas Sarpras'
-      : role === 'arsip'
-        ? 'Bagian Arsip'
-        : 'Admin Utama');
-
-  if (role === 'arsip') {
-    return <ArsipDashboard displayName={displayName} />;
-  }
+  const displayName = auth.data?.name ?? 'Petugas Sarpras';
 
   if (role === 'sarpras') {
     return <SarprasDashboard displayName={displayName} />;

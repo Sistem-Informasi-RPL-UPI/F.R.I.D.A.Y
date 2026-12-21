@@ -107,7 +107,7 @@ function makeSampleLoan(overrides: Partial<RoomLoanItem> = {}): RoomLoanItem {
       room_type: 'kelas',
     },
     items: [],
-    user: { id: 3, name: 'HIMARPL', email: 'org.hima@friday.upi.edu' },
+    user: { id: 3, name: 'HIMARPL', email: 'ormawa@upi.edu' },
     reviewer: null,
     archived_by: null,
     documents: [],
@@ -514,7 +514,7 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
         has_items: true,
         all_items_returned: false,
         archived_at: new Date().toISOString(),
-        archived_by: { id: 5, name: 'Bagian Arsip' },
+        archived_by: { id: 5, name: 'Admin' },
         items: [
           {
             id: 7701,
@@ -749,7 +749,7 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
         status: 'completed',
         status_label: 'Selesai',
         archived_at: new Date().toISOString(),
-        archived_by: { id: 5, name: 'Bagian Arsip' },
+        archived_by: { id: 5, name: 'Admin' },
       }),
     ]);
 
@@ -765,7 +765,7 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
 
     expect(
       await screen.findByText(
-        /Ringkasan arsip digital hanya tersedia setelah dokumen final diverifikasi Bagian Arsip/i,
+        /Ringkasan arsip digital hanya tersedia setelah dokumen final diverifikasi Admin/i,
       ),
     ).toBeTruthy();
 
@@ -845,9 +845,9 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
     setDemoRoomLoansStore([
       makeSampleLoan({
         id: 960,
-        event_name: 'Menunggu Verifikasi Arsip',
+        event_name: 'Menunggu Verifikasi Admin',
         status: 'pending_archive_verification',
-        status_label: 'Menunggu Verifikasi Arsip',
+        status_label: 'Menunggu Verifikasi Admin',
       }),
       makeSampleLoan({
         id: 961,

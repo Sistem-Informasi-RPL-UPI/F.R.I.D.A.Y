@@ -394,226 +394,176 @@ class AuthController extends Controller
         $newlyStoredPaths = [];
         $pathsToDeleteAfterCommit = [];
 
-        if ($user->isPjMataKuliah() && ! $isCompletingProfile) {
-            $validated = $request->validate([
-                'phone' => ['nullable', 'string', 'max:24'],
-                'study_program_id' => ['nullable', 'integer', 'exists:study_programs,id'],
-                'semester' => ['nullable', 'integer', 'min:1', 'max:8'],
-                'gender' => ['nullable', Rule::in(['L', 'P'])],
-                'birth_date' => ['nullable', 'date', 'before_or_equal:today'],
-                'address' => ['nullable', 'string', 'max:500'],
-                'avatar' => ProfileMediaService::imageValidationRules(),
-                'remove_avatar' => ['sometimes', 'boolean'],
-            ], $validationMessages);
+        $rules = [
+            'name' => [$isCompletingProfile ? 'required' : 'sometimes', 'string', 'max:255'],
+            'phone' => ['nullable', 'string', 'max:24'],
+            'gender' => ['nullable', Rule::in(['L', 'P'])],
+            'birth_date' => ['nullable', 'date', 'before_or_equal:today'],
+            'address' => ['nullable', 'string', 'max:500'],
+            'avatar' => ProfileMediaService::imageValidationRules(),
+            'remove_avatar' => ['sometimes', 'boolean'],
+        ];
 
-            if ($isAcademicIdentityLocked) {
-                $this->ensureAcademicIdentityNotChangedWhenLocked($user, $validated);
+        $isCompletingStudentProfile = $isCompletingProfile && $user->hasRole('student');
+
+        if ($isCompletingStudentProfile) {
+            $rules['nim_nip'] = [
+                'required',
+                'string',
+                'max:32',
+                Rule::unique('users', 'nim_nip')->withoutTrashed()->ignore($user->id),
+            ];
+            $rules['study_program_id'] = ['required', 'integer', 'exists:study_programs,id'];
+            $rules['semester'] = ['required', 'integer', 'min:1', 'max:8'];
+            $rules['gender'] = ['required', Rule::in(['L', 'P'])];
+            $rules['birth_date'] = ['required', 'date', 'before_or_equal:today'];
+            $rules['phone'] = ['required', 'string', 'min:8', 'max:24'];
+            $rules['address'] = ['required', 'string', 'max:500'];
+
+            if ($user->avatar_path === null || $request->boolean('remove_avatar')) {
+                $avatarRules = array_values(array_filter(
+                    ProfileMediaService::imageValidationRules(),
+                    static fn (mixed $rule): bool => $rule !== 'nullable',
+                ));
+                $rules['avatar'] = array_merge(['required'], $avatarRules);
             }
+        } elseif ($user->hasRole('student')) {
+            $rules['nim_nip'] = [
+                $isCompletingProfile ? 'required' : 'sometimes',
+                'nullable',
+                'string',
+                'max:32',
+                Rule::unique('users', 'nim_nip')->withoutTrashed()->ignore($user->id),
+            ];
+            $rules['study_program_id'] = ['nullable', 'integer', 'exists:study_programs,id'];
+            $rules['semester'] = ['nullable', 'integer', 'min:1', 'max:8'];
+        } elseif (! $user->hasRole('organization')) {
+            $rules['nim_nip'] = [
+                'sometimes',
+                'nullable',
+                'string',
+                'max:32',
+                Rule::unique('users', 'nim_nip')->withoutTrashed()->ignore($user->id),
+            ];
+        }
 
-            $userAttributes = [];
-            $updatableFields = $isAcademicIdentityLocked
-                ? ['phone', 'gender', 'birth_date', 'address']
-                : ['phone', 'study_program_id', 'semester', 'gender', 'birth_date', 'address'];
-            foreach ($updatableFields as $field) {
-                if (array_key_exists($field, $validated)) {
-                    $userAttributes[$field] = $validated[$field];
+        if ($user->hasRole('organization')) {
+            if ($isCompletingProfile) {
+                $rules['phone'] = ['required', 'string', 'min:8', 'max:24'];
+            }
+            $rules['organization'] = [$isCompletingProfile ? 'required' : 'sometimes', 'array'];
+            $rules['organization.code'] = [
+                $isCompletingProfile ? 'required_with:organization' : 'sometimes',
+                'string',
+                'max:64',
+                Rule::unique('organizations', 'code')->ignore($user->organization?->id),
+            ];
+            $rules['organization.name'] = [
+                $isCompletingProfile ? 'required_with:organization' : 'sometimes',
+                'string',
+                'max:255',
+                Rule::unique('organizations', 'name')->ignore($user->organization?->id),
+            ];
+            $rules['organization.faculty'] = ['nullable', 'string', 'max:255'];
+            $rules['organization.logo_url'] = ['nullable', 'url', 'max:2048'];
+            $rules['organization.contact_email'] = ['nullable', 'email', 'max:255'];
+            $rules['organization.contact_phone'] = ['nullable', 'string', 'max:24'];
+            $rules['organization_logo'] = ProfileMediaService::imageValidationRules();
+            $rules['remove_organization_logo'] = ['sometimes', 'boolean'];
+        }
+
+        $validated = $request->validate($rules, $validationMessages);
+
+        if ($isAcademicIdentityLocked) {
+            $this->ensureAcademicIdentityNotChangedWhenLocked($user, $validated);
+        }
+
+        $storedAvatarPath = null;
+        if ($request->hasFile('avatar')) {
+            $storedAvatarPath = $mediaService->storeImage($request->file('avatar'), 'avatars');
+            $newlyStoredPaths[] = $storedAvatarPath;
+        }
+
+        $storedOrgLogoPath = null;
+        if ($user->hasRole('organization') && $request->hasFile('organization_logo')) {
+            $storedOrgLogoPath = $mediaService->storeImage($request->file('organization_logo'), 'organization-logos');
+            $newlyStoredPaths[] = $storedOrgLogoPath;
+        }
+
+        $oldAvatarPath = $user->avatar_path;
+        $oldOrgLogoPath = $user->organization?->logo_path;
+
+        try {
+            DB::transaction(function () use (
+                $user,
+                $validated,
+                $isCompletingProfile,
+                $request,
+                $storedAvatarPath,
+                $storedOrgLogoPath,
+                $oldAvatarPath,
+                $oldOrgLogoPath,
+                $isAcademicIdentityLocked,
+                &$pathsToDeleteAfterCommit,
+            ): void {
+                $userAttributes = [];
+                if (! $isAcademicIdentityLocked && array_key_exists('name', $validated)) {
+                    $userAttributes['name'] = trim($validated['name']);
                 }
-            }
-
-            if ($request->hasFile('avatar')) {
-                $storedAvatarPath = $mediaService->storeImage($request->file('avatar'), 'avatars');
-                $newlyStoredPaths[] = $storedAvatarPath;
-                $userAttributes['avatar_path'] = $storedAvatarPath;
-                if ($user->avatar_path !== null) {
-                    $pathsToDeleteAfterCommit[] = $user->avatar_path;
+                $updatableFields = $isAcademicIdentityLocked
+                    ? ['phone', 'gender', 'birth_date', 'address']
+                    : ['phone', 'nim_nip', 'study_program_id', 'semester', 'gender', 'birth_date', 'address'];
+                foreach ($updatableFields as $field) {
+                    if (array_key_exists($field, $validated)) {
+                        $userAttributes[$field] = $validated[$field];
+                    }
                 }
-            } elseif ($request->boolean('remove_avatar') && $user->avatar_path !== null) {
-                $userAttributes['avatar_path'] = null;
-                $pathsToDeleteAfterCommit[] = $user->avatar_path;
-            }
+                if ($storedAvatarPath !== null) {
+                    $userAttributes['avatar_path'] = $storedAvatarPath;
+                    if ($oldAvatarPath !== null) {
+                        $pathsToDeleteAfterCommit[] = $oldAvatarPath;
+                    }
+                } elseif ($request->boolean('remove_avatar') && $oldAvatarPath !== null) {
+                    $userAttributes['avatar_path'] = null;
+                    $pathsToDeleteAfterCommit[] = $oldAvatarPath;
+                }
+                if ($isCompletingProfile) {
+                    $userAttributes['profile_completed_at'] = now();
+                }
 
-            try {
                 if ($userAttributes !== []) {
                     $user->update($userAttributes);
                 }
-            } catch (Throwable $exception) {
-                foreach ($newlyStoredPaths as $storedPath) {
-                    $mediaService->deleteIfExists($storedPath);
-                }
-                throw $exception;
-            }
-        } else {
-            $rules = [
-                'name' => [$isCompletingProfile ? 'required' : 'sometimes', 'string', 'max:255'],
-                'phone' => ['nullable', 'string', 'max:24'],
-                'gender' => ['nullable', Rule::in(['L', 'P'])],
-                'birth_date' => ['nullable', 'date', 'before_or_equal:today'],
-                'address' => ['nullable', 'string', 'max:500'],
-                'avatar' => ProfileMediaService::imageValidationRules(),
-                'remove_avatar' => ['sometimes', 'boolean'],
-            ];
 
-            $isCompletingStudentProfile = $isCompletingProfile && ($user->hasRole('student') || $user->hasRole('pj_mata_kuliah'));
-
-            if ($isCompletingStudentProfile) {
-                $rules['nim_nip'] = [
-                    'required',
-                    'string',
-                    'max:32',
-                    Rule::unique('users', 'nim_nip')->withoutTrashed()->ignore($user->id),
-                ];
-                $rules['study_program_id'] = ['required', 'integer', 'exists:study_programs,id'];
-                $rules['semester'] = ['required', 'integer', 'min:1', 'max:8'];
-                $rules['gender'] = ['required', Rule::in(['L', 'P'])];
-                $rules['birth_date'] = ['required', 'date', 'before_or_equal:today'];
-                $rules['phone'] = ['required', 'string', 'min:8', 'max:24'];
-                $rules['address'] = ['required', 'string', 'max:500'];
-
-                if ($user->avatar_path === null || $request->boolean('remove_avatar')) {
-                    $avatarRules = array_values(array_filter(
-                        ProfileMediaService::imageValidationRules(),
-                        static fn (mixed $rule): bool => $rule !== 'nullable',
-                    ));
-                    $rules['avatar'] = array_merge(['required'], $avatarRules);
-                }
-            } elseif ($user->hasRole('student')) {
-                $rules['nim_nip'] = [
-                    $isCompletingProfile ? 'required' : 'sometimes',
-                    'nullable',
-                    'string',
-                    'max:32',
-                    Rule::unique('users', 'nim_nip')->withoutTrashed()->ignore($user->id),
-                ];
-                $rules['study_program_id'] = ['nullable', 'integer', 'exists:study_programs,id'];
-                $rules['semester'] = ['nullable', 'integer', 'min:1', 'max:8'];
-            } elseif (! $user->hasRole('organization')) {
-                $rules['nim_nip'] = [
-                    'sometimes',
-                    'nullable',
-                    'string',
-                    'max:32',
-                    Rule::unique('users', 'nim_nip')->withoutTrashed()->ignore($user->id),
-                ];
-            }
-
-            if ($user->hasRole('organization')) {
-                if ($isCompletingProfile) {
-                    $rules['phone'] = ['required', 'string', 'min:8', 'max:24'];
-                }
-                $rules['organization'] = [$isCompletingProfile ? 'required' : 'sometimes', 'array'];
-                $rules['organization.code'] = [
-                    $isCompletingProfile ? 'required_with:organization' : 'sometimes',
-                    'string',
-                    'max:64',
-                    Rule::unique('organizations', 'code')->ignore($user->organization?->id),
-                ];
-                $rules['organization.name'] = [
-                    $isCompletingProfile ? 'required_with:organization' : 'sometimes',
-                    'string',
-                    'max:255',
-                    Rule::unique('organizations', 'name')->ignore($user->organization?->id),
-                ];
-                $rules['organization.faculty'] = ['nullable', 'string', 'max:255'];
-                $rules['organization.logo_url'] = ['nullable', 'url', 'max:2048'];
-                $rules['organization.contact_email'] = ['nullable', 'email', 'max:255'];
-                $rules['organization.contact_phone'] = ['nullable', 'string', 'max:24'];
-                $rules['organization_logo'] = ProfileMediaService::imageValidationRules();
-                $rules['remove_organization_logo'] = ['sometimes', 'boolean'];
-            }
-
-            $validated = $request->validate($rules, $validationMessages);
-
-            if ($isAcademicIdentityLocked) {
-                $this->ensureAcademicIdentityNotChangedWhenLocked($user, $validated);
-            }
-
-            $storedAvatarPath = null;
-            if ($request->hasFile('avatar')) {
-                $storedAvatarPath = $mediaService->storeImage($request->file('avatar'), 'avatars');
-                $newlyStoredPaths[] = $storedAvatarPath;
-            }
-
-            $storedOrgLogoPath = null;
-            if ($user->hasRole('organization') && $request->hasFile('organization_logo')) {
-                $storedOrgLogoPath = $mediaService->storeImage($request->file('organization_logo'), 'organization-logos');
-                $newlyStoredPaths[] = $storedOrgLogoPath;
-            }
-
-            $oldAvatarPath = $user->avatar_path;
-            $oldOrgLogoPath = $user->organization?->logo_path;
-
-            try {
-                DB::transaction(function () use (
-                    $user,
-                    $validated,
-                    $isCompletingProfile,
-                    $request,
-                    $storedAvatarPath,
-                    $storedOrgLogoPath,
-                    $oldAvatarPath,
-                    $oldOrgLogoPath,
-                    $isAcademicIdentityLocked,
-                    &$pathsToDeleteAfterCommit,
-                ): void {
-                    $userAttributes = [];
-                    if (array_key_exists('name', $validated)) {
-                        $userAttributes['name'] = trim($validated['name']);
-                    }
-                    $updatableFields = $isAcademicIdentityLocked
-                        ? ['phone', 'nim_nip', 'gender', 'birth_date', 'address']
-                        : ['phone', 'nim_nip', 'study_program_id', 'semester', 'gender', 'birth_date', 'address'];
-                    foreach ($updatableFields as $field) {
-                        if (array_key_exists($field, $validated)) {
-                            $userAttributes[$field] = $validated[$field];
+                if ($user->hasRole('organization')) {
+                    $orgData = $validated['organization'] ?? [];
+                    if ($storedOrgLogoPath !== null) {
+                        $orgData['logo_path'] = $storedOrgLogoPath;
+                        $orgData['logo_url'] = null;
+                        if ($oldOrgLogoPath !== null) {
+                            $pathsToDeleteAfterCommit[] = $oldOrgLogoPath;
+                        }
+                    } elseif ($request->boolean('remove_organization_logo')) {
+                        $orgData['logo_path'] = null;
+                        $orgData['logo_url'] = null;
+                        if ($oldOrgLogoPath !== null) {
+                            $pathsToDeleteAfterCommit[] = $oldOrgLogoPath;
                         }
                     }
-                    if ($storedAvatarPath !== null) {
-                        $userAttributes['avatar_path'] = $storedAvatarPath;
-                        if ($oldAvatarPath !== null) {
-                            $pathsToDeleteAfterCommit[] = $oldAvatarPath;
-                        }
-                    } elseif ($request->boolean('remove_avatar') && $oldAvatarPath !== null) {
-                        $userAttributes['avatar_path'] = null;
-                        $pathsToDeleteAfterCommit[] = $oldAvatarPath;
-                    }
-                    if ($isCompletingProfile) {
-                        $userAttributes['profile_completed_at'] = now();
-                    }
 
-                    if ($userAttributes !== []) {
-                        $user->update($userAttributes);
+                    if ($orgData !== []) {
+                        $user->organization()->updateOrCreate(
+                            ['user_id' => $user->id],
+                            $orgData,
+                        );
                     }
-
-                    if ($user->hasRole('organization')) {
-                        $orgData = $validated['organization'] ?? [];
-                        if ($storedOrgLogoPath !== null) {
-                            $orgData['logo_path'] = $storedOrgLogoPath;
-                            $orgData['logo_url'] = null;
-                            if ($oldOrgLogoPath !== null) {
-                                $pathsToDeleteAfterCommit[] = $oldOrgLogoPath;
-                            }
-                        } elseif ($request->boolean('remove_organization_logo')) {
-                            $orgData['logo_path'] = null;
-                            $orgData['logo_url'] = null;
-                            if ($oldOrgLogoPath !== null) {
-                                $pathsToDeleteAfterCommit[] = $oldOrgLogoPath;
-                            }
-                        }
-
-                        if ($orgData !== []) {
-                            $user->organization()->updateOrCreate(
-                                ['user_id' => $user->id],
-                                $orgData,
-                            );
-                        }
-                    }
-                });
-            } catch (Throwable $exception) {
-                foreach ($newlyStoredPaths as $storedPath) {
-                    $mediaService->deleteIfExists($storedPath);
                 }
-                throw $exception;
+            });
+        } catch (Throwable $exception) {
+            foreach ($newlyStoredPaths as $storedPath) {
+                $mediaService->deleteIfExists($storedPath);
             }
+            throw $exception;
         }
 
         foreach ($pathsToDeleteAfterCommit as $oldPath) {

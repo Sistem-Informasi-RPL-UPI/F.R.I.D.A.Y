@@ -6,17 +6,35 @@ test.beforeEach(async ({ page }) => {
 });
 
 const accountRoles = [
-  { role: 'student', portal: 'pj', field: 'Program Studi' },
-  { role: 'pj_mata_kuliah', portal: 'pj', field: 'Program Studi' },
-  { role: 'organization', portal: 'organisasi', field: 'Kode Organisasi' },
-  { role: 'organisasi', portal: 'organisasi', field: 'Kode Organisasi' },
-  { role: 'sarpras', portal: 'admin', field: 'NIP (Opsional)' },
-  { role: 'arsip', portal: 'arsip', field: 'NIP (Opsional)' },
-  { role: 'admin', portal: 'admin', field: 'NIP (Opsional)' },
+  { role: 'student', portal: 'pj', home: '/pj', field: 'Program Studi' },
+  {
+    role: 'organization',
+    portal: 'organisasi',
+    home: '/organisasi',
+    field: 'Kode Organisasi',
+  },
+  {
+    role: 'sarpras',
+    portal: 'admin',
+    home: '/admin/dashboard',
+    field: 'NIP (Opsional)',
+  },
+  {
+    role: 'akademik',
+    portal: 'admin',
+    home: '/admin/dashboard',
+    field: 'NIP (Opsional)',
+  },
+  {
+    role: 'super_admin',
+    portal: 'admin',
+    home: '/admin/dashboard',
+    field: 'NIP (Opsional)',
+  },
 ] as const;
 
-for (const { role, portal, field } of accountRoles) {
-  test(`${role} opens the shared settings in the correct portal`, async ({
+for (const { role, portal, home, field } of accountRoles) {
+  test(`${role} opens the correct home and shared account settings`, async ({
     page,
   }) => {
     await page.route('**/api/v1/auth/me', (route) =>
@@ -39,6 +57,9 @@ for (const { role, portal, field } of accountRoles) {
     await page.route('**/api/v1/auth/study-programs', (route) =>
       route.fulfill({ json: { data: [] } }),
     );
+
+    await page.goto('/');
+    await expect(page).toHaveURL(home);
 
     await page.goto('/pengaturan-akun');
     await expect(page).toHaveURL(new RegExp(`/${portal}/pengaturan-akun$`));
@@ -104,6 +125,11 @@ test('admin account settings save biodata and open security from the legacy rout
   });
 
   await page.setViewportSize({ width: 1440, height: 1036 });
+  await page.goto('/');
+  await expect(page).toHaveURL('/admin/dashboard');
+  await page.goto('/user');
+  await expect(page).toHaveURL('/admin/dashboard');
+
   await page.goto('/admin/pengaturan-akun');
   const sidebar = page.getByRole('complementary', {
     name: 'Sidebar Navigasi Admin',

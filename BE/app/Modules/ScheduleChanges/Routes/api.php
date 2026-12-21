@@ -7,7 +7,7 @@ use App\Modules\ScheduleChanges\Http\Controllers\ScheduleChangeController;
 use App\Modules\ScheduleChanges\Http\Controllers\ScheduleChangeSettingsController;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware(['auth', 'role:pj_mata_kuliah'])
+Route::middleware(['auth', 'role:student'])
     ->prefix('pj')
     ->name('pj.')
     ->group(function (): void {
@@ -42,7 +42,7 @@ Route::middleware(['auth', EnsureAdminRole::class])
         Route::get('/pj-assignments', [PjAssignmentController::class, 'adminIndex'])->name('pj-assignments.index');
         Route::post('/pj-assignments/{pjAssignment}/review', [PjAssignmentController::class, 'review'])->name('pj-assignments.review');
         Route::delete('/pj-assignments/{pjAssignment}', [PjAssignmentController::class, 'release'])
-            ->middleware(['active.account', 'role:super_admin'])->name('pj-assignments.release');
+            ->middleware(['active.account', 'role:super_admin,akademik'])->name('pj-assignments.release');
 
         Route::get('/schedule-changes', [ScheduleChangeController::class, 'adminIndex'])->name('schedule-changes.index');
         Route::post('/schedule-changes/{scheduleChange}/review', [ScheduleChangeController::class, 'review'])->name('schedule-changes.review');

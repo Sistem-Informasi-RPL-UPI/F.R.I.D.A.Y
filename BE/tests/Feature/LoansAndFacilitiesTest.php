@@ -73,6 +73,16 @@ it('allows admin to create facilities and prevents organization room loan overla
         ->assertCreated()
         ->json('data.id');
 
+    $akademik = User::factory()->akademik()->create();
+    $this->actingAs($akademik)->getJson('/api/v1/auth/users')->assertOk();
+    $this->getJson('/api/v1/facilities/items')->assertOk();
+    $this->getJson('/api/v1/loans/items')->assertOk();
+    $this->postJson('/api/v1/facilities/items')->assertForbidden();
+    $this->patchJson("/api/v1/facilities/items/{$item->id}", ['name' => 'Test'])->assertForbidden();
+    $this->deleteJson("/api/v1/facilities/items/{$item->id}")->assertForbidden();
+    $this->postJson("/api/v1/loans/items/{$loanId}/review", ['decision' => 'approved'])->assertForbidden();
+    $this->postJson("/api/v1/loans/items/{$loanId}/return")->assertForbidden();
+
     $this->actingAs($admin)
         ->postJson("/api/v1/loans/items/{$loanId}/review", ['decision' => 'approved'])
         ->assertOk();

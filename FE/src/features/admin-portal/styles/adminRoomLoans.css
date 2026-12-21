@@ -176,7 +176,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  padding: var(--space-6);
+  padding: var(--space-4) var(--space-6);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
@@ -186,9 +186,20 @@
 .admin-rl-card__top {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--space-4);
-  flex-wrap: wrap;
+}
+
+.admin-rl-card__summary {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.admin-rl-card__summary .admin-rl-card__badges {
+  margin-bottom: var(--space-1);
+  font-size: var(--text-body-sm-size);
+  color: var(--color-ink-secondary);
 }
 
 .admin-rl-card__title {

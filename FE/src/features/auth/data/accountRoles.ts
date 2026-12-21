@@ -1,5 +1,5 @@
 import {
-  Archive,
+  BookOpen,
   GraduationCap,
   ShieldCheck,
   Users,
@@ -10,7 +10,7 @@ import type { BadgeTone } from '../../../shared/ui';
 import type { UserRole } from '../api/authApi';
 
 export type ManagedAccountRole =
-  'student' | 'organization' | 'sarpras' | 'arsip' | 'super_admin';
+  'student' | 'organization' | 'sarpras' | 'akademik' | 'super_admin';
 
 export interface AccountRoleOption {
   role: ManagedAccountRole;
@@ -55,13 +55,13 @@ export const ACCOUNT_ROLE_OPTIONS: readonly AccountRoleOption[] = [
     requirement: 'NIP bersifat opsional.',
   },
   {
-    role: 'arsip',
-    label: 'Bagian Arsip',
-    shortLabel: 'Arsip',
+    role: 'akademik',
+    label: 'Akademik',
+    shortLabel: 'Akademik',
     badgeTone: 'info',
-    Icon: Archive,
+    Icon: BookOpen,
     description:
-      'Petugas verifikasi dokumen final kegiatan Ormawa dan pengelola arsip digital.',
+      'Mengelola layanan akademik dan memeriksa dokumen Ormawa. Akses barang hanya baca.',
     requirement: 'NIP bersifat opsional.',
   },
   {
@@ -76,18 +76,9 @@ export const ACCOUNT_ROLE_OPTIONS: readonly AccountRoleOption[] = [
   },
 ];
 
-const ROLE_ALIAS_MAP: Partial<
-  Record<NonNullable<UserRole>, ManagedAccountRole>
-> = {
-  pj_mata_kuliah: 'student',
-  organisasi: 'organization',
-  admin: 'super_admin',
-};
-
 export function getAccountRoleMeta(role: UserRole): AccountRoleOption {
-  const normalized = role ? (ROLE_ALIAS_MAP[role] ?? role) : 'student';
   return (
-    ACCOUNT_ROLE_OPTIONS.find((item) => item.role === normalized) ??
+    ACCOUNT_ROLE_OPTIONS.find((item) => item.role === role) ??
     ACCOUNT_ROLE_OPTIONS[0]!
   );
 }

@@ -436,7 +436,7 @@ class OrganizationRoomLoanService
         $eventName = $updated->event_name ?? $updated->purpose;
         $this->sendStatusNotification(
             $updated,
-            "Dokumen final untuk \"{$eventName}\" ({$targetLabel}) berhasil diunggah dan menunggu verifikasi Bagian Arsip.",
+            "Dokumen final untuk \"{$eventName}\" ({$targetLabel}) berhasil diunggah dan menunggu verifikasi admin.",
         );
 
         return $updated;
@@ -448,9 +448,9 @@ class OrganizationRoomLoanService
         string $decision,
         ?string $revisionNote = null,
     ): RoomLoan {
-        if (! $verifier->canVerifyArchive()) {
+        if (! $verifier->isAdmin()) {
             throw new RoomLoanDomainException(
-                'Hanya Bagian Arsip atau Admin Utama yang dapat memverifikasi dokumen final.',
+                'Hanya Akademik atau Admin Utama yang dapat memverifikasi dokumen final.',
                 'forbidden',
                 403,
             );
@@ -465,7 +465,7 @@ class OrganizationRoomLoanService
 
             if ($locked->status !== RoomLoanStatus::PendingArchiveVerification->value) {
                 throw new RoomLoanDomainException(
-                    'Hanya pengajuan berstatus Menunggu Verifikasi Arsip yang dapat diproses.',
+                    'Hanya pengajuan berstatus Menunggu Verifikasi Admin yang dapat diproses.',
                     'invalid_loan_state',
                     422,
                 );
@@ -522,7 +522,7 @@ class OrganizationRoomLoanService
                 ]);
             } else {
                 throw new RoomLoanDomainException(
-                    'Keputusan verifikasi arsip tidak valid.',
+                    'Keputusan verifikasi admin tidak valid.',
                     'invalid_decision',
                     422,
                 );
@@ -534,9 +534,9 @@ class OrganizationRoomLoanService
         $targetLabel = $this->formatTargetLabel($updated);
         $eventName = $updated->event_name ?? $updated->purpose;
         $title = match ($updated->status) {
-            RoomLoanStatus::Completed->value => "Dokumen final \"{$eventName}\" ({$targetLabel}) telah diverifikasi Arsip. Pengajuan selesai dan masuk arsip digital.",
+            RoomLoanStatus::Completed->value => "Dokumen final \"{$eventName}\" ({$targetLabel}) telah diverifikasi admin. Pengajuan selesai dan masuk arsip digital.",
             RoomLoanStatus::AwaitingItemReturn->value => "Dokumen final \"{$eventName}\" ({$targetLabel}) valid. Silakan ceklis pengembalian barang setelah kegiatan selesai.",
-            default => "Dokumen final \"{$eventName}\" ({$targetLabel}) memerlukan revisi. Catatan Arsip: {$updated->revision_note}",
+            default => "Dokumen final \"{$eventName}\" ({$targetLabel}) memerlukan revisi. Catatan admin: {$updated->revision_note}",
         };
         $this->sendStatusNotification($updated, $title);
 

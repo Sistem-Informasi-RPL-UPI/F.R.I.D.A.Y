@@ -98,7 +98,7 @@ enum RoomLoanStatus: string
     {
         return match ($this) {
             self::AwaitingFinalDocument => 'Menunggu Dokumen Final',
-            self::PendingArchiveVerification => 'Menunggu Verifikasi Arsip',
+            self::PendingArchiveVerification => 'Menunggu Verifikasi Admin',
             self::NeedsRevision => 'Perlu Revisi',
             self::AwaitingItemReturn => 'Menunggu Pengembalian Barang',
             self::Completed => 'Selesai',

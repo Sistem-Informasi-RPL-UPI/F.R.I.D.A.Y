@@ -8,7 +8,7 @@ export function PjAssignmentGate() {
   const auth = useAuth();
   const needsToken =
     shouldUseBackendApi() &&
-    (auth.data?.role === 'student' || auth.data?.role === 'pj_mata_kuliah') &&
+    auth.data?.role === 'student' &&
     !auth.data.active_pj_assignment;
 
   return needsToken ? <PjClaimForm /> : <Outlet />;

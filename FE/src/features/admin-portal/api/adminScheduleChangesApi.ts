@@ -74,7 +74,7 @@ export const DEMO_ADMIN_PJ_ASSIGNMENTS: PjAssignmentItem[] = [
     user: {
       id: 2,
       name: 'Alya Rahmadani',
-      email: 'pj.rpl@friday.upi.edu',
+      email: 'mahasiswa@upi.edu',
       nim_nip: '2201024',
       study_program: { id: 1, code: 'RPL', name: 'Rekayasa Perangkat Lunak' },
     },
@@ -132,7 +132,7 @@ export const DEMO_ADMIN_SCHEDULE_CHANGES: ScheduleChangeItem[] = [
     requester: {
       id: 2,
       name: 'Alya Rahmadani',
-      email: 'pj.rpl@friday.upi.edu',
+      email: 'mahasiswa@upi.edu',
       nim_nip: '2201024',
       study_program: { id: 1, code: 'RPL', name: 'Rekayasa Perangkat Lunak' },
     },

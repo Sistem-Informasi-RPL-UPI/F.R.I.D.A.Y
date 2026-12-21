@@ -43,16 +43,13 @@ function isPathAllowedForRole(path: string, role: AuthUser['role']): boolean {
   if (pathname === '/') {
     return false;
   }
-  if (role === 'student' || role === 'pj_mata_kuliah') {
+  if (role === 'student') {
     return (
       !pathname.startsWith('/admin') && !pathname.startsWith('/organisasi')
     );
   }
-  if (role === 'organization' || role === 'organisasi') {
+  if (role === 'organization') {
     return !pathname.startsWith('/admin') && !pathname.startsWith('/pj');
-  }
-  if (role === 'arsip') {
-    return pathname.startsWith('/arsip');
   }
   if (
     role === 'sarpras' &&

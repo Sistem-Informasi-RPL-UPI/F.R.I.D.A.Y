@@ -29,7 +29,7 @@ function makeDeadlineTestPdf(string $name = 'final-doc.pdf'): UploadedFile
 }
 
 /**
- * @return array{admin: User, arsip: User, org: User, otherOrg: User, room: Room, item: Item}
+ * @return array{admin: User, akademik: User, org: User, otherOrg: User, room: Room, item: Item}
  */
 function createDeadlineFixture(): array
 {
@@ -37,7 +37,7 @@ function createDeadlineFixture(): array
     Carbon::setTestNow(Carbon::parse('2026-11-30 09:00:00'));
 
     $admin = User::factory()->admin()->create(['is_active' => true]);
-    $arsip = User::factory()->arsip()->create(['is_active' => true]);
+    $akademik = User::factory()->akademik()->create(['is_active' => true]);
     $org = User::factory()->organisasi()->create(['name' => 'HIMARPL', 'is_active' => true]);
     $otherOrg = User::factory()->organisasi()->create(['name' => 'BEM', 'is_active' => true]);
 
@@ -62,7 +62,7 @@ function createDeadlineFixture(): array
         'is_active' => true,
     ]);
 
-    return compact('admin', 'arsip', 'org', 'otherOrg', 'room', 'item');
+    return compact('admin', 'akademik', 'org', 'otherOrg', 'room', 'item');
 }
 
 it('expires awaiting_final_document and needs_revision once event start time arrives while keeping pending_archive_verification active', function (): void {
@@ -109,7 +109,7 @@ it('expires awaiting_final_document and needs_revision once event start time arr
         ])
         ->assertOk();
 
-    $this->actingAs($fx['arsip'])
+    $this->actingAs($fx['akademik'])
         ->postJson("/api/v1/admin/room-loans/{$loanNeedsRevision}/verify-archive", [
             'decision' => 'needs_revision',
             'revision_note' => 'Perbaiki stempel.',
@@ -120,7 +120,7 @@ it('expires awaiting_final_document and needs_revision once event start time arr
     $loanPendingArchive = $this->actingAs($fx['org'])
         ->postJson('/api/v1/organisasi/room-loans', [
             'room_id' => $fx['room']->id,
-            'event_name' => 'Acara Menunggu Verifikasi Arsip',
+            'event_name' => 'Acara Menunggu Verifikasi Admin',
             'pic_name' => 'Nadia',
             'pic_phone' => '081234560000',
             'booking_date' => $date,

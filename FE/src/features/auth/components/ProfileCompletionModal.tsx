@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocation, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import {
@@ -12,10 +12,10 @@ import { shouldUseBackendApi } from '../../../shared/api/client';
 import {
   authQueryKey,
   fetchStudyPrograms,
-  logout,
   type AuthUser,
 } from '../api/authApi';
 import { getAccountRoleMeta } from '../data/accountRoles';
+import { useLogoutDialog } from '../hooks/useLogoutDialog';
 import { ProfileBiodataForm } from './ProfileBiodataForm';
 
 export interface ProfileCompletionModalProps {
@@ -36,18 +36,7 @@ export function ProfileCompletionModal({ user }: ProfileCompletionModalProps) {
     staleTime: 300_000,
   });
 
-  const logoutMutation = useMutation({
-    mutationFn: logout,
-    onSuccess: () => {
-      queryClient.setQueryData(authQueryKey, null);
-      navigate('/login', { replace: true });
-    },
-    onError: () => {
-      toast.error(
-        'Sesi di server belum dapat diakhiri. Periksa koneksi lalu coba lagi.',
-      );
-    },
-  });
+  const { requestLogout, dialog, isLoggingOut } = useLogoutDialog();
 
   function handleSaved(updatedUser: AuthUser): void {
     queryClient.setQueryData(authQueryKey, updatedUser);
@@ -84,9 +73,10 @@ export function ProfileCompletionModal({ user }: ProfileCompletionModalProps) {
           mode="complete"
           studyPrograms={studyPrograms}
           onSaved={handleSaved}
-          onLogout={() => logoutMutation.mutate()}
-          isLoggingOut={logoutMutation.isPending}
+          onLogout={requestLogout}
+          isLoggingOut={isLoggingOut}
         />
+        {dialog}
       </DialogContent>
     </Dialog>
   );

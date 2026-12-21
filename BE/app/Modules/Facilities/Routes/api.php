@@ -11,7 +11,7 @@ Route::middleware(['auth:sanctum', 'active.account'])->prefix('facilities')->nam
     Route::get('/items', [ItemController::class, 'index'])->name('items.index');
     Route::get('/items/availability', [ItemController::class, 'availability'])->name('items.availability');
 
-    Route::middleware('role:super_admin,admin,sarpras')->group(function (): void {
+    Route::middleware('role:super_admin,akademik,sarpras')->group(function (): void {
         Route::post('/buildings', [BuildingController::class, 'store'])->name('buildings.store');
         Route::patch('/buildings/{building}', [BuildingController::class, 'update'])->name('buildings.update');
         Route::delete('/buildings/{building}', [BuildingController::class, 'destroy'])->name('buildings.destroy');
@@ -20,6 +20,9 @@ Route::middleware(['auth:sanctum', 'active.account'])->prefix('facilities')->nam
         Route::patch('/rooms/{room}', [RoomController::class, 'update'])->name('rooms.update');
         Route::delete('/rooms/{room}', [RoomController::class, 'destroy'])->name('rooms.destroy');
 
+    });
+
+    Route::middleware('role:super_admin,sarpras')->group(function (): void {
         Route::post('/items', [ItemController::class, 'store'])->name('items.store');
         Route::patch('/items/{item}', [ItemController::class, 'update'])->name('items.update');
         Route::delete('/items/{item}', [ItemController::class, 'destroy'])->name('items.destroy');

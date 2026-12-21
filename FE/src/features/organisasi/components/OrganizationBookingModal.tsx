@@ -420,7 +420,7 @@ function OrganizationBookingModalContent({
           <Info size={16} className="shrink-0" aria-hidden="true" />
           <span>
             Pembuatan proposal, surat peminjaman, tanda tangan basah
-            Kemahasiswaan Prodi/Wadir/Sapras, SIK Arsip, dan cap Akademik tetap
+            Kemahasiswaan Prodi/Wadir/Sapras, SIK, dan cap Akademik tetap
             dilakukan secara manual di luar aplikasi. Unggah dokumen final pada
             pengajuan yang sama setelah seluruh cap &amp; tanda tangan lengkap.
           </span>

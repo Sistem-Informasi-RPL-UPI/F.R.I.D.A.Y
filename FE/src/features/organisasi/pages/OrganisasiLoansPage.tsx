@@ -179,7 +179,7 @@ function UploadFinalDocumentBox({ loan }: { loan: RoomLoanItem }) {
       setFinalFiles([]);
       setFileError(null);
       toast.success(
-        'Dokumen final berhasil diunggah dan menunggu pemeriksaan Bagian Arsip.',
+        'Dokumen final berhasil diunggah dan menunggu pemeriksaan Admin.',
       );
       void queryClient.invalidateQueries({
         queryKey: ['organisasi', 'room-loans'],
@@ -264,7 +264,7 @@ function UploadFinalDocumentBox({ loan }: { loan: RoomLoanItem }) {
 
       {isRevision && loan.revision_note && (
         <p className="org-action-box__desc">
-          <strong>Catatan Bagian Arsip:</strong> {loan.revision_note}
+          <strong>Catatan Admin:</strong> {loan.revision_note}
         </p>
       )}
 
@@ -299,8 +299,7 @@ function UploadFinalDocumentBox({ loan }: { loan: RoomLoanItem }) {
             Pengurusan SIK
           </strong>
           <span className="org-manual-checklist__desc">
-            Urus SIK di Bagian Arsip dan lengkapi cap pengesahan dari Bagian
-            Akademik.
+            Selesaikan pengurusan SIK dan cap pengesahan secara manual.
           </span>
         </li>
         <li>
@@ -488,9 +487,9 @@ function ReturnItemsChecklistBox({ loan }: { loan: RoomLoanItem }) {
       </div>
 
       <p className="org-action-box__desc">
-        Dokumen final sudah terverifikasi Bagian Arsip. Anda dapat mencentang
-        barang satu per satu atau bertahap; barang yang sudah disimpan akan
-        langsung tercatat di Admin dan hilang dari daftar ceklis ini.
+        Dokumen final sudah terverifikasi Admin. Anda dapat mencentang barang
+        satu per satu atau bertahap; barang yang sudah disimpan akan langsung
+        tercatat di Admin dan hilang dari daftar ceklis ini.
       </p>
 
       <div className="org-return-checklist">
@@ -1214,7 +1213,7 @@ export function OrganisasiLoansPage() {
                                 loan.final_document_submitted_at,
                               )}
                             </strong>{' '}
-                            dan sedang diperiksa oleh Bagian Arsip.
+                            dan sedang diperiksa oleh Admin.
                           </Alert>
                         )}
 

@@ -4,10 +4,11 @@ namespace App\Modules\Identity\Enums;
 
 enum UserRole: string
 {
-    case Admin = 'admin';
-    case PjMataKuliah = 'pj_mata_kuliah';
-    case Organisasi = 'organisasi';
-    case Arsip = 'arsip';
+    case SuperAdmin = 'super_admin';
+    case Student = 'student';
+    case Organization = 'organization';
+    case Sarpras = 'sarpras';
+    case Akademik = 'akademik';
 
     /**
      * @return list<string>

@@ -102,7 +102,7 @@ export function OrganisasiApprovalProofPage() {
               <AlertTriangle size={18} aria-hidden="true" />
               <span>
                 Ringkasan arsip digital hanya tersedia setelah dokumen final
-                diverifikasi Bagian Arsip. Status saat ini:{' '}
+                diverifikasi Admin. Status saat ini:{' '}
                 <strong>{statusMeta.label}</strong>.
               </span>
             </div>
@@ -166,11 +166,11 @@ export function OrganisasiApprovalProofPage() {
                 </div>
               )}
               <div className="org-meta-item">
-                <span className="org-meta-item__label">Diverifikasi Arsip</span>
+                <span className="org-meta-item__label">Diverifikasi admin</span>
                 <span className="org-meta-item__value">
                   <ShieldCheck size={14} aria-hidden="true" />
                   <span>
-                    {loan.archived_by?.name ?? 'Bagian Arsip'} •{' '}
+                    {loan.archived_by?.name ?? 'Admin'} •{' '}
                     {formatIsoDateTimeId(loan.archived_at)}
                   </span>
                 </span>

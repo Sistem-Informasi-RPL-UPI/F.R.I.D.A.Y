@@ -264,15 +264,14 @@ export function ProfileBiodataForm({
 }: ProfileBiodataFormProps) {
   const roleMeta = getAccountRoleMeta(user.role ?? 'student');
   const normalizedRole = roleMeta.role;
-  const isLockedAcademicIdentity =
-    mode === 'edit' && user.role === 'pj_mata_kuliah';
   const hasApprovedPjAssignment =
     (user.active_pj_assignments?.some((item) => item.status === 'approved') ??
       false) ||
     user.active_pj_assignment?.status === 'approved';
   const isLockedStudentAcademicProfile =
     mode === 'edit' && normalizedRole === 'student' && hasApprovedPjAssignment;
-  const requireNim = normalizedRole === 'student' && !isLockedAcademicIdentity;
+  const requireNim =
+    normalizedRole === 'student' && !isLockedStudentAcademicProfile;
   const requireStudentAcademicFields =
     normalizedRole === 'student' && !isLockedStudentAcademicProfile;
   const requireFullStudentBiodata =
@@ -399,18 +398,16 @@ export function ProfileBiodataForm({
       address: values.address.trim() || null,
     };
 
-    if (!isLockedAcademicIdentity) {
+    if (!isLockedStudentAcademicProfile) {
       payload.name = values.name.trim();
     }
 
     if (normalizedRole === 'student') {
-      if (!isLockedAcademicIdentity) {
+      if (!isLockedStudentAcademicProfile) {
         const trimmedNim = values.nim_nip.trim();
         if (trimmedNim !== '') {
           payload.nim_nip = trimmedNim;
         }
-      }
-      if (!isLockedStudentAcademicProfile) {
         payload.study_program_id =
           values.study_program_id !== ''
             ? Number(values.study_program_id)
@@ -576,7 +573,7 @@ export function ProfileBiodataForm({
                     : 'Masukkan nama lengkap Anda'
                 }
                 hasError={Boolean(form.formState.errors.name)}
-                disabled={isSubmitting || isLockedAcademicIdentity}
+                disabled={isSubmitting || isLockedStudentAcademicProfile}
                 {...form.register('name')}
               />
             </FormField>
@@ -606,7 +603,7 @@ export function ProfileBiodataForm({
           {normalizedRole === 'student' ? (
             <FormField
               id={`${idPrefix}-nim-nip`}
-              label={isLockedAcademicIdentity ? 'NIM' : 'NIM *'}
+              label={isLockedStudentAcademicProfile ? 'NIM' : 'NIM *'}
               error={form.formState.errors.nim_nip?.message}
             >
               <Input
@@ -614,7 +611,7 @@ export function ProfileBiodataForm({
                 className="font-mono"
                 placeholder="Contoh: 2301024"
                 hasError={Boolean(form.formState.errors.nim_nip)}
-                disabled={isSubmitting || isLockedAcademicIdentity}
+                disabled={isSubmitting || isLockedStudentAcademicProfile}
                 {...form.register('nim_nip')}
               />
             </FormField>
