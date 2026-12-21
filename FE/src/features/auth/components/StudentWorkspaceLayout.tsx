@@ -1,11 +1,10 @@
-import { useNavigate } from 'react-router';
+import { useLogoutDialog } from '../hooks/useLogoutDialog';
 import { MahasiswaLayout } from '../../../shared/ui';
-import { useAuth, useLogout } from '../hooks/useAuth';
+import { useAuth } from '../hooks/useAuth';
 
 export function StudentWorkspaceLayout() {
   const auth = useAuth();
-  const logout = useLogout();
-  const navigate = useNavigate();
+  const { requestLogout, dialog } = useLogoutDialog();
   const roleLabel =
     auth.data?.role === 'akademik'
       ? 'Akademik'
@@ -33,17 +32,16 @@ export function StudentWorkspaceLayout() {
     auth.data?.role === 'sarpras';
 
   return (
-    <MahasiswaLayout
-      displayName={auth.data?.name ?? 'Mahasiswa'}
-      roleLabel={roleLabel}
-      avatarUrl={avatarUrl}
-      rolePrefix={auth.data?.role === 'organization' ? 'organisasi' : 'pj'}
-      showAdminSwitch={showAdminSwitch}
-      onLogout={() =>
-        logout.mutate(undefined, {
-          onSuccess: () => navigate('/login', { replace: true }),
-        })
-      }
-    />
+    <>
+      <MahasiswaLayout
+        displayName={auth.data?.name ?? 'Mahasiswa'}
+        roleLabel={roleLabel}
+        avatarUrl={avatarUrl}
+        rolePrefix={auth.data?.role === 'organization' ? 'organisasi' : 'pj'}
+        showAdminSwitch={showAdminSwitch}
+        onLogout={requestLogout}
+      />
+      {dialog}
+    </>
   );
 }

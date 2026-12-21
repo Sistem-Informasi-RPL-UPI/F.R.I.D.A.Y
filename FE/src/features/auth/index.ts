@@ -25,6 +25,7 @@ export { AccountSettings } from './components/AccountSettings';
 export { ProfileCompletionModal } from './components/ProfileCompletionModal';
 export { StudentWorkspaceLayout } from './components/StudentWorkspaceLayout';
 export { AdminWorkspaceLayout } from './components/AdminWorkspaceLayout';
+export { useLogoutDialog } from './hooks/useLogoutDialog';
 export { useAuth, useLogout } from './hooks/useAuth';
 export { useCurrentUser } from './hooks/useCurrentUser';
 export { LoginPage } from './pages/LoginPage';

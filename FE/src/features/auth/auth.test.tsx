@@ -1408,15 +1408,39 @@ describe('Identity authentication, route guards, and auth pages', () => {
       status: 204,
       data: undefined,
     });
-    vi.spyOn(apiClient, 'request').mockResolvedValueOnce({
-      status: 204,
-      data: undefined,
+    let finishLogout!: () => void;
+    const pendingLogout = new Promise<void>((resolve) => {
+      finishLogout = resolve;
     });
+    const request = vi
+      .spyOn(apiClient, 'request')
+      .mockImplementationOnce(async () => {
+        await pendingLogout;
+        return { status: 204, data: undefined };
+      });
 
     const { queryClient } = renderAuthRoutes('/', student);
     expect(queryClient.getQueryData(authQueryKey)).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Keluar' }));
+
+    const dialog = await screen.findByRole('alertdialog');
+    expect(request).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Ya, keluar' }));
+    const busy = await within(dialog).findByRole('button', {
+      name: 'Sedang keluar...',
+      busy: true,
+    });
+    expect(busy.hasAttribute('disabled')).toBe(true);
+    expect(busy.querySelector('.animate-spin')).toBeTruthy();
+    expect(
+      within(dialog)
+        .getByRole('button', { name: 'Batal' })
+        .hasAttribute('disabled'),
+    ).toBe(true);
+    fireEvent.click(busy);
+    expect(request).toHaveBeenCalledTimes(1);
+    finishLogout();
 
     await waitFor(() => {
       expect(

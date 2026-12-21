@@ -1,15 +1,8 @@
-import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, ArrowUp, Bell, LogOut } from 'lucide-react';
+import { ArrowLeft, ArrowUp, Bell } from 'lucide-react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router';
-import { toast } from 'sonner';
 import { shouldUseBackendApi } from '../../../shared/api/client';
 import { HeaderProfileMenu, MahasiswaSidebar } from '../../../shared/ui';
-import {
-  AUTH_ME_QUERY_KEY,
-  logout,
-  useCurrentUser,
-  type AuthUser,
-} from '../../auth';
+import { useLogoutDialog, useCurrentUser, type AuthUser } from '../../auth';
 import { DEMO_PJ_USER } from '../api/pjApi';
 import { PjClaimForm } from './PjClaimForm';
 import '../styles/pjPortal.css';
@@ -31,24 +24,9 @@ function getInitials(name: string): string {
 function LivePjLayout({ user }: { user: AuthUser }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
-
-  async function handleLogout() {
-    if (!import.meta.env.VITE_API_ORIGIN) {
-      toast.success('Sesi demo PJ berakhir.');
-      navigate('/login');
-      return;
-    }
-    try {
-      await logout();
-      queryClient.removeQueries({ queryKey: AUTH_ME_QUERY_KEY });
-      queryClient.clear();
-      toast.success('Berhasil keluar dari akun.');
-      navigate('/login');
-    } catch {
-      toast.error('Gagal menghubungi server saat keluar.');
-    }
-  }
+  const { requestLogout, dialog } = useLogoutDialog(
+    !import.meta.env.VITE_API_ORIGIN,
+  );
 
   const currentTitle =
     PAGE_TITLES[location.pathname] ?? 'Portal PJ Mata Kuliah';
@@ -59,11 +37,12 @@ function LivePjLayout({ user }: { user: AuthUser }) {
 
   return (
     <div className="mhs-container">
+      {dialog}
       <MahasiswaSidebar
         rolePrefix="pj"
         portalSubtitle="Portal PJ Mata Kuliah"
         visibleGroups={['pj']}
-        logoutSlot={<LiveLogoutButton />}
+        onLogout={requestLogout}
       />
 
       <div className="mhs-main-area">
@@ -112,7 +91,7 @@ function LivePjLayout({ user }: { user: AuthUser }) {
               avatarInitials={getInitials(user.name)}
               settingsPath="/pj/pengaturan-akun"
               notificationsPath="/pj/riwayat"
-              onLogout={() => void handleLogout()}
+              onLogout={requestLogout}
             />
           </div>
         </header>
@@ -132,54 +111,6 @@ function LivePjLayout({ user }: { user: AuthUser }) {
         </button>
       </div>
     </div>
-  );
-}
-
-function LiveLogoutButton() {
-  const navigate = useNavigate();
-  if (!import.meta.env.VITE_API_ORIGIN) {
-    return (
-      <button
-        type="button"
-        className="mhs-sidebar__logout-btn"
-        onClick={() => {
-          toast.success('Sesi demo PJ berakhir.');
-          navigate('/login');
-        }}
-      >
-        <LogOut size={18} strokeWidth={1.9} aria-hidden="true" />
-        <span>Keluar</span>
-      </button>
-    );
-  }
-  return <BackendLogoutButton />;
-}
-
-function BackendLogoutButton() {
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
-
-  async function handleLogout() {
-    try {
-      await logout();
-      queryClient.removeQueries({ queryKey: AUTH_ME_QUERY_KEY });
-      queryClient.clear();
-      toast.success('Berhasil keluar dari akun.');
-      navigate('/login');
-    } catch {
-      toast.error('Gagal menghubungi server saat keluar.');
-    }
-  }
-
-  return (
-    <button
-      type="button"
-      className="mhs-sidebar__logout-btn"
-      onClick={() => void handleLogout()}
-    >
-      <LogOut size={18} strokeWidth={1.9} aria-hidden="true" />
-      <span>Keluar</span>
-    </button>
   );
 }
 

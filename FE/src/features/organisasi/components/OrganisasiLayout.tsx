@@ -1,13 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowUp, Bell, FileCheck2, LogOut } from 'lucide-react';
+import { ArrowUp, Bell, FileCheck2 } from 'lucide-react';
 import { Outlet, useLocation, useNavigate } from 'react-router';
-import { toast } from 'sonner';
 import '../../../shared/campus-map/campusMap.css';
 import { shouldUseBackendApi } from '../../../shared/api/client';
 import { HeaderProfileMenu, MahasiswaSidebar } from '../../../shared/ui';
 import {
   AUTH_ME_QUERY_KEY,
-  logout,
+  useLogoutDialog,
   useCurrentUser,
   type AuthUser,
 } from '../../auth';
@@ -41,24 +40,7 @@ function getInitials(name: string): string {
 function LiveOrganisasiLayout({ user }: { user: AuthUser }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
-
-  async function handleLogout() {
-    if (!shouldUseBackendApi()) {
-      toast.success('Sesi demo organisasi berakhir.');
-      navigate('/login');
-      return;
-    }
-    try {
-      await logout();
-      queryClient.removeQueries({ queryKey: AUTH_ME_QUERY_KEY });
-      queryClient.clear();
-      toast.success('Berhasil keluar dari akun organisasi.');
-      navigate('/login');
-    } catch {
-      toast.error('Gagal menghubungi server saat keluar.');
-    }
-  }
+  const { requestLogout, dialog } = useLogoutDialog(!shouldUseBackendApi());
 
   const currentTitle = getPageTitle(location.pathname);
   const identity = resolveOrgProfileIdentity(user);
@@ -85,12 +67,13 @@ function LiveOrganisasiLayout({ user }: { user: AuthUser }) {
 
   return (
     <div className="mhs-container">
+      {dialog}
       <MahasiswaSidebar
         rolePrefix="organisasi"
         portalSubtitle="Portal Organisasi / Ormawa"
         visibleGroups={['organisasi']}
         statusCard={orgStatusCard}
-        logoutSlot={<OrgLogoutButton />}
+        onLogout={requestLogout}
       />
 
       <div className="mhs-main-area">
@@ -119,7 +102,7 @@ function LiveOrganisasiLayout({ user }: { user: AuthUser }) {
               avatarInitials={getInitials(identity.organizationName)}
               settingsPath="/organisasi/pengaturan-akun"
               notificationsPath="/organisasi/pengajuan"
-              onLogout={() => void handleLogout()}
+              onLogout={requestLogout}
             />
           </div>
         </header>
@@ -139,54 +122,6 @@ function LiveOrganisasiLayout({ user }: { user: AuthUser }) {
         </button>
       </div>
     </div>
-  );
-}
-
-function OrgLogoutButton() {
-  const navigate = useNavigate();
-  if (!shouldUseBackendApi()) {
-    return (
-      <button
-        type="button"
-        className="mhs-sidebar__logout-btn"
-        onClick={() => {
-          toast.success('Sesi demo organisasi berakhir.');
-          navigate('/login');
-        }}
-      >
-        <LogOut size={18} strokeWidth={1.9} aria-hidden="true" />
-        <span>Keluar</span>
-      </button>
-    );
-  }
-  return <BackendOrgLogoutButton />;
-}
-
-function BackendOrgLogoutButton() {
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
-
-  async function handleLogout() {
-    try {
-      await logout();
-      queryClient.removeQueries({ queryKey: AUTH_ME_QUERY_KEY });
-      queryClient.clear();
-      toast.success('Berhasil keluar dari akun organisasi.');
-      navigate('/login');
-    } catch {
-      toast.error('Gagal menghubungi server saat keluar.');
-    }
-  }
-
-  return (
-    <button
-      type="button"
-      className="mhs-sidebar__logout-btn"
-      onClick={() => void handleLogout()}
-    >
-      <LogOut size={18} strokeWidth={1.9} aria-hidden="true" />
-      <span>Keluar</span>
-    </button>
   );
 }
 
