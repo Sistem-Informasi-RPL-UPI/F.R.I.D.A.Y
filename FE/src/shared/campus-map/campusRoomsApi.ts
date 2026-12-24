@@ -97,6 +97,7 @@ export async function fetchBookableRoomsFromApi(
       capacity: item.capacity,
       facilities: item.facilities ?? [],
       jadwalRoomId,
+      isSchedulable: item.is_schedulable,
     });
   }
 

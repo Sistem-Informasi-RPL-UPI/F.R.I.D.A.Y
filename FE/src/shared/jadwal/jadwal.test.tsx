@@ -1054,7 +1054,9 @@ describe('PRD Mind Mapping Jadwal 2023/2024 (v1.3) shared utilities', () => {
 
     for (const course of result.current.scheduledCourses) {
       for (const seg of course.segments) {
-        expect(seg.room).toBeLessThanOrEqual(37);
+        expect(
+          seg.room <= 37 || seg.room === 42 || seg.room === 43,
+        ).toBe(true);
       }
     }
   });

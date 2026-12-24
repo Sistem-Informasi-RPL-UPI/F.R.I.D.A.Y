@@ -264,7 +264,7 @@ class CampusFacilitiesSeeder extends Seeder
                 'capacity' => 40,
                 'room_type' => 'kelas',
                 'facilities' => ['Kursi Kuliah', 'Proyektor', 'Whiteboard', 'AC'],
-                'is_schedulable' => false,
+                'is_schedulable' => true,
             ],
             [
                 'building_code' => 'GD-B',
@@ -300,7 +300,7 @@ class CampusFacilitiesSeeder extends Seeder
                 'capacity' => 40,
                 'room_type' => 'kelas',
                 'facilities' => ['Kursi Kuliah', 'Proyektor', 'Whiteboard', 'AC'],
-                'is_schedulable' => false,
+                'is_schedulable' => true,
             ],
             [
                 'building_code' => 'GD-B',

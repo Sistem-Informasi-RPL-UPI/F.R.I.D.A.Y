@@ -1637,4 +1637,99 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
       true,
     );
   });
+
+  it('shows an OK-only confirmation notice and does not submit when target room is not auto-scheduled', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-07T08:00:00+07:00'));
+
+    const nonAutoRoom: BookableRoom = {
+      ...TEST_ROOM,
+      id: 'api-room-39',
+      backendRoomId: 39,
+      code: 'B.02.005',
+      shortCode: 'B.02.005',
+      name: 'Ruang Laboratorium (Lab RPL)',
+      buildingId: 'B',
+      floor: 2,
+      capacity: 60,
+      jadwalRoomId: 39,
+      isSchedulable: false,
+    };
+
+    vi.spyOn(pjApi, 'fetchMySchedules').mockResolvedValue([TEST_SCHEDULE_ITEM]);
+    vi.spyOn(pjApi, 'fetchRoomAvailability').mockImplementation(
+      async (_roomId, params) =>
+        pjApi.buildDemoRoomAvailability(
+          {
+            id: 39,
+            code: nonAutoRoom.code,
+            short_code: nonAutoRoom.shortCode ?? null,
+            name: nonAutoRoom.name,
+            floor: nonAutoRoom.floor,
+            capacity: nonAutoRoom.capacity,
+            room_type: nonAutoRoom.category,
+          },
+          params,
+        ),
+    );
+    vi.spyOn(pjApi, 'fetchMyScheduleChanges').mockResolvedValue([]);
+    const submitChangeSpy = vi
+      .spyOn(pjApi, 'submitScheduleChange')
+      .mockResolvedValue({} as never);
+
+    const routeState: PjScheduleChangeFormRouteState = {
+      scheduleEntryId: 101,
+      buildingId: 'B',
+      floor: 2,
+      room: nonAutoRoom,
+      targetDate: '2026-12-10',
+      initialSlotId: 1,
+    };
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    render(
+      <QueryClientProvider client={client}>
+        <JadwalProvider>
+          <MemoryRouter
+            initialEntries={[
+              { pathname: '/pj/ruangan/ajukan', state: routeState },
+            ]}
+          >
+            <Routes>
+              <Route
+                path="/pj/ruangan/ajukan"
+                element={<PjScheduleChangeFormPage />}
+              />
+              <Route path="/pj/riwayat" element={<div>Halaman Riwayat</div>} />
+            </Routes>
+          </MemoryRouter>
+        </JadwalProvider>
+      </QueryClientProvider>,
+    );
+
+    await screen.findByRole('button', { name: /07:00–07:50/i });
+    fireEvent.change(screen.getByLabelText('Alasan Pengajuan Perubahan'), {
+      target: { value: 'Butuh ruang lab RPL' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Kirim Pengajuan/i }));
+
+    const dialog = await screen.findByRole('alertdialog', {
+      name: /Konfirmasi Pihak Terkait Diperlukan/i,
+    });
+    expect(dialog.textContent).toContain(
+      'Harus konfirmasi terlebih dahulu ke pihak terkait atau penanggung jawab ruangan tersebut.',
+    );
+    expect(within(dialog).getAllByRole('button')).toHaveLength(1);
+    expect(within(dialog).getByRole('button', { name: 'OK' })).toBeTruthy();
+    expect(submitChangeSpy).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'OK' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+    });
+    expect(submitChangeSpy).not.toHaveBeenCalled();
+  });
 });

@@ -48,6 +48,7 @@ export interface BookableRoom {
   capacity: number;
   facilities: readonly string[];
   jadwalRoomId?: number;
+  isSchedulable?: boolean;
   learningOnly?: boolean;
 }
 

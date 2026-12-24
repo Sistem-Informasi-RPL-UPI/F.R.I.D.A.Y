@@ -79,9 +79,9 @@ export function useJadwalGeneration(
 
   /**
    * PRD Section 6.4 (FR-G1..FR-G11):
-   * Stage 1: Ruang Kelas Biasa -> Rooms 1..22
-   * Stage 2: Laboratorium Praktikum -> Remaining slots in Rooms 1..22
-   * Rooms 23..37 left empty. Online & 0 SKS parked. Never splits across break.
+   * Stage 1: Ruang Kelas Biasa -> Rooms 1..22, 42 (B.04.000), 43 (B.04.005)
+   * Stage 2: Laboratorium Praktikum -> Remaining slots in Rooms 1..22, 42, 43
+   * Rooms 23..37 left empty unless routed as dedicated labs. Online & 0 SKS parked. Never splits across break.
    * Soft constraints: daily SKS balancing per lecturer (target diff <= 2 SKS), matrix daily SKS balance, room variety per lecturer.
    */
   const prepareGeneration = useCallback(() => {

@@ -440,6 +440,7 @@ class PrdScheduleEngine
         $lecturerDailySks = []; // [$code][$day] = int
         $lecturerSessionSks = []; // [$code]['pagi'|'siang'] = int
         $lecturerRoomUses = []; // [$code][$room] = int
+        $roomTotalUses = []; // [$room] = int
         $matrixDailySks = [
             'SENIN' => 0,
             'SELASA' => 0,
@@ -519,14 +520,14 @@ class PrdScheduleEngine
                         continue;
                     }
 
-                    // FR-G2 + Dedicated Lab Routing (with fallback to Rooms 1..22 if dedicated labs are full):
-                    // - RPL + Laboratorium Praktikum -> Room 24 (E2.005 LABKOM RPL) first, fallback 1..22
-                    // - Teknik Komputer + Laboratorium Praktikum -> Rooms 27 (LAB ROBOTIKA), 25 (LABKOM PGSD), 35 (LAB. Inovasi Teknologi & Media) first, fallback 1..22
-                    // - PMM + Teori/Praktikum -> Rooms 26 (LABKOM MULTIMEDIA), 35 (LAB. Inovasi Teknologi & Media) first, fallback 1..22
-                    // - Others -> Rooms 1..22
+                    // FR-G2 + Dedicated Lab Routing (with fallback to regular rooms 1..22 + 42 (B.04.000) + 43 (B.04.005)):
+                    // - RPL + Laboratorium Praktikum -> Room 24 (E2.005 LABKOM RPL) first, fallback regular rooms
+                    // - Teknik Komputer + Laboratorium Praktikum -> Rooms 27 (LAB ROBOTIKA), 25 (LABKOM PGSD), 35 (LAB. Inovasi Teknologi & Media) first, fallback regular rooms
+                    // - PMM + Teori/Praktikum -> Rooms 26 (LABKOM MULTIMEDIA), 35 (LAB. Inovasi Teknologi & Media) first, fallback regular rooms
+                    // - Others -> Regular rooms (1..22, 42, 43)
                     $normProdi = mb_strtoupper(trim((string) $mk->prodi));
                     $isLab = $mk->kebutuhan_ruang === 'Laboratorium Praktikum';
-                    $regularRooms = range(1, 22);
+                    $regularRooms = array_merge(range(1, 22), [42, 43]);
                     if ($dedicatedLabRouting && $isLab && $normProdi === 'RPL') {
                         $targetRooms = array_merge([24], $regularRooms);
                     } elseif ($dedicatedLabRouting && $isLab && in_array($normProdi, ['TEKNIK KOMPUTER', 'TEKKOM', 'TEKOM'], true)) {
@@ -572,8 +573,11 @@ class PrdScheduleEngine
                             $roomUseCount += ($lecturerRoomUses[$code][$room] ?? 0);
                         }
 
-                        // 5. FR-G10: Earliest Pos within the balanced session, then preferred room order
-                        $scoreTuple = [$lecDaySks, $lecSessionSks, $matDaySks, $matSessionSks, $roomUseCount, $pos, (int) $rIdx];
+                        // 5. FR-G10: Earliest Pos within the balanced session, keep dedicated labs prioritized, then balance global room usage, then preferred room order
+                        $isRegularRoom = ($room >= 1 && $room <= 22) || $room === 42 || $room === 43;
+                        $roomBucket = $isRegularRoom ? 1 : 0;
+                        $globalRoomUse = $roomTotalUses[$room] ?? 0;
+                        $scoreTuple = [$lecDaySks, $lecSessionSks, $matDaySks, $matSessionSks, $roomUseCount, $pos, $roomBucket, $globalRoomUse, (int) $rIdx];
 
                         if ($bestScore === null || $this->compareTuples($scoreTuple, $bestScore) < 0) {
                             $bestScore = $scoreTuple;
@@ -612,6 +616,7 @@ class PrdScheduleEngine
             $chosenSession = $bPos <= TimeSlotCalculator::getMorningMaxPos($bDay, $settings) ? 'pagi' : 'siang';
             $matrixDailySks[$bDay] = ($matrixDailySks[$bDay] ?? 0) + $sks;
             $matrixSessionSks[$chosenSession] = ($matrixSessionSks[$chosenSession] ?? 0) + $sks;
+            $roomTotalUses[$bRoom] = ($roomTotalUses[$bRoom] ?? 0) + 1;
             foreach ($codes as $code) {
                 $lecturerDailySks[$code][$bDay] = ($lecturerDailySks[$code][$bDay] ?? 0) + $sks;
                 $lecturerSessionSks[$code][$chosenSession] = ($lecturerSessionSks[$code][$chosenSession] ?? 0) + $sks;

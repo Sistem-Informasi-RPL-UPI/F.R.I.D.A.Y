@@ -241,6 +241,7 @@ export function generateSchedulePlan(
   const lecturerSessionSks: Record<string, { pagi: number; siang: number }> =
     {};
   const lecturerRoomUses: Record<string, Record<number, number>> = {};
+  const roomTotalUses: Record<number, number> = {};
   const matrixDailySks: Record<DayName, number> = {
     SENIN: 0,
     SELASA: 0,
@@ -269,7 +270,8 @@ export function generateSchedulePlan(
 
   const getCourseTargetRooms = (mk: RawCourseRecord): number[] => {
     const normCourseProdi = normalizeProdi(mk.prodi).toUpperCase();
-    const regularRooms = Array.from({ length: 22 }, (_, i) => i + 1);
+    // Rooms 1..22 plus B.04.000 (42) and B.04.005 (43) are treated equally as regular classrooms.
+    const regularRooms = [...Array.from({ length: 22 }, (_, i) => i + 1), 42, 43];
     if (
       dedicatedLabRouting &&
       mk.kebutuhanRuang === 'Laboratorium Praktikum' &&
@@ -308,6 +310,7 @@ export function generateSchedulePlan(
     const chosenSession = cand.pos <= morningMax ? 'pagi' : 'siang';
     matrixDailySks[cand.day] += mk.sks;
     matrixSessionSks[chosenSession] += mk.sks;
+    roomTotalUses[cand.room] = (roomTotalUses[cand.room] ?? 0) + 1;
     for (const code of codes) {
       lecturerDailySks[code] ??= {
         SENIN: 0,
@@ -346,6 +349,7 @@ export function generateSchedulePlan(
       0,
       matrixSessionSks[chosenSession] - mk.sks,
     );
+    roomTotalUses[cand.room] = Math.max(0, (roomTotalUses[cand.room] ?? 0) - 1);
     for (const code of codes) {
       if (lecturerDailySks[code]) {
         lecturerDailySks[code][cand.day] = Math.max(
@@ -442,6 +446,11 @@ export function generateSchedulePlan(
             roomUses += lecturerRoomUses[code]?.[room] ?? 0;
           }
 
+          const isRegularRoom =
+            (room >= 1 && room <= 22) || room === 42 || room === 43;
+          const roomBucket = isRegularRoom ? 1 : 0;
+          const globalRoomUse = roomTotalUses[room] ?? 0;
+
           const tuple = [
             lecDayLoad,
             lecSessionLoad,
@@ -449,6 +458,8 @@ export function generateSchedulePlan(
             matSessionLoad,
             roomUses,
             pos,
+            roomBucket,
+            globalRoomUse,
             rIdx,
           ];
 

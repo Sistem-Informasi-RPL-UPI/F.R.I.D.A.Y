@@ -109,6 +109,20 @@ const DAY_LABEL_MAP: Record<string, string> = Object.fromEntries(
   DAY_OPTIONS.map((day) => [String(day.value), day.label]),
 );
 
+function isAutoScheduledRoomId(roomId: number): boolean {
+  return (roomId >= 1 && roomId <= 37) || roomId === 42 || roomId === 43;
+}
+
+function requiresRoomConfirmationBeforeMove(room: BookableRoom): boolean {
+  if (room.isSchedulable !== undefined) {
+    return !room.isSchedulable;
+  }
+  if (room.jadwalRoomId !== undefined) {
+    return !isAutoScheduledRoomId(room.jadwalRoomId);
+  }
+  return false;
+}
+
 export function PjScheduleChangeFormPage() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -342,6 +356,7 @@ function PjScheduleChangeFormInner({
     useState<ScheduleChangeFormValues | null>(null);
   const [pendingReplaceSubmit, setPendingReplaceSubmit] =
     useState<ScheduleChangeFormValues | null>(null);
+  const [showRoomConfirmNotice, setShowRoomConfirmNotice] = useState(false);
   const [nowMs] = useState(() => Date.now());
 
   const {
@@ -869,6 +884,10 @@ function PjScheduleChangeFormInner({
 
   async function onFormSubmit(values: ScheduleChangeFormValues) {
     setServerError(null);
+    if (requiresRoomConfirmationBeforeMove(room)) {
+      setShowRoomConfirmNotice(true);
+      return;
+    }
     if (isCapacityExceeded) {
       const msg = `Kapasitas ruangan (${room.capacity} kursi) lebih kecil dari jumlah mahasiswa kelas (${classStudentCount} mhs).`;
       setServerError(msg);
@@ -1831,6 +1850,41 @@ function PjScheduleChangeFormInner({
               }}
             >
               Ya, Ubah Jadwal Sementara
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={showRoomConfirmNotice}
+        onOpenChange={(open) => {
+          if (!open) setShowRoomConfirmNotice(false);
+        }}
+      >
+        <AlertDialogContent className="pj-break-dialog">
+          <AlertDialogHeader className="pj-break-dialog__header">
+            <div className="pj-break-dialog__icon" aria-hidden="true">
+              <AlertTriangle size={22} />
+            </div>
+            <div className="pj-break-dialog__titles">
+              <AlertDialogTitle>
+                Konfirmasi Pihak Terkait Diperlukan
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                Harus konfirmasi terlebih dahulu ke pihak terkait atau
+                penanggung jawab ruangan tersebut.
+              </AlertDialogDescription>
+            </div>
+          </AlertDialogHeader>
+
+          <AlertDialogFooter className="pj-break-dialog__footer">
+            <Button
+              type="button"
+              variant="primary"
+              size="md"
+              onClick={() => setShowRoomConfirmNotice(false)}
+            >
+              OK
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
