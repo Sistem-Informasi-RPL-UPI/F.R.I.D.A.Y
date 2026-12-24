@@ -149,7 +149,7 @@ export function PjHistoryPage() {
   });
 
   return (
-    <div className="pj-page">
+    <div className="pj-page" data-tour="pj-history-list">
       <div className="pj-toolbar-row">
         <p className="pj-page-subtitle">
           Pantau status pengajuan perpindahan jadwal permanen &amp; sementara

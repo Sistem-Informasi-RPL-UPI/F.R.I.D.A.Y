@@ -219,7 +219,7 @@ export function SettingWaktuPage() {
       </header>
 
       <div className="sw-layout">
-        <Card className="sw-card">
+        <Card className="sw-card" data-tour="waktu-params">
           <h6 className="sw-card__title">Parameter Waktu &amp; Preset</h6>
           <form onSubmit={handleApply} className="sw-form" noValidate>
             <div>
@@ -442,7 +442,7 @@ export function SettingWaktuPage() {
           </form>
         </Card>
 
-        <Card className="sw-card">
+        <Card className="sw-card" data-tour="waktu-preview">
           <div className="sw-preview-header">
             <h6 className="sw-card__title" style={{ margin: 0 }}>
               Pratinjau Kalkulasi Pos Waktu

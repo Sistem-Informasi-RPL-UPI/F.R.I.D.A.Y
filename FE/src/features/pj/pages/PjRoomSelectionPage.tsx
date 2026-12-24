@@ -365,7 +365,7 @@ export function PjRoomSelectionPage() {
   }, [filteredFloorRooms, searchQuery]);
 
   return (
-    <div className="pj-page">
+    <div className="pj-page" data-tour="pj-room-map">
       {/* Konteks Jadwal Asal */}
       {schedulesQuery.isLoading ? (
         <p role="status">Memuat jadwal kelas…</p>

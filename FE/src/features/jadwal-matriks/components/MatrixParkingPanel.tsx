@@ -105,6 +105,7 @@ export function MatrixParkingPanel({
   return (
     <Card
       data-matrix-parking
+      data-tour="matrix-parking"
       onDragOver={(e) => {
         e.preventDefault();
         clearHover();

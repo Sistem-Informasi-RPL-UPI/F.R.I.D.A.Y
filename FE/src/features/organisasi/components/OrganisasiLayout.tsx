@@ -4,6 +4,7 @@ import { Outlet, useLocation, useNavigate } from 'react-router';
 import '../../../shared/campus-map/campusMap.css';
 import { shouldUseBackendApi } from '../../../shared/api/client';
 import { HeaderProfileMenu, MahasiswaSidebar } from '../../../shared/ui';
+import { OnboardingHintButton } from '../../../shared/onboarding';
 import {
   AUTH_ME_QUERY_KEY,
   useLogoutDialog,
@@ -86,6 +87,8 @@ function LiveOrganisasiLayout({ user }: { user: AuthUser }) {
           </div>
 
           <div className="mhs-header__right">
+            <OnboardingHintButton />
+
             <button
               type="button"
               className="mhs-header__icon-btn"
@@ -107,7 +110,7 @@ function LiveOrganisasiLayout({ user }: { user: AuthUser }) {
           </div>
         </header>
 
-        <main className="mhs-content">
+        <main className="mhs-content" data-tour="main-content">
           <Outlet />
         </main>
 

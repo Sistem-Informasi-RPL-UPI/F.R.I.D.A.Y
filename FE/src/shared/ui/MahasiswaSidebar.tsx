@@ -143,6 +143,7 @@ export function MahasiswaSidebar({
 
   return (
     <aside
+      data-tour="sidebar"
       className={clsx('mhs-sidebar', mobileOpen && 'mhs-sidebar--mobile-open')}
       aria-label="Sidebar Navigasi Mahasiswa"
     >

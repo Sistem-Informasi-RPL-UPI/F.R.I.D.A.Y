@@ -9,6 +9,7 @@ import { ProfileGateActiveContext } from './ProfileGateContext';
 import { SessionErrorState } from './SessionErrorState';
 import { AccessDeniedState } from '../pages/UnauthorizedPage';
 import { ApiError } from '../../../shared/api/client';
+import { OnboardingProvider } from '../../../shared/onboarding';
 
 export interface ProtectedRouteProps {
   allowedRoles?: AuthUser['role'][];
@@ -80,11 +81,21 @@ export function ProtectedRoute({ allowedRoles }: ProtectedRouteProps) {
   const showProfileModal =
     !hasParentGate && auth.data.profile_completed_at === null;
 
-  return (
+  const content = (
     <ProfileGateActiveContext.Provider value={true}>
       <Outlet />
       {showProfileModal ? <ProfileCompletionModal user={auth.data} /> : null}
     </ProfileGateActiveContext.Provider>
+  );
+
+  if (hasParentGate) {
+    return content;
+  }
+
+  return (
+    <OnboardingProvider user={auth.data} blocked={showProfileModal}>
+      {content}
+    </OnboardingProvider>
   );
 }
 

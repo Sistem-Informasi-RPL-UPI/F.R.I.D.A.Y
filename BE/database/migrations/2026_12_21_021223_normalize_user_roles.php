@@ -13,9 +13,11 @@ return new class extends Migration
             }
         });
 
-        DB::statement(<<<'SQL'
+        $dropKeyword = $this->dropCheckKeyword();
+
+        DB::statement(<<<SQL
             ALTER TABLE users
-                DROP CHECK users_role_check,
+                {$dropKeyword} users_role_check,
                 ADD CONSTRAINT users_canonical_role_check
                 CHECK (role IS NULL OR role IN ('student', 'organization', 'sarpras', 'arsip', 'super_admin'))
             SQL);
@@ -26,11 +28,22 @@ return new class extends Migration
      */
     public function down(): void
     {
-        DB::statement(<<<'SQL'
+        $dropKeyword = $this->dropCheckKeyword();
+
+        DB::statement(<<<SQL
             ALTER TABLE users
-                DROP CHECK users_canonical_role_check,
+                {$dropKeyword} users_canonical_role_check,
                 ADD CONSTRAINT users_role_check
                 CHECK (role IS NULL OR role IN ('student', 'organization', 'sarpras', 'arsip', 'super_admin', 'admin', 'pj_mata_kuliah', 'organisasi'))
             SQL);
+    }
+
+    private function dropCheckKeyword(): string
+    {
+        $version = (string) (DB::selectOne('SELECT VERSION() AS version')->version ?? '');
+
+        return str_contains(strtolower($version), 'mariadb')
+            ? 'DROP CONSTRAINT'
+            : 'DROP CHECK';
     }
 };

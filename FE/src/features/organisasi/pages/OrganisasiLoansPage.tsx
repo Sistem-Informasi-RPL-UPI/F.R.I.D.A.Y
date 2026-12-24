@@ -714,7 +714,11 @@ export function OrganisasiLoansPage() {
       </header>
 
       {/* Ringkasan KPI */}
-      <section className="org-kpi-grid" aria-label="Ringkasan Status Pengajuan">
+      <section
+        className="org-kpi-grid"
+        data-tour="org-kpi"
+        aria-label="Ringkasan Status Pengajuan"
+      >
         <button
           type="button"
           className={clsx(
@@ -813,6 +817,7 @@ export function OrganisasiLoansPage() {
 
       {/* Workspace 2 Kolom: Daftar Pengajuan (kiri) + Notifikasi (kanan) */}
       <div
+        data-tour="org-loans-list"
         className={clsx(
           'org-loans-workspace',
           expandedCount === 0 && 'org-loans-workspace--all-collapsed',

@@ -29,9 +29,11 @@ return new class extends Migration
             ->where('TABLE_NAME', 'users')
             ->where('CONSTRAINT_NAME', 'users_role_transition_check')->exists();
 
+        $dropKeyword = $this->dropCheckKeyword();
+
         if (! $transition) {
-            DB::statement(<<<'SQL'
-                ALTER TABLE users DROP CHECK users_canonical_role_check,
+            DB::statement(<<<SQL
+                ALTER TABLE users {$dropKeyword} users_canonical_role_check,
                 ADD CONSTRAINT users_role_transition_check CHECK (
                     role IS NULL OR role IN ('student', 'organization', 'sarpras', 'super_admin', 'arsip', 'akademik')
                 )
@@ -52,9 +54,18 @@ return new class extends Migration
             DB::table('users')->whereIn('id', $ids)->update(['role' => $to, 'remember_token' => null]);
         });
 
-        DB::statement("ALTER TABLE users DROP CHECK users_role_transition_check,
+        DB::statement("ALTER TABLE users {$dropKeyword} users_role_transition_check,
             ADD CONSTRAINT users_canonical_role_check CHECK (
                 role IS NULL OR role IN ('student', 'organization', 'sarpras', 'super_admin', '{$to}')
             )");
+    }
+
+    private function dropCheckKeyword(): string
+    {
+        $version = (string) (DB::selectOne('SELECT VERSION() AS version')->version ?? '');
+
+        return str_contains(strtolower($version), 'mariadb')
+            ? 'DROP CONSTRAINT'
+            : 'DROP CHECK';
     }
 };

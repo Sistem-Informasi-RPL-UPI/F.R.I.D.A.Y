@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 import { HeaderProfileMenu } from './HeaderProfileMenu';
 import { MahasiswaSidebar } from './MahasiswaSidebar';
+import { OnboardingHintButton } from '../onboarding';
 
 export interface MahasiswaLayoutProps {
   displayName?: string;
@@ -82,6 +83,7 @@ export function MahasiswaLayout({
           <div className="mhs-header__left-wrap">
             <button
               type="button"
+              data-tour="mobile-menu-btn"
               className="mhs-mobile-menu-btn"
               aria-label="Buka Menu Navigasi"
               aria-expanded={mobileMenuOpen}
@@ -98,6 +100,8 @@ export function MahasiswaLayout({
           </div>
 
           <div className="mhs-header__right">
+            <OnboardingHintButton />
+
             {showAdminSwitch ? (
               <Link to="/admin/dashboard" className="mhs-header__admin-link">
                 <span className="mhs-header__admin-badge">
@@ -122,7 +126,7 @@ export function MahasiswaLayout({
         </header>
 
         {/* Page Content Outlet */}
-        <main className="mhs-content">
+        <main className="mhs-content" data-tour="main-content">
           <Outlet />
         </main>
       </div>

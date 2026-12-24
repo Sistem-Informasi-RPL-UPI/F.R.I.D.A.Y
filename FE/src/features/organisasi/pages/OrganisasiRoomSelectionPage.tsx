@@ -1049,7 +1049,11 @@ export function OrganisasiRoomSelectionPage() {
         </Alert>
       )}
 
-      <nav aria-label="Tahapan Pengajuan Ormawa" className="org-booking-steps">
+      <nav
+        aria-label="Tahapan Pengajuan Ormawa"
+        className="org-booking-steps"
+        data-tour="org-stepper"
+      >
         {(
           [
             ['Tanggal & kebutuhan', 'Atur tanggal dan jenis peminjaman'],

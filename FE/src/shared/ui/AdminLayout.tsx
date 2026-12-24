@@ -28,6 +28,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useJadwalCourses } from '../jadwal';
 import { Button } from './Button';
 import { HeaderProfileMenu } from './HeaderProfileMenu';
+import { OnboardingHintButton } from '../onboarding';
 import { useSidebarIndicator } from './useSidebarIndicator';
 
 interface WorkflowStep {
@@ -287,6 +288,7 @@ export function AdminLayout({
 
       {/* Left Sidebar matching FRIDAY Royal Blue Curved Design */}
       <aside
+        data-tour="sidebar"
         aria-label="Sidebar Navigasi Admin"
         className={`mhs-sidebar ${collapsed ? 'ds-sidebar--collapsed' : ''} ${
           mobileMenuOpen ? 'mhs-sidebar--mobile-open' : ''
@@ -440,6 +442,7 @@ export function AdminLayout({
           <div className="mhs-header__left-wrap">
             <button
               type="button"
+              data-tour="mobile-menu-btn"
               className="mhs-mobile-menu-btn"
               aria-label="Buka Menu Navigasi"
               aria-expanded={mobileMenuOpen}
@@ -469,6 +472,8 @@ export function AdminLayout({
           </div>
 
           <div className="mhs-header__right">
+            <OnboardingHintButton />
+
             <button
               type="button"
               className="mhs-header__icon-btn"
@@ -490,7 +495,7 @@ export function AdminLayout({
           </div>
         </header>
 
-        <main className="mhs-content">
+        <main className="mhs-content" data-tour="main-content">
           {/* Compact 1-Row 4-Step Wizard Stepper */}
           {isWizardSchedulingRoute && (
             <div className="mhs-wizard-bar mhs-wizard-bar--compact">

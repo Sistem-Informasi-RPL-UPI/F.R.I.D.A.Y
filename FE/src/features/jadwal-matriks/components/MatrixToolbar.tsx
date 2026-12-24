@@ -37,7 +37,7 @@ export function MatrixToolbar({ filters, occupancy }: MatrixToolbarProps) {
     handleExportOfflineHtml,
   } = exportsMenu;
   return (
-    <header className="mx-card mx-header-card">
+    <header className="mx-card mx-header-card" data-tour="matrix-toolbar">
       <div className="mx-header-card__top">
         <div className="mx-header-card__info">
           <span className="mx-eyebrow-pill">

@@ -413,7 +413,7 @@ export function PjMySchedulesPage() {
   }
 
   return (
-    <div className="pj-page">
+    <div className="pj-page" data-tour="pj-schedule-list">
       {/* Identitas PJ Ringkas */}
       <section className="pj-identity-strip" aria-label="Informasi PJ">
         <div className="pj-identity-strip__items">

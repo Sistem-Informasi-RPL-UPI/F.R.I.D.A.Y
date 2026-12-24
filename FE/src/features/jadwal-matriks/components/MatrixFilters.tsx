@@ -36,7 +36,7 @@ export function MatrixFilters({ filters, search }: MatrixFiltersProps) {
     prodiScheduledCount,
   } = filters;
   return (
-    <Card style={{ padding: '1rem 1.25rem' }}>
+    <Card style={{ padding: '1rem 1.25rem' }} data-tour="matrix-filters">
       <div
         style={{
           display: 'flex',

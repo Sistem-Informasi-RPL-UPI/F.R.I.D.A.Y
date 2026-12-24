@@ -2,6 +2,7 @@ import { ArrowLeft, ArrowUp, Bell } from 'lucide-react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 import { shouldUseBackendApi } from '../../../shared/api/client';
 import { HeaderProfileMenu, MahasiswaSidebar } from '../../../shared/ui';
+import { OnboardingHintButton } from '../../../shared/onboarding';
 import { useLogoutDialog, useCurrentUser, type AuthUser } from '../../auth';
 import { DEMO_PJ_USER } from '../api/pjApi';
 import { PjClaimForm } from './PjClaimForm';
@@ -68,6 +69,8 @@ function LivePjLayout({ user }: { user: AuthUser }) {
               </span>
             </Link>
 
+            <OnboardingHintButton />
+
             <button
               type="button"
               className="mhs-header__icon-btn"
@@ -96,7 +99,7 @@ function LivePjLayout({ user }: { user: AuthUser }) {
           </div>
         </header>
 
-        <main className="mhs-content">
+        <main className="mhs-content" data-tour="main-content">
           {needsToken ? <PjClaimForm /> : <Outlet />}
         </main>
 

@@ -1,5 +1,6 @@
-import { Bell, ChevronDown, LogOut, Settings } from 'lucide-react';
+import { Bell, ChevronDown, HelpCircle, LogOut, Settings } from 'lucide-react';
 import { useNavigate } from 'react-router';
+import { useOnboardingTour } from '../onboarding';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -28,6 +29,7 @@ export function HeaderProfileMenu({
   onLogout,
 }: HeaderProfileMenuProps) {
   const navigate = useNavigate();
+  const tour = useOnboardingTour();
   const initials =
     avatarInitials ??
     (displayName.trim().slice(0, 2).toUpperCase() || 'US');
@@ -82,6 +84,12 @@ export function HeaderProfileMenu({
           <DropdownMenuItem onClick={() => navigate(notificationsPath)}>
             <Bell size={15} strokeWidth={1.9} aria-hidden="true" />
             <span>Notifikasi &amp; Aktivitas</span>
+          </DropdownMenuItem>
+        ) : null}
+        {tour ? (
+          <DropdownMenuItem onClick={() => tour.openTour()}>
+            <HelpCircle size={15} strokeWidth={1.9} aria-hidden="true" />
+            <span>Tampilkan Panduan</span>
           </DropdownMenuItem>
         ) : null}
         <DropdownMenuSeparator />

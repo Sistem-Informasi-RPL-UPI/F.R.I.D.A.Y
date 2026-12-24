@@ -6,7 +6,7 @@ import { MatrixCell, type MatrixGridProps } from './MatrixCell';
 export const MatrixGrid = memo(function MatrixGrid(props: MatrixGridProps) {
   const { visibleRooms, visibleDays, pengaturanWaktu } = props;
   return (
-    <div className="ds-matrix-scroll mx-main-grid">
+    <div className="ds-matrix-scroll mx-main-grid" data-tour="matrix-grid">
       <table
         className="ds-matrix-table"
         style={{
