@@ -1,6 +1,6 @@
-# F.R.I.D.A.Y — UPI Kampus Cibiru
+# SIPPP — UPI Kampus Cibiru
 
-**F.R.I.D.A.Y** adalah sistem informasi berbasis web untuk lingkungan **UPI Kampus Cibiru** yang mengintegrasikan layanan akademik, peminjaman fasilitas, dan visualisasi jadwal perkuliahan. Aplikasi ini dibangun dengan arsitektur *decoupled* menggunakan **Laravel REST API (`BE/`)** dan **React SPA (`FE/`)**.
+**SIPPP** adalah sistem informasi berbasis web untuk lingkungan **UPI Kampus Cibiru** yang mengintegrasikan layanan akademik, peminjaman fasilitas, dan visualisasi jadwal perkuliahan. Aplikasi ini dibangun dengan arsitektur *decoupled* menggunakan **Laravel REST API (`BE/`)** dan **React SPA (`FE/`)**.
 
 ## Fitur Utama
 
