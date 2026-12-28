@@ -60,7 +60,6 @@ export function AdminNotifikasiPage() {
   });
   return (
     <section>
-      <h2>Pusat Notifikasi Admin</h2>
       {notifications.isPending ? (
         <p role="status">Memuat notifikasi…</p>
       ) : notifications.isError ? (
