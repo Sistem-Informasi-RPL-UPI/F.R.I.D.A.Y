@@ -93,6 +93,8 @@ export function AccountManagementPage() {
   const [domainFieldError, setDomainFieldError] = useState<string | null>(null);
   const [resendingUserId, setResendingUserId] = useState<number | null>(null);
   const [accountToDelete, setAccountToDelete] = useState<AuthUser | null>(null);
+  const [accountToDeactivate, setAccountToDeactivate] =
+    useState<AuthUser | null>(null);
   const [assignmentToRelease, setAssignmentToRelease] =
     useState<AuthActivePjAssignment | null>(null);
 
@@ -184,6 +186,9 @@ export function AccountManagementPage() {
     },
     onSuccess: async (_, variables) => {
       await queryClient.invalidateQueries({ queryKey: accountKey });
+      if (!variables.active) {
+        setAccountToDeactivate(null);
+      }
       setActionError(null);
       toast.success(
         variables.active
@@ -640,12 +645,18 @@ export function AccountManagementPage() {
                                       user.is_active ? 'danger' : 'primary'
                                     }
                                     disabled={isAccountMutating}
-                                    onClick={() =>
+                                    onClick={() => {
+                                      if (user.is_active) {
+                                        statusMutation.reset();
+                                        setActionError(null);
+                                        setAccountToDeactivate(user);
+                                        return;
+                                      }
                                       statusMutation.mutate({
                                         userId: user.id,
-                                        active: !user.is_active,
-                                      })
-                                    }
+                                        active: true,
+                                      });
+                                    }}
                                   >
                                     {user.is_active
                                       ? 'Nonaktifkan'
@@ -798,6 +809,38 @@ export function AccountManagementPage() {
           )}
         </TabsContent>
       </Tabs>
+
+      <ConfirmDialog
+        open={accountToDeactivate !== null}
+        onOpenChange={(open) => {
+          if (!open && !statusMutation.isPending) {
+            setAccountToDeactivate(null);
+          }
+        }}
+        title="Nonaktifkan akun?"
+        description={
+          accountToDeactivate
+            ? `Akun ${accountToDeactivate.name} (${accountToDeactivate.email}) akan kehilangan akses hingga diaktifkan kembali.`
+            : undefined
+        }
+        tone="destructive"
+        confirmLabel="Nonaktifkan akun"
+        isLoading={statusMutation.isPending}
+        onConfirm={() => {
+          if (accountToDeactivate) {
+            statusMutation.mutate({
+              userId: accountToDeactivate.id,
+              active: false,
+            });
+          }
+        }}
+      >
+        {statusMutation.isError && actionError ? (
+          <Alert tone="danger" role="alert">
+            {actionError}
+          </Alert>
+        ) : null}
+      </ConfirmDialog>
 
       <ConfirmDialog
         open={accountToDelete !== null}

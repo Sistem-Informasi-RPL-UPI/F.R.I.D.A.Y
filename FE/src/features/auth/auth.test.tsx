@@ -1346,6 +1346,68 @@ describe('Identity authentication, route guards, and auth pages', () => {
     revokeObjectUrlSpy.mockRestore();
   });
 
+  it('deactivates the selected account only after confirmation', async () => {
+    const admin = makeUser({ role: 'super_admin' });
+    const student = makeUser({
+      id: 42,
+      name: 'Alya',
+      email: 'alya@upi.edu',
+      role: 'student',
+    });
+    const endpoint = '/api/v1/auth/users/42/deactivate';
+    let isActive = true;
+    const csrf = vi.spyOn(apiClient, 'get').mockResolvedValue({
+      status: 204,
+      data: undefined,
+    });
+    const request = vi
+      .spyOn(apiClient, 'request')
+      .mockImplementation(async ({ url }) => {
+        if (url === endpoint) {
+          isActive = false;
+        }
+        return {
+          status: 200,
+          data: {
+            data:
+              url === '/api/v1/auth/users'
+                ? [admin, { ...student, is_active: isActive }]
+                : [],
+          },
+        };
+      });
+    renderAuthRoutes('/admin/users', admin);
+
+    const deactivate = await screen.findByRole('button', {
+      name: 'Nonaktifkan',
+    });
+    fireEvent.click(deactivate);
+    const dialog = screen.getByRole('alertdialog', {
+      name: 'Nonaktifkan akun?',
+    });
+    expect(within(dialog).getByText(/alya@upi\.edu/i)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Batal' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(csrf).not.toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalledWith(
+      expect.objectContaining({ url: endpoint }),
+    );
+
+    fireEvent.click(deactivate);
+    fireEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', {
+        name: 'Nonaktifkan akun',
+      }),
+    );
+    expect(
+      await screen.findByRole('button', { name: 'Aktifkan' }),
+    ).toBeTruthy();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(request).toHaveBeenCalledWith(
+      expect.objectContaining({ url: endpoint, method: 'POST' }),
+    );
+  });
+
   it('uses POST to add domain and PATCH to toggle domain in AccountManagementPage', async () => {
     const superAdmin = makeUser({ role: 'super_admin', name: 'Super Admin' });
     vi.spyOn(apiClient, 'get').mockResolvedValue({
