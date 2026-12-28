@@ -195,7 +195,7 @@ test('the built SPA boots and handles navigation without a backend', async ({
 
   // Trigger break split confirmation (5 SKS at SENIN Room 3 Pos 4 -> 3 SKS + 2 SKS) using the still-open modal
   await page.getByLabel('Ruangan (1–48)').click();
-  await page.getByRole('option', { name: /^#3 / }).click();
+  await page.getByRole('option', { name: /B\.02\.007/ }).click();
   await page.getByLabel(/Pos Awal/i).click();
   await page.getByRole('option', { name: 'Pos 4', exact: true }).click();
   await page.getByRole('button', { name: 'Tempatkan di Slot Ini' }).click();

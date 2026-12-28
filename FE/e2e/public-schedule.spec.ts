@@ -71,7 +71,7 @@ test('public schedule keeps read-only details, filters and latest data after a r
   });
   await expect(kbk.getByText(courses[1]!.nama)).toBeVisible();
   await page.getByRole('button', { name: 'SENIN', exact: true }).click();
-  await page.getByRole('button', { name: 'Gedung B (1–18)' }).click();
+  await page.getByRole('button', { name: 'Gedung B', exact: true }).click();
   const search = page.getByRole('textbox', {
     name: 'Cari jadwal di peta publik',
   });

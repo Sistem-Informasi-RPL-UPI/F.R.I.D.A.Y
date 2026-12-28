@@ -1074,12 +1074,20 @@ describe('PRD Mind Mapping Jadwal 2023/2024 (v1.3) shared utilities', () => {
 
     for (const course of result.current.scheduledCourses) {
       for (const seg of course.segments) {
-        expect(seg.room <= 37 || seg.room === 42 || seg.room === 43).toBe(true);
+        expect([1, 5, 6, 39]).not.toContain(seg.room);
+        if (seg.room === 48) {
+          expect(course.prodi).toBe('RPL');
+          expect(course.kebutuhanRuang).toBe('Laboratorium Praktikum');
+        } else {
+          expect(seg.room <= 37 || seg.room === 42 || seg.room === 43).toBe(
+            true,
+          );
+        }
       }
     }
   });
 
-  it('sorts matrix rooms by auto-generated group (B -> E -> A -> D -> F, floor 1..end) then loan rooms on the right with urutan 1..47', () => {
+  it('sorts lecture rooms before labs and loan rooms while keeping stable IDs', () => {
     const sorted = sortMatrixRooms(DEFAULT_RUANGAN);
     expect(sorted).toHaveLength(47);
     expect(sorted.some((r) => r.kode.startsWith('CBR'))).toBe(false);
@@ -1087,31 +1095,20 @@ describe('PRD Mind Mapping Jadwal 2023/2024 (v1.3) shared utilities', () => {
       Array.from({ length: 47 }, (_, i) => i + 1),
     );
 
-    expect(sorted[0]?.kode).toBe('B.02.002');
-    expect(sorted[7]?.kode).toBe('B.04.000');
-    expect(sorted[8]?.kode).toBe('B.04.001');
-    expect(sorted[9]?.kode).toBe('B.04.002');
-    expect(sorted[10]?.kode).toBe('B.04.005');
-    expect(sorted[11]?.kode).toBe('B.04.006');
-    expect(sorted[19]?.kode).toBe('B.05.009');
-    expect(sorted[20]?.kode).toBe('20.4E.01.004');
-    expect(sorted[20]?.id).toBe(27);
-    expect(sorted[21]?.kode).toBe('20.4E.02.001');
-    expect(sorted[22]?.kode).toBe('20.4E.02.005');
-    expect(sorted[23]?.kode).toBe('20.4E.03.000');
-    expect(sorted[26]?.kode).toBe('20.4E.03.003');
-    expect(sorted[27]?.kode).toBe('A3.006');
-    expect(sorted[28]?.kode).toBe('A3.010');
-    expect(sorted[29]?.kode).toBe('A3.011');
-    expect(sorted[30]?.kode).toBe('A3.012');
-    expect(sorted[31]?.kode).toBe('D1.001');
-    expect(sorted[36]?.kode).toBe('D1.006');
-    expect(sorted[37]?.kode).toBe('F1.001');
-    expect(sorted[38]?.kode).toBe('F1.003');
-    expect(sorted[39]?.kode).toBe('B.01.LOBBY');
-    expect(sorted[39]?.id).toBe(38);
-    expect(sorted[43]?.kode).toBe('20.4E.01.000');
-    expect(sorted[46]?.kode).toBe('20.4E.02.006');
+    expect(sorted.slice(0, 21).map((room) => room.label)).toEqual(
+      Array.from({ length: 21 }, () => 'Ruang Perkuliahan'),
+    );
+    expect(sorted[0]?.kode).toBe('B.02.006');
+    expect(sorted[20]?.kode).toBe('20.4E.03.003');
+    expect(sorted[21]).toMatchObject({ id: 1, label: 'Labkom Bahasa' });
+    expect(
+      sorted.find((room) => room.kode === '20.4E.02.006')?.urutan,
+    ).toBeLessThan(sorted.find((room) => room.kode === 'B.01.LOBBY')!.urutan);
+    expect(
+      sorted.find((room) => room.kode === 'B.02.005')?.urutan,
+    ).toBeGreaterThan(
+      sorted.find((room) => room.kode === 'B.01.LOBBY')!.urutan,
+    );
   });
 
   it('produces identical schedule placements and parked counts regardless of course import order or course IDs', () => {

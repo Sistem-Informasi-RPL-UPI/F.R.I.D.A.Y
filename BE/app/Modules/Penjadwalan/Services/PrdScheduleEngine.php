@@ -293,6 +293,10 @@ class PrdScheduleEngine
     public function generate(bool $dedicatedLabRouting = true): array
     {
         Ruangan::ensureSeeded();
+        $rooms = Ruangan::query()->orderBy('id')->get();
+        $regularRooms = $rooms->filter(fn (Ruangan $room): bool => $room->isLectureRoom())->pluck('id')->all();
+        $regularRoomIds = array_fill_keys($regularRooms, true);
+        $roomsByCode = $rooms->keyBy(fn (Ruangan $room): string => mb_strtoupper(trim($room->kode)));
         $settings = PengaturanWaktu::current();
         $lecturers = Dosen::query()->with('ketersediaan')->get()->keyBy('kode');
 
@@ -480,6 +484,20 @@ class PrdScheduleEngine
             $bestCandidate = null;
             $bestScore = null;
 
+            $normProdi = mb_strtoupper(trim((string) $mk->prodi));
+            $isLab = $mk->kebutuhan_ruang === 'Laboratorium Praktikum';
+            $dedicatedRoomCodes = match (true) {
+                ! $dedicatedLabRouting => [],
+                $isLab && $normProdi === 'RPL' => ['20.4E.02.005', '20.4E.02.006'],
+                $isLab && in_array($normProdi, ['TEKNIK KOMPUTER', 'TEKKOM', 'TEKOM'], true) => ['20.4E.01.004', '20.4E.02.001', 'A3.012'],
+                in_array($normProdi, ['PMM', 'PENDIDIKAN MULTIMEDIA'], true) => ['A3.006', 'A3.012'],
+                default => [],
+            };
+            $targetRooms = array_merge(
+                array_values(array_filter(array_map(fn (string $code): ?int => $roomsByCode->get($code)?->id, $dedicatedRoomCodes))),
+                $regularRooms,
+            );
+
             foreach ($dayWindows as $day => $timeWindow) {
                 $morningMax = TimeSlotCalculator::getMorningMaxPos($day, $settings);
                 $maxAutoPos = TimeSlotCalculator::getTotalPosForDay($day);
@@ -520,24 +538,6 @@ class PrdScheduleEngine
                         continue;
                     }
 
-                    // FR-G2 + Dedicated Lab Routing (with fallback to regular rooms 1..22 + 42 (B.04.000) + 43 (B.04.005)):
-                    // - RPL + Laboratorium Praktikum -> Room 24 (E2.005 LABKOM RPL) first, fallback regular rooms
-                    // - Teknik Komputer + Laboratorium Praktikum -> Rooms 27 (LAB ROBOTIKA), 25 (LABKOM PGSD), 35 (LAB. Inovasi Teknologi & Media) first, fallback regular rooms
-                    // - PMM + Teori/Praktikum -> Rooms 26 (LABKOM MULTIMEDIA), 35 (LAB. Inovasi Teknologi & Media) first, fallback regular rooms
-                    // - Others -> Regular rooms (1..22, 42, 43)
-                    $normProdi = mb_strtoupper(trim((string) $mk->prodi));
-                    $isLab = $mk->kebutuhan_ruang === 'Laboratorium Praktikum';
-                    $regularRooms = array_merge(range(1, 22), [42, 43]);
-                    if ($dedicatedLabRouting && $isLab && $normProdi === 'RPL') {
-                        $targetRooms = array_merge([24], $regularRooms);
-                    } elseif ($dedicatedLabRouting && $isLab && in_array($normProdi, ['TEKNIK KOMPUTER', 'TEKKOM', 'TEKOM'], true)) {
-                        $targetRooms = array_merge([27, 25, 35], $regularRooms);
-                    } elseif ($dedicatedLabRouting && in_array($normProdi, ['PMM', 'PENDIDIKAN MULTIMEDIA'], true)) {
-                        $targetRooms = array_merge([26, 35], $regularRooms);
-                    } else {
-                        $targetRooms = $regularRooms;
-                    }
-
                     foreach ($targetRooms as $rIdx => $room) {
                         $roomOccupied = false;
                         for ($p = $pos; $p <= $endPos; $p++) {
@@ -574,8 +574,7 @@ class PrdScheduleEngine
                         }
 
                         // 5. FR-G10: Earliest Pos within the balanced session, keep dedicated labs prioritized, then balance global room usage, then preferred room order
-                        $isRegularRoom = ($room >= 1 && $room <= 22) || $room === 42 || $room === 43;
-                        $roomBucket = $isRegularRoom ? 1 : 0;
+                        $roomBucket = isset($regularRoomIds[$room]) ? 1 : 0;
                         $globalRoomUse = $roomTotalUses[$room] ?? 0;
                         $scoreTuple = [$lecDaySks, $lecSessionSks, $matDaySks, $matSessionSks, $roomUseCount, $pos, $roomBucket, $globalRoomUse, (int) $rIdx];
 

@@ -547,12 +547,10 @@ export function IntegratorPage() {
                 onChange={(e) => setDedicatedLabRouting(e.target.checked)}
               />
               <span>
-                Alokasikan otomatis Laboratorium Praktikum: Prodi{' '}
-                <strong>RPL → 20.4E.02.005 (Ruang Lab IMAC RPL)</strong> &amp;{' '}
-                <strong>Teknik Komputer → 20.4E.01.004 (Ruang Lab Robotika)</strong>{' '}
-                <span className="int-lab-toggle__note">
-                  (parkir bila penuh)
-                </span>
+                Aktifkan lab khusus untuk praktikum{' '}
+                <strong>RPL (Lab IMAC dan Ruang Lab Komputer RPL)</strong>,{' '}
+                <strong>Teknik Komputer</strong>, dan mata kuliah{' '}
+                <strong>PMM</strong>.
               </span>
             </label>
           </div>

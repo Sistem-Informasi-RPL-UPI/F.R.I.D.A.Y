@@ -723,9 +723,9 @@ export function buildOfflineHtmlDocument(
   </select>
   <select id="building-filter">
     <option value="ALL">Semua 48 Ruangan</option>
-    <option value="Gedung B">Gedung B (1–18)</option>
-    <option value="Gedung E">Gedung E (19–22)</option>
-    <option value="Smart Class & Lab">Smart Class & Lab (23–37)</option>
+    <option value="Gedung B">Gedung B</option>
+    <option value="Gedung E">Gedung E</option>
+    <option value="Smart Class & Lab">Smart Class & Lab</option>
   </select>
   <input id="search-input" type="search" placeholder="Cari MK / Kode / Dosen / Kelas..." />
 </div>

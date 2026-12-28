@@ -1,11 +1,14 @@
 import {
   ALL_DAYS,
   buildDayTimeSlots,
+  DEFAULT_RUANGAN,
   getDosenDayTimeWindow,
   getEffectiveDosenCodes,
   getMorningMaxPos,
   getTotalPosForDay,
+  isLectureRoom,
   normalizeProdi,
+  RPL_LAB_ROOM_CODES,
   timeToMinutes,
   WORK_DAYS,
   type ActiveDosenMode,
@@ -13,6 +16,7 @@ import {
   type DayName,
   type LecturerAuditMetric,
   type PengaturanWaktu,
+  type Ruangan,
 } from './types';
 import { type RawCourseRecord, type RawDosenRecord } from './courseRecords';
 import { type CandidateSegmentInput } from './placement';
@@ -27,8 +31,18 @@ export function generateSchedulePlan(
   currentDosen: RawDosenRecord[],
   currentSettings: PengaturanWaktu,
   dedicatedLabRouting: boolean,
+  rooms: readonly Ruangan[] = DEFAULT_RUANGAN,
 ) {
   const currentDosenMap = new Map(currentDosen.map((d) => [d.kode, d]));
+  const regularRooms = rooms.filter(isLectureRoom).map((room) => room.id);
+  const regularRoomIds = new Set(regularRooms);
+  const roomIdsByCode = new Map(
+    rooms.map((room) => [room.kode.trim().toUpperCase(), room.id]),
+  );
+  const withDedicatedRooms = (codes: readonly string[]) => [
+    ...codes.flatMap((code) => roomIdsByCode.get(code) ?? []),
+    ...regularRooms,
+  ];
 
   const readyList = currentCourses.filter((c) => c.statusAntrean === 'ready');
 
@@ -270,24 +284,22 @@ export function generateSchedulePlan(
 
   const getCourseTargetRooms = (mk: RawCourseRecord): number[] => {
     const normCourseProdi = normalizeProdi(mk.prodi).toUpperCase();
-    // Rooms 1..22 plus B.04.000 (42) and B.04.005 (43) are treated equally as regular classrooms.
-    const regularRooms = [...Array.from({ length: 22 }, (_, i) => i + 1), 42, 43];
     if (
       dedicatedLabRouting &&
       mk.kebutuhanRuang === 'Laboratorium Praktikum' &&
       normCourseProdi === 'RPL'
     ) {
-      return [24, ...regularRooms];
+      return withDedicatedRooms(RPL_LAB_ROOM_CODES);
     }
     if (
       dedicatedLabRouting &&
       mk.kebutuhanRuang === 'Laboratorium Praktikum' &&
       normCourseProdi === 'TEKNIK KOMPUTER'
     ) {
-      return [27, 25, 35, ...regularRooms];
+      return withDedicatedRooms(['20.4E.01.004', '20.4E.02.001', 'A3.012']);
     }
     if (dedicatedLabRouting && normCourseProdi === 'PMM') {
-      return [26, 35, ...regularRooms];
+      return withDedicatedRooms(['A3.006', 'A3.012']);
     }
     return regularRooms;
   };
@@ -446,9 +458,7 @@ export function generateSchedulePlan(
             roomUses += lecturerRoomUses[code]?.[room] ?? 0;
           }
 
-          const isRegularRoom =
-            (room >= 1 && room <= 22) || room === 42 || room === 43;
-          const roomBucket = isRegularRoom ? 1 : 0;
+          const roomBucket = regularRoomIds.has(room) ? 1 : 0;
           const globalRoomUse = roomTotalUses[room] ?? 0;
 
           const tuple = [

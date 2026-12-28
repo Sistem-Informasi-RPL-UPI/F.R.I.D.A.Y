@@ -71,13 +71,10 @@ export function MatrixFilters({ filters, search }: MatrixFiltersProps) {
           {(
             [
               ['ALL', `Semua ${filters.matrixRooms.length}`],
-              ['Gedung B', 'Gedung B (1–18)'],
-              ['Gedung E', 'Gedung E (19–22)'],
-              ['Smart Class & Lab', 'Smart Class & Lab (23–37)'],
-              [
-                'Ruang Peminjaman',
-                `Ruang Peminjaman (38–${filters.matrixRooms.length})`,
-              ],
+              ['Gedung B', 'Gedung B'],
+              ['Gedung E', 'Gedung E'],
+              ['Smart Class & Lab', 'Smart Class & Lab'],
+              ['Ruang Peminjaman', 'Ruang Peminjaman'],
             ] as const
           ).map(([val, label]) => (
             <Button
@@ -125,7 +122,8 @@ export function MatrixFilters({ filters, search }: MatrixFiltersProps) {
               onChange={(e) => setDedicatedLabRouting(e.target.checked)}
             />
             <span>
-              Generate Lab Khusus (RPL → Ruang Lab IMAC RPL, TEKKOM → Ruang Lab Robotika)
+              Generate Lab Khusus untuk praktikum RPL dan Teknik Komputer, serta
+              mata kuliah PMM
             </span>
           </label>
         </div>

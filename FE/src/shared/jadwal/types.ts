@@ -351,7 +351,7 @@ export const DEFAULT_RUANGAN: readonly Ruangan[] = [
     id: 1,
     urutan: 1,
     kode: 'B.02.002',
-    label: 'Ruang Perkuliahan (Labkom Bahasa)',
+    label: 'Labkom Bahasa',
     gedung: 'Gedung B',
   },
   {
@@ -379,14 +379,14 @@ export const DEFAULT_RUANGAN: readonly Ruangan[] = [
     id: 5,
     urutan: 5,
     kode: 'B.03.002',
-    label: 'Ruang Perkuliahan (Smartclass)',
+    label: 'Smartclass',
     gedung: 'Gedung B',
   },
   {
     id: 6,
     urutan: 6,
     kode: 'B.03.006',
-    label: 'Ruang Perkuliahan (Labkom Pendidikan)',
+    label: 'Labkom Pendidikan',
     gedung: 'Gedung B',
   },
   {
@@ -618,21 +618,21 @@ export const DEFAULT_RUANGAN: readonly Ruangan[] = [
     id: 39,
     urutan: 39,
     kode: 'B.02.005',
-    label: 'Ruang Laboratorium (Lab RPL)',
+    label: 'Lab RPL',
     gedung: 'Ruang Peminjaman',
   },
   {
     id: 40,
     urutan: 40,
     kode: 'B.03.000',
-    label: 'Ruang Laboratorium (Lab TEKKOM)',
+    label: 'Lab TEKKOM',
     gedung: 'Ruang Peminjaman',
   },
   {
     id: 41,
     urutan: 41,
     kode: 'B.03.005',
-    label: 'Ruang Media Digital (Audio Visual)',
+    label: 'Audio Visual',
     gedung: 'Ruang Peminjaman',
   },
   {
@@ -698,7 +698,16 @@ const MATRIX_BUILDING_ORDER: Record<string, number> = {
   F: 4,
 };
 
-const LEFT_SIDE_LOAN_ROOM_CODES = new Set(['B.04.000', 'B.04.005']);
+export const RPL_LAB_ROOM_CODES = ['20.4E.02.005', '20.4E.02.006'] as const;
+
+export function isLectureRoom(room: Ruangan): boolean {
+  return (
+    /^Ruang Perkuliahan(?: \d[\d.-]*)?$/i.test(room.label.trim()) &&
+    room.kode.trim().toUpperCase() !== 'B.02.005' &&
+    !isHiddenMatrixRoom(room) &&
+    !isKbkRoom(room.id)
+  );
+}
 
 function parseMatrixRoomSortKey(room: Ruangan): {
   groupRank: number;
@@ -707,11 +716,12 @@ function parseMatrixRoomSortKey(room: Ruangan): {
   num: number;
 } {
   const code = room.kode.trim();
-  const groupRank =
-    room.gedung === 'Ruang Peminjaman' &&
-    !LEFT_SIDE_LOAN_ROOM_CODES.has(code.toUpperCase())
-      ? 1
-      : 0;
+  const isRplLab = RPL_LAB_ROOM_CODES.some((lab) => lab === code.toUpperCase());
+  const groupRank = isLectureRoom(room)
+    ? 0
+    : room.gedung === 'Ruang Peminjaman' && !isRplLab
+      ? 2
+      : 1;
 
   if (/^(?:lobby\s+b|b\.01\.lobby)$/i.test(code)) {
     return {

@@ -40,6 +40,7 @@ export function useJadwalGeneration(
   history: JadwalHistory,
 ) {
   const {
+    rooms,
     rawDosenRef,
     rawCoursesRef,
     pengaturanWaktuRef,
@@ -79,9 +80,8 @@ export function useJadwalGeneration(
 
   /**
    * PRD Section 6.4 (FR-G1..FR-G11):
-   * Stage 1: Ruang Kelas Biasa -> Rooms 1..22, 42 (B.04.000), 43 (B.04.005)
-   * Stage 2: Laboratorium Praktikum -> Remaining slots in Rooms 1..22, 42, 43
-   * Rooms 23..37 left empty unless routed as dedicated labs. Online & 0 SKS parked. Never splits across break.
+   * Uses lecture rooms and allows dedicated lab routes when enabled.
+   * Online and 0 SKS courses stay parked. Placements never split across a break.
    * Soft constraints: daily SKS balancing per lecturer (target diff <= 2 SKS), matrix daily SKS balance, room variety per lecturer.
    */
   const prepareGeneration = useCallback(() => {
@@ -93,6 +93,7 @@ export function useJadwalGeneration(
       currentDosen,
       currentSettings,
       dedicatedLabRouting,
+      rooms,
     ];
     function commit({ nextCourses, audit }: Plan) {
       if (
@@ -125,6 +126,7 @@ export function useJadwalGeneration(
     rawDosenRef,
     setLastAudit,
     dedicatedLabRouting,
+    rooms,
     pushUndo,
     saveSnapshotToBackend,
     updateRawCourses,

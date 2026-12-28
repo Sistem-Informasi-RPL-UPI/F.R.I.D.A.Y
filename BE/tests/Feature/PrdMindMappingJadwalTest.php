@@ -26,7 +26,7 @@ it('returns 48 reference rooms including 11 student-booking rooms', function ():
     $rooms = $response->json('data');
     expect($rooms)->toHaveCount(48);
     expect($rooms[0]['kode'])->toBe('B.02.002');
-    expect($rooms[0]['label'])->toBe('Ruang Perkuliahan (Labkom Bahasa)');
+    expect($rooms[0]['label'])->toBe('Labkom Bahasa');
     expect($rooms[0]['gedung'])->toBe('Gedung B');
     expect($rooms[18]['kode'])->toBe('20.4E.03.000');
     expect($rooms[18]['gedung'])->toBe('Gedung E');
@@ -205,6 +205,8 @@ it('generates conflict-free schedule, enforces hard constraints, splits across b
 
     // RPL + Laboratorium Praktikum (mk2Id) is routed directly to Room 24 (E2.005 LABKOM RPL)
     $genCourses = collect($gen->json('data.jadwal.courses'));
+    $mk1Generated = $genCourses->firstWhere('id', $mk1Id);
+    expect(Ruangan::query()->findOrFail($mk1Generated['segments'][0]['room'])->isLectureRoom())->toBeTrue();
     $mk2Generated = $genCourses->firstWhere('id', $mk2Id);
     expect($mk2Generated['segments'][0]['room'])->toBe(24);
     expect($mk2Generated['segments'][0]['roomKode'])->toBe('20.4E.02.005');
@@ -265,6 +267,11 @@ it('generates conflict-free schedule, enforces hard constraints, splits across b
 
     expect($timeUpdate->json('data.pengaturanWaktu.durasiSks'))->toBe(40);
     expect($timeUpdate->json('data.pengaturanWaktu.slotsByDay.SENIN.0.label'))->toBe('07:00 - 07:40');
+
+    Ruangan::query()->where('kode', '20.4E.02.005')->update(['kode' => 'IMAC-UNAVAILABLE']);
+    $fallback = $this->postJson('/api/v1/jadwal/generate')->assertOk();
+    $rplPractical = collect($fallback->json('data.jadwal.courses'))->firstWhere('id', $mk2Id);
+    expect($rplPractical['segments'][0]['roomKode'])->toBe('20.4E.02.006');
 });
 
 it('imports distinct courses sharing placeholder code across multiple prodi without unique constraint failure', function (): void {

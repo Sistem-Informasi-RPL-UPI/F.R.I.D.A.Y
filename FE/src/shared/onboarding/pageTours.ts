@@ -67,7 +67,7 @@ const PAGE_TOURS: Array<{ match: (path: string) => boolean; config: PageTourConf
           badge: 'Integrator • Generate Otomatis',
           title: 'Jalankan Generate Jadwal Otomatis',
           description:
-            'Klik "Generate Jadwal Otomatis" untuk memetakan seluruh mata kuliah di antrean ke 37 ruang kuliah/lab secara otomatis sambil menjaga ketersediaan dosen, routing lab khusus, dan keseimbangan pagi/siang.',
+            'Klik "Generate Jadwal Otomatis" untuk menyusun mata kuliah di ruang perkuliahan dan lab khusus yang sesuai. Generator memperhitungkan ketersediaan dosen dan keseimbangan sesi pagi dan siang.',
           targetSelector: '[data-tour="integrator-actions"]',
         },
         {

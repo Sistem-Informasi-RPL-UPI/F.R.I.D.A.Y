@@ -33,7 +33,7 @@ function renderApp(path: string, role: AuthUser['role'] = 'student') {
 
 async function selectBreakSlot() {
   fireEvent.click(screen.getByLabelText(/Ruangan \(1–48\)/i));
-  const room = await screen.findByRole('option', { name: /^#3 / });
+  const room = await screen.findByRole('option', { name: /B\.02\.007/ });
   fireEvent.pointerDown(room);
   fireEvent.click(room);
   fireEvent.click(screen.getByLabelText(/Pos Awal/i));
