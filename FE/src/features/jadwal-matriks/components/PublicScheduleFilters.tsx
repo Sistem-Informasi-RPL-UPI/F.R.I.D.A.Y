@@ -1,6 +1,7 @@
 import { ALL_DAYS, type DayName } from '../../../shared/jadwal';
 import { Badge, Button, Card, Input } from '../../../shared/ui';
 import type { BuildingFilter } from '../types';
+import { PRODI_LEGEND_BY_KEY } from './ProdiColorLegend';
 
 const PRODI_FILTERS = [
   'ALL',
@@ -108,18 +109,31 @@ export function PublicScheduleFilters({
           role="group"
           aria-label="Filter Program Studi di Peta Jadwal Publik"
         >
-          {PRODI_FILTERS.map((p) => (
-            <button
-              key={p}
-              type="button"
-              className={`mx-prodi-tab ${
-                prodiFilter === p ? 'mx-prodi-tab--active' : ''
-              }`}
-              onClick={() => setProdiFilter(p)}
-            >
-              {p === 'ALL' ? 'Semua Prodi' : p}
-            </button>
-          ))}
+          {PRODI_FILTERS.map((p) => {
+            const legendEntry = PRODI_LEGEND_BY_KEY.get(p);
+            return (
+              <button
+                key={p}
+                type="button"
+                className={`mx-prodi-tab ${
+                  prodiFilter === p ? 'mx-prodi-tab--active' : ''
+                }`}
+                onClick={() => setProdiFilter(p)}
+              >
+                {legendEntry && (
+                  <span
+                    className="mx-prodi-tab__dot"
+                    style={{
+                      backgroundColor: legendEntry.bgVar,
+                      borderColor: legendEntry.textVar,
+                    }}
+                    aria-hidden="true"
+                  />
+                )}
+                <span>{p === 'ALL' ? 'Semua Prodi' : p}</span>
+              </button>
+            );
+          })}
         </div>
 
         {prodiFilter !== 'ALL' ? (

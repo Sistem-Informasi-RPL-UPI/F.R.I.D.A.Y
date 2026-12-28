@@ -254,18 +254,18 @@ function getProdiCanvasTheme(prodi: string): {
     return { bg: '#DCFCE7', border: '#15803D', text: '#14532D' };
   }
   if (norm === 'PGPAUD') {
-    return { bg: '#FEF3C7', border: '#B45309', text: '#78350F' };
+    return { bg: '#FEF9C3', border: '#A16207', text: '#713F12' };
   }
   if (norm === 'PMM') {
-    return { bg: '#EDE9FE', border: '#6D28D9', text: '#4C1D95' };
+    return { bg: '#FCE7F3', border: '#BE185D', text: '#831843' };
   }
   if (norm === 'TEKNIK KOMPUTER') {
-    return { bg: '#FFE4E6', border: '#E11D48', text: '#9F1239' };
+    return { bg: '#FFEDD5', border: '#C2410C', text: '#7C2D12' };
   }
   if (norm === 'MKDU') {
     return { bg: '#E0E7FF', border: '#3730A3', text: '#312E81' };
   }
-  return { bg: '#E6E8FF', border: '#2563EB', text: '#1E40AF' };
+  return { bg: '#DBEAFE', border: '#1D4ED8', text: '#1E3A8A' };
 }
 
 function drawWrappedCanvasText(
@@ -701,10 +701,10 @@ export function buildOfflineHtmlDocument(
   .break-row td { background: #FFF6DB; color: #B45309; font-weight: 700; text-align: center; }
   .card { padding: 7px 9px; border-radius: 3px; border: 2px solid var(--primary); border-left: 6px solid var(--primary); background: #E6E8FF; color: #1E40AF; box-sizing: border-box; }
   .card--PGSD { background: #DCFCE7; border-color: #15803D; border-left-color: #15803D; color: #14532D; }
-  .card--PGPAUD { background: #FEF3C7; border-color: #B45309; border-left-color: #B45309; color: #78350F; }
-  .card--RPL { background: #E6E8FF; border-color: #2563EB; border-left-color: #2563EB; color: #1E40AF; }
-  .card--PMM { background: #EDE9FE; border-color: #6D28D9; border-left-color: #6D28D9; color: #4C1D95; }
-  .card--TEKKOM { background: #FFE4E6; border-color: #E11D48; border-left-color: #E11D48; color: #9F1239; }
+  .card--PGPAUD { background: #FEF9C3; border-color: #A16207; border-left-color: #A16207; color: #713F12; }
+  .card--RPL { background: #DBEAFE; border-color: #1D4ED8; border-left-color: #1D4ED8; color: #1E3A8A; }
+  .card--PMM { background: #FCE7F3; border-color: #BE185D; border-left-color: #BE185D; color: #831843; }
+  .card--TEKKOM { background: #FFEDD5; border-color: #C2410C; border-left-color: #C2410C; color: #7C2D12; }
   .card--MKDU { background: #E0E7FF; border-color: #3730A3; border-left-color: #3730A3; color: #312E81; }
 </style>
 </head>

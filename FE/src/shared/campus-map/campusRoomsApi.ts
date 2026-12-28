@@ -85,9 +85,10 @@ export async function fetchBookableRoomsFromApi(
     if (!buildingId) continue;
 
     const jadwalRoomId =
+      jadwalByCode.get(item.code.trim().toUpperCase()) ??
       (item.short_code
         ? jadwalByCode.get(item.short_code.trim().toUpperCase())
-        : undefined) ?? jadwalByCode.get(item.code.trim().toUpperCase());
+        : undefined);
     const policy = getRoomPolicyMeta(item.code, item.short_code);
 
     mapped.push({

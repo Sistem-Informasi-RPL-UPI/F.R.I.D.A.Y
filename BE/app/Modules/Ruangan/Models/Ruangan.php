@@ -28,21 +28,39 @@ class Ruangan extends Model
     public static function defaultRooms(): array
     {
         $gedungB = [
-            'B2.002', 'B2.006', 'B2.007', 'B3.001', 'B3.002', 'B3.006',
-            'B3.007', 'B4.001', 'B4.002', 'B4.006', 'B5.000', 'B5.001',
-            'B5.002', 'B5.005', 'B5.006', 'B5.007', 'B5.008', 'B5.009',
+            ['kode' => 'B.02.002', 'label' => 'Ruang Perkuliahan (Labkom Bahasa)'],
+            ['kode' => 'B.02.006', 'label' => 'Ruang Perkuliahan'],
+            ['kode' => 'B.02.007', 'label' => 'Ruang Perkuliahan'],
+            ['kode' => 'B.03.001', 'label' => 'Ruang Perkuliahan'],
+            ['kode' => 'B.03.002', 'label' => 'Ruang Perkuliahan (Smartclass)'],
+            ['kode' => 'B.03.006', 'label' => 'Ruang Perkuliahan (Labkom Pendidikan)'],
+            ['kode' => 'B.03.007', 'label' => 'Ruang Perkuliahan'],
+            ['kode' => 'B.04.001', 'label' => 'Ruang Perkuliahan'],
+            ['kode' => 'B.04.002', 'label' => 'Ruang Perkuliahan'],
+            ['kode' => 'B.04.006', 'label' => 'Ruang Perkuliahan'],
+            ['kode' => 'B.05.000', 'label' => 'Ruang Perkuliahan'],
+            ['kode' => 'B.05.001', 'label' => 'Ruang Perkuliahan'],
+            ['kode' => 'B.05.002', 'label' => 'Ruang Perkuliahan'],
+            ['kode' => 'B.05.005', 'label' => 'Ruang Perkuliahan'],
+            ['kode' => 'B.05.006', 'label' => 'Ruang Perkuliahan'],
+            ['kode' => 'B.05.007', 'label' => 'Ruang Perkuliahan'],
+            ['kode' => 'B.05.008', 'label' => 'Ruang Perkuliahan'],
+            ['kode' => 'B.05.009', 'label' => 'Ruang Perkuliahan'],
         ];
 
         $gedungE = [
-            'E3.000', 'E3.001', 'E3.002', 'E3.003',
+            ['kode' => '20.4E.03.000', 'label' => 'Ruang Perkuliahan'],
+            ['kode' => '20.4E.03.001', 'label' => 'Ruang Perkuliahan'],
+            ['kode' => '20.4E.03.002', 'label' => 'Ruang Perkuliahan'],
+            ['kode' => '20.4E.03.003', 'label' => 'Ruang Perkuliahan'],
         ];
 
         $smartClassAndLab = [
             ['kode' => 'F1.001', 'label' => 'SMART CLASS'],
-            ['kode' => 'E2.005', 'label' => 'LABKOM RPL'],
-            ['kode' => 'E2.001', 'label' => 'LABKOM PGSD'],
+            ['kode' => '20.4E.02.005', 'label' => 'Ruang Lab IMAC RPL'],
+            ['kode' => '20.4E.02.001', 'label' => 'Ruang Lab PGSD'],
             ['kode' => 'A3.006', 'label' => 'LABKOM MULTIMEDIA'],
-            ['kode' => 'E1.004', 'label' => 'LAB ROBOTIKA'],
+            ['kode' => '20.4E.01.004', 'label' => 'Ruang Lab Robotika'],
             ['kode' => 'F1.003', 'label' => 'LAB IPA'],
             ['kode' => 'D1.001', 'label' => 'LAB. IPS'],
             ['kode' => 'D1.002', 'label' => 'Ruang Kajian PGPAUD'],
@@ -56,7 +74,7 @@ class Ruangan extends Model
         ];
 
         $bookingOnlyRooms = [
-            ['kode' => 'Lobby B', 'label' => 'Lobby Gedung B'],
+            ['kode' => 'B.01.LOBBY', 'label' => 'Lobby Gedung B'],
             ['kode' => 'B.02.005', 'label' => 'Ruang Laboratorium (Lab RPL)'],
             ['kode' => 'B.03.000', 'label' => 'Ruang Laboratorium (Lab TEKKOM)'],
             ['kode' => 'B.03.005', 'label' => 'Ruang Media Digital (Audio Visual)'],
@@ -72,23 +90,23 @@ class Ruangan extends Model
         $rows = [];
         $no = 1;
 
-        foreach ($gedungB as $kode) {
+        foreach ($gedungB as $room) {
             $rows[] = [
                 'id' => $no,
                 'urutan' => $no,
-                'kode' => $kode,
-                'label' => 'Ruang Kelas',
+                'kode' => $room['kode'],
+                'label' => $room['label'],
                 'gedung' => 'Gedung B',
             ];
             $no++;
         }
 
-        foreach ($gedungE as $kode) {
+        foreach ($gedungE as $room) {
             $rows[] = [
                 'id' => $no,
                 'urutan' => $no,
-                'kode' => $kode,
-                'label' => 'Ruang Kelas',
+                'kode' => $room['kode'],
+                'label' => $room['label'],
                 'gedung' => 'Gedung E',
             ];
             $no++;
@@ -123,7 +141,9 @@ class Ruangan extends Model
     {
         if (
             static::query()->count() === 48
-            && static::query()->where('id', 38)->value('kode') === 'Lobby B'
+            && static::query()->where('id', 1)->value('kode') === 'B.02.002'
+            && static::query()->where('id', 1)->value('label') === 'Ruang Perkuliahan (Labkom Bahasa)'
+            && static::query()->where('id', 38)->value('kode') === 'B.01.LOBBY'
         ) {
             return;
         }

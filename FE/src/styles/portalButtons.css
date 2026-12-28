@@ -173,3 +173,17 @@
   cursor: not-allowed;
   box-shadow: none;
 }
+
+:where(
+    .mhs-container,
+    body:has(.mhs-container) [data-slot='dialog-content'],
+    body:has(.mhs-container) [data-slot='alert-dialog-content'],
+    body:has(.mhs-container) [data-slot='sheet-content'],
+    body:has(.mhs-container) [data-slot='popover-content']
+  )
+  .ds-btn--primary:disabled {
+  opacity: 1;
+  background-color: var(--color-border);
+  color: var(--color-ink-muted);
+  border-color: var(--color-border-strong);
+}

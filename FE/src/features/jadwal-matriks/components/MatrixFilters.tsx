@@ -3,6 +3,7 @@ import { ALL_DAYS, useJadwalGenerator } from '../../../shared/jadwal';
 import { Badge, Button, Card, Input } from '../../../shared/ui';
 import type { MatrixFilterState } from '../hooks/useMatrixFilters';
 import type { MatrixSearch } from '../hooks/useMatrixSearch';
+import { PRODI_LEGEND_BY_KEY } from './ProdiColorLegend';
 
 interface MatrixFiltersProps {
   filters: MatrixFilterState;
@@ -124,7 +125,7 @@ export function MatrixFilters({ filters, search }: MatrixFiltersProps) {
               onChange={(e) => setDedicatedLabRouting(e.target.checked)}
             />
             <span>
-              Generate Lab Khusus (RPL → LABKOM RPL, TEKKOM → LAB ROBOTIKA)
+              Generate Lab Khusus (RPL → Ruang Lab IMAC RPL, TEKKOM → Ruang Lab Robotika)
             </span>
           </label>
         </div>
@@ -138,18 +139,31 @@ export function MatrixFilters({ filters, search }: MatrixFiltersProps) {
           aria-label="Filter Program Studi di Matriks"
         >
           {['ALL', 'PGSD', 'PGPAUD', 'TEKKOM', 'RPL', 'PMM', 'MKDU'].map(
-            (p) => (
-              <button
-                key={p}
-                type="button"
-                className={`mx-prodi-tab ${
-                  prodiFilter === p ? 'mx-prodi-tab--active' : ''
-                }`}
-                onClick={() => setProdiFilter(p)}
-              >
-                {p === 'ALL' ? 'Semua Prodi' : p}
-              </button>
-            ),
+            (p) => {
+              const legendEntry = PRODI_LEGEND_BY_KEY.get(p);
+              return (
+                <button
+                  key={p}
+                  type="button"
+                  className={`mx-prodi-tab ${
+                    prodiFilter === p ? 'mx-prodi-tab--active' : ''
+                  }`}
+                  onClick={() => setProdiFilter(p)}
+                >
+                  {legendEntry && (
+                    <span
+                      className="mx-prodi-tab__dot"
+                      style={{
+                        backgroundColor: legendEntry.bgVar,
+                        borderColor: legendEntry.textVar,
+                      }}
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span>{p === 'ALL' ? 'Semua Prodi' : p}</span>
+                </button>
+              );
+            },
           )}
         </div>
 

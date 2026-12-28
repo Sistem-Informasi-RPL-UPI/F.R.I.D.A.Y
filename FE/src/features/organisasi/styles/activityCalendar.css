@@ -173,8 +173,8 @@
   text-align: center;
   white-space: nowrap;
   border-radius: var(--radius-pill);
-  background: var(--color-warning-soft);
-  color: var(--color-warning);
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
 }
 
 .org-calendar-cell--selected .org-calendar-cell__count {
@@ -287,7 +287,8 @@
 }
 
 .org-calendar-legend li + li::before {
-  background: var(--color-warning);
+  background: var(--color-primary-soft);
+  border: 1.5px solid var(--color-primary);
 }
 
 .org-calendar-agenda__head {

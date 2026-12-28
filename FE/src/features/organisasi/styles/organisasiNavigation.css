@@ -5,6 +5,20 @@
  */
 
 .org-page {
+  --color-primary: #0038f5;
+  --color-primary-hover: #002cd1;
+  --color-primary-active: #0023ad;
+  --color-primary-soft: #e6eeff;
+  --color-primary-tint: #f2f6ff;
+  --color-secondary: #e6eeff;
+  --color-secondary-hover: #d5e2ff;
+  --color-secondary-soft: #e6eeff;
+  --color-info: #0038f5;
+  --color-info-soft: #e6eeff;
+  --primary: #0038f5;
+  --secondary: #e6eeff;
+  --secondary-foreground: #0038f5;
+  --ring: #0038f5;
   display: flex;
   flex-direction: column;
   gap: var(--space-4);

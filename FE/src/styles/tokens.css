@@ -4,11 +4,11 @@
  */
 
 :root {
-  /* 02. Colors — Brand Palette */
-  --color-primary: #0101b7; /* Vibrant Blue */
-  --color-primary-hover: #000094;
-  --color-primary-active: #000073;
-  --color-primary-soft: #e6e8ff;
+  /* 02. Colors — Brand Palette (Aligned with SIPPP Royal Blue Sidebar) */
+  --color-primary: #0038f5; /* SIPPP Royal Blue */
+  --color-primary-hover: #002cd1;
+  --color-primary-active: #0023ad;
+  --color-primary-soft: #e6eeff;
 
   --color-secondary: #8dccf1; /* Dreamy */
   --color-secondary-hover: #6dbde9;
@@ -21,7 +21,7 @@
   --color-neutral: #f2f7ff; /* Alice */
   --color-surface: #ffffff;
   --color-surface-muted: #f8faff;
-  --color-primary-tint: #f4f6ff;
+  --color-primary-tint: #f2f6ff;
 
   /* Campus Map Palette (Denah Kampus UPI Cibiru) */
   --map-bg: #eef4fc;
@@ -64,21 +64,21 @@
   --color-prodi-pgsd-soft: #dcfce7;
   --color-prodi-pgsd-border: #86efac;
 
-  --color-prodi-pgpaud: #b45309;
-  --color-prodi-pgpaud-soft: #fef3c7;
-  --color-prodi-pgpaud-border: #fcd34d;
+  --color-prodi-pgpaud: #a16207;
+  --color-prodi-pgpaud-soft: #fef9c3;
+  --color-prodi-pgpaud-border: #fde047;
 
-  --color-prodi-rpl: #0101b7;
-  --color-prodi-rpl-soft: #e6e8ff;
-  --color-prodi-rpl-border: #a5b4fc;
+  --color-prodi-rpl: #1d4ed8;
+  --color-prodi-rpl-soft: #dbeafe;
+  --color-prodi-rpl-border: #93c5fd;
 
-  --color-prodi-pmm: #6d28d9;
-  --color-prodi-pmm-soft: #ede9fe;
-  --color-prodi-pmm-border: #c4b5fd;
+  --color-prodi-pmm: #be185d;
+  --color-prodi-pmm-soft: #fce7f3;
+  --color-prodi-pmm-border: #f9a8d4;
 
-  --color-prodi-tekkom: #be123c;
-  --color-prodi-tekkom-soft: #ffe4e6;
-  --color-prodi-tekkom-border: #fda4af;
+  --color-prodi-tekkom: #c2410c;
+  --color-prodi-tekkom-soft: #ffedd5;
+  --color-prodi-tekkom-border: #fdba74;
 
   --color-prodi-mkdu: #3730a3;
   --color-prodi-mkdu-soft: #e0e7ff;
@@ -143,7 +143,7 @@
   --shadow-xs: 0 1px 2px rgba(11, 34, 57, 0.05);
   --shadow-sm: 0 2px 8px rgba(11, 34, 57, 0.06);
   --shadow-md: 0 8px 24px rgba(11, 34, 57, 0.08);
-  --shadow-lg: 0 16px 40px rgba(1, 1, 183, 0.12);
+  --shadow-lg: 0 16px 40px rgba(0, 56, 245, 0.12);
 
   /* Motion */
   --transition-fast: 150ms cubic-bezier(0.2, 0.8, 0.2, 1);
