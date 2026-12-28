@@ -26,13 +26,48 @@ class DatabaseSeeder extends Seeder
             $this->call(LoanInventorySeeder::class);
         }
 
-        StudyProgram::query()->updateOrCreate(
-            ['code' => 'RPL'],
+        $studyPrograms = [
             [
+                'code' => 'RPL',
                 'name' => 'Rekayasa Perangkat Lunak',
                 'degree' => 'S1',
                 'color_hex' => '#0101B7',
             ],
-        );
+            [
+                'code' => 'PGSD',
+                'name' => 'Pendidikan Guru Sekolah Dasar',
+                'degree' => 'S1',
+                'color_hex' => '#0F766E',
+            ],
+            [
+                'code' => 'PGPAUD',
+                'name' => 'Pendidikan Guru Pendidikan Anak Usia Dini',
+                'degree' => 'S1',
+                'color_hex' => '#B45309',
+            ],
+            [
+                'code' => 'TEKKOM',
+                'name' => 'Teknik Komputer',
+                'degree' => 'S1',
+                'color_hex' => '#4338CA',
+            ],
+            [
+                'code' => 'PMM',
+                'name' => 'Pendidikan Multimedia',
+                'degree' => 'S1',
+                'color_hex' => '#BE185D',
+            ],
+        ];
+
+        foreach ($studyPrograms as $program) {
+            StudyProgram::query()->updateOrCreate(
+                ['code' => $program['code']],
+                [
+                    'name' => $program['name'],
+                    'degree' => $program['degree'],
+                    'color_hex' => $program['color_hex'],
+                ],
+            );
+        }
     }
 }
