@@ -11,6 +11,7 @@ import {
   AdminScheduleApprovalsPage,
 } from '../features/admin-portal';
 import {
+  AboutPage,
   AdminWorkspaceLayout,
   AccountManagementPage,
   CompleteProfilePage,
@@ -310,6 +311,7 @@ export function App() {
         </Route>
 
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/about" element={<AboutPage />} />
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/peta-jadwal" element={<PublicPetaJadwalPage />} />
         <Route

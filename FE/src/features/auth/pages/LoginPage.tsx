@@ -141,10 +141,10 @@ export function LoginPage() {
           </p>
         </div>
 
-        <p className="login-hero__footer">
+        <Link to="/about" className="login-hero__footer login-about-trigger">
           <Info size={18} aria-hidden="true" />
-          <span>Mendidik &bull; Menginspirasi &bull; Berkontribusi</span>
-        </p>
+          About
+        </Link>
       </section>
 
       <section className="login-panel" aria-labelledby="login-title">

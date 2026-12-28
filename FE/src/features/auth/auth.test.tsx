@@ -22,6 +22,7 @@ import { ProfileBiodataForm } from './components/ProfileBiodataForm';
 import { ProfilePhotoUpload } from './components/ProfilePhotoUpload';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { StudentWorkspaceLayout } from './components/StudentWorkspaceLayout';
+import { AboutPage } from './pages/AboutPage';
 import { AccountManagementPage } from './pages/AccountManagementPage';
 import { CompleteProfilePage } from './pages/CompleteProfilePage';
 import { LoginPage } from './pages/LoginPage';
@@ -103,6 +104,7 @@ function renderAuthRoutes(initialPath: string, initialUser?: AuthUser | null) {
               </Route>
             </Route>
             <Route path="/login" element={<LoginPage />} />
+            <Route path="/about" element={<AboutPage />} />
             <Route path="/register" element={<RegisterPage />} />
             <Route
               path="/verify-email"
@@ -2031,6 +2033,27 @@ describe('Identity authentication, route guards, and auth pages', () => {
     ).toBeTruthy();
     expect(screen.getByText('Semester wajib dipilih.')).toBeTruthy();
     expect(onDemoSubmit).not.toHaveBeenCalled();
+  });
+
+  it('navigates from login to the SIPPP About page and back', async () => {
+    renderAuthRoutes('/login');
+    fireEvent.click(screen.getByRole('link', { name: 'About' }));
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'About & Credits' }),
+    ).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Tentang SIPPP' })).toBeTruthy();
+    expect(
+      screen.getByRole('heading', { name: 'Fitur Unggulan' }),
+    ).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Developer' })).toBeTruthy();
+    expect(screen.getByText('Febriansyah Nugraha')).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole('link', { name: 'Kembali ke halaman masuk' }),
+    );
+    expect(
+      await screen.findByRole('heading', { name: 'Login Akun UPI' }),
+    ).toBeTruthy();
   });
 
   it('does not render Google login button or divider on LoginPage', () => {

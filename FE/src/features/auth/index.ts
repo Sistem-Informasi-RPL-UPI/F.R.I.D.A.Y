@@ -29,6 +29,7 @@ export { useLogoutDialog } from './hooks/useLogoutDialog';
 export { useAuth, useLogout } from './hooks/useAuth';
 export { useCurrentUser } from './hooks/useCurrentUser';
 export { LoginPage } from './pages/LoginPage';
+export { AboutPage } from './pages/AboutPage';
 export { RegisterPage } from './pages/RegisterPage';
 export { CompleteProfilePage } from './pages/CompleteProfilePage';
 export { ForgotPasswordPage } from './pages/ForgotPasswordPage';
