@@ -479,65 +479,65 @@ th[rowspan='3'].ds-matrix-corner {
   filter: grayscale(40%);
 }
 
-/* FRIDAY Royal Blue Harmonized Calendar Palette */
+/* Program Studi Pastel Calendar Palette */
 .ds-course-card--rpl {
-  background-color: #dce8ff;
+  background-color: var(--color-prodi-rpl-soft);
   color: var(--color-ink-primary);
 }
 
 .ds-course-card--rpl .ds-course-card__icon-circle,
 .ds-course-card--rpl .ds-course-card__prodi-tag {
-  color: #0038f5;
+  color: var(--color-prodi-rpl);
 }
 
 .ds-course-card--tekkom {
-  background-color: #e2f1ff;
+  background-color: var(--color-prodi-tekkom-soft);
   color: var(--color-ink-primary);
 }
 
 .ds-course-card--tekkom .ds-course-card__icon-circle,
 .ds-course-card--tekkom .ds-course-card__prodi-tag {
-  color: #0284c7;
+  color: var(--color-prodi-tekkom);
 }
 
 .ds-course-card--pmm {
-  background-color: #ebe6ff;
+  background-color: var(--color-prodi-pmm-soft);
   color: var(--color-ink-primary);
 }
 
 .ds-course-card--pmm .ds-course-card__icon-circle,
 .ds-course-card--pmm .ds-course-card__prodi-tag {
-  color: #5b21b6;
+  color: var(--color-prodi-pmm);
 }
 
 .ds-course-card--pgpaud {
-  background-color: #fff2d9;
+  background-color: var(--color-prodi-pgpaud-soft);
   color: var(--color-ink-primary);
 }
 
 .ds-course-card--pgpaud .ds-course-card__icon-circle,
 .ds-course-card--pgpaud .ds-course-card__prodi-tag {
-  color: #b45309;
+  color: var(--color-prodi-pgpaud);
 }
 
 .ds-course-card--pgsd {
-  background-color: #dff7eb;
+  background-color: var(--color-prodi-pgsd-soft);
   color: var(--color-ink-primary);
 }
 
 .ds-course-card--pgsd .ds-course-card__icon-circle,
 .ds-course-card--pgsd .ds-course-card__prodi-tag {
-  color: #15803d;
+  color: var(--color-prodi-pgsd);
 }
 
 .ds-course-card--mkdu {
-  background-color: #eef2ff;
+  background-color: var(--color-prodi-mkdu-soft);
   color: var(--color-ink-primary);
 }
 
 .ds-course-card--mkdu .ds-course-card__icon-circle,
 .ds-course-card--mkdu .ds-course-card__prodi-tag {
-  color: #3730a3;
+  color: var(--color-prodi-mkdu);
 }
 
 /* Floating Alert cursor-following with bottom-right fallback */

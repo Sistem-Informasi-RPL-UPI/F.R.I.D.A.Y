@@ -328,6 +328,9 @@
 }
 
 .mx-prodi-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   height: 32px;
   padding: 0 14px;
   border-radius: var(--radius-pill);
@@ -342,6 +345,14 @@
     background-color var(--transition-fast),
     border-color var(--transition-fast),
     color var(--transition-fast);
+}
+
+.mx-prodi-tab__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  flex-shrink: 0;
 }
 
 .mx-prodi-tab:hover {
