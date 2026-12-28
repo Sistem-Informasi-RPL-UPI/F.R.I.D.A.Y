@@ -420,7 +420,8 @@
   font-weight: 600;
 }
 
-.login-links a {
+.login-links a,
+.login-links__help {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
@@ -428,8 +429,17 @@
   transition: color var(--transition-fast);
 }
 
-.login-links a:hover {
+.login-links a:hover,
+.login-links__help:hover {
   color: #0028c8;
+}
+
+.login-links__help {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
 }
 
 .register-sent {

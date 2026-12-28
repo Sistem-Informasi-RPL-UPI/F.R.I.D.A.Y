@@ -6,7 +6,7 @@ import { useForm } from 'react-hook-form';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { z } from 'zod';
 import { ApiError } from '../../../shared/api/client';
-import { Alert, Button } from '../../../shared/ui';
+import { AcademicHelpDialog, Alert, Button } from '../../../shared/ui';
 import {
   authQueryKey,
   getDefaultHomeRoute,
@@ -292,7 +292,7 @@ export function LoginPage() {
           <nav className="login-links" aria-label="Bantuan masuk">
             <Link to="/forgot-password">Lupa Password?</Link>
             <span className="login-links__dot" aria-hidden="true" />
-            <a href="mailto:helpdesk@rpl.upi.edu">Butuh Bantuan?</a>
+            <AcademicHelpDialog className="login-links__help" />
           </nav>
         </div>
 

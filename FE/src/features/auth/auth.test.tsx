@@ -124,6 +124,20 @@ describe('Identity authentication, route guards, and auth pages', () => {
     vi.unstubAllEnvs();
   });
 
+  it.each(['/login', '/register'])(
+    'shows campus Academic Office help on %s',
+    (path) => {
+      renderAuthRoutes(path);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Hubungi Akademik' }));
+
+      const dialog = screen.getByRole('dialog', { name: 'Bantuan Akademik' });
+      expect(
+        within(dialog).getByText(/datang ke bagian Akademik/i),
+      ).toBeTruthy();
+    },
+  );
+
   it('shows loading state while session resolves, then redirects guest to /login', async () => {
     vi.spyOn(apiClient, 'request').mockRejectedValueOnce({
       isAxiosError: true,

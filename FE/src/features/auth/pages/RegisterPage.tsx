@@ -6,7 +6,12 @@ import { useForm } from 'react-hook-form';
 import { Link } from 'react-router';
 import { z } from 'zod';
 import { ApiError } from '../../../shared/api/client';
-import { Alert, Button, FormField } from '../../../shared/ui';
+import {
+  AcademicHelpDialog,
+  Alert,
+  Button,
+  FormField,
+} from '../../../shared/ui';
 import { registerStudent } from '../api/authApi';
 import { AuthLayout } from '../components/AuthLayout';
 
@@ -173,7 +178,7 @@ export function RegisterPage() {
       <nav className="login-links" aria-label="Navigasi pendaftaran">
         <Link to="/login">Kembali ke halaman masuk</Link>
         <span className="login-links__dot" aria-hidden="true" />
-        <a href="mailto:helpdesk@rpl.upi.edu">Butuh bantuan?</a>
+        <AcademicHelpDialog className="login-links__help" />
       </nav>
     </AuthLayout>
   );

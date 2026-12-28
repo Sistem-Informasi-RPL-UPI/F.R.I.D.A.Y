@@ -8,6 +8,7 @@ export {
   type AccordionProps,
   type AccordionTriggerProps,
 } from './Accordion';
+export { AcademicHelpDialog } from './AcademicHelpDialog';
 export { AdminLayout } from './AdminLayout';
 export {
   HeaderProfileMenu,
