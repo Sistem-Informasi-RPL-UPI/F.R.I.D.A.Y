@@ -402,37 +402,6 @@ export function AdminLayout({
               Keluar
             </span>
           </button>
-
-          <div
-            className="mhs-sidebar__social-links"
-            aria-label="Tautan Media Sosial"
-            aria-hidden={collapsed || undefined}
-          >
-            <a
-              href="#facebook"
-              onClick={(e) => e.preventDefault()}
-              className="mhs-sidebar__social-link"
-              tabIndex={collapsed ? -1 : undefined}
-            >
-              Facebook
-            </a>
-            <a
-              href="#twitter"
-              onClick={(e) => e.preventDefault()}
-              className="mhs-sidebar__social-link"
-              tabIndex={collapsed ? -1 : undefined}
-            >
-              Twitter
-            </a>
-            <a
-              href="#google"
-              onClick={(e) => e.preventDefault()}
-              className="mhs-sidebar__social-link"
-              tabIndex={collapsed ? -1 : undefined}
-            >
-              Google
-            </a>
-          </div>
         </div>
       </aside>
 
