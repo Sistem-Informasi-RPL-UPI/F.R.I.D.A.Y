@@ -25,14 +25,15 @@ it('returns 48 reference rooms including 11 student-booking rooms', function ():
 
     $rooms = $response->json('data');
     expect($rooms)->toHaveCount(48);
-    expect($rooms[0]['kode'])->toBe('B2.002');
+    expect($rooms[0]['kode'])->toBe('B.02.002');
+    expect($rooms[0]['label'])->toBe('Ruang Perkuliahan (Labkom Bahasa)');
     expect($rooms[0]['gedung'])->toBe('Gedung B');
-    expect($rooms[18]['kode'])->toBe('E3.000');
+    expect($rooms[18]['kode'])->toBe('20.4E.03.000');
     expect($rooms[18]['gedung'])->toBe('Gedung E');
     expect($rooms[22]['kode'])->toBe('F1.001');
     expect($rooms[22]['label'])->toBe('SMART CLASS');
     expect($rooms[36]['kode'])->toBe('A3.010');
-    expect($rooms[37]['kode'])->toBe('Lobby B');
+    expect($rooms[37]['kode'])->toBe('B.01.LOBBY');
     expect($rooms[37]['gedung'])->toBe('Ruang Peminjaman');
     expect($rooms[47]['kode'])->toBe('20.4E.02.006');
     expect($rooms[47]['gedung'])->toBe('Ruang Peminjaman');
@@ -206,7 +207,7 @@ it('generates conflict-free schedule, enforces hard constraints, splits across b
     $genCourses = collect($gen->json('data.jadwal.courses'));
     $mk2Generated = $genCourses->firstWhere('id', $mk2Id);
     expect($mk2Generated['segments'][0]['room'])->toBe(24);
-    expect($mk2Generated['segments'][0]['roomKode'])->toBe('E2.005');
+    expect($mk2Generated['segments'][0]['roomKode'])->toBe('20.4E.02.005');
 
     // Criterion 2: Dropping 5 SKS course at Pos 4 requires break split confirmation (3 SKS Pos 4-6 + 2 SKS Pos 7-8)
     $this->putJson("/api/v1/mata-kuliah/{$mk1Id}/jadwal", [

@@ -81,8 +81,11 @@ export async function fetchBookableRoomsFromApi(
     const buildingId = mapBuildingCodeToId(item.building?.code, item.code);
     if (!buildingId) continue;
 
-    const lookupCode = (item.short_code ?? item.code).trim().toUpperCase();
-    const jadwalRoomId = jadwalByCode.get(lookupCode);
+    const jadwalRoomId =
+      jadwalByCode.get(item.code.trim().toUpperCase()) ??
+      (item.short_code
+        ? jadwalByCode.get(item.short_code.trim().toUpperCase())
+        : undefined);
 
     mapped.push({
       id: `api-room-${item.id}`,

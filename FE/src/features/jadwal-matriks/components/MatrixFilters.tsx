@@ -124,7 +124,7 @@ export function MatrixFilters({ filters, search }: MatrixFiltersProps) {
               onChange={(e) => setDedicatedLabRouting(e.target.checked)}
             />
             <span>
-              Generate Lab Khusus (RPL → LABKOM RPL, TEKKOM → LAB ROBOTIKA)
+              Generate Lab Khusus (RPL → Ruang Lab IMAC RPL, TEKKOM → Ruang Lab Robotika)
             </span>
           </label>
         </div>

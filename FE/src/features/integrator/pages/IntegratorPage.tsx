@@ -548,8 +548,8 @@ export function IntegratorPage() {
               />
               <span>
                 Alokasikan otomatis Laboratorium Praktikum: Prodi{' '}
-                <strong>RPL → E2.005 (LABKOM RPL)</strong> &amp;{' '}
-                <strong>Teknik Komputer → E1.004 (LAB ROBOTIKA)</strong>{' '}
+                <strong>RPL → 20.4E.02.005 (Ruang Lab IMAC RPL)</strong> &amp;{' '}
+                <strong>Teknik Komputer → 20.4E.01.004 (Ruang Lab Robotika)</strong>{' '}
                 <span className="int-lab-toggle__note">
                   (parkir bila penuh)
                 </span>

@@ -29,8 +29,8 @@ export function AdminPeminjamanRuanganPage() {
     {
       id: 'RPL/RNG/2025/014',
       mahasiswa: 'Alya Rahmadani (2201024)',
-      roomKode: 'E2.005',
-      roomLabel: 'LABKOM RPL',
+      roomKode: '20.4E.02.005',
+      roomLabel: 'Ruang Lab IMAC RPL',
       hari: 'JUMAT',
       jam: '13:00 - 15:30',
       keperluan: 'Praktikum Mandiri & UAT Proyek RPL',
@@ -233,7 +233,7 @@ export function AdminNotifikasiPage() {
           <div>
             <Badge tone="accent">Baru</Badge>{' '}
             <strong>Alya Rahmadani (2201024)</strong> mengajukan peminjaman
-            ruangan <strong>E2.005 — LABKOM RPL</strong>.
+            ruangan <strong>20.4E.02.005 — Ruang Lab IMAC RPL</strong>.
           </div>
           <div>
             <Badge tone="primary">Jadwal</Badge> Konfigurasi jam perkuliahan
