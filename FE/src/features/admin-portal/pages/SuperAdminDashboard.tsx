@@ -183,7 +183,7 @@ export function SuperAdminDashboard() {
       count: `${scheduledCourses.length} / ${readyCourses.length}`,
       subtext: `${parkedCourses.length} MK berada di panel parkir`,
       Icon: Calendar,
-      iconBg: '#e9efff',
+      iconBg: '#e6eeff',
       iconColor: '#0038f5',
     },
     {
@@ -205,7 +205,7 @@ export function SuperAdminDashboard() {
         ? 'Pengajuan PJ'
         : `${changes.length} total pengajuan PJ`,
       Icon: FileCheck2,
-      iconBg: '#e9efff',
+      iconBg: '#e6eeff',
       iconColor: '#0038f5',
     },
     {

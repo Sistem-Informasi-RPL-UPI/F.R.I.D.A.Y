@@ -4,10 +4,13 @@
 
 .account-settings {
   --color-primary: #0038f5;
-  --color-primary-hover: #002dd1;
-  --color-primary-active: #0022a8;
-  --color-primary-soft: #e8f0fe;
-  --color-primary-tint: #eef3ff;
+  --color-primary-hover: #002cd1;
+  --color-primary-active: #0023ad;
+  --color-primary-soft: #e6eeff;
+  --color-primary-tint: #f2f6ff;
+  --color-info: #0038f5;
+  --color-info-soft: #e6eeff;
+  --color-secondary-soft: #e6eeff;
   --primary: var(--color-primary);
   --ring: var(--color-primary);
   --border: var(--color-border);
@@ -315,6 +318,14 @@
   background-color: var(--color-primary-hover);
   box-shadow: 0 8px 20px
     color-mix(in srgb, var(--color-primary) 28%, transparent);
+}
+
+.account-settings__panel .ds-btn--primary:disabled {
+  opacity: 1;
+  background-color: var(--color-border);
+  color: var(--color-ink-muted);
+  border-color: var(--color-border-strong);
+  box-shadow: none;
 }
 
 .account-settings__panel .ds-btn--outline {

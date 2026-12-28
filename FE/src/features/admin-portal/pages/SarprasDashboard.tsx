@@ -59,9 +59,9 @@ export function SarprasDashboard({ displayName }: { displayName: string }) {
       count: roomLoansQuery.isLoading ? '...' : String(activeLoans.length),
       subtext: `${loans.length} total pengajuan tercatat`,
       Icon: Building2,
-      iconBg: '#EEF2FF',
-      iconColor: '#1D2BD7',
-      accentColor: '#E0E7FF',
+      iconBg: '#e6eeff',
+      iconColor: '#0038f5',
+      accentColor: '#d5e2ff',
     },
     {
       id: 'sarpras-item-return',
@@ -83,9 +83,9 @@ export function SarprasDashboard({ displayName }: { displayName: string }) {
           : String(pendingChangesCount),
       subtext: 'Permintaan pindah ruang/jam PJ',
       Icon: Clock,
-      iconBg: '#F0F9FF',
-      iconColor: '#0284C7',
-      accentColor: '#E0F2FE',
+      iconBg: '#e6eeff',
+      iconColor: '#0038f5',
+      accentColor: '#d5e2ff',
     },
     {
       id: 'sarpras-completed',
@@ -128,7 +128,10 @@ export function SarprasDashboard({ displayName }: { displayName: string }) {
         />
       )}
 
-      <section className="mhs-quick-access" aria-label="Akses Cepat Sarpras">
+      <section
+        className="mhs-quick-access mhs-quick-access--pj"
+        aria-label="Akses Cepat Sarpras"
+      >
         <div className="mhs-quick-access__intro">
           <span className="mhs-quick-access__tag">AKSES CEPAT SARPRAS</span>
           <h3 className="mhs-quick-access__heading">
@@ -247,48 +250,73 @@ export function SarprasDashboard({ displayName }: { displayName: string }) {
           />
         ) : (
           <div className="mhs-table-wrapper">
-            <table className="mhs-table">
+            <table className="mhs-table sarpras-loans-table">
               <thead>
                 <tr>
-                  <th>ORGANISASI</th>
-                  <th>KEGIATAN &amp; FASILITAS</th>
-                  <th>WAKTU</th>
-                  <th>STATUS</th>
+                  <th className="sarpras-loans-table__col-org">ORGANISASI</th>
+                  <th className="sarpras-loans-table__col-event">
+                    KEGIATAN &amp; FASILITAS
+                  </th>
+                  <th className="sarpras-loans-table__col-time">WAKTU</th>
+                  <th className="sarpras-loans-table__col-status">STATUS</th>
                 </tr>
               </thead>
               <tbody>
                 {activeLoans.slice(0, 6).map((loan) => {
                   const statusMeta = getRoomLoanStatusMeta(loan.status);
+                  const uniqueItems = Array.from(
+                    loan.items.reduce((acc, item) => {
+                      const label = item.item_name ?? 'Barang';
+                      const prev = acc.get(label) ?? 0;
+                      acc.set(label, Math.max(prev, item.quantity));
+                      return acc;
+                    }, new Map<string, number>()),
+                  );
+
                   return (
                     <tr key={loan.id}>
                       <td>
-                        <div className="mhs-table__activity">
+                        <div className="sarpras-loans-table__title">
                           {loan.organization_name}
                         </div>
-                        <div className="mhs-table__date">
-                          PIC: {loan.pic_name ?? '-'} ({loan.pic_phone ?? '-'})
+                        <div className="sarpras-loans-table__meta">
+                          PIC: {loan.pic_name ?? '-'}
                         </div>
+                        {loan.pic_phone ? (
+                          <div className="sarpras-loans-table__sub">
+                            {loan.pic_phone}
+                          </div>
+                        ) : null}
                       </td>
                       <td>
-                        <div className="mhs-table__activity">
+                        <div className="sarpras-loans-table__title">
                           {loan.event_name}
                         </div>
-                        <div className="mhs-table__date">
-                          {loan.room
-                            ? `${loan.room.short_code ?? loan.room.code} (${loan.room.name})`
-                            : 'Barang Saja'}
-                          {loan.items.length > 0
-                            ? ` • ${loan.items.map((i) => `${i.item_name ?? 'Barang'} (${i.quantity})`).join(', ')}`
-                            : ''}
+                        <div className="sarpras-loans-table__tags">
+                          <span className="sarpras-loans-table__tag sarpras-loans-table__tag--room">
+                            {loan.room
+                              ? `${loan.room.short_code ?? loan.room.code} · ${loan.room.name}`
+                              : 'Peminjaman Barang Saja'}
+                          </span>
+                          {uniqueItems.map(([name, qty]) => (
+                            <span
+                              key={name}
+                              className="sarpras-loans-table__tag"
+                            >
+                              {name} ({qty})
+                            </span>
+                          ))}
                         </div>
                       </td>
-                      <td className="mhs-table__date">
-                        {formatIsoDateId(loan.booking_date)}
-                        <div>
-                          {loan.start_time ?? '-'} - {loan.end_time ?? '-'}
+                      <td className="whitespace-nowrap">
+                        <div className="sarpras-loans-table__date">
+                          {formatIsoDateId(loan.booking_date)}
+                        </div>
+                        <div className="sarpras-loans-table__time">
+                          {loan.start_time ?? '-'} – {loan.end_time ?? '-'}
                         </div>
                       </td>
-                      <td>
+                      <td className="sarpras-loans-table__status-cell">
                         <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
                       </td>
                     </tr>
