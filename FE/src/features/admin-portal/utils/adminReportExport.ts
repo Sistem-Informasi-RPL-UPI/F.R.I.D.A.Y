@@ -1,8 +1,5 @@
 import { triggerBlobDownload } from '@/shared/jadwal';
-import {
-  getStatusMeta,
-  type ItemLoanRecord,
-} from '@/shared/item-loans/demoData';
+import { getStatusMeta, type ItemLoanRecord } from '@/shared/item-loans/items';
 import type { RoomLoanItem } from '../../organisasi';
 
 export type ReportPeriod = 'weekly' | 'monthly';
@@ -300,7 +297,7 @@ export function buildItemLoansReportCsv(
     `${record.jamMulai} - ${record.jamSelesai} WIB`,
     record.nomorSurat ?? '-',
     record.dokumenSuratName ?? '-',
-    getStatusMeta(record.status).label,
+    record.statusLabel ?? getStatusMeta(record.status).label,
   ]);
 
   const fileName = `report-peminjaman-barang-${range.fileSlug}.csv`;

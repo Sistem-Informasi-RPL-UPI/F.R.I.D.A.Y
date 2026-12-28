@@ -9,7 +9,7 @@ export default async function startPreview(config: FullConfig) {
 
   // Keep mocked requests on the preview origin regardless of local development settings.
   await build({
-    define: { 'import.meta.env.VITE_API_ORIGIN': JSON.stringify(origin) },
+    define: { 'import.meta.env.VITE_API_ORIGIN': JSON.stringify('') },
     build: output,
   });
   const server = await preview({

@@ -32,7 +32,6 @@ export {
 export {
   DAY_OPTIONS,
   DEFAULT_BREAK_WINDOW,
-  STANDARD_DEMO_TIME_SLOTS,
   buildAcademicBlocksForRoom,
   buildTimelineBarPosition,
   computeOccupiedRoomIdsForDate,

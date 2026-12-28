@@ -1,3 +1,8 @@
+import * as fixtures from './api/adminScheduleChangesApi.fixtures';
+vi.mock(import('./api/adminScheduleChangesApi'), async (original) => ({
+  ...(await original()),
+  ...(await import('./api/adminScheduleChangesApi.fixtures')),
+}));
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   fireEvent,
@@ -53,7 +58,7 @@ describe('AdminScheduleApprovalsPage', () => {
     vi.restoreAllMocks();
 
     vi.spyOn(adminApi, 'fetchAdminScheduleChanges').mockResolvedValue(
-      adminApi.DEMO_ADMIN_SCHEDULE_CHANGES,
+      fixtures.DEMO_ADMIN_SCHEDULE_CHANGES,
     );
     vi.spyOn(adminApi, 'fetchScheduleChangeSettings').mockResolvedValue({
       approval_deadline_business_days: 3,
@@ -66,15 +71,13 @@ describe('AdminScheduleApprovalsPage', () => {
     const reviewSpy = vi
       .spyOn(adminApi, 'reviewAdminScheduleChange')
       .mockResolvedValue({
-        ...adminApi.DEMO_ADMIN_SCHEDULE_CHANGES[0],
+        ...fixtures.DEMO_ADMIN_SCHEDULE_CHANGES[0],
         status: 'approved',
       });
 
     renderPage();
 
-    expect(
-      screen.getByText(/PERSETUJUAN & KEPATUHAN SLA ADMIN/i),
-    ).toBeTruthy();
+    expect(screen.getByText(/PERSETUJUAN & KEPATUHAN SLA ADMIN/i)).toBeTruthy();
 
     const card501 = await screen.findByTestId('admin-change-card-501');
     expect(card501).toBeTruthy();

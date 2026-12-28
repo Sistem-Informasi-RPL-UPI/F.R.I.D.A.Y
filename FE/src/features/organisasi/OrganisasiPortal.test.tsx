@@ -1,3 +1,18 @@
+import {
+  getDemoRoomLoansStore,
+  setDemoRoomLoansStore,
+} from './api/organisasiApi.fixtures';
+vi.mock(import('./api/organisasiApi'), async (original) => ({
+  ...(await original()),
+  ...(await import('./api/organisasiApi.fixtures')),
+}));
+vi.mock('../auth', async (original) => {
+  const { DEMO_ORGANISASI_USER } = await import('./api/organisasiApi.fixtures');
+  return {
+    ...(await original<typeof import('../auth')>()),
+    useCurrentUser: () => ({ data: DEMO_ORGANISASI_USER }),
+  };
+});
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   fireEvent,
@@ -31,8 +46,6 @@ import { MahasiswaSidebar } from '../../shared/ui';
 import {
   cancelOrganizationRoomLoan,
   fetchItemAvailability,
-  getDemoRoomLoansStore,
-  setDemoRoomLoansStore,
   submitOrganizationRoomLoan,
   type RoomLoanItem,
 } from './api/organisasiApi';
@@ -196,16 +209,13 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
       const roomBtn = await screen.findByTestId('floorplan-room-20.4E.01.000');
       fireEvent.click(roomBtn);
       // Aula Pertemuan requires upfront contact confirmation proof
-      fireEvent.change(
-        await screen.findByTestId('room-contact-proof-input'),
-        {
-          target: {
-            files: [
-              new File(['bukti-aula'], 'bukti-aula.png', { type: 'image/png' }),
-            ],
-          },
+      fireEvent.change(await screen.findByTestId('room-contact-proof-input'), {
+        target: {
+          files: [
+            new File(['bukti-aula'], 'bukti-aula.png', { type: 'image/png' }),
+          ],
         },
-      );
+      });
       fireEvent.click(
         screen.getByRole('button', { name: /Kirim bukti & lanjutkan/i }),
       );
@@ -942,7 +952,9 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
     expect(scheduleStepBtn.disabled).toBe(true);
 
     // Select room to unlock and enter schedule sub-step
-    fireEvent.click(await screen.findByTestId('floorplan-room-CBR 1.420.10.01.079'));
+    fireEvent.click(
+      await screen.findByTestId('floorplan-room-CBR 1.420.10.01.079'),
+    );
     expect(await screen.findByText('Timeline Jam Nyata')).toBeTruthy();
     expect(scheduleStepBtn.disabled).toBe(false);
     expect(scheduleStepBtn.getAttribute('aria-current')).toBe('step');
@@ -1007,7 +1019,9 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
     expect(scheduleStepBtn.disabled).toBe(true);
 
     // Select room to unlock and enter schedule sub-step
-    fireEvent.click(await screen.findByTestId('floorplan-room-CBR 1.420.10.01.079'));
+    fireEvent.click(
+      await screen.findByTestId('floorplan-room-CBR 1.420.10.01.079'),
+    );
     expect(await screen.findByText('Timeline Jam Nyata')).toBeTruthy();
     expect(scheduleStepBtn.disabled).toBe(false);
     expect(scheduleStepBtn.getAttribute('aria-current')).toBe('step');
@@ -1284,7 +1298,9 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
         name: /Lanjut Pilih Lantai & Denah/i,
       }),
     );
-    fireEvent.click(await screen.findByTestId('floorplan-room-CBR 1.420.10.01.079'));
+    fireEvent.click(
+      await screen.findByTestId('floorplan-room-CBR 1.420.10.01.079'),
+    );
     expect(await screen.findByText('Timeline Jam Nyata')).toBeTruthy();
 
     const startTimeBtn = screen.getByRole('button', {
@@ -1345,7 +1361,9 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
     );
 
     // Single-click first room (regular classroom) jumps to schedule
-    fireEvent.click(await screen.findByTestId('floorplan-room-CBR 1.420.10.01.079'));
+    fireEvent.click(
+      await screen.findByTestId('floorplan-room-CBR 1.420.10.01.079'),
+    );
     expect(await screen.findByText('Timeline Jam Nyata')).toBeTruthy();
 
     // Clicking "Tambah / Ganti Ruangan" returns to floor plan with multi-room mode enabled

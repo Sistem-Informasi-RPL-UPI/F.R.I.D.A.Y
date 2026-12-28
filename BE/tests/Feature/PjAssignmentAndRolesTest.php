@@ -14,7 +14,7 @@ use App\Modules\ScheduleChanges\Notifications\PjAssignmentStatusNotification;
 use App\Modules\Scheduling\Models\ScheduleEntry;
 use App\Modules\Scheduling\Models\ScheduleRequirement;
 use App\Modules\Scheduling\Models\ScheduleRun;
-use Database\Seeders\DatabaseSeeder;
+use Database\Seeders\DevelopmentSeeder;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 
 uses(DatabaseTransactions::class);
@@ -386,8 +386,8 @@ it('handles admin rejection with reason, approval, auto-rejection of competing c
 });
 
 it('seeds only the five supported roles without recreating legacy accounts', function (): void {
-    $this->seed(DatabaseSeeder::class);
-    $this->seed(DatabaseSeeder::class);
+    $this->seed(DevelopmentSeeder::class);
+    $this->seed(DevelopmentSeeder::class);
 
     expect(User::query()->distinct()->pluck('role')->all())
         ->toEqualCanonicalizing(['super_admin', 'organization', 'student', 'akademik', 'sarpras']);

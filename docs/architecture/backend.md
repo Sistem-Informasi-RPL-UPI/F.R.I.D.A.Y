@@ -2,7 +2,7 @@
 
 ## Status and governing decisions
 
-This describes the `BE/` Laravel 13 application. The starter includes the framework foundation; business modules remain planned. See the [overview](overview.md) for the stack and terminology, [agent instructions](../../AGENTS.md) for repository rules, and [project scope](../scope.md).
+This describes the `BE/` Laravel 13 application. Use the [overview](overview.md) for stack and terminology, the [backend instructions](../../BE/AGENTS.md) for repository rules, and the [project scope](../scope.md) for implemented modules.
 
 The backend MUST remain independently executable and deployable. Its installation, tests, and production preparation MUST NOT depend on Node.js, frontend assets, or a running frontend. Do not adopt an Inertia or Livewire application structure for this decoupled API.
 

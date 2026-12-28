@@ -4,7 +4,7 @@ Frontend SPA untuk Sistem Informasi Akademik, Peminjaman Fasilitas, & Mind Mappi
 
 Dibangun dengan: **React 19**, **TypeScript**, **Vite**, dan **Tailwind CSS**.
 
-🔗 **Referensi Desain:** [DESIGN.md](../docs/DESIGN.md)
+Lihat [panduan frontend](../docs/setup/frontend.md) dan [panduan deployment](../README.md#panduan-deployment-produksi).
 
 ---
 
@@ -48,7 +48,7 @@ src/
 | **Data Fetching** | `@tanstack/react-query`            | Server state (GET/POST/etc) |
 | **API**           | `axios`                            | Instance API terpusat       |
 | **Form**          | `react-hook-form`, `zod`           | Validasi & form state       |
-| **UI**            | `@radix-ui/react-*`                | Komponen aksesibel          |
+| **UI**            | `@base-ui/react`                | Komponen aksesibel          |
 | **Utils**         | `date-fns`, `clsx`, `lucide-react` | Helper fungsi               |
 | **Visual**        | `recharts`, `@xyflow/react`        | Chart & Mind Mapping        |
 | **Feedback**      | `sonner`                           | Toast notifications         |
@@ -60,12 +60,12 @@ src/
 ### A. Setup Awal (Setelah `git clone`)
 
 1. `cd FE`
-2. `npm install`
+2. `npm ci`
 3. Salin `.env.example` ke `.env`:
    ```bash
    cp .env.example .env
    ```
-4. Pastikan `VITE_API_URL` terkonfigurasi (default: `http://localhost:8000/api`).
+4. Gunakan `VITE_API_ORIGIN=http://localhost:8000` untuk development lokal. Pada deployment same-origin, kosongkan variabel ini dan teruskan `/api/*` serta `/sanctum/*` ke Laravel.
 5. `npm run dev` untuk memulai.
 6. Akses `/design-system` untuk melihat katalog komponen yang tersedia.
 
@@ -113,7 +113,7 @@ export function useData() {
 3. **Komitmen**: Commit `package.json` dan `package-lock.json` bersamaan.
 4. **Troubleshooting (Safe Reset)**:
    ```bash
-   rm -rf node_modules && npm ci
+   npm ci
    ```
 
 ### E. Checklist Sebelum PR

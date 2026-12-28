@@ -16,33 +16,29 @@ class AdminUserSeeder extends Seeder
      */
     public function run(): void
     {
-        if (app()->isProduction()) {
-            throw new RuntimeException('AdminUserSeeder cannot be run in production. Use php artisan app:bootstrap-admin instead.');
+        if (! app()->environment('local', 'testing')) {
+            throw new RuntimeException('AdminUserSeeder requires local or testing. Use php artisan app:bootstrap-admin instead.');
         }
 
         $name = (string) env('SEED_ADMIN_NAME', 'Admin Utama SIPPP');
         $email = strtolower(trim((string) env('SEED_ADMIN_EMAIL', 'admin@upi.edu')));
-        $password = (string) env('SEED_ADMIN_PASSWORD', 'password123');
-
-        $user = User::query()->firstOrNew(['email' => $email]);
-        $isNew = ! $user->exists;
-
-        $attributes = [
-            'name' => $name,
-            'email' => $email,
-            'role' => 'super_admin',
-            'is_active' => true,
-            'email_verified_at' => $user->email_verified_at ?? now(),
-            'activated_at' => $user->activated_at ?? now(),
-        ];
-
-        if ($isNew) {
-            $attributes['password'] = Hash::make($password);
+        $password = (string) env('SEED_ADMIN_PASSWORD');
+        if (trim($password) === '') {
+            throw new RuntimeException('Set SEED_ADMIN_PASSWORD before seeding development accounts.');
         }
 
-        $user->forceFill($attributes)->save();
+        $user = User::query()->firstOrNew(['email' => $email]);
+        if (! $user->exists) {
+            $user->forceFill([
+                'name' => $name,
+                'email' => $email,
+                'role' => 'super_admin',
+                'is_active' => true,
+                'email_verified_at' => now(),
+                'activated_at' => now(),
+                'password' => Hash::make($password),
+            ])->save();
 
-        if ($isNew) {
             AuditLog::query()->create([
                 'actor_id' => null,
                 'subject_id' => $user->id,

@@ -1,8 +1,9 @@
-import { mockSchedule } from './schedule';
+import { dismissTour, mockSchedule } from './schedule';
 import { expect, test } from '@playwright/test';
-import { loadInitialState } from '../src/shared/jadwal/initialState';
+import { loadInitialState } from '../src/shared/jadwal/initialState.fixtures';
 
 test.beforeEach(async ({ page }) => {
+  await dismissTour(page);
   await page.route('**/api/v1/auth/me', async (route) => {
     const referer = route.request().headers().referer ?? '';
     const role = referer.includes('/admin') ? 'super_admin' : 'student';
@@ -182,7 +183,7 @@ test('the built SPA boots and handles navigation without a backend', async ({
   await page.getByRole('link', { name: /Penjadwalan & Mind Mapping/i }).click();
   await page.getByRole('link', { name: /Matriks Mind Mapping/i }).click();
   await expect(
-    page.getByRole('heading', { name: /Matriks Mind Mapping \(48 Ruangan\)/i }),
+    page.getByRole('heading', { name: /Matriks Mind Mapping \(47 Ruangan\)/i }),
   ).toBeVisible();
 
   // Trigger invalid placement (room conflict on SENIN Room 1 Pos 1) and verify floating rejection alert
@@ -406,7 +407,7 @@ test('keeps a course in hand while scrolling to a distant room', async ({
   await expect(target).toHaveClass(/ds-matrix-slot--valid/);
   await expect(preview).toHaveAttribute(
     'data-destination',
-    'Tujuan · SENIN · B5.001 · Pos 1',
+    'Tujuan · SENIN · B.05.001 · Pos 1',
   );
   await page.mouse.up();
   await expect(target).toContainText('RL301');

@@ -24,8 +24,6 @@ import { Link, useLocation, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { ApiError, shouldUseBackendApi } from '../../../shared/api/client';
 import {
-  BOOKABLE_BUILDINGS,
-  buildAcademicBlocksForRoom,
   findEffectiveBlockConflicts,
   getBreakTimeOverlap,
   getTodayIsoDate,
@@ -34,7 +32,6 @@ import {
   type BookableRoom,
   type RoomContactProof,
 } from '../../../shared/campus-map';
-import { useJadwalCourses } from '../../../shared/jadwal';
 import {
   Alert,
   AlertDialog,
@@ -57,10 +54,8 @@ import {
   SelectValue,
   TimePicker,
 } from '../../../shared/ui';
-import { useCurrentUser } from '../../auth';
+import { useCurrentUser, type AuthUser } from '../../auth';
 import {
-  buildDemoRoomAvailability,
-  DEMO_PJ_USER,
   fetchMyScheduleChanges,
   fetchMySchedules,
   fetchRoomAvailability,
@@ -138,7 +133,7 @@ export function PjScheduleChangeFormPage() {
     (location.state as PjScheduleChangeFormRouteState | null) ?? null;
 
   const userQuery = useCurrentUser(useBackend);
-  const user = useBackend ? (userQuery.data ?? DEMO_PJ_USER) : DEMO_PJ_USER;
+  const user = userQuery.data;
 
   const schedulesQuery = useQuery({
     queryKey: PJ_QUERY_KEYS.mySchedules,
@@ -163,6 +158,8 @@ export function PjScheduleChangeFormPage() {
     }
     return schedules[0];
   }, [schedules, routeScheduleEntryId]);
+
+  if (!user) return null;
 
   if (!routeState?.room) {
     return (
@@ -265,7 +262,6 @@ export function PjScheduleChangeFormPage() {
       routeState={routeState}
       user={user}
       scheduleItem={scheduleItem}
-      useBackend={useBackend}
       onBackToStep={(target) =>
         navigate('/pj/ruangan', {
           state: {
@@ -311,9 +307,8 @@ export function PjScheduleChangeFormPage() {
 
 interface InnerProps {
   routeState: PjScheduleChangeFormRouteState;
-  user: typeof DEMO_PJ_USER;
+  user: AuthUser;
   scheduleItem: MyEffectiveScheduleItem;
-  useBackend: boolean;
   onBackToStep: (step: 1 | 2 | 3) => void;
   onSuccess: (
     room: BookableRoom,
@@ -326,21 +321,14 @@ function PjScheduleChangeFormInner({
   routeState,
   user,
   scheduleItem,
-  useBackend,
   onBackToStep,
   onSuccess,
 }: InnerProps) {
   const { room, initialSlotId = null } = routeState;
-  const { scheduledCourses } = useJadwalCourses();
   const initialDate = routeState.targetDate || getNextWorkingIsoDate();
   const initialDayRaw = formatIsoDateToDayOfWeek(initialDate);
   const initialDay =
     initialDayRaw >= 1 && initialDayRaw <= 6 ? initialDayRaw : 1;
-
-  const building = useMemo(
-    () => BOOKABLE_BUILDINGS.find((b) => b.id === room.buildingId) ?? null,
-    [room.buildingId],
-  );
 
   const requiredSks = Math.max(
     1,
@@ -460,39 +448,13 @@ function PjScheduleChangeFormInner({
       changeType === 'temporary' ? targetDate : targetDayOfWeek,
     ),
     queryFn: () => {
-      if (useBackend && room.backendRoomId) {
-        return fetchRoomAvailability(
-          room.backendRoomId,
-          changeType === 'temporary'
-            ? { date: targetDate }
-            : { day_of_week: targetDayOfWeek },
-        );
-      }
-      const queryDay =
-        changeType === 'temporary'
-          ? formatIsoDateToDayOfWeek(targetDate)
-          : targetDayOfWeek;
-      const academicBlocks = buildAcademicBlocksForRoom(
-        scheduledCourses,
-        room,
-        queryDay,
-      );
-      return buildDemoRoomAvailability(
-        {
-          id: room.backendRoomId ?? 1,
-          building_code: `GD-${room.buildingId}`,
-          building_name: building?.name ?? `Gedung ${room.buildingId}`,
-          code: room.code,
-          short_code: room.shortCode ?? null,
-          name: room.name,
-          floor: room.floor,
-          capacity: room.capacity,
-          room_type: room.category,
-        },
+      if (!room.backendRoomId)
+        throw new Error('Ruangan belum terhubung ke server.');
+      return fetchRoomAvailability(
+        room.backendRoomId,
         changeType === 'temporary'
           ? { date: targetDate }
           : { day_of_week: targetDayOfWeek },
-        academicBlocks,
       );
     },
   });

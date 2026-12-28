@@ -1,17 +1,9 @@
-import { useQueryClient } from '@tanstack/react-query';
 import { ArrowUp, Bell, FileCheck2 } from 'lucide-react';
 import { Outlet, useLocation, useNavigate } from 'react-router';
 import '../../../shared/campus-map/campusMap.css';
-import { shouldUseBackendApi } from '../../../shared/api/client';
 import { HeaderProfileMenu, MahasiswaSidebar } from '../../../shared/ui';
 import { OnboardingHintButton } from '../../../shared/onboarding';
-import {
-  AUTH_ME_QUERY_KEY,
-  useLogoutDialog,
-  useCurrentUser,
-  type AuthUser,
-} from '../../auth';
-import { DEMO_ORGANISASI_USER } from '../api/organisasiApi';
+import { useLogoutDialog, useCurrentUser, type AuthUser } from '../../auth';
 import { resolveOrgProfileIdentity } from '../utils/orgProfileIdentity';
 import '../styles/organisasiPortal.css';
 
@@ -41,7 +33,7 @@ function getInitials(name: string): string {
 function LiveOrganisasiLayout({ user }: { user: AuthUser }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { requestLogout, dialog } = useLogoutDialog(!shouldUseBackendApi());
+  const { requestLogout, dialog } = useLogoutDialog();
 
   const currentTitle = getPageTitle(location.pathname);
   const identity = resolveOrgProfileIdentity(user);
@@ -128,28 +120,12 @@ function LiveOrganisasiLayout({ user }: { user: AuthUser }) {
   );
 }
 
-function BackendOrganisasiLayout() {
-  const { data } = useCurrentUser(true);
-  return <LiveOrganisasiLayout user={data ?? DEMO_ORGANISASI_USER} />;
-}
-
 export function OrganisasiLayout({
   overrideUser,
 }: {
   overrideUser?: AuthUser;
 }) {
-  const queryClient = useQueryClient();
-  const cachedUser = queryClient.getQueryData<AuthUser | null>(
-    AUTH_ME_QUERY_KEY,
-  );
-
-  if (overrideUser) {
-    return <LiveOrganisasiLayout user={overrideUser} />;
-  }
-
-  if (shouldUseBackendApi()) {
-    return <BackendOrganisasiLayout />;
-  }
-
-  return <LiveOrganisasiLayout user={cachedUser ?? DEMO_ORGANISASI_USER} />;
+  const { data } = useCurrentUser(!overrideUser);
+  const user = overrideUser ?? data;
+  return user ? <LiveOrganisasiLayout user={user} /> : null;
 }

@@ -1,7 +1,14 @@
+vi.mock(import('../organisasi/api/organisasiApi'), async (original) => ({
+  ...(await original()),
+  ...(await import('../organisasi/api/organisasiApi.fixtures')),
+}));
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchItemAvailability } from '@/features/organisasi/api/organisasiApi';
 import {
+  loadLoanState,
+  saveLoanState,
+  type ItemLoanStatus,
   INITIAL_LOAN_ITEMS,
   STORAGE_KEY,
   notifyItemStockChanged,
@@ -10,6 +17,40 @@ import {
 import { AdminPeminjamanBarangPage } from './pages/AdminPeminjamanBarangPage';
 import * as jadwalExporters from '@/shared/jadwal';
 
+const store = {
+  load: loadLoanState,
+  save: saveLoanState,
+  review(targetRecord: ItemLoanRecord, nextStatus: ItemLoanStatus) {
+    const { items, records } = loadLoanState();
+    const recordId = targetRecord.id;
+    const wasActive =
+      targetRecord.status === 'menunggu' || targetRecord.status === 'disetujui';
+    const shouldRestoreStock =
+      wasActive && (nextStatus === 'ditolak' || nextStatus === 'dikembalikan');
+
+    const targetCodeNorm = targetRecord.itemCode.trim().toLowerCase();
+    const nextItems = shouldRestoreStock
+      ? items.map((item) =>
+          item.id === targetRecord.itemId ||
+          item.code.trim().toLowerCase() === targetCodeNorm
+            ? {
+                ...item,
+                availableStock: Math.min(
+                  item.totalStock,
+                  item.availableStock + targetRecord.quantity,
+                ),
+              }
+            : item,
+        )
+      : items;
+
+    const nextRecords = records.map((record) =>
+      record.id === recordId ? { ...record, status: nextStatus } : record,
+    );
+
+    saveLoanState(nextItems, nextRecords);
+  },
+};
 describe('AdminPeminjamanBarangPage', () => {
   beforeEach(() => {
     vi.stubEnv('VITE_API_ORIGIN', '');
@@ -21,7 +62,7 @@ describe('AdminPeminjamanBarangPage', () => {
   });
 
   it('shows only Organisasi table with Dokumen Surat column and opens full detail via Lihat Selengkapnya', () => {
-    render(<AdminPeminjamanBarangPage />);
+    render(<AdminPeminjamanBarangPage store={store} />);
 
     expect(
       screen.queryByRole('table', {
@@ -154,7 +195,7 @@ describe('AdminPeminjamanBarangPage', () => {
       }),
     );
 
-    render(<AdminPeminjamanBarangPage />);
+    render(<AdminPeminjamanBarangPage store={store} />);
 
     expect(
       screen.queryByRole('table', {
@@ -197,7 +238,7 @@ describe('AdminPeminjamanBarangPage', () => {
   });
 
   it('shows item catalog card for sarpras with add button and item management', () => {
-    render(<AdminPeminjamanBarangPage />);
+    render(<AdminPeminjamanBarangPage store={store} />);
 
     // Check the item catalog card is visible
     expect(
@@ -225,7 +266,7 @@ describe('AdminPeminjamanBarangPage', () => {
   });
 
   it('allows adding a new item through the catalog dialog', async () => {
-    render(<AdminPeminjamanBarangPage />);
+    render(<AdminPeminjamanBarangPage store={store} />);
 
     const addButton = screen.getByRole('button', { name: /tambah barang/i });
     fireEvent.click(addButton);
@@ -256,7 +297,7 @@ describe('AdminPeminjamanBarangPage', () => {
   });
 
   it('prevents duplicate item codes when adding', async () => {
-    render(<AdminPeminjamanBarangPage />);
+    render(<AdminPeminjamanBarangPage store={store} />);
 
     const addButton = screen.getByRole('button', { name: /tambah barang/i });
     fireEvent.click(addButton);
@@ -281,7 +322,7 @@ describe('AdminPeminjamanBarangPage', () => {
   });
 
   it('allows editing an existing item', async () => {
-    render(<AdminPeminjamanBarangPage />);
+    render(<AdminPeminjamanBarangPage store={store} />);
 
     // Find edit button for the first item (HDMI)
     const editButtons = screen.getAllByRole('button', {
@@ -308,7 +349,7 @@ describe('AdminPeminjamanBarangPage', () => {
   });
 
   it('allows deleting an item with confirmation', async () => {
-    render(<AdminPeminjamanBarangPage />);
+    render(<AdminPeminjamanBarangPage store={store} />);
 
     const deleteButtons = screen.getAllByRole('button', {
       name: /^hapus /i,
@@ -332,7 +373,7 @@ describe('AdminPeminjamanBarangPage', () => {
   });
 
   it('omits borrowing limit fields in item dialog and syncs newly added item to Organisasi catalog', async () => {
-    render(<AdminPeminjamanBarangPage />);
+    render(<AdminPeminjamanBarangPage store={store} />);
 
     fireEvent.click(screen.getByRole('button', { name: /tambah barang/i }));
 
@@ -346,6 +387,9 @@ describe('AdminPeminjamanBarangPage', () => {
     });
     fireEvent.change(screen.getByLabelText(/kode inventaris/i), {
       target: { value: 'SPD-03' },
+    });
+    fireEvent.change(screen.getByLabelText(/lokasi penyimpanan/i), {
+      target: { value: 'Gudang B' },
     });
     fireEvent.change(screen.getByLabelText(/total stok/i), {
       target: { value: '6' },
@@ -382,7 +426,7 @@ describe('AdminPeminjamanBarangPage', () => {
       JSON.stringify({ items: itemsWithZeroStock, records: [] }),
     );
 
-    render(<AdminPeminjamanBarangPage />);
+    render(<AdminPeminjamanBarangPage store={store} />);
 
     // Should show "Stok Habis" for the HDMI item
     expect(screen.getByText('Stok Habis')).toBeTruthy();
@@ -426,7 +470,7 @@ describe('AdminPeminjamanBarangPage', () => {
       JSON.stringify({ items: INITIAL_LOAN_ITEMS, records: [sampleRecord] }),
     );
 
-    render(<AdminPeminjamanBarangPage />);
+    render(<AdminPeminjamanBarangPage store={store} />);
 
     const exportBtn = screen.getByRole('button', {
       name: /Export Report Peminjaman Barang/i,
@@ -504,7 +548,7 @@ describe('AdminPeminjamanBarangPage', () => {
       }),
     );
 
-    render(<AdminPeminjamanBarangPage />);
+    render(<AdminPeminjamanBarangPage store={store} />);
 
     const catalogTable = screen.getByRole('table', {
       name: 'Daftar Barang Dapat Dipinjam',
@@ -533,7 +577,7 @@ describe('AdminPeminjamanBarangPage', () => {
       JSON.stringify({ items: [baseItem], records: [] }),
     );
 
-    render(<AdminPeminjamanBarangPage />);
+    render(<AdminPeminjamanBarangPage store={store} />);
 
     const catalogTable = screen.getByRole('table', {
       name: 'Daftar Barang Dapat Dipinjam',

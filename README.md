@@ -12,6 +12,7 @@
 
 ## Daftar Isi
 
+- [Serah Terima](docs/onboarding.md)
 - [Struktur & Tech Stack](#struktur--tech-stack)
 - [Prasyarat](#prasyarat)
 - [Menjalankan di Lokal](#menjalankan-di-lokal)
@@ -79,10 +80,16 @@ php artisan migrate --no-interaction
 php artisan migrate --env=testing --no-interaction
 ```
 
-*(Opsional, hanya untuk lokal)* isi data awal termasuk akun admin dev:
+Isi data referensi tanpa akun atau stok contoh:
 
 ```bash
 php artisan db:seed --no-interaction
+```
+
+Untuk demo lokal pada database pengembangan khusus, isi `SEED_ADMIN_PASSWORD` dan `SEED_USER_PASSWORD` di `BE/.env` dengan kata sandi khusus pengembangan. Perintah berikut sudah mencakup data referensi, lalu menambahkan akun contoh dan inventaris. Akun dengan email yang sudah terdaftar dilewati agar profil, peran dan kata sandinya tetap sama.
+
+```bash
+php artisan db:seed --class=DevelopmentSeeder --no-interaction
 ```
 
 Jalankan server backend di `http://localhost:8000`:
@@ -98,7 +105,7 @@ cd FE
 npm ci
 ```
 
-Salin `.env.example` ke `.env` jika perlu override URL API (default: `http://localhost:8000`):
+Untuk development dengan Laravel di port 8000, salin `.env.example` ke `.env` jika file tujuan belum ada. Atur `VITE_API_ORIGIN=http://localhost:8000` agar browser mengarah ke Laravel. Nilai kosong dipakai untuk hosting dengan proxy same-origin.
 
 ```bash
 cp .env.example .env
@@ -120,12 +127,13 @@ Aplikasi menggunakan **Sanctum SPA Cookie Authentication** (CSRF cookie + sessio
 
 #### Opsi A — Deploy dengan Docker (`BE/Dockerfile.vercel`)
 
-File [BE/Dockerfile.vercel](BE/Dockerfile.vercel) sudah disiapkan berbasis `php:8.5-apache` lengkap dengan ekstensi `pdo_mysql`, `bcmath`, `mod_rewrite`, *opcache*, serta *environment* produksi (`APP_ENV=production`, `APP_DEBUG=false`, `LOG_CHANNEL=stderr`, `TRUSTED_PROXIES=*`).
+File [BE/Dockerfile.vercel](BE/Dockerfile.vercel) menggunakan PHP 8.5 Apache dengan `pdo_mysql`, `bcmath` dan `mod_rewrite`. Default produksi mencakup `APP_ENV=production`, `APP_DEBUG=false`, `LOG_CHANNEL=stderr` dan `SESSION_SECURE_COOKIE=true`.
 
 - Atur **Root Directory** platform container ke `BE/`.
 - Gunakan Dockerfile: `Dockerfile.vercel`.
 - Container mendengarkan port dari variabel `PORT` (default `80`).
-- Masukkan seluruh environment variable produksi melalui dashboard platform (jangan commit `.env`).
+- Isi variabel runtime dari [BE/.env.production.example](BE/.env.production.example) melalui pengaturan privat platform. Tambahkan IP/CIDR ingress ke `TRUSTED_PROXIES` jika memakai reverse proxy. Image lama mengasumsikan `*`, sehingga pengaturan proxy ini perlu dicek sebelum redeploy.
+- Siapkan penyimpanan persisten dan scheduler sesuai bagian di bawah.
 
 #### Opsi B — Deploy di VPS / Server Tradisional
 
@@ -136,12 +144,13 @@ File [BE/Dockerfile.vercel](BE/Dockerfile.vercel) sudah disiapkan berbasis `php:
    composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
    ```
 3. Pastikan folder `storage/` dan `bootstrap/cache/` dapat ditulis oleh user web server (mis. `www-data`).
-4. Buat `.env` dari `.env.example` dan generate `APP_KEY` satu kali:
+4. Untuk instalasi baru, buat `.env` privat dari template produksi dan generate `APP_KEY` satu kali.
    ```bash
-   cp .env.example .env
+   cp .env.production.example .env
    php artisan key:generate --no-interaction
    ```
-5. Jalankan optimasi cache Laravel setelah semua env selesai diatur:
+   Untuk instalasi yang sudah berjalan, pertahankan `APP_KEY` dan gabungkan perubahan environment ke konfigurasi yang ada.
+5. Jalankan optimasi cache Laravel setelah semua variabel runtime terpasang. Untuk container, jalankan langkah cache di runtime/release yang memakai environment tersebut.
    ```bash
    composer run prepare-production
    ```
@@ -153,7 +162,7 @@ File [BE/Dockerfile.vercel](BE/Dockerfile.vercel) sudah disiapkan berbasis `php:
 | `APP_ENV` | `production` | Wajib `production` |
 | `APP_DEBUG` | `false` | Wajib `false` agar error tidak bocor |
 | `APP_KEY` | `base64:...` | Hasil `php artisan key:generate`, simpan dengan aman |
-| `APP_URL` | `https://api.domain-kamu.ac.id` | URL publik Backend (HTTPS) |
+| `APP_URL` | `https://app.example.edu` | Origin API yang diakses browser. Isi origin FE untuk same-origin, atau origin API untuk dua subdomain |
 | `LOG_CHANNEL` | `stderr` atau `stack` | Gunakan `stderr` untuk container/serverless |
 | `DB_CONNECTION` | `mysql` | Driver database |
 | `DB_HOST` | `db.host.internal` | Host MySQL produksi |
@@ -165,15 +174,27 @@ File [BE/Dockerfile.vercel](BE/Dockerfile.vercel) sudah disiapkan berbasis `php:
 | `SESSION_COOKIE` | `friday_session` | Nama cookie session |
 | `SESSION_SECURE_COOKIE` | `true` | Wajib `true` di HTTPS |
 | `SESSION_HTTP_ONLY` | `true` | Lindungi cookie dari akses JS |
-| `SESSION_SAME_SITE` | `lax` | Gunakan `lax` untuk *same-origin* / satu domain utama; `none` hanya jika beda domain penuh (wajib HTTPS) |
-| `SESSION_DOMAIN` | `null` atau `.domain-kamu.ac.id` | Isi `.domain-kamu.ac.id` jika FE & BE beda subdomain |
+| `SESSION_SAME_SITE` | `lax` | Untuk same-origin dan dua subdomain HTTPS dalam domain induk yang sama |
+| `SESSION_DOMAIN` | `null` atau `.example.edu` | Kosongkan atau isi `null` untuk same-origin. Isi domain induk bersama untuk dua subdomain |
 | `FRONTEND_URL` | `https://app.domain-kamu.ac.id` | URL publik Frontend |
 | `SANCTUM_STATEFUL_DOMAINS` | `app.domain-kamu.ac.id` | Daftar domain FE **tanpa** `https://` (pisahkan dengan koma) |
 | `CORS_ALLOWED_ORIGINS` | `https://app.domain-kamu.ac.id` | Daftar origin FE lengkap dengan `https://` (pisahkan dengan koma, jangan gunakan `*`) |
 | `UNIVERSITY_EMAIL_DOMAINS` | `upi.edu,student.upi.edu` | Domain email kampus yang diizinkan |
 | `IDENTITY_BOOTSTRAP_ENABLED` | `false` | Aktifkan `true` **sementara** hanya saat membuat Admin Utama pertama |
-| `TRUSTED_PROXIES` | `*` | Diperlukan jika Backend berjalan di belakang reverse proxy / load balancer / Vercel |
-| `FILESYSTEM_DISK` | `local` | Disk penyimpanan file (sesuaikan bila memakai cloud storage) |
+| `TRUSTED_PROXIES` | Daftar IP/CIDR ingress | Biarkan kosong jika backend menerima HTTPS langsung. Gunakan `*` hanya jika backend hanya bisa diakses lewat ingress yang membersihkan forwarded headers dari klien |
+| `FILESYSTEM_DISK` | `local` | Avatar, dokumen peminjaman, dan bukti perubahan jadwal memakai disk bernama `local` atau `public` |
+| `CACHE_STORE` | `database` | Cache dan rate limiter memakai database bersama |
+| `MAIL_MAILER` | `smtp` | Registrasi dan reset password memerlukan pengiriman email |
+| `MAIL_SCHEME`, `MAIL_HOST`, `MAIL_PORT` | `smtp`, host provider, `587` | Ikuti pengaturan TLS provider. Gunakan `smtps` jika provider memakai TLS langsung |
+| `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS` | Kredensial SMTP dan alamat pengirim terverifikasi | Simpan kredensial di environment privat |
+
+#### Penyimpanan File dan Scheduler
+
+- Pasang volume persisten di `/var/www/html/storage/app` untuk container atau pertahankan direktori `BE/storage/app` di luar release pada VPS. Pastikan `private` dan `public` di bawahnya dapat ditulis oleh user web server. Jika ada beberapa replika, semuanya perlu mengakses file yang sama.
+- Saat pindah host atau mengganti volume, salin data dari `storage/app/private` dan `storage/app/public` sebelum cutover. Pertahankan struktur direktori dan backup volume bersama database. Sajikan aplikasi dari `BE/public` agar dokumen privat tetap melewati pengecekan akses API.
+- Pastikan batas request pada ingress dan host backend cukup untuk dokumen peminjaman 10 MiB dan bukti perubahan jadwal 5 MiB, termasuk overhead multipart. Uji file mendekati batas tersebut lewat URL frontend. Jika backend ditempatkan di Vercel Docker Services, perhitungkan batas request 4,5 MB sebelum memilih host. [Batas Vercel Docker Services](https://changelog.vercel.com/kb/guide/vercel-docker-python-apps)
+- Jadwalkan `php artisan schedule:run --no-interaction` setiap menit dari direktori backend, di satu runner dengan environment produksi. Pada VPS gunakan cron. Pada container jalankan scheduler sebagai proses terpisah, misalnya `php artisan schedule:work --no-interaction` dengan restart otomatis.
+- Cek `php artisan schedule:list --no-interaction`. Perintah `schedule-changes:process-deadlines` dan `room-loans:process-deadlines` harus terdaftar setiap jam. Pantau hasil eksekusinya dari log scheduler. [Dokumentasi Laravel Scheduler](https://laravel.com/docs/13.x/scheduling)
 
 #### Migrasi, Seed Data Referensi, & Bootstrap Admin Utama
 
@@ -183,12 +204,11 @@ Jalankan perintah berikut dari direktori `BE/` setelah database produksi siap:
 # 1. Jalankan migrasi tabel
 php artisan migrate --force --no-interaction
 
-# 2. (Opsional) Isi data referensi kampus & slot waktu
-php artisan db:seed --class=CampusFacilitiesSeeder --force --no-interaction
-php artisan db:seed --class=TimeSlotSeeder --force --no-interaction
+# 2. Setelah data kampus dikonfirmasi, isi prodi, gedung, ruangan dan slot waktu
+php artisan db:seed --force --no-interaction
 ```
 
-> **Penting:** Jangan jalankan `AdminUserSeeder` atau `DatabaseSeeder` di produksi. `AdminUserSeeder` memang akan menolak berjalan saat `APP_ENV=production`.
+Seeder utama hanya menambahkan prodi, gedung dan ruangan dengan kode yang belum ada. Slot waktu diinisialisasi jika tabelnya kosong. Jika hanya sebagian data disetujui, pilih `--class=StudyProgramSeeder`, `--class=CampusFacilitiesSeeder` atau `--class=TimeSlotSeeder` sesuai kebutuhan. Seeder tidak menghapus data demo lama. Gunakan database baru untuk instalasi bersih. Seeder demo dibatasi pada environment `local` dan `testing`.
 
 Untuk membuat akun **Admin Utama (`super_admin`)** pertama kali di produksi:
 
@@ -206,33 +226,18 @@ Untuk membuat akun **Admin Utama (`super_admin`)** pertama kali di produksi:
 
 Frontend menghasilkan file statis di folder `FE/dist/`.
 
-#### Opsi A — Deploy di Vercel (menggunakan `FE/vercel.json`)
+#### Opsi A — Deploy di Vercel (menggunakan `FE/vercel.mjs`)
 
 1. Set **Root Directory** project di Vercel ke `FE/`.
 2. Framework preset: **Vite** (`npm ci` / `npm run build`, output directory `dist`).
-3. Periksa [FE/vercel.json](FE/vercel.json):
-   ```json
-   {
-     "$schema": "https://openapi.vercel.sh/vercel.json",
-     "rewrites": [
-       {
-         "source": "/api/:path*",
-         "destination": "https://<DOMAIN_BACKEND_KAMU>/api/:path*"
-       },
-       {
-         "source": "/sanctum/:path*",
-         "destination": "https://<DOMAIN_BACKEND_KAMU>/sanctum/:path*"
-       },
-       {
-         "source": "/(.*)",
-         "destination": "/index.html"
-       }
-     ]
-   }
-   ```
-   Ganti `<DOMAIN_BACKEND_KAMU>` dengan URL publik Backend yang aktif (saat ini masih mengarah ke URL preview).
-   Dengan skema *rewrite* ini, browser menganggap Frontend dan API berada di *same-origin*, sehingga cookie autentikasi jauh lebih stabil.
-4. Jika memakai rewrite same-origin di Vercel, **biarkan `VITE_API_ORIGIN` kosong** agar frontend otomatis memakai `window.location.origin`.
+3. Pilih satu konfigurasi per environment Vercel sebelum redeploy. Routing dibaca dari [FE/vercel.mjs](FE/vercel.mjs).
+
+   | Mode | Variabel frontend | Konfigurasi backend |
+   | :--- | :--- | :--- |
+   | Same-origin | Isi `SIPPP_BACKEND_ORIGIN` dengan origin HTTPS upstream backend. Kosongkan `VITE_API_ORIGIN` | Gunakan origin FE untuk `APP_URL` dan `FRONTEND_URL`, host FE untuk `SANCTUM_STATEFUL_DOMAINS`, serta `SESSION_DOMAIN=null` |
+   | API langsung | Isi `VITE_API_ORIGIN` dengan origin API HTTPS. Kosongkan `SIPPP_BACKEND_ORIGIN` | Pakai dua subdomain dalam domain induk yang sama, isi `APP_URL` dengan origin API, `FRONTEND_URL` dan `CORS_ALLOWED_ORIGINS` dengan origin FE, stateful domains dengan host FE, serta `SESSION_DOMAIN` dengan domain induk |
+
+   Rewrite same-origin meneruskan `/api/*` dan `/sanctum/*` ke upstream untuk sesi dan CSRF. Gunakan upstream dan database sesuai environment Preview atau Production. Masukkan konfigurasi di Vercel sebelum deployment pertama dengan kode ini. [Dokumentasi konfigurasi Vercel](https://vercel.com/docs/project-configuration/vercel-ts) · [Dokumentasi Laravel Sanctum](https://laravel.com/docs/13.x/sanctum#spa-authentication)
 
 #### Opsi B — Deploy di Static Hosting Lain (Nginx, Apache, Netlify, Cloudflare Pages)
 
@@ -242,13 +247,13 @@ Frontend menghasilkan file statis di folder `FE/dist/`.
    npm ci
    npm run build
    ```
-2. Jika Frontend **tidak** memakai proxy/rewrite `/api/*` ke Backend, set environment variable saat build:
+2. Untuk same-origin, teruskan `/api/*` dan `/sanctum/*` ke backend dan biarkan `VITE_API_ORIGIN` kosong saat build. Untuk API langsung pada subdomain satu induk, isi sebelum build.
    ```bash
    VITE_API_ORIGIN=https://api.domain-kamu.ac.id
    ```
    > `VITE_API_ORIGIN` harus berupa **origin saja** (protokol + host, **tanpa** path seperti `/api`). Nilai ini bersifat publik karena ikut ter-bundle ke browser; jangan pernah menaruh secret di file `.env` frontend.
 3. Unggah isi folder `FE/dist/` ke server/hosting.
-4. Konfigurasikan **SPA fallback** agar semua route selain file statis mengarah ke `/index.html`. Contoh untuk Nginx:
+4. Konfigurasikan **SPA fallback** setelah rute API dan Sanctum. Contoh fallback untuk Nginx.
    ```nginx
    location / {
        try_files $uri $uri/ /index.html;
@@ -266,6 +271,8 @@ Lakukan pengecekan cepat berikut setelah kedua aplikasi online:
 3. **Login & Sesi:** Coba login menggunakan akun Admin Utama, refresh halaman, dan pastikan sesi tetap aktif.
 4. **Routing SPA:** Buka halaman dalam (mis. `/jadwal` atau route fitur lain) lalu refresh browser — tidak boleh `404`.
 5. **Koneksi API:** Pastikan data jadwal/fasilitas termuat tanpa error CORS atau `419` di tab Network DevTools.
+6. **Email dan file:** Di staging, terima email reset password dan cek link membuka FE yang benar. Uji upload dan baca kembali avatar, dokumen peminjaman, dan bukti perubahan jadwal setelah restart atau redeploy backend.
+7. **Scheduler:** Konfirmasi dua job tenggat tercantum di `schedule:list` dan log runner menunjukkan eksekusi pada jam yang dijadwalkan.
 
 ---
 
@@ -273,7 +280,7 @@ Lakukan pengecekan cepat berikut setelah kedua aplikasi online:
 
 | Masalah | Penyebab Umum & Solusi |
 | :--- | :--- |
-| **Error `419 Page Expired` / CSRF mismatch** | Pastikan `SANCTUM_STATEFUL_DOMAINS` memuat domain FE (tanpa `https://`), `TRUSTED_PROXIES=*` aktif jika di belakang proxy, dan `SESSION_SECURE_COOKIE=true` pada HTTPS. |
+| **Error `419 Page Expired` / CSRF mismatch** | Cek host FE di `SANCTUM_STATEFUL_DOMAINS`, aturan domain cookie, `SESSION_SECURE_COOKIE=true`, penerusan rute Sanctum, dan pengaturan trusted proxy sesuai ingress. |
 | **Error CORS di browser** | Pastikan `CORS_ALLOWED_ORIGINS` berisi origin FE persis (lengkap `https://`, tanpa trailing slash). Jangan gunakan `*` karena `supports_credentials` bernilai `true`. |
 | **Frontend error `VITE_API_ORIGIN must be a trusted HTTP(S) origin without a path`** | Hapus path di belakang `VITE_API_ORIGIN` (gunakan `https://api.domain.ac.id`, bukan `https://api.domain.ac.id/api`). |
 | **Halaman SPA `404` saat di-refresh** | Aktifkan *rewrite* / `try_files` fallback ke `/index.html` di hosting frontend. |

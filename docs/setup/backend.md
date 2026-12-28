@@ -1,10 +1,10 @@
 # Backend setup
 
-Run these commands from `BE/`. This is the independent Laravel 13 foundation; no Node.js, npm, frontend assets, or running frontend is required. Start with the [setup guide](README.md) and [environment configuration](environment.md). See the [project scope](../scope.md), [development standards](../development/standards.md), and the [backend architecture](../architecture/backend.md) for future module boundaries.
+Run these commands from `BE/`. The independent Laravel 13 backend uses PHP and MySQL. Start with the [setup guide](README.md) and [environment configuration](environment.md). See the [project scope](../scope.md), [development standards](../development/standards.md), and the [backend architecture](../architecture/backend.md) for the application boundaries.
 
 ## Prerequisites
 
-Verified runtimes: PHP 8.5.12, Composer 2.9.7, and MySQL Community Server 8.4.9. `composer.json` requires PHP `~8.5.0` and `ext-pdo_mysql`; `composer check-platform-reqs` checks all locked dependencies' extension requirements. Keep `composer.lock`; use `composer install`, not `composer update`, to reproduce the foundation.
+Verified runtimes: PHP 8.5.12, Composer 2.9.7, and MySQL Community Server 8.4.9. `composer.json` requires PHP `~8.5.0` and `ext-pdo_mysql`; `composer check-platform-reqs` checks all locked dependencies' extension requirements. Keep `composer.lock`; use `composer install`, not `composer update`, to reproduce the dependency set.
 
 Resolved direct dependencies: Laravel 13.44.1, Pest 5.3.7, Pest Laravel plugin 5.0.1, Pint 1.32.3, Boost 2.10.4, Faker 1.24.1, Mockery 1.6.15, and Collision 8.9.6. Boost is a development tool, not an authentication implementation.
 
@@ -49,7 +49,7 @@ php artisan migrate --no-interaction
 php artisan migrate:status --no-interaction
 ```
 
-For a new empty schema, `migrate:status` reports that the migration table does not yet exist. Laravel may create its migration bookkeeping table even during `--pretend`; application table statements are previewed. Three standard framework migrations currently create the user/session, cache, and job tables. These are framework foundations; no login endpoints or business capabilities exist. Do not run the example seeder as part of setup.
+For a new empty schema, `migrate:status` reports that the migration table does not yet exist. Laravel may create its migration bookkeeping table even during `--pretend`; application table statements are previewed. The migrations create framework and SIPPP business tables. Confirm the campus reference data before running the reference seeder. See the [seeding instructions](../../README.md#menjalankan-di-lokal).
 
 After separately checking `.env.testing` targets `friday_test` with the restricted test account, prepare it explicitly:
 
@@ -73,9 +73,9 @@ composer run format
 composer run dev
 ```
 
-`composer run dev` serves `http://localhost:8000`. `GET /up` is Laravel's operational health route and returns HTTP 200 when the application boots. It does not assert database readiness or define an application API contract. The starter has no application `/api/v1` operations, OpenAPI contract, or authentication implementation. There is no root welcome view or backend Vite build.
+`composer run dev` serves `http://localhost:8000`. `GET /up` is Laravel's operational health route and returns HTTP 200 when the application boots. It does not assert database readiness or define an application API contract. Application routes under `/api/v1` are listed by `php artisan route:list --path=api/v1 --no-interaction`.
 
-Pest currently checks MySQL persistence and transaction rollback, `/up`, and rejection of unsafe test settings. `phpunit.xml` forces the testing environment, MySQL driver, `friday_test`, and an empty URL override, and uses a distinct configuration-cache path. `Tests\TestCase` rejects unsafe effective configuration before database test transactions. Separate schema grants provide an additional database boundary. Ordinary test commands must not run concurrently against this shared isolated test schema.
+Pest covers the runtime baseline, authentication, roles, scheduling, loans, documents, and notifications. `phpunit.xml` forces the testing environment, MySQL driver, `friday_test`, and an empty URL override, and uses a distinct configuration-cache path. `Tests\TestCase` rejects unsafe effective configuration before database test transactions. Separate schema grants provide an additional database boundary. Ordinary test commands must not run concurrently against this shared isolated test schema.
 
 Pint uses the explicit `laravel` preset in `pint.json`. `composer run format` applies fixes; `composer run format:check` checks without rewriting source. `composer run check` runs the formatting check and Pest serially and requires the prepared isolated test database. Pint can also be run directly as `php vendor/laravel/pint/builds/pint --format agent`; a successful run with `"result":"passed"` means no formatting changes were necessary. `composer audit --locked` checks current advisories.
 
@@ -93,4 +93,4 @@ php artisan route:clear --no-interaction
 php artisan event:clear --no-interaction
 ```
 
-Do not use `optimize:clear` here to clear a shared database cache unnecessarily. Production deployment and environment provisioning remain outside the starter scope. See [frontend setup](frontend.md) for the separate SPA workflow and [troubleshooting](troubleshooting.md) for setup failures.
+Do not use `optimize:clear` here to clear a shared database cache unnecessarily. Use the [production deployment guide](../../README.md#panduan-deployment-produksi) to configure the host. See [frontend setup](frontend.md) for the separate SPA workflow and [troubleshooting](troubleshooting.md) for setup failures.

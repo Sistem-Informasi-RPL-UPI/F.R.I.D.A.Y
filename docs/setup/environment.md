@@ -7,6 +7,7 @@ The backend and frontend own separate configuration. Start with the [setup guide
 | File under `BE/` | Purpose | Git |
 | --- | --- | --- |
 | `.env.example` | Safe local development template; blank key/password | Included |
+| `.env.production.example` | HTTPS deployment template with blank secrets | Included |
 | `.env.testing.example` | Safe isolated testing template; blank key/password | Included |
 | `.env` | Private local configuration | Ignored |
 | `.env.testing` | Private testing configuration | Ignored |
@@ -43,7 +44,7 @@ The administrator must restrict accounts to the intended schemas, including lite
 
 `phpunit.xml` forces `APP_ENV=testing`, the MySQL driver, `friday_test`, an empty database URL override, and a distinct test configuration-cache path. `Tests\TestCase` rejects unsafe effective environment/driver/database/URL values before test database transactions. Inherited shell variables can override other `.env` values, including host, port, username, password, or alternate cache paths. Clear unintended overrides privately rather than printing a complete environment/configuration dump.
 
-Tests require pre-migrated tables; they do not provision or reset databases. Do not use development data as test fixtures or run parallel suites against the shared test target. No production environment file is supplied by this starter.
+Tests require pre-migrated tables; they do not provision or reset databases. Do not use development data as test fixtures or run parallel suites against the shared test target. Production values are supplied through private runtime settings.
 
 ## Cached backend configuration
 
@@ -53,12 +54,12 @@ After an intentional local environment change, clear a stale configuration cache
 
 ## Frontend configuration
 
-No environment file is required by the current frontend. `FE/.env.example` documents the future public `VITE_API_ORIGIN=http://localhost:8000`; no API client consumes it yet. If future work needs a local override, copy to `FE/.env` only if absent. The file is ignored, but every `VITE_*` value is still public build configuration that can be included in browser assets.
+For separate local FE and BE servers, copy `FE/.env.example` to `FE/.env` when absent and set `VITE_API_ORIGIN=http://localhost:8000`. Leave the value empty on a same-origin deployment. The file is ignored, but every `VITE_*` value is still public build configuration that can be included in browser assets.
 
-Never use frontend environment files for database credentials, backend application keys, passwords, cookies, or session identifiers. Restart the Vite development server or rebuild the artifact after an intentional public build-configuration change. An API origin is public configuration, not a permission boundary or evidence that integration is implemented.
+Never use frontend environment files for database credentials, backend application keys, passwords, cookies, or session identifiers. Restart the Vite development server or rebuild the artifact after an intentional public build-configuration change.
 
-## Local HTTP and future HTTPS
+## Local HTTP and production HTTPS
 
-The development example intentionally uses `APP_DEBUG=true`, local HTTP, `SESSION_SECURE_COOKIE=false`, and HttpOnly session cookies. These defaults are for local development only. A disposable artifact check used explicit production/debug/cookie overrides; it did not create a deployable production environment.
+The development example uses `APP_DEBUG=true`, local HTTP, and `SESSION_SECURE_COOKIE=false`. Deploy with the [production template](../../BE/.env.production.example) and private runtime settings.
 
-Future production configuration must disable debug and use HTTPS with Secure/HttpOnly session cookies and an approved origin topology. Sanctum, credentialed CORS, CSRF bootstrap, and session flows remain future architecture outside the starter scope. Never add wildcard credentialed CORS or disable CSRF to address a setup problem.
+Production uses HTTPS with Secure and HttpOnly session cookies. Configure credentialed CORS with the exact FE origin, Sanctum stateful domains with the FE host, and cookie domain settings according to the [deployment guide](../../README.md#panduan-deployment-produksi).

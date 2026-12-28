@@ -11,7 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { shouldUseBackendApi } from '../api/client';
 import { EmptyState } from '../components/empty-state/EmptyState';
 import { ErrorState } from '../components/error-state/ErrorState';
@@ -35,12 +35,10 @@ import {
   getFloorPlan,
   getTodayIsoDate,
   type BookableBuildingId,
-  type BookableRoom,
 } from './campusBuildings';
 import { fetchBookableRoomsFromApi } from './campusRoomsApi';
 import { FloorPlanViewer } from './FloorPlanViewer';
 import {
-  STANDARD_DEMO_TIME_SLOTS,
   buildAcademicBlocksForRoom,
   computeOccupiedRoomIdsForDate,
   computeRoomSessionCountsForDate,
@@ -93,31 +91,15 @@ export function RoomMappingBoard({
   const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
   const [hoveredRoomId, setHoveredRoomId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [apiRooms, setApiRooms] = useState<BookableRoom[] | null>(null);
-
-  const fallbackRooms = useMemo(
-    () => buildBookableRooms(jadwalRooms),
-    [jadwalRooms],
+  const catalog = useQuery({
+    queryKey: ['facilities', 'bookable-rooms', jadwalRooms],
+    queryFn: () => fetchBookableRoomsFromApi(jadwalRooms),
+    enabled: useBackend,
+  });
+  const allRooms = useMemo(
+    () => (useBackend ? (catalog.data ?? []) : buildBookableRooms(jadwalRooms)),
+    [catalog.data, jadwalRooms, useBackend],
   );
-
-  useEffect(() => {
-    if (!useBackend) return;
-    let active = true;
-    fetchBookableRoomsFromApi(jadwalRooms)
-      .then((rooms) => {
-        if (active && rooms.length > 0) {
-          setApiRooms(rooms);
-        }
-      })
-      .catch(() => {
-        // Fallback ke daftar lokal
-      });
-    return () => {
-      active = false;
-    };
-  }, [useBackend, jadwalRooms]);
-
-  const allRooms = apiRooms ?? fallbackRooms;
 
   const selectedBuilding = useMemo(
     () =>
@@ -187,41 +169,11 @@ export function RoomMappingBoard({
       if (!selectedRoom) {
         throw new Error('Room not selected');
       }
-      if (useBackend && selectedRoom.backendRoomId) {
-        return fetchSharedRoomAvailability(selectedRoom.backendRoomId, {
-          date: selectedDate,
-        });
-      }
-      const blocks = buildAcademicBlocksForRoom(
-        effectiveScheduledCourses,
-        selectedRoom,
-        dayOfWeek,
-      );
-      return {
-        room: {
-          id: selectedRoom.backendRoomId ?? 1,
-          building_code: `GD-${selectedRoom.buildingId}`,
-          building_name: selectedBuilding.name,
-          code: selectedRoom.code,
-          short_code: selectedRoom.shortCode ?? null,
-          name: selectedRoom.name,
-          floor: selectedRoom.floor,
-          capacity: selectedRoom.capacity,
-          room_type: selectedRoom.category,
-        },
-        mode: 'date',
+      if (!selectedRoom.backendRoomId)
+        throw new Error('Ruangan belum terhubung ke server.');
+      return fetchSharedRoomAvailability(selectedRoom.backendRoomId, {
         date: selectedDate,
-        day_of_week: dayOfWeek,
-        day_name: DAY_NAMES[dayOfWeek] ?? 'Senin',
-        academic_period: null,
-        schedule_run_id: null,
-        time_slots: STANDARD_DEMO_TIME_SLOTS.map((slot) => ({
-          ...slot,
-          id: dayOfWeek * 100 + slot.slot_order,
-          day_of_week: dayOfWeek,
-        })),
-        blocks,
-      };
+      });
     },
     enabled: selectedRoom !== null,
   });
@@ -264,6 +216,17 @@ export function RoomMappingBoard({
     return new Set(searchMatches.map((r) => r.id));
   }, [searchMatches, searchQuery]);
 
+  if (useBackend && catalog.isPending)
+    return <p role="status">Memuat daftar ruangan…</p>;
+  if (useBackend && catalog.isError)
+    return (
+      <ErrorState
+        title="Daftar ruangan gagal dimuat"
+        onRetry={() => void catalog.refetch()}
+      />
+    );
+  if (useBackend && !allRooms.length)
+    return <p role="status">Belum ada ruangan yang dapat dipinjam.</p>;
   return (
     <div className="rmb-mapping-board">
       <Card>

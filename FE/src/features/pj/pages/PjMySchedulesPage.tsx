@@ -35,7 +35,6 @@ import {
   type AuthActivePjAssignment,
 } from '../../auth';
 import {
-  DEMO_PJ_USER,
   fetchClaimedCourseSchedule,
   fetchMySchedules,
   PJ_QUERY_KEYS,
@@ -68,11 +67,11 @@ export function PjMySchedulesPage() {
   const [assignmentToRelease, setAssignmentToRelease] =
     useState<AuthActivePjAssignment | null>(null);
 
-  const user = useBackend ? (userQuery.data ?? DEMO_PJ_USER) : DEMO_PJ_USER;
+  const user = userQuery.data;
   const assignments =
-    user.active_pj_assignments && user.active_pj_assignments.length > 0
+    user?.active_pj_assignments && user.active_pj_assignments.length > 0
       ? user.active_pj_assignments
-      : user.active_pj_assignment
+      : user?.active_pj_assignment
         ? [user.active_pj_assignment]
         : [];
   const assignment = assignments[assignments.length - 1] ?? null;
@@ -98,7 +97,7 @@ export function PjMySchedulesPage() {
     queryKey: [
       'pj',
       'claimed-course-schedule',
-      user.id,
+      user?.id,
       claimedAssignments.map((a) => a.mata_kuliah_id).join(','),
     ],
     queryFn: fetchClaimedCourseSchedule,
@@ -121,6 +120,8 @@ export function PjMySchedulesPage() {
       );
     },
   });
+
+  if (!user) return null;
 
   function renderReleaseButton(item: AuthActivePjAssignment) {
     return (

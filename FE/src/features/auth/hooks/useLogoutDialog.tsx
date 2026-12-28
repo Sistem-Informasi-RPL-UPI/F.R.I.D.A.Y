@@ -3,10 +3,10 @@ import { useNavigate } from 'react-router';
 import { ConfirmDialog } from '@/shared/components';
 import { useLogout } from './useAuth';
 
-export function useLogoutDialog(demo = false) {
+export function useLogoutDialog() {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
-  const logout = useLogout(demo);
+  const logout = useLogout();
 
   function confirmLogout() {
     if (logout.isPending) return;

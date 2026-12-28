@@ -1,36 +1,32 @@
-# Team onboarding checklist
+# Serah terima SIPPP
 
-Use this checklist for each contributor; check items only after completing them. The [setup guide](setup/README.md), application READMEs, and [contribution guide](../CONTRIBUTING.md) contain the working instructions.
+Untuk pengelola berikutnya, mulai dari [README](../README.md), [cakupan aplikasi](scope.md), dan [panduan setup](setup/README.md). Paket source berisi Laravel, React, dua lockfile, migrasi, seeder referensi, tes, dan template environment.
 
-## Repository and scope
+## Inventaris yang diserahkan melalui kanal privat
 
-- [ ] Confirm the checkout includes both manifests, both lockfiles, and the expected starter source.
-- [ ] Read the [root README](../README.md) and [project scope](scope.md). Understand that authentication, business features, deployment, Docker, and CI/CD are not part of the starter.
-- [ ] Read [development standards](development/standards.md), [testing conventions](development/testing.md), and [Git workflow](development/workflow.md).
-- [ ] Identify the teammate responsible for repository review and the local MySQL service. Agree how private credentials are supplied without placing them in Git or shared diagnostics.
+| Yang diperlukan | Yang harus dikonfirmasi |
+| --- | --- |
+| GitHub dan Vercel | Pemilik repo, akses admin project, branch yang dilacak, serta akses untuk rollback deployment |
+| Backend | Host, setelan HTTPS dan ingress, konfigurasi runtime, serta `APP_KEY` instalasi lama |
+| MySQL dan penyimpanan | Akses terbatas, prosedur backup dan pemulihan, serta volume `storage/app/private` dan `storage/app/public` |
+| Email dan scheduler | Pengirim SMTP terverifikasi dan satu runner aktif untuk Laravel Scheduler |
+| Administrasi kampus | Pemilik akun Admin Utama dan daftar prodi, gedung, ruangan, serta slot yang disetujui |
 
-## Backend contributors
+Simpan kredensial dan backup melalui mekanisme privat yang disepakati. File `.env` aktif, database, upload, dan riwayat Git berada di luar paket source.
 
-- [ ] Confirm PHP 8.5.x, Composer, and required extensions using the [backend README](../BE/readme.md).
-- [ ] On a fresh checkout only, install from `BE/composer.lock`. Preserve existing dependencies/environments on a working checkout.
-- [ ] Create missing private development/testing files from the safe examples, generate separate new keys, and supply distinct restricted database credentials.
-- [ ] Verify the intended MySQL endpoint, exact-schema grants, and own-schema access/cross-schema denial. Do not use an administrator account in the application.
-- [ ] Review and apply forward migrations to the confirmed development and test targets when needed; avoid seeds, wipes, refresh traits, or resets.
-- [ ] Run `composer run check` from `BE/` with no frontend requirement and record actual results.
-- [ ] Start `composer run dev`, verify `/up`, and stop the server when finished. Health does not prove database readiness.
+## Urutan pengambilalihan
 
-## Frontend contributors
+1. Ikuti [setup lokal](setup/README.md). Untuk pengembangan, sediakan `friday_dev` dan `friday_test` yang sudah dipisahkan.
+2. Untuk staging atau produksi, pilih [topologi API](../README.md#panduan-deployment-produksi) dan salin konfigurasi privat melalui pengaturan host. Setel variabel Frontend untuk tiap environment Vercel sebelum membangun branch.
+3. Pada instalasi lama, snapshot database dan volume, cek migrasi yang tertunda, serta pertahankan `APP_KEY`. Pada instalasi baru, jalankan migrasi dahulu, lalu seed referensi yang disetujui dan buat Admin Utama melalui perintah bootstrap.
+4. Catat deployment aktif dan URL staging. Jalankan pemeriksaan di bawah sebelum mengganti domain pengujian. Gunakan deployment sebelumnya untuk rollback aplikasi. Perlakukan pemulihan database dan file sebagai langkah tersendiri sesuai perubahan migrasi.
 
-- [ ] Confirm Node.js/npm satisfy `FE/package.json` and `.node-version` using the [frontend README](../FE/readme.md).
-- [ ] On a fresh checkout only, run `npm ci` from `FE/` without PHP, MySQL, or a live API requirement.
-- [ ] Run `npm run check` and `npm run build`; keep public frontend configuration free of secrets.
-- [ ] Install the matching Chromium binary if absent, ensure port 4173 is free, and run `npm run test:e2e` when browser work is part of your role.
-- [ ] Start `npm run dev`, verify navigation and the fallback page, and stop the server when finished.
+## Pemeriksaan staging
 
-## Handover and first contribution
+- [ ] `GET /up` di backend merespons 200. Jadwal publik dan fasilitas memuat JSON melalui URL browser yang digunakan pengguna.
+- [ ] `GET /sanctum/csrf-cookie` merespons 204 dan mengirim cookie. Akun uji dapat login, bertahan setelah refresh, dan logout. Uji peran mahasiswa/PJ dan admin yang benar untuk rute masing-masing.
+- [ ] Uji alur PJ dan satu siklus peminjaman organisasi. Cek persetujuan admin, notifikasi, serta isi laporan menggunakan fixture atau akun khusus staging.
+- [ ] Uji email reset dan buka tautannya. Upload avatar, dokumen peminjaman, serta bukti perubahan jadwal, lalu cek akses sesudah backend di-restart.
+- [ ] Pastikan `php artisan schedule:list --no-interaction` menampilkan dua job per jam dan runner mencatat eksekusinya.
 
-- [ ] Read [environment configuration](setup/environment.md) and [troubleshooting](setup/troubleshooting.md). Know how to inspect a failure without exposing private values or resetting data.
-- [ ] Review the [verified baseline](verification/baseline.md) for the last known-good environment and its limits.
-- [ ] Confirm ignored environments, dependency directories, caches, builds, and reports are absent from the proposed source change.
-- [ ] AI-assisted contributors read [root](../AGENTS.md), [backend](../BE/AGENTS.md), and [frontend](../FE/AGENTS.md) instructions as applicable.
-- [ ] Prepare a focused pull request to `Develop` with real check results and at least one teammate's review.
+Lihat [hasil verifikasi](verification/baseline.md) dan [panduan troubleshooting](setup/troubleshooting.md) saat menilai hasil test. Untuk perubahan berikutnya, gunakan [panduan kontribusi](../CONTRIBUTING.md).

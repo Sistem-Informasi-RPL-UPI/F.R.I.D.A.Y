@@ -16,8 +16,13 @@ class UserSeeder extends Seeder
      */
     public function run(): void
     {
-        if (app()->isProduction()) {
-            throw new RuntimeException('UserSeeder cannot be run in production.');
+        if (! app()->environment('local', 'testing')) {
+            throw new RuntimeException('UserSeeder requires local or testing.');
+        }
+
+        $defaultPassword = (string) env('SEED_USER_PASSWORD');
+        if (trim($defaultPassword) === '') {
+            throw new RuntimeException('Set SEED_USER_PASSWORD before seeding development accounts.');
         }
 
         foreach (['upi.edu', 'student.upi.edu'] as $domain) {
@@ -26,8 +31,6 @@ class UserSeeder extends Seeder
                 ['is_active' => true],
             );
         }
-
-        $defaultPassword = (string) env('SEED_USER_PASSWORD', 'password123');
 
         $accounts = [
             [
@@ -70,37 +73,32 @@ class UserSeeder extends Seeder
         foreach ($accounts as $account) {
             $email = strtolower(trim($account['email']));
             $user = User::query()->firstOrNew(['email' => $email]);
-            $isNew = ! $user->exists;
+            if ($user->exists) {
+                continue;
+            }
 
-            $attributes = [
+            $user->forceFill([
                 'name' => $account['name'],
                 'email' => $email,
                 'role' => $account['role'],
                 'nim_nip' => $account['nim_nip'],
                 'phone' => $account['phone'],
                 'is_active' => true,
-                'email_verified_at' => $user->email_verified_at ?? now(),
-                'activated_at' => $user->activated_at ?? now(),
-            ];
-
-            if ($isNew) {
-                $attributes['password'] = Hash::make($defaultPassword);
-            }
-
-            $user->forceFill($attributes)->save();
+                'email_verified_at' => now(),
+                'activated_at' => now(),
+                'password' => Hash::make($defaultPassword),
+            ])->save();
 
             if (isset($account['organization'])) {
                 $user->organization()->updateOrCreate([], $account['organization']);
             }
 
-            if ($isNew) {
-                AuditLog::query()->create([
-                    'actor_id' => null,
-                    'subject_id' => $user->id,
-                    'action' => 'account.seeded',
-                    'changes' => ['role' => $account['role']],
-                ]);
-            }
+            AuditLog::query()->create([
+                'actor_id' => null,
+                'subject_id' => $user->id,
+                'action' => 'account.seeded',
+                'changes' => ['role' => $account['role']],
+            ]);
         }
     }
 }

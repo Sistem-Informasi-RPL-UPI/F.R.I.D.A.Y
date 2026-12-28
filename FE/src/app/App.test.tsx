@@ -388,7 +388,7 @@ describe('application foundation & PRD Mind Mapping Jadwal v1.3 multi-page workf
     (role, roleLabel, dashboardTitle) => {
       renderApp('/pj', role);
       expect(
-        screen.getByRole('heading', { name: 'Halo, Alya Rahmadani' }),
+        screen.getByRole('heading', { name: 'Halo, Test User' }),
       ).toBeTruthy();
       expect(screen.getByText(roleLabel)).toBeTruthy();
 

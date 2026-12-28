@@ -1,12 +1,12 @@
 import { useMemo } from 'react';
-import { DEFAULT_RUANGAN, KBK_ONLINE_ROOMS, type Dosen } from '../types';
+import { KBK_ONLINE_ROOMS, type Dosen } from '../types';
 import { hydrateCourse } from '../courseRecords';
 import type { JadwalState } from './useJadwalState';
 
 export function useJadwalSelectors(state: JadwalState) {
   const { rawDosen, rawCourses, pengaturanWaktu } = state;
 
-  const rooms = DEFAULT_RUANGAN;
+  const rooms = state.rooms;
   const roomsMap = useMemo(
     () => new Map([...rooms, ...KBK_ONLINE_ROOMS].map((r) => [r.id, r])),
     [rooms],

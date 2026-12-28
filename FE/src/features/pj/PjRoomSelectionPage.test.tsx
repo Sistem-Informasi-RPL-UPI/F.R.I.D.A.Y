@@ -1,7 +1,27 @@
+vi.mock(import('./api/pjApi'), async (original) => ({
+  ...(await original()),
+  ...(await import('./api/pjApi.fixtures')),
+  fetchRoomAvailability: async (id: number, params: { date?: string }) =>
+    (await import('./api/pjApi.fixtures')).buildDemoRoomAvailability(
+      {
+        id,
+        code: 'B.03.001',
+        name: 'Ruang Kelas',
+        floor: 3,
+        capacity: 30,
+        short_code: 'B3.001',
+        building_code: 'GD-B',
+        building_name: 'Gedung B',
+        room_type: 'kelas',
+      },
+      params,
+    ),
+}));
+vi.stubEnv('VITE_API_ORIGIN', '');
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { JadwalProvider } from '../../shared/jadwal';
 import { PjRoomSelectionPage } from './pages/PjRoomSelectionPage';
 
@@ -204,9 +224,7 @@ describe('PjRoomSelectionPage (CampusMapSelector -> FloorPlanViewer -> RoomSched
         name: /Konfirmasi penanggung jawab/i,
       }),
     ).toBeTruthy();
-    expect(
-      screen.getByText(/Hubungi penanggung jawab ruangan/i),
-    ).toBeTruthy();
+    expect(screen.getByText(/Hubungi penanggung jawab ruangan/i)).toBeTruthy();
     expect(screen.getByText(/Ruangan yang diajukan/i)).toBeTruthy();
 
     const submitProofBtn = screen.getByRole('button', {

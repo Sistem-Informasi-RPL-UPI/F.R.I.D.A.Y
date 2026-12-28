@@ -36,7 +36,7 @@ import {
   type AdminItemFormData,
   type AdminItemFormErrors,
   type LoanItem,
-} from '@/shared/item-loans/demoData';
+} from '@/shared/item-loans/items';
 import { cn } from '@/shared/lib/utils';
 
 const STOCK_TONES: Record<AdminStockTone, { label: string; tone: BadgeTone }> =
@@ -167,7 +167,7 @@ export function AdminItemCatalog({
       name: '',
       subtitle: '',
       description: '',
-      location: 'Ruang Logistik & Lab RPL',
+      location: '',
       purposeCategory: 'kuliah',
       categoryLabel: 'Umum',
       mediaTone: 'sky',

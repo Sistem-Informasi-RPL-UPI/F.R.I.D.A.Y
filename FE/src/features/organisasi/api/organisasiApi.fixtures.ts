@@ -1,0 +1,1130 @@
+import type {
+  RoomLoanDocumentItem,
+  RoomLoanItemEntry,
+  ItemAvailabilityEntry,
+  RoomLoanItem,
+  OrgNotificationItem,
+  SubmitOrgRoomLoanPayload,
+  ConfirmItemsReturnEntryPayload,
+} from './organisasiApi';
+import {
+  type AvailabilityTimeSlot,
+  formatIsoDateToDayOfWeek,
+  getIndonesianDayNameFromDate,
+  type RoomAvailabilityResponse,
+  type RoomScheduleBlock,
+  type RoomSummary,
+} from '../../../shared/campus-map';
+import {
+  INITIAL_LOAN_ITEMS,
+  STORAGE_KEY,
+  loadLoanState,
+  saveLoanState,
+} from '@/shared/item-loans/demoData';
+import type { AuthUser } from '../../auth';
+import { requestFileDownload } from '../../../shared/lib/fileDownload';
+import { resolveOrgProfileIdentity } from '../utils/orgProfileIdentity';
+
+const STANDARD_DEMO_TIME_SLOTS: AvailabilityTimeSlot[] = [
+  {
+    id: 1,
+    day_of_week: 1,
+    slot_order: 1,
+    start_time: '07:00',
+    end_time: '07:50',
+    label: '07:00 - 07:50',
+    is_break: false,
+  },
+  {
+    id: 2,
+    day_of_week: 1,
+    slot_order: 2,
+    start_time: '07:50',
+    end_time: '08:40',
+    label: '07:50 - 08:40',
+    is_break: false,
+  },
+  {
+    id: 3,
+    day_of_week: 1,
+    slot_order: 3,
+    start_time: '08:40',
+    end_time: '09:30',
+    label: '08:40 - 09:30',
+    is_break: false,
+  },
+  {
+    id: 4,
+    day_of_week: 1,
+    slot_order: 4,
+    start_time: '09:30',
+    end_time: '10:20',
+    label: '09:30 - 10:20',
+    is_break: false,
+  },
+  {
+    id: 5,
+    day_of_week: 1,
+    slot_order: 5,
+    start_time: '10:20',
+    end_time: '11:10',
+    label: '10:20 - 11:10',
+    is_break: false,
+  },
+  {
+    id: 6,
+    day_of_week: 1,
+    slot_order: 6,
+    start_time: '11:10',
+    end_time: '12:00',
+    label: '11:10 - 12:00',
+    is_break: false,
+  },
+  {
+    id: 7,
+    day_of_week: 1,
+    slot_order: 7,
+    start_time: '12:00',
+    end_time: '13:00',
+    label: 'Istirahat 12:00 - 13:00',
+    is_break: true,
+  },
+  {
+    id: 8,
+    day_of_week: 1,
+    slot_order: 8,
+    start_time: '13:00',
+    end_time: '13:50',
+    label: '13:00 - 13:50',
+    is_break: false,
+  },
+  {
+    id: 9,
+    day_of_week: 1,
+    slot_order: 9,
+    start_time: '13:50',
+    end_time: '14:40',
+    label: '13:50 - 14:40',
+    is_break: false,
+  },
+  {
+    id: 10,
+    day_of_week: 1,
+    slot_order: 10,
+    start_time: '14:40',
+    end_time: '15:30',
+    label: '14:40 - 15:30',
+    is_break: false,
+  },
+  {
+    id: 11,
+    day_of_week: 1,
+    slot_order: 11,
+    start_time: '15:30',
+    end_time: '16:20',
+    label: '15:30 - 16:20',
+    is_break: false,
+  },
+  {
+    id: 12,
+    day_of_week: 1,
+    slot_order: 12,
+    start_time: '16:20',
+    end_time: '17:10',
+    label: '16:20 - 17:10',
+    is_break: false,
+  },
+  {
+    id: 13,
+    day_of_week: 1,
+    slot_order: 13,
+    start_time: '17:10',
+    end_time: '18:00',
+    label: '17:10 - 18:00',
+    is_break: false,
+  },
+];
+
+export const DEMO_ORGANISASI_USER: AuthUser = {
+  id: 3,
+  name: 'Alya Rahmadani',
+  email: 'ormawa@upi.edu',
+  role: 'organization',
+  nim_nip: 'ORG-HIMA-RPL',
+  study_program_id: null,
+  study_program: null,
+  phone: '081234567890',
+  is_active: true,
+  profile_completed_at: '2026-01-01T00:00:00.000Z',
+  organization: {
+    id: 10,
+    code: 'HIMARPL',
+    name: 'Himpunan Mahasiswa RPL',
+    faculty: 'Kampus Cibiru',
+    logo_url: null,
+    contact_email: 'ormawa@upi.edu',
+    contact_phone: '081234567890',
+  },
+};
+
+export const DEMO_ITEMS_CATALOG: ReadonlyArray<{
+  id: number;
+  code: string;
+  name: string;
+  category: string;
+  description: string;
+  condition: string;
+  total_stock: number;
+}> = [
+  {
+    id: 101,
+    code: 'PRJ-01',
+    name: 'Proyektor Epson LCD',
+    category: 'Elektronik',
+    description: 'Proyektor portabel HDMI/VGA lengkap dengan kabel.',
+    condition: 'baik',
+    total_stock: 4,
+  },
+  {
+    id: 102,
+    code: 'MIC-01',
+    name: 'Mikrofon Wireless Set',
+    category: 'Audio',
+    description: 'Sepasang mikrofon nirkabel untuk kegiatan aula/kelas.',
+    condition: 'baik',
+    total_stock: 6,
+  },
+  {
+    id: 103,
+    code: 'SND-01',
+    name: 'Speaker Portable',
+    category: 'Audio',
+    description: 'Speaker aktif portabel dengan tripod.',
+    condition: 'baik',
+    total_stock: 3,
+  },
+  {
+    id: 104,
+    code: 'KRS-01',
+    name: 'Kursi Lipat Tambahan',
+    category: 'Furnitur',
+    description: 'Kursi lipat besi untuk tambahan peserta acara.',
+    condition: 'baik',
+    total_stock: 40,
+  },
+  {
+    id: 105,
+    code: 'TND-01',
+    name: 'Tenda Stand Kegiatan',
+    category: 'Logistik',
+    description: 'Tenda kerucut 3x3m untuk bazar/stand Ormawa.',
+    condition: 'baik',
+    total_stock: 4,
+  },
+  {
+    id: 106,
+    code: 'AV-TRM-012',
+    name: 'Terminal Listrik',
+    category: 'Kelistrikan',
+    description: 'Terminal listrik 4 lubang untuk perlengkapan kegiatan.',
+    condition: 'baik',
+    total_stock: 6,
+  },
+  {
+    id: 107,
+    code: 'INV-HDMI-01',
+    name: 'Kabel HDMI',
+    category: 'Aksesoris',
+    description:
+      'Kabel HDMI 5 meter untuk menghubungkan laptop ke proyektor atau layar.',
+    condition: 'baik',
+    total_stock: 8,
+  },
+];
+
+function futureDemoDate(daysOffset: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + daysOffset);
+  return d.toISOString().slice(0, 10);
+}
+
+const DEMO_DATE_1 = futureDemoDate(3);
+const DEMO_DATE_2 = futureDemoDate(6);
+const DEMO_DATE_3 = futureDemoDate(1);
+
+const INITIAL_DEMO_ROOM_LOANS: RoomLoanItem[] = [
+  {
+    id: 501,
+    user_id: 3,
+    room_id: 22,
+    event_name: 'Musyawarah Kerja Himpunan RPL',
+    organization_name: 'Himpunan Mahasiswa RPL',
+    pic_name: 'Alya Rahmadani',
+    pic_phone: '081234567890',
+    purpose: 'Musyawarah Kerja Himpunan RPL',
+    event_description: 'Rapat kerja program divisi semester genap.',
+    booking_date: DEMO_DATE_1,
+    day_of_week: formatIsoDateToDayOfWeek(DEMO_DATE_1),
+    day_name: getIndonesianDayNameFromDate(DEMO_DATE_1),
+    start_time: '13:00',
+    end_time: '15:30',
+    time_input_mode: 'slot',
+    start_at: `${DEMO_DATE_1}T13:00:00Z`,
+    end_at: `${DEMO_DATE_1}T15:30:00Z`,
+    attendee_count: 55,
+    status: 'awaiting_final_document',
+    status_label: 'Menunggu Dokumen Final',
+    execution_status: 'upcoming',
+    is_holding_slot: true,
+    is_blocking_slot: true,
+    has_items: true,
+    all_items_returned: false,
+    revision_note: null,
+    rejection_reason: null,
+    notes: 'Mengurus tanda tangan basah dan cap Akademik di luar aplikasi.',
+    final_document_submitted_at: null,
+    archived_at: null,
+    items_returned_at: null,
+    expires_at: `${DEMO_DATE_1}T13:00:00Z`,
+    reviewed_at: null,
+    created_at: new Date(Date.now() - 86400_000).toISOString(),
+    room: {
+      id: 22,
+      building_id: 3,
+      building_code: 'GD-E',
+      building_name: 'Gedung E',
+      code: 'E.01.000',
+      short_code: 'E1.000',
+      name: 'Ruang Aula Pertemuan',
+      floor: 1,
+      capacity: 120,
+      room_type: 'aula',
+    },
+    items: [
+      {
+        id: 8001,
+        item_id: 101,
+        item_code: 'PRJ-01',
+        item_name: 'Proyektor Epson LCD',
+        item_category: 'Elektronik',
+        quantity: 1,
+        is_returned_checked: false,
+        returned_checked_at: null,
+        returned_checked_by: null,
+        return_condition_note: null,
+        status: 'reserved',
+      },
+      {
+        id: 8002,
+        item_id: 102,
+        item_code: 'MIC-01',
+        item_name: 'Mikrofon Wireless Set',
+        item_category: 'Audio',
+        quantity: 2,
+        is_returned_checked: false,
+        returned_checked_at: null,
+        returned_checked_by: null,
+        return_condition_note: null,
+        status: 'reserved',
+      },
+    ],
+    user: {
+      id: 3,
+      name: 'Himpunan Mahasiswa RPL',
+      email: 'ormawa@upi.edu',
+      nim_nip: 'ORG-HIMA-RPL',
+    },
+    reviewer: null,
+    archived_by: null,
+    documents: [],
+  },
+  {
+    id: 502,
+    user_id: 3,
+    room_id: 14,
+    event_name: 'Workshop UI/UX Kampus Cibiru',
+    organization_name: 'Himpunan Mahasiswa RPL',
+    pic_name: 'Rafi Pratama',
+    pic_phone: '081299887766',
+    purpose: 'Workshop UI/UX Kampus Cibiru',
+    event_description: 'Pelatihan desain antarmuka untuk mahasiswa baru.',
+    booking_date: DEMO_DATE_2,
+    day_of_week: formatIsoDateToDayOfWeek(DEMO_DATE_2),
+    day_name: getIndonesianDayNameFromDate(DEMO_DATE_2),
+    start_time: '09:00',
+    end_time: '12:00',
+    time_input_mode: 'manual',
+    start_at: `${DEMO_DATE_2}T09:00:00Z`,
+    end_at: `${DEMO_DATE_2}T12:00:00Z`,
+    attendee_count: 35,
+    status: 'completed',
+    status_label: 'Selesai',
+    execution_status: 'upcoming',
+    is_holding_slot: true,
+    is_blocking_slot: true,
+    has_items: false,
+    all_items_returned: true,
+    revision_note: null,
+    rejection_reason: null,
+    notes: null,
+    final_document_submitted_at: new Date(Date.now() - 86400_000).toISOString(),
+    archived_at: new Date().toISOString(),
+    items_returned_at: null,
+    expires_at: null,
+    reviewed_at: new Date().toISOString(),
+    created_at: new Date(Date.now() - 3 * 86400_000).toISOString(),
+    room: {
+      id: 14,
+      building_id: 2,
+      building_code: 'GD-B',
+      building_name: 'Gedung B',
+      code: 'B.03.002',
+      short_code: 'B3.002',
+      name: 'Smartclass RPL',
+      floor: 3,
+      capacity: 60,
+      room_type: 'kelas',
+    },
+    items: [],
+    user: {
+      id: 3,
+      name: 'Himpunan Mahasiswa RPL',
+      email: 'ormawa@upi.edu',
+      nim_nip: 'ORG-HIMA-RPL',
+    },
+    reviewer: { id: 5, name: 'Petugas Akademik' },
+    archived_by: { id: 5, name: 'Petugas Akademik' },
+    documents: [
+      {
+        id: 7006,
+        room_loan_id: 502,
+        document_type: 'final',
+        document_type_label: 'Dokumen Final',
+        version: 1,
+        is_current: true,
+        original_filename: 'Dokumen-Final-Workshop-UIUX.pdf',
+        mime_type: 'application/pdf',
+        size_bytes: 340000,
+        download_url: '/api/v1/room-loan-documents/7006/download',
+        uploaded_by: { id: 3, name: 'Himpunan Mahasiswa RPL' },
+        created_at: new Date().toISOString(),
+      },
+    ],
+  },
+  {
+    id: 503,
+    user_id: 3,
+    room_id: null,
+    event_name: 'Expo UKM & Stand Bazar',
+    organization_name: 'Himpunan Mahasiswa RPL',
+    pic_name: 'Nadia Kusuma',
+    pic_phone: '081355667788',
+    purpose: 'Expo UKM & Stand Bazar',
+    event_description: 'Peminjaman peralatan stand luar ruangan.',
+    booking_date: DEMO_DATE_3,
+    day_of_week: formatIsoDateToDayOfWeek(DEMO_DATE_3),
+    day_name: getIndonesianDayNameFromDate(DEMO_DATE_3),
+    start_time: '08:00',
+    end_time: '16:00',
+    time_input_mode: 'manual',
+    start_at: `${DEMO_DATE_3}T08:00:00Z`,
+    end_at: `${DEMO_DATE_3}T16:00:00Z`,
+    attendee_count: null,
+    status: 'awaiting_item_return',
+    status_label: 'Menunggu Pengembalian Barang',
+    execution_status: 'upcoming',
+    is_holding_slot: true,
+    is_blocking_slot: true,
+    has_items: true,
+    all_items_returned: false,
+    revision_note: null,
+    rejection_reason: null,
+    notes: 'Peminjaman barang saja di halaman gedung A.',
+    final_document_submitted_at: new Date(
+      Date.now() - 2 * 86400_000,
+    ).toISOString(),
+    archived_at: new Date(Date.now() - 86400_000).toISOString(),
+    items_returned_at: null,
+    expires_at: null,
+    reviewed_at: new Date(Date.now() - 86400_000).toISOString(),
+    created_at: new Date(Date.now() - 4 * 86400_000).toISOString(),
+    room: null,
+    items: [
+      {
+        id: 8003,
+        item_id: 105,
+        item_code: 'TND-01',
+        item_name: 'Tenda Stand Kegiatan',
+        item_category: 'Logistik',
+        quantity: 2,
+        is_returned_checked: false,
+        returned_checked_at: null,
+        returned_checked_by: null,
+        return_condition_note: null,
+        status: 'reserved',
+      },
+      {
+        id: 8004,
+        item_id: 103,
+        item_code: 'SND-01',
+        item_name: 'Sound System Portable',
+        item_category: 'Audio',
+        quantity: 1,
+        is_returned_checked: false,
+        returned_checked_at: null,
+        returned_checked_by: null,
+        return_condition_note: null,
+        status: 'reserved',
+      },
+    ],
+    user: {
+      id: 3,
+      name: 'Himpunan Mahasiswa RPL',
+      email: 'ormawa@upi.edu',
+      nim_nip: 'ORG-HIMA-RPL',
+    },
+    reviewer: { id: 5, name: 'Petugas Akademik' },
+    archived_by: { id: 5, name: 'Petugas Akademik' },
+    documents: [
+      {
+        id: 7007,
+        room_loan_id: 503,
+        document_type: 'final',
+        document_type_label: 'Dokumen Final',
+        version: 1,
+        is_current: true,
+        original_filename: 'Dokumen-Final-Expo-UKM.pdf',
+        mime_type: 'application/pdf',
+        size_bytes: 280000,
+        download_url: '/api/v1/room-loan-documents/7007/download',
+        uploaded_by: { id: 3, name: 'Himpunan Mahasiswa RPL' },
+        created_at: new Date(Date.now() - 2 * 86400_000).toISOString(),
+      },
+    ],
+  },
+];
+
+let demoRoomLoansStore: RoomLoanItem[] = INITIAL_DEMO_ROOM_LOANS.map(
+  (item) => ({
+    ...item,
+    items: [...item.items],
+    documents: [...item.documents],
+  }),
+);
+
+let demoOrgNotificationsStore: OrgNotificationItem[] = [
+  {
+    id: 'org-notif-1',
+    data: {
+      type: 'room_loan_status',
+      room_loan_id: 501,
+      status: 'awaiting_final_document',
+      title:
+        'Pengajuan "Musyawarah Kerja Himpunan RPL" tersimpan. Silakan unggah dokumen final setelah tanda tangan basah dan cap lengkap.',
+    },
+    read_at: null,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: 'org-notif-2',
+    data: {
+      type: 'room_loan_status',
+      room_loan_id: 502,
+      status: 'completed',
+      title:
+        'Dokumen final "Workshop UI/UX Kampus Cibiru" telah diverifikasi admin dan masuk arsip digital.',
+    },
+    read_at: null,
+    created_at: new Date(Date.now() - 3600_000).toISOString(),
+  },
+];
+
+export function getDemoRoomLoansStore(): RoomLoanItem[] {
+  return demoRoomLoansStore;
+}
+
+export function setDemoRoomLoansStore(items: RoomLoanItem[]): void {
+  demoRoomLoansStore = items;
+}
+
+export function pushDemoOrgNotification(
+  loan: RoomLoanItem,
+  title: string,
+): void {
+  demoOrgNotificationsStore = [
+    {
+      id: `org-notif-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      data: {
+        type: 'room_loan_status',
+        room_loan_id: loan.id,
+        status: loan.status,
+        title,
+      },
+      read_at: null,
+      created_at: new Date().toISOString(),
+    },
+    ...demoOrgNotificationsStore,
+  ];
+}
+
+export async function fetchOrgCalendar(month: string): Promise<RoomLoanItem[]> {
+  return demoRoomLoansStore.filter(
+    (loan) =>
+      (loan.booking_dates ?? [loan.booking_date]).some((date) =>
+        date.startsWith(month),
+      ) &&
+      loan.status !== 'cancelled' &&
+      loan.status !== 'expired',
+  );
+}
+const INITIAL_LOAN_ITEM_CODES = new Set(
+  INITIAL_LOAN_ITEMS.map((item) => item.code.trim().toLowerCase()),
+);
+
+function syncDemoStorageStocks(): void {
+  if (
+    typeof window === 'undefined' ||
+    !window.localStorage.getItem(STORAGE_KEY)
+  ) {
+    return;
+  }
+
+  const state = loadLoanState();
+  const reservedByCode = new Map<string, number>();
+
+  for (const loan of demoRoomLoansStore) {
+    if (loan.status === 'cancelled' || loan.status === 'expired') {
+      continue;
+    }
+
+    const loanMaxByCode = new Map<string, number>();
+    for (const entry of loan.items) {
+      if (
+        entry.is_returned_checked ||
+        entry.status === 'returned' ||
+        entry.status === 'cancelled'
+      ) {
+        continue;
+      }
+      const codeKey = (entry.item_code ?? '').trim().toLowerCase();
+      if (!codeKey) continue;
+      loanMaxByCode.set(
+        codeKey,
+        Math.max(loanMaxByCode.get(codeKey) ?? 0, entry.quantity),
+      );
+    }
+
+    for (const [codeKey, qty] of loanMaxByCode) {
+      reservedByCode.set(codeKey, (reservedByCode.get(codeKey) ?? 0) + qty);
+    }
+  }
+
+  const nextItems = state.items.map((item) => {
+    const reserved = reservedByCode.get(item.code.trim().toLowerCase()) ?? 0;
+    return {
+      ...item,
+      availableStock: Math.max(0, item.totalStock - reserved),
+    };
+  });
+
+  saveLoanState(nextItems, state.records);
+}
+
+function getEffectiveDemoItemsCatalog(): Array<{
+  id: number;
+  code: string;
+  name: string;
+  category: string;
+  description: string;
+  condition: string;
+  total_stock: number;
+  max_per_loan: number | null;
+}> {
+  const { items: storedItems } = loadLoanState();
+  const hasStoredOverride =
+    typeof window !== 'undefined' &&
+    Boolean(window.localStorage.getItem(STORAGE_KEY));
+
+  const storedByCode = new Map(
+    storedItems.map((item) => [item.code.trim().toLowerCase(), item]),
+  );
+  const baseCodes = new Set(
+    DEMO_ITEMS_CATALOG.map((item) => item.code.trim().toLowerCase()),
+  );
+
+  const mergedBase = DEMO_ITEMS_CATALOG.flatMap((base) => {
+    const codeKey = base.code.trim().toLowerCase();
+    const matched = storedByCode.get(codeKey);
+    if (matched) {
+      return [
+        {
+          ...base,
+          name: matched.name,
+          category: matched.categoryLabel || base.category,
+          description:
+            matched.description || matched.subtitle || base.description,
+          total_stock: matched.totalStock,
+          max_per_loan: null,
+        },
+      ];
+    }
+
+    if (hasStoredOverride && INITIAL_LOAN_ITEM_CODES.has(codeKey)) {
+      return [];
+    }
+
+    return [{ ...base, max_per_loan: null }];
+  });
+
+  const extraItems = storedItems
+    .filter((item) => !baseCodes.has(item.code.trim().toLowerCase()))
+    .map((item, index) => ({
+      id: 1000 + index,
+      code: item.code,
+      name: item.name,
+      category: item.categoryLabel || 'Umum',
+      description: item.description || item.subtitle || '',
+      condition: 'baik',
+      total_stock: item.totalStock,
+      max_per_loan: null,
+    }));
+
+  return [...mergedBase, ...extraItems];
+}
+
+export async function fetchItemAvailability(params: {
+  booking_date: string;
+  start_time: string;
+  end_time: string;
+  ignore_room_loan_id?: number;
+}): Promise<ItemAvailabilityEntry[]> {
+  const reservedByItem = new Map<number, number>();
+  for (const loan of demoRoomLoansStore) {
+    if (
+      loan.id === params.ignore_room_loan_id ||
+      loan.status === 'completed' ||
+      loan.status === 'cancelled' ||
+      loan.status === 'expired'
+    ) {
+      continue;
+    }
+    const loanMaxByItem = new Map<number, number>();
+    for (const entry of loan.items) {
+      if (
+        entry.is_returned_checked ||
+        entry.status === 'returned' ||
+        entry.status === 'cancelled'
+      ) {
+        continue;
+      }
+      loanMaxByItem.set(
+        entry.item_id,
+        Math.max(loanMaxByItem.get(entry.item_id) ?? 0, entry.quantity),
+      );
+    }
+    for (const [itemId, qty] of loanMaxByItem) {
+      reservedByItem.set(itemId, (reservedByItem.get(itemId) ?? 0) + qty);
+    }
+  }
+
+  return getEffectiveDemoItemsCatalog().map((item) => {
+    const reserved = reservedByItem.get(item.id) ?? 0;
+    return {
+      ...item,
+      reserved_quantity: reserved,
+      available_quantity: Math.max(0, item.total_stock - reserved),
+    };
+  });
+}
+
+export async function fetchOrgRoomAvailability(
+  room: RoomSummary,
+  date: string,
+): Promise<RoomAvailabilityResponse> {
+  const dayOfWeek = formatIsoDateToDayOfWeek(date);
+  const timeSlots = STANDARD_DEMO_TIME_SLOTS.map((slot) => ({
+    ...slot,
+    id: dayOfWeek * 100 + slot.slot_order,
+    day_of_week: dayOfWeek,
+  }));
+
+  const orgBlocks: RoomScheduleBlock[] = demoRoomLoansStore
+    .filter(
+      (loan) =>
+        loan.room_id === room.id &&
+        (loan.booking_dates ?? [loan.booking_date]).includes(date) &&
+        loan.status !== 'cancelled' &&
+        loan.status !== 'expired' &&
+        loan.start_time &&
+        loan.end_time,
+    )
+    .map((loan) => ({
+      slot_type:
+        loan.status === 'completed' || loan.status === 'awaiting_item_return'
+          ? 'organization'
+          : 'organization_pending',
+      status: loan.status,
+      change_type: null,
+      schedule_entry_id: null,
+      schedule_change_id: null,
+      schedule_requirement_id: null,
+      room_loan_id: loan.id,
+      start_time: loan.start_time ?? '08:00',
+      end_time: loan.end_time ?? '10:00',
+      start_time_full: `${loan.start_time ?? '08:00'}:00`,
+      end_time_full: `${loan.end_time ?? '10:00'}:00`,
+      target_date: date,
+      origin_label: null,
+      is_merge: false,
+      course: null,
+      lecturer: null,
+      student_class: null,
+      merged_classes: [],
+      total_student_count: loan.attendee_count ?? 0,
+      organization_booking: {
+        room_loan_id: loan.id,
+        event_name: loan.event_name,
+        organization_name: loan.organization_name,
+        pic_name: loan.pic_name,
+        attendee_count: loan.attendee_count ?? 0,
+        status: loan.status,
+        status_label: loan.status_label,
+      },
+    }));
+
+  const demoClassBlock: RoomScheduleBlock[] =
+    dayOfWeek <= 5
+      ? [
+          {
+            slot_type: 'permanent',
+            status: 'approved',
+            change_type: null,
+            schedule_entry_id: 901,
+            schedule_change_id: null,
+            schedule_requirement_id: 901,
+            start_time: '07:00',
+            end_time: '08:40',
+            start_time_full: '07:00:00',
+            end_time_full: '08:40:00',
+            target_date: null,
+            origin_label: null,
+            is_merge: false,
+            course: {
+              id: 901,
+              code: 'RPL301',
+              name: 'Rekayasa Kebutuhan Perangkat Lunak',
+              sks: 2,
+              study_program: {
+                id: 1,
+                code: 'RPL',
+                name: 'Rekayasa Perangkat Lunak',
+              },
+            },
+            lecturer: { id: 901, nip: '19880101', name: 'Dr. Andi Wijaya' },
+            student_class: { id: 1, name: '5A', student_count: 35 },
+            merged_classes: [],
+            total_student_count: 35,
+          },
+        ]
+      : [];
+
+  return {
+    room,
+    mode: 'date',
+    date,
+    day_of_week: dayOfWeek,
+    day_name: getIndonesianDayNameFromDate(date) ?? 'Senin',
+    academic_period: {
+      id: 1,
+      code: '2026-1',
+      name: 'Ganjil 2026/2027',
+      start_date: '2026-09-01',
+      end_date: '2027-01-31',
+    },
+    schedule_run_id: 1,
+    time_slots: timeSlots,
+    blocks: [...demoClassBlock, ...orgBlocks],
+  };
+}
+
+export async function fetchMyRoomLoans(
+  status?: string,
+): Promise<RoomLoanItem[]> {
+  if (status && status !== 'all') {
+    return demoRoomLoansStore.filter((item) => item.status === status);
+  }
+  return [...demoRoomLoansStore];
+}
+
+export async function fetchMyRoomLoanDetail(
+  loanId: number | string,
+): Promise<RoomLoanItem> {
+  const found = demoRoomLoansStore.find((item) => item.id === Number(loanId));
+  if (!found) {
+    throw new Error('Pengajuan tidak ditemukan.');
+  }
+  return found;
+}
+
+export async function submitOrganizationRoomLoan(
+  payload: SubmitOrgRoomLoanPayload,
+): Promise<RoomLoanItem> {
+  const startTime =
+    payload.date_schedules?.[0]?.start_time ?? payload.start_time ?? '09:30';
+  const endTime =
+    payload.date_schedules?.[0]?.end_time ?? payload.end_time ?? '11:10';
+  const dates = payload.booking_dates ?? [payload.booking_date];
+  const roomSummaries =
+    payload.room_summaries && payload.room_summaries.length > 0
+      ? payload.room_summaries
+      : payload.room_summary
+        ? [payload.room_summary]
+        : [null];
+
+  const demoIdentity = resolveOrgProfileIdentity(DEMO_ORGANISASI_USER);
+  const createdList: RoomLoanItem[] = [];
+  let nextId = Math.max(500, ...demoRoomLoansStore.map((item) => item.id));
+
+  const effectiveCatalog = getEffectiveDemoItemsCatalog();
+
+  for (let rIdx = 0; rIdx < roomSummaries.length; rIdx++) {
+    nextId += 1;
+    const roomSummary = roomSummaries[rIdx];
+    const roomId =
+      roomSummary?.id ?? payload.room_ids?.[rIdx] ?? payload.room_id ?? null;
+    const demoItems: RoomLoanItemEntry[] =
+      rIdx === 0
+        ? dates.flatMap((date, dateIndex) =>
+            (payload.items ?? []).map((entry, index) => {
+              const catalog = effectiveCatalog.find(
+                (c) => c.id === entry.item_id,
+              );
+              return {
+                id:
+                  Date.now() + dateIndex * (payload.items?.length ?? 0) + index,
+                booking_date: date,
+                item_id: entry.item_id,
+                item_code: entry.item_code ?? catalog?.code ?? null,
+                item_name: entry.item_name ?? catalog?.name ?? 'Barang',
+                item_category: entry.item_category ?? catalog?.category ?? null,
+                quantity: entry.quantity,
+                is_returned_checked: false,
+                returned_checked_at: null,
+                returned_checked_by: null,
+                return_condition_note: null,
+                status: 'reserved',
+              };
+            }),
+          )
+        : [];
+
+    const created: RoomLoanItem = {
+      id: nextId,
+      user_id: DEMO_ORGANISASI_USER.id,
+      room_id: roomId,
+      event_name: payload.event_name,
+      organization_name:
+        payload.organization_name?.trim() || demoIdentity.organizationName,
+      pic_name: payload.pic_name?.trim() || demoIdentity.picName,
+      pic_phone: payload.pic_phone?.trim() || demoIdentity.picPhone,
+      purpose: payload.event_name,
+      event_description: payload.event_description ?? null,
+      booking_date: payload.booking_date,
+      booking_dates: dates,
+      day_of_week: formatIsoDateToDayOfWeek(payload.booking_date),
+      day_name: getIndonesianDayNameFromDate(payload.booking_date),
+      start_time: startTime,
+      end_time: endTime,
+      time_input_mode: payload.time_input_mode,
+      start_at: `${payload.booking_date}T${startTime}:00Z`,
+      end_at: `${dates.at(-1)}T${endTime}:00Z`,
+      attendee_count: roomId ? (payload.attendee_count ?? 1) : null,
+      status: 'awaiting_final_document',
+      status_label: 'Menunggu Dokumen Final',
+      execution_status: 'upcoming',
+      is_holding_slot: true,
+      is_blocking_slot: true,
+      has_items: demoItems.length > 0,
+      all_items_returned: demoItems.length === 0,
+      revision_note: null,
+      rejection_reason: null,
+      notes: payload.notes ?? null,
+      final_document_submitted_at: null,
+      archived_at: null,
+      items_returned_at: null,
+      expires_at: `${payload.booking_date}T${startTime}:00Z`,
+      reviewed_at: null,
+      created_at: new Date().toISOString(),
+      room: roomSummary,
+      items: demoItems,
+      user: {
+        id: DEMO_ORGANISASI_USER.id,
+        name: DEMO_ORGANISASI_USER.name,
+        email: DEMO_ORGANISASI_USER.email,
+      },
+      reviewer: null,
+      archived_by: null,
+      documents: [],
+    };
+    createdList.push(created);
+  }
+
+  demoRoomLoansStore = [...createdList, ...demoRoomLoansStore];
+  syncDemoStorageStocks();
+  pushDemoOrgNotification(
+    createdList[0],
+    `Pengajuan "${createdList[0].event_name}" (${createdList.length > 1 ? `${createdList.length} ruangan` : (createdList[0].room?.short_code ?? createdList[0].room?.code ?? 'Barang')}) berhasil disimpan. Silakan urus tanda tangan manual lalu unggah dokumen final.`,
+  );
+  return createdList[0];
+}
+
+export async function uploadFinalDocument(
+  loanId: number,
+  finalFiles: File | File[],
+): Promise<RoomLoanItem> {
+  const files = Array.isArray(finalFiles) ? finalFiles : [finalFiles];
+
+  demoRoomLoansStore = demoRoomLoansStore.map((item) => {
+    if (item.id !== loanId) return item;
+    const prevVersions = item.document_versions ?? item.documents;
+    const nextVersion =
+      prevVersions.reduce((max, d) => Math.max(max, d.version), 0) + 1;
+    const nowIso = new Date().toISOString();
+    const newDocs: RoomLoanDocumentItem[] = files.map((file, idx) => ({
+      id: Date.now() + idx,
+      room_loan_id: loanId,
+      document_type: 'final',
+      document_type_label: 'Dokumen Final',
+      version: nextVersion + idx,
+      is_current: true,
+      original_filename: file.name,
+      mime_type: file.type || 'application/pdf',
+      size_bytes: file.size,
+      download_url: `/api/v1/room-loan-documents/${Date.now() + idx}/download`,
+      uploaded_by: { id: 3, name: DEMO_ORGANISASI_USER.name },
+      created_at: nowIso,
+    }));
+    const updated: RoomLoanItem = {
+      ...item,
+      status: 'pending_archive_verification',
+      status_label: 'Menunggu Verifikasi Admin',
+      final_document_submitted_at: nowIso,
+      expires_at: null,
+      documents: newDocs,
+      document_versions: [
+        ...newDocs,
+        ...prevVersions.map((d) => ({ ...d, is_current: false })),
+      ],
+    };
+    pushDemoOrgNotification(
+      updated,
+      `Dokumen final "${updated.event_name}" berhasil diunggah dan menunggu verifikasi Admin.`,
+    );
+    return updated;
+  });
+  syncDemoStorageStocks();
+  return fetchMyRoomLoanDetail(loanId);
+}
+
+export async function confirmLoanItemsReturn(
+  loanId: number,
+  items: ConfirmItemsReturnEntryPayload[],
+): Promise<RoomLoanItem> {
+  demoRoomLoansStore = demoRoomLoansStore.map((loan) => {
+    if (loan.id !== loanId) return loan;
+    const nowIso = new Date().toISOString();
+    const mapById = new Map(items.map((entry) => [entry.item_loan_id, entry]));
+    const nextItems = loan.items.map((itemLoan) => {
+      const patch = mapById.get(itemLoan.id);
+      if (!patch) return itemLoan;
+      return {
+        ...itemLoan,
+        is_returned_checked: patch.is_returned_checked,
+        returned_checked_at: patch.is_returned_checked ? nowIso : null,
+        returned_checked_by: patch.is_returned_checked
+          ? { id: DEMO_ORGANISASI_USER.id, name: DEMO_ORGANISASI_USER.name }
+          : null,
+        return_condition_note: patch.return_condition_note ?? null,
+        status: patch.is_returned_checked ? 'returned' : 'reserved',
+      };
+    });
+    const allReturned = nextItems.every((i) => i.is_returned_checked);
+    const updated: RoomLoanItem = {
+      ...loan,
+      items: nextItems,
+      all_items_returned: allReturned,
+      status: allReturned ? 'completed' : loan.status,
+      status_label: allReturned ? 'Selesai' : loan.status_label,
+      items_returned_at: allReturned ? nowIso : loan.items_returned_at,
+    };
+    if (allReturned) {
+      pushDemoOrgNotification(
+        updated,
+        `Seluruh barang pada "${updated.event_name}" telah dikembalikan. Pengajuan selesai dan masuk arsip digital.`,
+      );
+    }
+    return updated;
+  });
+  syncDemoStorageStocks();
+  return fetchMyRoomLoanDetail(loanId);
+}
+
+export async function cancelOrganizationRoomLoan(
+  loanId: number,
+): Promise<RoomLoanItem> {
+  demoRoomLoansStore = demoRoomLoansStore.map((item) => {
+    if (item.id !== loanId) return item;
+    const updated: RoomLoanItem = {
+      ...item,
+      status: 'cancelled',
+      status_label: 'Dibatalkan',
+      is_holding_slot: false,
+      is_blocking_slot: false,
+      expires_at: null,
+      items: item.items.map((entry) => ({ ...entry, status: 'cancelled' })),
+    };
+    pushDemoOrgNotification(
+      updated,
+      `Pengajuan "${updated.event_name}" telah dibatalkan.`,
+    );
+    return updated;
+  });
+  syncDemoStorageStocks();
+  return fetchMyRoomLoanDetail(loanId);
+}
+
+export async function openRoomLoanDocument(
+  doc: RoomLoanDocumentItem,
+  inline = false,
+): Promise<void> {
+  const sampleContent = `%PDF-1.4\n% Demo document: ${doc.original_filename}\n`;
+  const blob = new Blob([sampleContent], { type: 'application/pdf' });
+  if (inline) {
+    const url = URL.createObjectURL(blob);
+    window.open(url, '_blank', 'noopener,noreferrer');
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  } else {
+    requestFileDownload(blob, doc.original_filename, 'application/pdf');
+  }
+  return;
+}
+
+export async function fetchOrgNotifications(): Promise<OrgNotificationItem[]> {
+  return [...demoOrgNotificationsStore];
+}
+
+export async function markOrgNotificationRead(id: string): Promise<void> {
+  demoOrgNotificationsStore = demoOrgNotificationsStore.map((item) =>
+    item.id === id ? { ...item, read_at: new Date().toISOString() } : item,
+  );
+  return;
+}
+
+export async function markAllOrgNotificationsRead(): Promise<void> {
+  const nowIso = new Date().toISOString();
+  demoOrgNotificationsStore = demoOrgNotificationsStore.map((item) => ({
+    ...item,
+    read_at: item.read_at ?? nowIso,
+  }));
+  return;
+}

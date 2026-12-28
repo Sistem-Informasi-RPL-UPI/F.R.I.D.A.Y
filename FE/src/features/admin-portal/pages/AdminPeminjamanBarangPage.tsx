@@ -1,8 +1,12 @@
-import { EmptyState } from '@/shared/components';
+import {
+  fetchItemTransactions,
+  reviewItemTransaction,
+} from '../api/itemTransactions';
+import { EmptyState, ErrorState } from '@/shared/components';
 import { Check, Eye, FileText, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { ApiError, shouldUseBackendApi } from '@/shared/api/client';
+import { ApiError } from '@/shared/api/client';
 import {
   Badge,
   Card,
@@ -23,17 +27,14 @@ import { AdminReportExportMenu } from '../components/AdminReportExportMenu';
 import { exportItemLoansReportCsv } from '../utils/adminReportExport';
 import {
   ITEM_STOCK_CHANGED_EVENT,
-  STORAGE_KEY,
   getBorrowerLabel,
   getPurposeLabel,
   getStatusMeta,
-  loadLoanState,
-  saveLoanState,
   type AdminItemFormData,
   type ItemLoanRecord,
   type ItemLoanStatus,
   type LoanItem,
-} from '@/shared/item-loans/demoData';
+} from '@/shared/item-loans/items';
 
 function WritingHandIcon() {
   return (
@@ -83,15 +84,25 @@ const AUTO_REFRESH_INTERVAL_MS = 10_000;
 
 export function AdminPeminjamanBarangPage({
   readOnly = false,
+  store,
 }: {
+  store?: {
+    load: () => { items: LoanItem[]; records: ItemLoanRecord[] };
+    save: (items: LoanItem[], records: ItemLoanRecord[]) => void;
+    review: (target: ItemLoanRecord, status: ItemLoanStatus) => void;
+  };
   readOnly?: boolean;
 }) {
-  const useBackend = shouldUseBackendApi();
-  const [initialState] = useState(() => loadLoanState());
+  const useBackend = !store;
+  const [initialState] = useState(
+    () => store?.load() ?? { items: [], records: [] },
+  );
+  const [deciding, setDeciding] = useState(false);
   const [items, setItems] = useState<LoanItem[]>(() =>
     useBackend ? [] : initialState.items,
   );
   const [isLoadingItems, setIsLoadingItems] = useState(useBackend);
+  const [historyError, setHistoryError] = useState(false);
   const [itemsError, setItemsError] = useState<string | null>(null);
   const [records, setRecords] = useState<ItemLoanRecord[]>(
     initialState.records,
@@ -101,6 +112,7 @@ export function AdminPeminjamanBarangPage({
   const [selectedLoanId, setSelectedLoanId] = useState<string | null>(null);
   const isMountedRef = useRef(true);
   const isRefreshingRef = useRef(false);
+  const requestVersion = useRef(0);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -111,27 +123,26 @@ export function AdminPeminjamanBarangPage({
 
   const refreshBackendItems = useCallback(
     async (options?: { silent?: boolean }) => {
-      if (!useBackend || isRefreshingRef.current) {
+      if (!useBackend || (options?.silent && isRefreshingRef.current)) {
         return;
       }
       isRefreshingRef.current = true;
+      const version = ++requestVersion.current;
       try {
-        const fetchedItems = await fetchAdminFacilityItems();
-        if (isMountedRef.current) {
-          setItems(fetchedItems);
-          setItemsError(null);
-        }
-      } catch (error) {
-        if (isMountedRef.current && !options?.silent) {
-          const message =
-            error instanceof ApiError
-              ? error.message
-              : 'Gagal memuat daftar barang dari server.';
-          setItemsError(message);
-        }
+        const [catalog, history] = await Promise.allSettled([
+          fetchAdminFacilityItems(),
+          fetchItemTransactions(),
+        ]);
+        if (!isMountedRef.current || version !== requestVersion.current) return;
+        if (catalog.status === 'fulfilled') setItems(catalog.value);
+        if (history.status === 'fulfilled') setRecords(history.value);
+        setItemsError(
+          catalog.status === 'rejected' ? 'Katalog barang gagal dimuat.' : null,
+        );
+        setHistoryError(history.status === 'rejected');
       } finally {
-        isRefreshingRef.current = false;
-        if (isMountedRef.current) {
+        if (version === requestVersion.current) isRefreshingRef.current = false;
+        if (isMountedRef.current && version === requestVersion.current) {
           setIsLoadingItems(false);
         }
       }
@@ -140,38 +151,17 @@ export function AdminPeminjamanBarangPage({
   );
 
   const syncLocalLoanState = useCallback(() => {
-    const latest = loadLoanState();
-    if (!useBackend) {
-      setItems(latest.items);
-    }
+    if (!store) return;
+    const latest = store.load();
+    setItems(latest.items);
     setRecords(latest.records);
-  }, [useBackend]);
+  }, [store]);
 
   useEffect(() => {
-    let cancelled = false;
-    if (useBackend) {
-      fetchAdminFacilityItems()
-        .then((fetchedItems) => {
-          if (!cancelled) {
-            setItems(fetchedItems);
-            setItemsError(null);
-          }
-        })
-        .catch((error) => {
-          if (!cancelled) {
-            const message =
-              error instanceof ApiError
-                ? error.message
-                : 'Gagal memuat daftar barang dari server.';
-            setItemsError(message);
-          }
-        })
-        .finally(() => {
-          if (!cancelled) {
-            setIsLoadingItems(false);
-          }
-        });
-    }
+    const initialRefresh = window.setTimeout(
+      () => void refreshBackendItems(),
+      0,
+    );
 
     const triggerAutoRefresh = () => {
       if (useBackend) {
@@ -187,15 +177,6 @@ export function AdminPeminjamanBarangPage({
       }
     };
 
-    const handleStorage = (event: StorageEvent) => {
-      if (event.key === null || event.key === STORAGE_KEY) {
-        syncLocalLoanState();
-        if (useBackend) {
-          void refreshBackendItems({ silent: true });
-        }
-      }
-    };
-
     const handleStockEvent = () => {
       triggerAutoRefresh();
     };
@@ -208,15 +189,13 @@ export function AdminPeminjamanBarangPage({
 
     window.addEventListener('focus', triggerAutoRefresh);
     document.addEventListener('visibilitychange', handleVisibilityChange);
-    window.addEventListener('storage', handleStorage);
     window.addEventListener(ITEM_STOCK_CHANGED_EVENT, handleStockEvent);
 
     return () => {
-      cancelled = true;
+      window.clearTimeout(initialRefresh);
       window.clearInterval(intervalId);
       window.removeEventListener('focus', triggerAutoRefresh);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
-      window.removeEventListener('storage', handleStorage);
       window.removeEventListener(ITEM_STOCK_CHANGED_EVENT, handleStockEvent);
     };
   }, [useBackend, refreshBackendItems, syncLocalLoanState]);
@@ -225,59 +204,45 @@ export function AdminPeminjamanBarangPage({
     ? (records.find((record) => record.id === selectedLoanId) ?? null)
     : null;
 
-  function handleDecision(recordId: string, nextStatus: ItemLoanStatus): void {
+  async function handleDecision(
+    recordId: string,
+    nextStatus: ItemLoanStatus,
+  ): Promise<void> {
     const targetRecord = records.find((record) => record.id === recordId);
     if (!targetRecord || targetRecord.status === nextStatus) {
       return;
     }
 
-    const wasActive =
-      targetRecord.status === 'menunggu' || targetRecord.status === 'disetujui';
-    const shouldRestoreStock =
-      wasActive && (nextStatus === 'ditolak' || nextStatus === 'dikembalikan');
-
-    const targetCodeNorm = targetRecord.itemCode.trim().toLowerCase();
-    const nextItems = shouldRestoreStock
-      ? items.map((item) =>
-          item.id === targetRecord.itemId ||
-          item.code.trim().toLowerCase() === targetCodeNorm
-            ? {
-                ...item,
-                availableStock: Math.min(
-                  item.totalStock,
-                  item.availableStock + targetRecord.quantity,
-                ),
-              }
-            : item,
-        )
-      : items;
-
-    const nextRecords = records.map((record) =>
-      record.id === recordId ? { ...record, status: nextStatus } : record,
-    );
-
-    setItems(nextItems);
-    setRecords(nextRecords);
-    saveLoanState(nextItems, nextRecords);
-
-    if (nextStatus === 'disetujui') {
-      toast.success('Pengajuan Disetujui', {
-        description: `Peminjaman ${targetRecord.itemName} (${targetRecord.referenceNo}) telah disetujui.`,
-      });
-    } else if (nextStatus === 'ditolak') {
-      toast.warning('Pengajuan Ditolak', {
-        description: `Peminjaman ${targetRecord.itemName} (${targetRecord.referenceNo}) telah ditolak dan stok dipulihkan.`,
-      });
-    } else if (nextStatus === 'dikembalikan') {
-      toast.success('Barang Dikembalikan', {
-        description: `Pengembalian ${targetRecord.itemName} (${targetRecord.referenceNo}) telah dicatat dan stok dipulihkan.`,
-      });
+    if (readOnly || deciding || targetRecord.roomLoanId) return;
+    if (useBackend) {
+      const reason =
+        nextStatus === 'ditolak'
+          ? window.prompt('Alasan penolakan')?.trim()
+          : undefined;
+      if (nextStatus === 'ditolak' && !reason) return;
+      setDeciding(true);
+      try {
+        await reviewItemTransaction(recordId, nextStatus, reason);
+        toast.success('Status peminjaman diperbarui.');
+        await refreshBackendItems();
+      } catch (error) {
+        toast.error(
+          error instanceof ApiError
+            ? error.message
+            : 'Status peminjaman gagal diperbarui.',
+        );
+      } finally {
+        setDeciding(false);
+      }
+      return;
     }
+    store.review(targetRecord, nextStatus);
+    syncLocalLoanState();
   }
 
   function handleItemsChange(nextItems: LoanItem[]): void {
     setItems(nextItems);
-    saveLoanState(nextItems, records);
+    store?.save(nextItems, records);
   }
 
   async function handleCreateItem(form: AdminItemFormData): Promise<boolean> {
@@ -358,8 +323,8 @@ export function AdminPeminjamanBarangPage({
     ].some((value) => value.toLowerCase().includes(query));
   });
 
-  const organizationLoans = filtered.filter(
-    (item) => item.borrowerType === 'organisasi_mahasiswa',
+  const transactions = filtered.filter(
+    (item) => item.borrowerType !== 'pj_mahasiswa',
   );
 
   function renderAdminActions(record: ItemLoanRecord, inModal = false) {
@@ -377,7 +342,13 @@ export function AdminPeminjamanBarangPage({
           </button>
         ) : null}
 
-        {readOnly ? null : record.status === 'menunggu' ? (
+        {record.roomLoanId ? (
+          <a
+            href={`/admin/peminjaman-ruangan?loan=${record.roomLoanId}&status=${encodeURIComponent(record.roomLoanStatus ?? '')}`}
+          >
+            Lihat pengajuan
+          </a>
+        ) : readOnly || deciding ? null : record.status === 'menunggu' ? (
           <>
             <button
               type="button"
@@ -447,10 +418,12 @@ export function AdminPeminjamanBarangPage({
             flexWrap: 'wrap',
           }}
         >
-          <AdminReportExportMenu
-            reportTitle="Peminjaman Barang"
-            onExport={(period) => exportItemLoansReportCsv(records, period)}
-          />
+          {!historyError && !isLoadingItems && (
+            <AdminReportExportMenu
+              reportTitle="Peminjaman Barang"
+              onExport={(period) => exportItemLoansReportCsv(records, period)}
+            />
+          )}
           <div style={{ minWidth: '260px' }}>
             <Input
               placeholder="Cari peminjam, organisasi, barang, atau dokumen..."
@@ -480,8 +453,10 @@ export function AdminPeminjamanBarangPage({
       />
 
       {(() => {
-        const title = 'Peminjaman dari Organisasi';
-        const loans = organizationLoans;
+        const title = useBackend
+          ? 'Transaksi Peminjaman Barang'
+          : 'Peminjaman dari Organisasi';
+        const loans = transactions;
         const pageCount = Math.max(1, Math.ceil(loans.length / ITEMS_PER_PAGE));
         const safePage = Math.min(orgPage, pageCount);
         const startIndex = (safePage - 1) * ITEMS_PER_PAGE;
@@ -493,7 +468,14 @@ export function AdminPeminjamanBarangPage({
         return (
           <Card key={title}>
             <h5 style={{ marginTop: 0 }}>{title}</h5>
-            {loans.length === 0 ? (
+            {isLoadingItems ? (
+              <p role="status">Memuat transaksi…</p>
+            ) : historyError ? (
+              <ErrorState
+                title="Transaksi barang gagal dimuat"
+                onRetry={() => void refreshBackendItems()}
+              />
+            ) : loans.length === 0 ? (
               <EmptyState title="Belum ada pengajuan peminjaman" />
             ) : (
               <>
@@ -521,7 +503,7 @@ export function AdminPeminjamanBarangPage({
                             </td>
                             <td>
                               <strong>
-                                {record.namaOrganisasi ?? 'Organisasi'}
+                                {record.namaOrganisasi ?? record.borrowerName}
                               </strong>
                               <div className="admin-loan-cell-sub">
                                 Penanggung Jawab: {record.borrowerName} (
@@ -562,7 +544,7 @@ export function AdminPeminjamanBarangPage({
                             </td>
                             <td>
                               <Badge tone={statusMeta.tone}>
-                                {statusMeta.label}
+                                {record.statusLabel ?? statusMeta.label}
                               </Badge>
                             </td>
                             <td>{renderAdminActions(record)}</td>
@@ -624,7 +606,8 @@ export function AdminPeminjamanBarangPage({
 
             <div className="admin-loan-detail__badges">
               <Badge tone={getStatusMeta(selectedRecord.status).tone}>
-                {getStatusMeta(selectedRecord.status).label}
+                {selectedRecord.statusLabel ??
+                  getStatusMeta(selectedRecord.status).label}
               </Badge>
               <Badge
                 tone={

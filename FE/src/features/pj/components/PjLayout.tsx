@@ -4,7 +4,6 @@ import { shouldUseBackendApi } from '../../../shared/api/client';
 import { HeaderProfileMenu, MahasiswaSidebar } from '../../../shared/ui';
 import { OnboardingHintButton } from '../../../shared/onboarding';
 import { useLogoutDialog, useCurrentUser, type AuthUser } from '../../auth';
-import { DEMO_PJ_USER } from '../api/pjApi';
 import { PjClaimForm } from './PjClaimForm';
 import '../styles/pjPortal.css';
 
@@ -25,9 +24,7 @@ function getInitials(name: string): string {
 function LivePjLayout({ user }: { user: AuthUser }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { requestLogout, dialog } = useLogoutDialog(
-    !import.meta.env.VITE_API_ORIGIN,
-  );
+  const { requestLogout, dialog } = useLogoutDialog();
 
   const currentTitle =
     PAGE_TITLES[location.pathname] ?? 'Portal PJ Mata Kuliah';
@@ -117,19 +114,8 @@ function LivePjLayout({ user }: { user: AuthUser }) {
   );
 }
 
-function BackendPjLayout() {
-  const { data } = useCurrentUser(true);
-  return <LivePjLayout user={data ?? DEMO_PJ_USER} />;
-}
-
 export function PjLayout({ overrideUser }: { overrideUser?: AuthUser }) {
-  if (overrideUser) {
-    return <LivePjLayout user={overrideUser} />;
-  }
-
-  if (import.meta.env.VITE_API_ORIGIN) {
-    return <BackendPjLayout />;
-  }
-
-  return <LivePjLayout user={DEMO_PJ_USER} />;
+  const { data } = useCurrentUser(!overrideUser);
+  const user = overrideUser ?? data;
+  return user ? <LivePjLayout user={user} /> : null;
 }

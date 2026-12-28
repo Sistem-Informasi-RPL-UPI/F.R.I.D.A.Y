@@ -10,11 +10,12 @@ import {
   type MataKuliah,
   type PengaturanWaktu,
   type RoomLoanOverlay,
+  type Ruangan,
   type TemporaryScheduleOverlay,
 } from '../types';
 import { type RawCourseRecord, type RawDosenRecord } from '../courseRecords';
 import { normalizeWorkDaysOrder } from '../courseOrdering';
-import { STORAGE_KEY, DEFAULT_SETTINGS } from '../initialState';
+import { DEFAULT_SETTINGS } from '../initialState';
 import type { JadwalState } from './useJadwalState';
 import { shouldSyncWithBackend } from './backend';
 
@@ -23,6 +24,7 @@ interface BackendJadwalStateResponse {
     dosen?: Array<
       Partial<RawDosenRecord> & { ketersediaan?: Partial<KetersediaanDosen> }
     >;
+    rooms?: Ruangan[];
     courses?: Array<Partial<MataKuliah> & { pjmkToken?: string }>;
     scheduled_courses?: MataKuliah[];
     pengaturanWaktu?: PengaturanWaktu;
@@ -36,14 +38,12 @@ export function useJadwalSyncController(
   refreshOnEnter: boolean,
 ) {
   const {
-    rawDosen,
-    rawCourses,
-    pengaturanWaktu,
     rawCoursesRef,
     updateRawDosen,
     updateRawCourses,
     updatePengaturanWaktuState,
     setTemporaryChanges,
+    setRooms,
     setRoomLoans,
   } = state;
 
@@ -90,6 +90,7 @@ export function useJadwalSyncController(
       const res =
         await apiRequest<BackendJadwalStateResponse>('/api/v1/jadwal');
 
+      if (Array.isArray(res.data?.rooms)) setRooms(res.data.rooms);
       let remoteDosen = res.data?.dosen;
       if (!Array.isArray(remoteDosen) || remoteDosen.length === 0) {
         try {
@@ -108,7 +109,7 @@ export function useJadwalSyncController(
         }
       }
 
-      if (Array.isArray(remoteDosen) && remoteDosen.length > 0) {
+      if (Array.isArray(remoteDosen)) {
         const mappedDosen: RawDosenRecord[] = [];
         for (const d of remoteDosen) {
           const kode = normalizeKodeDosen(d.kode ?? '');
@@ -136,13 +137,13 @@ export function useJadwalSyncController(
             },
           });
         }
-        if (mappedDosen.length > 0) {
+        if (mappedDosen.length > 0 || remoteDosen.length === 0) {
           updateRawDosen(mappedDosen);
         }
       }
 
       const remoteCourses = res.data?.courses;
-      if (Array.isArray(remoteCourses) && remoteCourses.length > 0) {
+      if (Array.isArray(remoteCourses)) {
         const existingTokensById = new Map(
           rawCoursesRef.current.map((c) => [c.id, c.pjmkToken]),
         );
@@ -206,6 +207,7 @@ export function useJadwalSyncController(
     }
   }, [
     rawCoursesRef,
+    setRooms,
     setRoomLoans,
     setTemporaryChanges,
     updatePengaturanWaktuState,
@@ -225,20 +227,14 @@ export function useJadwalSyncController(
   }, [refreshFromBackend, refreshOnEnter]);
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    try {
+    if (import.meta.env.MODE === 'test' && !import.meta.env.PROD) {
+      const { rawDosen: dosen, rawCourses: courses, pengaturanWaktu } = state;
       window.localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify({
-          dosen: rawDosen,
-          courses: rawCourses,
-          pengaturanWaktu,
-        }),
+        'friday_jadwal_v1_3_state',
+        JSON.stringify({ dosen, courses, pengaturanWaktu }),
       );
-    } catch {
-      // Ignore storage quota errors
     }
-  }, [rawDosen, rawCourses, pengaturanWaktu]);
+  }, [state]);
 
   return { saveSnapshotToBackend, syncSnapshotToBackend, refreshFromBackend };
 }

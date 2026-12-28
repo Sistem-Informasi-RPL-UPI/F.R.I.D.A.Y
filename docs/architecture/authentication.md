@@ -2,7 +2,7 @@
 
 ## Status and mandatory model
 
-This document defines the approved future Laravel Sanctum SPA Cookie Authentication flow. The starter does not implement authentication endpoints, middleware, cookies, environment files, or tests. Everything below is design guidance for future implementation.
+SIPPP uses Laravel Sanctum SPA cookie authentication. This document explains the session design. Consult the [Identity routes](../../BE/app/Modules/Identity/Routes/api.php) and [deployment guide](../../README.md#panduan-deployment-produksi) for the current API and runtime settings.
 
 The SPA MUST authenticate using Laravel's server-side sessions and cookies. It MUST NOT use bearer-token login, JWT, refresh tokens, or localStorage/sessionStorage for session identifiers, passwords, or authentication credentials. Sanctum's optional personal-access-token functionality is outside the approved SPA scope and must not be exposed incidentally.
 
@@ -27,9 +27,9 @@ No production domains, provider, proxy, or CDN are selected by these examples. S
 | `GET /api/v1/auth/me` | `auth:sanctum` | `200`; current-user Resource under `data` | `401` unauthenticated |
 | `POST /api/v1/auth/logout` | `auth:sanctum`; CSRF protection required | `204`; session invalidated | `401`, `419` |
 
-`/sanctum/csrf-cookie` is a framework-owned, unversioned bootstrap endpoint and an explicit exception to the `/api/v1` application prefix. It MUST still appear in the future OpenAPI contract. Do not create undocumented `/login`, `/logout`, or `/user` aliases when implementing the versioned paths.
+`/sanctum/csrf-cookie` is the unversioned framework bootstrap endpoint. The application endpoints use the `/api/v1` prefix.
 
-User Resource fields beyond an approved minimal representation require product review before implementation. Do not infer roles, tenant information, registration, or account-management endpoints from these examples.
+See the Identity routes for registration, password reset, profiles, and account management.
 
 ## Authentication lifecycle
 
@@ -112,7 +112,7 @@ Sanctum stateful recognition, browser cookie policy, CORS, CSRF protection, and 
 
 ## Local development configuration
 
-These are illustrative future settings for direct cross-origin development. They are not `.env` files and do not configure the current repository.
+These examples illustrate direct cross-origin development. Start from the [environment templates](../setup/environment.md) for the current repository.
 
 | Setting | Local example | Meaning |
 | --- | --- | --- |

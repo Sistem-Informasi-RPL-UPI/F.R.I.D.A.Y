@@ -121,6 +121,7 @@ function renderAuthRoutes(initialPath: string, initialUser?: AuthUser | null) {
 describe('Identity authentication, route guards, and auth pages', () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
   });
 
   it('shows loading state while session resolves, then redirects guest to /login', async () => {
@@ -1010,6 +1011,7 @@ describe('Identity authentication, route guards, and auth pages', () => {
   });
 
   it('opens in-app biodata modal for first-login user with incomplete profile and dismisses it after save', async () => {
+    vi.stubEnv('VITE_API_ORIGIN', 'https://api.example.edu');
     const createObjectUrlSpy = vi
       .spyOn(URL, 'createObjectURL')
       .mockReturnValue('blob:preview-avatar');

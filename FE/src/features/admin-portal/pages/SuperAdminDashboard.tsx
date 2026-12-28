@@ -75,72 +75,15 @@ interface PendingApprovalPreview {
   Icon: LucideIcon;
 }
 
-const DEFAULT_PENDING_APPROVALS: readonly PendingApprovalPreview[] = [
-  {
-    id: 'pa-1',
-    title: 'Perubahan Jadwal Kuliah',
-    meta: 'Diajukan oleh BAAK • 2 jam yang lalu',
-    statusLabel: 'Menunggu',
-    to: '/admin/persetujuan-jadwal',
-    Icon: Calendar,
-  },
-  {
-    id: 'pa-2',
-    title: 'Pengajuan Peminjaman Ruangan',
-    meta: 'Diajukan oleh HIMA Informatika • 3 jam yang lalu',
-    statusLabel: 'Menunggu',
-    to: '/admin/peminjaman-ruangan',
-    Icon: Users,
-  },
-  {
-    id: 'pa-3',
-    title: 'Pengajuan Kegiatan Ormawa',
-    meta: 'Diajukan oleh BEM FT • 5 jam yang lalu',
-    statusLabel: 'Menunggu',
-    to: '/admin/peminjaman-ruangan',
-    Icon: FileText,
-  },
-];
-
 interface DataManagementRow {
   id: string;
   title: string;
   category: 'Akademik' | 'Sarana' | 'Ormawa';
   proposer: string;
   date: string;
-  status: 'Menunggu' | 'Diproses' | 'Disetujui';
+  status: string;
   to: string;
 }
-
-const DEFAULT_MANAGEMENT_ROWS: readonly DataManagementRow[] = [
-  {
-    id: 'dm-1',
-    title: 'Perubahan Jadwal Kuliah',
-    category: 'Akademik',
-    proposer: 'Prodi Informatika',
-    date: '10 Jun 2025, 09:30',
-    status: 'Menunggu',
-    to: '/admin/persetujuan-jadwal',
-  },
-  {
-    id: 'dm-2',
-    title: 'Peminjaman Ruangan Seminar',
-    category: 'Sarana',
-    proposer: 'HIMA Sistem Informasi',
-    date: '09 Jun 2025, 14:20',
-    status: 'Diproses',
-    to: '/admin/peminjaman-ruangan',
-  },
-  {
-    id: 'dm-3',
-    title: 'Kegiatan Dies Natalis',
-    category: 'Ormawa',
-    proposer: 'BEM FT',
-    date: '08 Jun 2025, 11:15',
-    status: 'Disetujui',
-    to: '/admin/peminjaman-ruangan',
-  },
-];
 
 export function SuperAdminDashboard() {
   const { dosenList } = useJadwalDosen();
@@ -263,27 +206,42 @@ export function SuperAdminDashboard() {
     0,
   ];
 
+  const pendingApprovals: PendingApprovalPreview[] = [
+    ...changes
+      .filter((change) => change.status === 'pending')
+      .map((change) => ({
+        id: 'change-' + change.id,
+        title: change.course?.name ?? 'Perubahan jadwal',
+        meta: change.requester?.name ?? 'Pengajuan PJ',
+        statusLabel: 'Menunggu',
+        to: '/admin/persetujuan-jadwal',
+        Icon: Calendar,
+      })),
+    ...loans
+      .filter((loan) => loan.status === 'pending_archive_verification')
+      .map((loan) => ({
+        id: 'loan-' + loan.id,
+        title: loan.event_name,
+        meta: loan.organization_name,
+        statusLabel: loan.status_label,
+        to: '/admin/peminjaman-ruangan',
+        Icon: FileText,
+      })),
+  ];
   const managementRows: readonly DataManagementRow[] =
     loans.length > 0
       ? loans.slice(0, 5).map((loan, idx) => {
-          const mappedStatus: DataManagementRow['status'] =
-            loan.status === 'completed'
-              ? 'Disetujui'
-              : loan.status === 'pending_archive_verification' ||
-                  loan.status === 'awaiting_final_document'
-                ? 'Menunggu'
-                : 'Diproses';
           return {
             id: String(loan.id ?? idx),
             title: loan.event_name,
             category: loan.room ? 'Sarana' : 'Ormawa',
             proposer: loan.organization_name,
-            date: `${formatIsoDateId(loan.booking_date)}, ${loan.start_time ?? '09:00'}`,
-            status: mappedStatus,
+            date: `${formatIsoDateId(loan.booking_date)}, ${loan.start_time ?? '-'}`,
+            status: loan.status_label,
             to: '/admin/peminjaman-ruangan',
           };
         })
-      : DEFAULT_MANAGEMENT_ROWS;
+      : [];
 
   const filteredRows =
     categoryFilter === 'Semua Data'
@@ -558,7 +516,12 @@ export function SuperAdminDashboard() {
           </div>
 
           <div className="adm-pending-list">
-            {DEFAULT_PENDING_APPROVALS.map((item) => (
+            {!pendingApprovals.length &&
+              roomLoansQuery.isSuccess &&
+              scheduleChangesQuery.isSuccess && (
+                <EmptyState title="Belum ada pengajuan yang perlu disetujui" />
+              )}
+            {pendingApprovals.slice(0, 3).map((item) => (
               <Link key={item.id} to={item.to} className="adm-pending-item">
                 <div className="adm-pending-item__icon" aria-hidden="true">
                   <item.Icon size={18} strokeWidth={1.9} />
@@ -643,6 +606,11 @@ export function SuperAdminDashboard() {
               </tr>
             </thead>
             <tbody>
+              {!filteredRows.length && roomLoansQuery.isSuccess && (
+                <tr>
+                  <td colSpan={7}>Belum ada data pengajuan.</td>
+                </tr>
+              )}
               {filteredRows.map((row, index) => (
                 <tr key={row.id}>
                   <td className="adm-table__no">{index + 1}</td>
@@ -727,7 +695,13 @@ export function SuperAdminDashboard() {
           </div>
 
           <span className="adm-active-pill">
-            <span>Aktif</span>
+            <span>
+              {roomLoansQuery.isError || scheduleChangesQuery.isError
+                ? 'Gagal memuat'
+                : roomLoansQuery.isPending || scheduleChangesQuery.isPending
+                  ? 'Memuat…'
+                  : 'Aktif'}
+            </span>
             <span className="adm-active-pill__dot" aria-hidden="true" />
           </span>
         </section>

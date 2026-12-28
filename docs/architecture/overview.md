@@ -2,9 +2,9 @@
 
 ## Status and terminology
 
-This document records the approved architecture. The starter implements the foundations described here; application-level structures remain planned.
+This document records the architecture used by SIPPP. See the [current scope](../scope.md) for application modules and the [deployment guide](../../README.md#panduan-deployment-produksi) for host configuration.
 
-**MUST** and **MUST NOT** identify mandatory standards. **SHOULD** identifies a recommendation whose deviation needs an explanation. Changes to the approved baseline require explicit approval regardless of wording. The [agent instructions](../../AGENTS.md) govern repository work, and the [project scope](../scope.md) records what is included.
+**MUST** and **MUST NOT** identify mandatory standards. **SHOULD** identifies a recommendation whose deviation needs an explanation.
 
 ## Approved technology baseline
 
@@ -21,8 +21,8 @@ This document records the approved architecture. The starter implements the foun
 | Server state | TanStack Query |
 | Forms and frontend validation | React Hook Form and Zod |
 | Testing | Pest, Vitest, and Playwright |
-| Contract | OpenAPI 3.1.2 and generated TypeScript types |
-| Deployment | Provider-neutral; undecided |
+| Contract | Partial OpenAPI 3.1.2 and Laravel route definitions |
+| Deployment | Static SPA with a separate PHP backend and MySQL |
 
 PHP 8.5, Node.js 24 LTS (with Node.js 26 LTS also permitted in `FE/package.json`), and MySQL 8.4 are the runtime baselines. Exact resolved versions are recorded in the application manifests and lockfiles.
 
@@ -35,15 +35,14 @@ flowchart LR
     SPA -->|CSRF bootstrap: /sanctum/csrf-cookie| API
     API --> Auth[Session authentication and Policies]
     API --> Identity[Identity module]
-    API --> Business[Future approved business modules]
+    API --> Business[Scheduling, facilities, and loans]
     Identity --> DB[(MySQL)]
     Business --> DB
     Auth --> DB
-    Contract[Planned OpenAPI 3.1.2 contract] -.->|Verification| API
-    Contract -.->|Generated TypeScript types| SPA
+    Contract[OpenAPI 3.1.2 reference] -.->|Documents| API
 ```
 
-The arrows describe logical dependencies, not separate deployable services. The backend remains one Laravel application with in-process module calls and one MySQL database initially. Future business modules require confirmed product requirements.
+The backend is one Laravel application with in-process module calls and a MySQL database.
 
 ## Monorepo organization
 
@@ -51,10 +50,9 @@ The target monorepo layout is (planned directories are marked):
 
 ```text
 project-root/
-├── AGENTS.md
 ├── BE/                         # Independent Laravel application
 │   ├── readme.md                # Existing file
-│   ├── app/Modules/             # Planned capability boundaries
+│   ├── app/Modules/             # Application capability boundaries
 │   ├── app/Providers/           # Laravel and module registration
 │   ├── app/Support/             # Proven shared infrastructure only
 │   ├── database/                # Ordered migrations, factories, seeders
@@ -75,7 +73,7 @@ project-root/
     ├── development/             # Standards, testing, workflow
     ├── setup/                   # Setup, environment, troubleshooting
     ├── verification/            # Verified baseline
-    ├── api/openapi.yaml         # Planned contract; not created in the starter
+    ├── api/openapi.yaml         # Partial API reference
     └── scope.md
 ```
 

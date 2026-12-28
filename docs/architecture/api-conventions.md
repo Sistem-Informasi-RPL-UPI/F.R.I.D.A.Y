@@ -2,7 +2,7 @@
 
 ## Status and contract authority
 
-This document defines the public API conventions. The starter implements no application routes, OpenAPI file, generated types, or contract tooling. Examples describe intended interfaces, not implemented endpoints or real user records.
+This document defines API conventions. Check the [partial OpenAPI reference](../api/openapi.yaml) and Laravel's `route:list --path=api/v1` for implemented routes, methods, and coverage.
 
 Laravel is the runtime authority for validation, business rules, and authorization. OpenAPI is the reviewed description of the public HTTP interface. Tests MUST verify that Laravel's behavior matches that contract, and the frontend MUST consume generated types from it.
 

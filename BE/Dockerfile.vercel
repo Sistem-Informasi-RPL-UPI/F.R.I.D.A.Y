@@ -46,7 +46,6 @@ RUN composer install --no-dev --no-interaction --prefer-dist --optimize-autoload
 COPY . .
 
 RUN composer dump-autoload --no-dev --optimize --classmap-authoritative \
-    && php artisan package:discover --ansi --no-interaction \
     && mkdir -p \
         storage/app/private \
         storage/app/public \
@@ -61,7 +60,8 @@ RUN composer dump-autoload --no-dev --optimize --classmap-authoritative \
 ENV APP_ENV=production \
     APP_DEBUG=false \
     LOG_CHANNEL=stderr \
-    TRUSTED_PROXIES=*
+    LOG_LEVEL=info \
+    SESSION_SECURE_COOKIE=true
 
 EXPOSE 80
 

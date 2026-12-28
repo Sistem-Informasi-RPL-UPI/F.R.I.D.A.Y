@@ -1,3 +1,14 @@
+vi.mock(import('./api/pjApi'), async (original) => ({
+  ...(await original()),
+  ...(await import('./api/pjApi.fixtures')),
+}));
+vi.mock('../auth', async (original) => {
+  const { DEMO_PJ_USER } = await import('./api/pjApi.fixtures');
+  return {
+    ...(await original<typeof import('../auth')>()),
+    useCurrentUser: () => ({ data: DEMO_PJ_USER }),
+  };
+});
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   fireEvent,
@@ -13,12 +24,8 @@ import { JadwalProvider } from '../../shared/jadwal';
 import { MahasiswaSidebar } from '../../shared/ui';
 import { RoleGuard, type AuthUser } from '../auth';
 import * as pjApi from './api/pjApi';
-import {
-  DEMO_MY_SCHEDULES,
-  DEMO_PJ_USER,
-  DEMO_STANDARD_TIME_SLOTS,
-  type RoomAvailabilityResponse,
-} from './api/pjApi';
+import * as fixtures from './api/pjApi.fixtures';
+import { type RoomAvailabilityResponse } from './api/pjApi';
 import { RoomScheduleTimeline } from './components/RoomScheduleTimeline';
 import { PjMySchedulesPage } from './pages/PjMySchedulesPage';
 import {
@@ -32,7 +39,7 @@ import {
   timesOverlap,
 } from './utils/scheduleSlotHelpers';
 
-const TEST_SLOTS = DEMO_STANDARD_TIME_SLOTS.map((s) => ({
+const TEST_SLOTS = fixtures.DEMO_STANDARD_TIME_SLOTS.map((s) => ({
   ...s,
   day_of_week: 2,
 }));
@@ -50,7 +57,7 @@ const TEST_ROOM: BookableRoom = {
   facilities: ['Proyektor', 'AC'],
 };
 
-const TEST_SCHEDULE_ITEM = DEMO_MY_SCHEDULES[0];
+const TEST_SCHEDULE_ITEM = fixtures.DEMO_MY_SCHEDULES[0];
 
 async function selectFormOption(
   label: RegExp | string,
@@ -386,7 +393,7 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
     vi.spyOn(pjApi, 'fetchMySchedules').mockResolvedValue([TEST_SCHEDULE_ITEM]);
     vi.spyOn(pjApi, 'fetchRoomAvailability').mockImplementation(
       async (_roomId, params) =>
-        pjApi.buildDemoRoomAvailability(
+        fixtures.buildDemoRoomAvailability(
           {
             id: 22,
             code: TEST_ROOM.code,
@@ -570,7 +577,7 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
     vi.spyOn(pjApi, 'fetchMySchedules').mockResolvedValue([TEST_SCHEDULE_ITEM]);
     vi.spyOn(pjApi, 'fetchRoomAvailability').mockImplementation(
       async (_roomId, params) =>
-        pjApi.buildDemoRoomAvailability(
+        fixtures.buildDemoRoomAvailability(
           {
             id: 22,
             code: TEST_ROOM.code,
@@ -703,7 +710,10 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
 
     rerender(
       <MemoryRouter>
-        <RoleGuard allowedRoles={['organization']} overrideUser={DEMO_PJ_USER}>
+        <RoleGuard
+          allowedRoles={['organization']}
+          overrideUser={fixtures.DEMO_PJ_USER}
+        >
           <div>Konten Organisasi</div>
         </RoleGuard>
       </MemoryRouter>,
@@ -714,7 +724,10 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
 
     rerender(
       <MemoryRouter>
-        <RoleGuard allowedRoles={['student']} overrideUser={DEMO_PJ_USER}>
+        <RoleGuard
+          allowedRoles={['student']}
+          overrideUser={fixtures.DEMO_PJ_USER}
+        >
           <div>Konten PJ</div>
         </RoleGuard>
       </MemoryRouter>,
@@ -927,7 +940,7 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
     vi.spyOn(pjApi, 'fetchMySchedules').mockResolvedValue([TEST_SCHEDULE_ITEM]);
     vi.spyOn(pjApi, 'fetchRoomAvailability').mockImplementation(
       async (_roomId, params) =>
-        pjApi.buildDemoRoomAvailability(
+        fixtures.buildDemoRoomAvailability(
           {
             id: 22,
             code: TEST_ROOM.code,
@@ -1071,7 +1084,7 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
     vi.spyOn(pjApi, 'fetchMySchedules').mockResolvedValue([TEST_SCHEDULE_ITEM]);
     vi.spyOn(pjApi, 'fetchRoomAvailability').mockImplementation(
       async (_roomId, params) =>
-        pjApi.buildDemoRoomAvailability(
+        fixtures.buildDemoRoomAvailability(
           {
             id: 22,
             code: TEST_ROOM.code,
@@ -1088,7 +1101,7 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
       .spyOn(pjApi, 'fetchMyScheduleChanges')
       .mockResolvedValueOnce([
         {
-          ...pjApi.DEMO_MY_SCHEDULE_CHANGES[0],
+          ...fixtures.DEMO_MY_SCHEDULE_CHANGES[0],
           id: 901,
           schedule_entry_id: 101,
           change_type: 'temporary',
@@ -1099,7 +1112,7 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
       ])
       .mockResolvedValueOnce([
         {
-          ...pjApi.DEMO_MY_SCHEDULE_CHANGES[0],
+          ...fixtures.DEMO_MY_SCHEDULE_CHANGES[0],
           id: 901,
           schedule_entry_id: 101,
           change_type: 'temporary',
@@ -1193,7 +1206,7 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
     vi.spyOn(pjApi, 'fetchMySchedules').mockResolvedValue([TEST_SCHEDULE_ITEM]);
     vi.spyOn(pjApi, 'fetchRoomAvailability').mockImplementation(
       async (_roomId, params) =>
-        pjApi.buildDemoRoomAvailability(
+        fixtures.buildDemoRoomAvailability(
           {
             id: 22,
             code: TEST_ROOM.code,
@@ -1355,7 +1368,7 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
     vi.spyOn(pjApi, 'fetchMySchedules').mockResolvedValue([TEST_SCHEDULE_ITEM]);
     vi.spyOn(pjApi, 'fetchRoomAvailability').mockImplementation(
       async (_roomId, params) =>
-        pjApi.buildDemoRoomAvailability(
+        fixtures.buildDemoRoomAvailability(
           {
             id: 22,
             code: TEST_ROOM.code,
@@ -1370,7 +1383,7 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
     );
     vi.spyOn(pjApi, 'fetchMyScheduleChanges').mockResolvedValue([
       {
-        ...pjApi.DEMO_MY_SCHEDULE_CHANGES[0],
+        ...fixtures.DEMO_MY_SCHEDULE_CHANGES[0],
         id: 951,
         schedule_entry_id: 101,
         change_type: 'temporary',
@@ -1461,7 +1474,7 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
     vi.spyOn(pjApi, 'fetchMySchedules').mockResolvedValue([TEST_SCHEDULE_ITEM]);
     vi.spyOn(pjApi, 'fetchRoomAvailability').mockImplementation(
       async (_roomId, params) =>
-        pjApi.buildDemoRoomAvailability(
+        fixtures.buildDemoRoomAvailability(
           {
             id: 22,
             code: TEST_ROOM.code,
@@ -1476,7 +1489,7 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
     );
     vi.spyOn(pjApi, 'fetchMyScheduleChanges').mockResolvedValue([
       {
-        ...pjApi.DEMO_MY_SCHEDULE_CHANGES[0],
+        ...fixtures.DEMO_MY_SCHEDULE_CHANGES[0],
         id: 952,
         schedule_entry_id: 101,
         change_type: 'temporary',
@@ -1555,7 +1568,7 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
     vi.spyOn(pjApi, 'fetchMySchedules').mockResolvedValue([TEST_SCHEDULE_ITEM]);
     vi.spyOn(pjApi, 'fetchRoomAvailability').mockImplementation(
       async (_roomId, params) =>
-        pjApi.buildDemoRoomAvailability(
+        fixtures.buildDemoRoomAvailability(
           {
             id: 22,
             code: TEST_ROOM.code,
@@ -1570,7 +1583,7 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
     );
     vi.spyOn(pjApi, 'fetchMyScheduleChanges').mockResolvedValue([
       {
-        ...pjApi.DEMO_MY_SCHEDULE_CHANGES[0],
+        ...fixtures.DEMO_MY_SCHEDULE_CHANGES[0],
         id: 953,
         schedule_entry_id: 101,
         change_type: 'temporary',
@@ -1659,7 +1672,7 @@ describe('PJ Portal — slot helpers, timeline markers, form modal & role guard'
     vi.spyOn(pjApi, 'fetchMySchedules').mockResolvedValue([TEST_SCHEDULE_ITEM]);
     vi.spyOn(pjApi, 'fetchRoomAvailability').mockImplementation(
       async (_roomId, params) =>
-        pjApi.buildDemoRoomAvailability(
+        fixtures.buildDemoRoomAvailability(
           {
             id: 39,
             code: nonAutoRoom.code,

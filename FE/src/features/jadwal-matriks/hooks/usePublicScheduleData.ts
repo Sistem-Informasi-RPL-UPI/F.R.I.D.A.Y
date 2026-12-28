@@ -60,10 +60,7 @@ export function usePublicScheduleData() {
       }
 
       setPublicData({
-        rooms:
-          Array.isArray(res.data.rooms) && res.data.rooms.length > 0
-            ? res.data.rooms
-            : DEFAULT_RUANGAN,
+        rooms: Array.isArray(res.data.rooms) ? res.data.rooms : DEFAULT_RUANGAN,
         pengaturanWaktu: res.data.pengaturanWaktu ?? fallbackPengaturanWaktu,
         courses: res.data.courses,
         temporaryChanges: Array.isArray(res.data.temporaryChanges)

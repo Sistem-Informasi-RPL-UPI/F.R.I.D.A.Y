@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
-import { mockSchedule } from './schedule';
+import { dismissTour, mockSchedule } from './schedule';
 
 test.beforeEach(async ({ page }) => {
+  await dismissTour(page);
   await mockSchedule(page);
 });
 

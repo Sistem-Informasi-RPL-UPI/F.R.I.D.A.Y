@@ -11,11 +11,11 @@ export function useAuth() {
   });
 }
 
-export function useLogout(demo = false) {
+export function useLogout() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: demo ? () => Promise.resolve() : logout,
+    mutationFn: logout,
     networkMode: 'always',
     onSuccess: async () => {
       await queryClient.cancelQueries();

@@ -52,10 +52,6 @@ export interface SubmitRoomLoanInput {
   purpose: string;
 }
 
-export function shouldUseBackendApi(): boolean {
-  return Boolean(import.meta.env.VITE_API_ORIGIN);
-}
-
 function mapLoanStatus(status: string): RoomBookingStatus {
   switch (status.trim().toLowerCase()) {
     case 'approved':

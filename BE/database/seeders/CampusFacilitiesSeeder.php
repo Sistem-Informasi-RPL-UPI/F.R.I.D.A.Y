@@ -11,7 +11,7 @@ class CampusFacilitiesSeeder extends Seeder
     public function run(): void
     {
         $buildings = [
-            'GD-A' => Building::query()->updateOrCreate(
+            'GD-A' => Building::query()->firstOrCreate(
                 ['code' => 'GD-A'],
                 [
                     'name' => 'Gedung A',
@@ -20,7 +20,7 @@ class CampusFacilitiesSeeder extends Seeder
                     'is_active' => true,
                 ],
             ),
-            'GD-B' => Building::query()->updateOrCreate(
+            'GD-B' => Building::query()->firstOrCreate(
                 ['code' => 'GD-B'],
                 [
                     'name' => 'Gedung B',
@@ -29,7 +29,7 @@ class CampusFacilitiesSeeder extends Seeder
                     'is_active' => true,
                 ],
             ),
-            'GD-E' => Building::query()->updateOrCreate(
+            'GD-E' => Building::query()->firstOrCreate(
                 ['code' => 'GD-E'],
                 [
                     'name' => 'Gedung E',
@@ -38,7 +38,7 @@ class CampusFacilitiesSeeder extends Seeder
                     'is_active' => true,
                 ],
             ),
-            'GD-F' => Building::query()->updateOrCreate(
+            'GD-F' => Building::query()->firstOrCreate(
                 ['code' => 'GD-F'],
                 [
                     'name' => 'Gedung F',
@@ -678,7 +678,7 @@ class CampusFacilitiesSeeder extends Seeder
 
         foreach ($rooms as $room) {
             $building = $buildings[$room['building_code']];
-            Room::query()->updateOrCreate(
+            Room::query()->firstOrCreate(
                 ['code' => $room['code']],
                 [
                     'building_id' => $building->id,

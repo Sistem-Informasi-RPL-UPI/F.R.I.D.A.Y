@@ -1,6 +1,6 @@
 # Backend
 
-Independent Laravel 13 REST backend for the FRIDAY starter. It uses PHP and MySQL directly and has no Node.js, npm, or frontend-asset requirement. No application endpoints, authentication, Identity module, or business capability are implemented.
+Backend REST SIPPP berbasis Laravel 13 dan MySQL. API di bawah `/api/v1` mencakup autentikasi Sanctum, data akademik, fasilitas, peminjaman, jadwal, dan notifikasi. Lihat [cakupan SIPPP](../docs/scope.md) dan [panduan produksi](../README.md#panduan-deployment-produksi).
 
 ## Setup
 
@@ -16,7 +16,7 @@ Run from `BE/`:
 composer run dev
 ```
 
-The local server uses `http://localhost:8000`. `GET /up` reports application boot, not database readiness. A root-page 404 is expected for this API foundation.
+The local server uses `http://localhost:8000`. `GET /up` reports application boot, not database readiness. A root-page 404 is expected for this API service.
 
 | Command | Purpose |
 | --- | --- |
@@ -31,6 +31,6 @@ The local server uses `http://localhost:8000`. `GET /up` reports application boo
 
 Production preparation is an artifact check, not deployment. Cached configuration contains resolved secrets and remains ignored. Clear the generated caches before returning to local development as described in the setup guide.
 
-Tests reject unsafe environment/driver/database/URL configuration. Persistence tests use transactions, require existing migrated tables, and must not run concurrently against the shared test schema. Do not wipe or refresh schemas or run the default sample seeder as part of onboarding.
+Tests reject unsafe environment/driver/database/URL configuration. Persistence tests use transactions, require existing migrated tables, and must not run concurrently against the shared test schema. Use the reference seeder only after confirming the campus data. Use `DevelopmentSeeder` only in an isolated local demo or testing environment.
 
-See [development standards](../docs/development/standards.md), [testing conventions](../docs/development/testing.md), [troubleshooting](../docs/setup/troubleshooting.md), [backend architecture](../docs/architecture/backend.md), and [backend agent instructions](AGENTS.md). The scaffold user model, factory, and framework migrations support the foundation tests; their presence does not implement authentication.
+See [development standards](../docs/development/standards.md), [testing conventions](../docs/development/testing.md), [troubleshooting](../docs/setup/troubleshooting.md), [backend architecture](../docs/architecture/backend.md), and [backend agent instructions](AGENTS.md).

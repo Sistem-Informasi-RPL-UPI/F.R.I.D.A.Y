@@ -12,7 +12,7 @@ npm ci
 
 Do not delete or regenerate `package-lock.json` for a normal installation. `npm ci` replaces the local dependency directory. Resolved application versions are React/React DOM 19.3.1, React Router 8.5.3, TypeScript 7.0.2, and Vite 8.4.0. Testing uses Vitest 5.1.2, Testing Library React 16.3.3 / DOM 10.4.2, jsdom 31.0.1, and Playwright 1.65.1. The full exact dependency graph is in the lockfile.
 
-No environment file is required for the foundation. `.env.example` records the public, future `VITE_API_ORIGIN=http://localhost:8000`; the current shell makes no API requests. If future work needs it, copy the example to `.env` only when it does not exist. All `VITE_*` values are public build inputs; never place credentials or session secrets there.
+For live local features, copy `.env.example` to `.env` when absent and use `VITE_API_ORIGIN=http://localhost:8000`. An empty value uses the browser origin and requires a proxy for API and Sanctum routes. All `VITE_*` values are public build inputs.
 
 ## Commands
 
@@ -26,11 +26,11 @@ npm run check
 npm run build
 ```
 
-The development URL is `http://localhost:5173`; the production output is `dist/`. `npm run preview` serves that build at `http://localhost:4173`. Both ports are strict, so a conflicting listener causes an error instead of silently changing ports. Future static hosting must serve `index.html` for SPA navigation paths; a provider has not been selected.
+The development URL is `http://localhost:5173`; the production output is `dist/`. `npm run preview` serves that build at `http://localhost:4173`. Both ports are strict, so a conflicting listener causes an error instead of silently changing ports. Static hosting serves `index.html` for frontend navigation paths. The [deployment guide](../../README.md#2-deploy-frontend-fe) covers Vercel and self-managed hosting.
 
 `npm run test:watch` starts interactive Vitest. `npm run format` applies Prettier formatting. `npm run check` runs type checking, linting, the formatting check, and Vitest without applying source fixes. Build and browser smoke checks remain separate commands. ESLint and Prettier ignore generated builds, coverage, browser reports, and test output. Private environment files are excluded from formatting. The parser decision and static layer import restrictions are described in the development standards.
 
-The shell uses `BrowserRouter`, `Routes`, and `Route` in Declarative Mode, with home and fallback navigation. It has no authentication UI, business features, API client, or server-state/form libraries. The architecture documents describe these for future feature work; they are not part of the starter.
+The SPA uses React Router Declarative Mode, the shared API client, and TanStack Query. Authentication uses a Laravel session and CSRF cookies.
 
 ## Browser smoke test
 
@@ -43,7 +43,7 @@ npm run test:e2e
 
 On Linux, browser OS dependencies may also be required (`npx playwright install --with-deps chromium` requires suitable installation privileges). If the matching Chromium binary is already installed, no download is needed.
 
-`test:e2e` builds the SPA and starts its preview server itself. Port 4173 must be free; existing servers are not reused. The Chromium test loads home, visits an unknown path, returns home, and checks that no external HTTP requests were made. It requires no backend server. This smoke test does not claim authentication, cookie, CORS, or CSRF coverage.
+`test:e2e` builds the SPA and starts its preview server itself. Port 4173 must be free; existing servers are not reused. The Chromium suite covers navigation, account settings, registration and PJ flows, schedules, and admin operations. API responses are mocked, so verify real session cookies, CSRF, and CORS against the deployment separately.
 
 ## Lint and formatter dependency decision
 

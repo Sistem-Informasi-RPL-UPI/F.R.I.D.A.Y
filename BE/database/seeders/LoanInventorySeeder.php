@@ -4,11 +4,16 @@ namespace Database\Seeders;
 
 use App\Modules\Facilities\Models\Item;
 use Illuminate\Database\Seeder;
+use RuntimeException;
 
 class LoanInventorySeeder extends Seeder
 {
     public function run(): void
     {
+        if (! app()->environment('local', 'testing')) {
+            throw new RuntimeException('LoanInventorySeeder requires local or testing.');
+        }
+
         $inventory = [
             'AV-TRM-012' => [
                 'name' => 'Terminal Listrik',

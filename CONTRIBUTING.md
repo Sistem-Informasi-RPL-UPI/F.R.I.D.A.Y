@@ -1,6 +1,6 @@
 # Contributing
 
-Read the [root README](README.md), complete the applicable [onboarding checklist](docs/onboarding.md), and use the [setup guide](docs/setup/README.md). The repository is a technical starter; authentication, business features, production deployment, Docker, and CI/CD need separate scope approval.
+Read the [root README](README.md), complete the applicable [onboarding checklist](docs/onboarding.md), and use the [setup guide](docs/setup/README.md). See the [current SIPPP scope](docs/scope.md) before changing application behavior.
 
 ## Working on a change
 
@@ -26,4 +26,4 @@ Explain the concrete problem and resulting behavior, link an issue when availabl
 
 Use descriptive imperative commit subjects such as `docs: clarify setup prerequisites` or `chore(frontend): enforce formatting checks`. Do not include private environments, keys/passwords, database exports, installed dependencies, generated caches/builds, or browser reports. Before proposing a commit, review the full diff and distinguish your change from existing workspace edits.
 
-AI agents follow [AGENTS.md](AGENTS.md) and application instructions. Agents must not switch branches, commit, push, discard another contributor's work, or expand the starter scope without an explicit request. General cleanup is limited to confirmed unused files and reproducible artifacts; inspect references before removing source or scaffold files.
+AI agents follow the [backend](BE/AGENTS.md) and [frontend](FE/AGENTS.md) instructions where applicable. Agents must have explicit authorization to switch branches, commit, push, discard another contributor's work, or expand the application scope. General cleanup is limited to confirmed unused files and reproducible artifacts.

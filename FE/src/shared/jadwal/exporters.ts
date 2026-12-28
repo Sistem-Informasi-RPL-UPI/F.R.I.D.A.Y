@@ -403,11 +403,7 @@ export function exportMatrixImage(
   ctx.fillRect(0, 0, width, topY);
   ctx.fillStyle = '#FFFFFF';
   ctx.font = 'bold 15px sans-serif';
-  ctx.fillText(
-    'MIND MAPPING JADWAL PERKULIAHAN 2023/2024 — UPI KAMPUS CIBIRU',
-    16,
-    25,
-  );
+  ctx.fillText('MIND MAPPING JADWAL PERKULIAHAN — UPI KAMPUS CIBIRU', 16, 25);
 
   // Table headers (left sticky columns)
   ctx.fillStyle = '#0101B7';
@@ -674,7 +670,7 @@ export function buildOfflineHtmlDocument(
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Mind Mapping Jadwal Perkuliahan 2023/2024 — UPI Kampus Cibiru (Offline)</title>
+<title>Mind Mapping Jadwal Perkuliahan — UPI Kampus Cibiru (Offline)</title>
 <style>
   :root {
     --primary: #0101B7;
@@ -711,7 +707,7 @@ export function buildOfflineHtmlDocument(
 <body>
 <header>
   <div>
-    <h1>Mind Mapping Jadwal Perkuliahan 2023/2024 — UPI Kampus Cibiru</h1>
+    <h1>Mind Mapping Jadwal Perkuliahan — UPI Kampus Cibiru</h1>
     <div style="font-size:12px;opacity:0.9;">Mode Offline Mandiri • Durasi SKS: ${settings.durasiSks} menit</div>
   </div>
   <div id="summary-badge" style="font-size:13px;font-weight:700;"></div>

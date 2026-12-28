@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { generateSchedulePlan } from './generateSchedule';
-import { loadInitialState } from './initialState';
+import { loadInitialState } from './initialState.fixtures';
 
 it('preserves the undo snapshot and routes TK402 to the robotics lab', () => {
   const initial = loadInitialState();

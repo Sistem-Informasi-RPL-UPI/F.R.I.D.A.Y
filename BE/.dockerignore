@@ -7,6 +7,10 @@
 node_modules
 vendor
 tests
+auth.json
+bootstrap/cache/*.php
+public/storage
+storage/*.key
 storage/logs/*.log
 storage/framework/cache/data/*
 storage/framework/sessions/*

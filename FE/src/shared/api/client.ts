@@ -164,5 +164,10 @@ export function getApiOrigin(): string {
 }
 
 export function shouldUseBackendApi(): boolean {
-  return Boolean(import.meta.env.VITE_API_ORIGIN);
+  // An omitted origin means same-origin, including behind a reverse proxy.
+  return (
+    import.meta.env.PROD ||
+    import.meta.env.MODE !== 'test' ||
+    Boolean(import.meta.env.VITE_API_ORIGIN)
+  );
 }

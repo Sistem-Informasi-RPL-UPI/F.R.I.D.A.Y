@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { hydrateCourse } from '../src/shared/jadwal/courseRecords';
-import { loadInitialState } from '../src/shared/jadwal/initialState';
+import { loadInitialState } from '../src/shared/jadwal/initialState.fixtures';
 import {
   DEFAULT_RUANGAN,
   KBK_ONLINE_ROOMS,

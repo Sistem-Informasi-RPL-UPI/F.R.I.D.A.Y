@@ -2,7 +2,7 @@
 
 ## Status and approved boundaries
 
-This document describes the `FE/` React, TypeScript, and Vite SPA. The starter includes the shell and tooling; application features remain planned. See [the overview](overview.md), [agent instructions](../../AGENTS.md), and [project scope](../scope.md).
+This document describes the `FE/` React, TypeScript, and Vite SPA. See [the overview](overview.md), the [frontend instructions](../../FE/AGENTS.md), and the [current project scope](../scope.md).
 
 The frontend MUST install, execute, test, and build independently of PHP, MySQL, or a running Laravel API. It communicates with Laravel exclusively through documented REST endpoints. Production API access is a runtime requirement for connected features, not a prerequisite for a static frontend build.
 

@@ -1,8 +1,16 @@
 # Verified baseline
 
-This page records the environment in which the starter was last verified end to end, so a new contributor knows what "known good" looked like and which limits apply. It is a snapshot, not a guarantee for the current machine.
+This page records the original tooling baseline and the subsequent SIPPP handover checks.
 
-## Verified versions
+## SIPPP handover checks
+
+- The full local backend suite on the isolated MySQL `friday_test` produced 105 passes and 8 existing failures. The affected suites are `IdentityAuthenticationTest`, `PrdMindMappingJadwalTest`, and `RoomAvailabilityTest`. Failures include room-code mismatches, missing schedule entries or availability blocks, and an archive notification count.
+- The production-style local backend smoke check verified configuration, route and event caches, `/up`, credentialed CORS, CSRF and session cookie flags, and the two hourly jobs listed by the scheduler. SMTP delivery, persistent storage on the chosen host, and scheduler execution require the staging checks.
+- Playwright uses controlled API responses. Use the [staging checklist](../onboarding.md#pemeriksaan-staging) for real browser-to-backend sessions, email, and uploads.
+
+## Original tooling baseline
+
+### Verified versions
 
 | Component | Version |
 | --- | --- |
@@ -17,7 +25,7 @@ This page records the environment in which the starter was last verified end to 
 | ESLint / Prettier | 10.15.0 / 3.10.1 |
 | Vitest / Playwright | 5.1.2 / 1.65.1 |
 
-## What was verified
+### What was verified
 
 - Clean Composer installs from `BE/composer.lock` (development and production) and clean `npm ci` from `FE/package-lock.json`.
 - PHP-only backend boot, health route, and production preparation without Node.js or frontend assets.
@@ -25,7 +33,7 @@ This page records the environment in which the starter was last verified end to 
 - Separate `friday_dev` and `friday_test` MySQL schemas with restricted accounts; unsafe test configuration is rejected before database work.
 - Formatting, tests, and build artifacts were reproducible; the frontend build produced identical file hashes across two runs.
 
-## Known limits
+### Known limits
 
 - Verified on Windows only. Linux and macOS need their own runtime/browser verification.
 - Browser binaries and package caches were already present; this was not an offline or empty-cache install.

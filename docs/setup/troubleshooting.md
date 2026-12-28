@@ -42,8 +42,8 @@ Vite uses strict ports: development 5173 and preview 4173. `test:e2e` refuses to
 
 After build-output cleanup, `npm run preview` needs a fresh `npm run build`. `npm run test:e2e` already builds before starting preview. Test reports and traces are generated artifacts; preserve useful failure evidence before removing them.
 
-## Expected missing functionality
+## API routing and sessions
 
-A backend root-page 404 is expected; use `/up` for the operational boot check. No application `/api/v1`, login, registration, Sanctum, dashboard, or business endpoints exist. A frontend shell that makes no API requests is also expected. Do not install authentication, create modules, or change security settings to resolve the absence of features excluded from the starter.
+A backend root-page 404 is expected. Use `/up` to check application boot and a public `/api/v1` endpoint to check data access. If API requests return the SPA HTML, check the ingress rules for `/api/*` and `/sanctum/*`. For a 419 response, check HTTPS, the session cookie domain, and `SANCTUM_STATEFUL_DOMAINS`. See the [production troubleshooting table](../../README.md#4-troubleshooting-umum).
 
 Backend preparation never needs a frontend build. An unexpected Vite-manifest error in the API backend suggests that the change introduced frontend coupling; inspect the diff instead of adding npm assets to `BE/`.

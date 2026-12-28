@@ -3,7 +3,7 @@ import type {
   AdminItemFormData,
   LoanItem,
   LoanItemId,
-} from '@/shared/item-loans/demoData';
+} from '@/shared/item-loans/items';
 
 export interface BackendFacilityItem {
   id: number;
@@ -46,14 +46,14 @@ export function mapBackendItemToLoanItem(item: BackendFacilityItem): LoanItem {
     name: item.name,
     subtitle,
     description,
-    location: (item.location ?? '').trim() || 'Ruang Logistik & Lab RPL',
+    location: (item.location ?? '').trim() || '',
     purposeCategory: 'kegiatan',
     categoryLabel: item.category || 'Umum',
     mediaTone: 'sky',
     illustration: 'projector',
     totalStock: item.total_stock,
     availableStock: item.available_stock,
-    condition: 'Baik',
+    condition: item.condition,
     maxPerLoan: {
       pj_mahasiswa: 1,
       organisasi_mahasiswa:

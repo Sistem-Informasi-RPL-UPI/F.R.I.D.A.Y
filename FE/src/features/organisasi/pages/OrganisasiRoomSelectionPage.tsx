@@ -69,9 +69,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '../../../shared/ui';
-import { AUTH_ME_QUERY_KEY, useCurrentUser, type AuthUser } from '../../auth';
+import { useCurrentUser, type AuthUser } from '../../auth';
 import {
-  DEMO_ORGANISASI_USER,
   MAX_ORG_BOOKING_DATES,
   ORGANISASI_QUERY_KEYS,
   fetchItemAvailability,
@@ -110,6 +109,13 @@ const FACILITY_MODE_OPTIONS: Record<FacilityMode, string> = {
 };
 
 export function OrganisasiRoomSelectionPage() {
+  const live = shouldUseBackendApi();
+  const { data } = useCurrentUser(live);
+  const user = data;
+  return user ? <OrganizationBooking key={user.id} currentUser={user} /> : null;
+}
+
+function OrganizationBooking({ currentUser }: { currentUser: AuthUser }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -117,11 +123,6 @@ export function OrganisasiRoomSelectionPage() {
   const { scheduledCourses } = useJadwalCourses();
   const { rooms: jadwalRooms } = useJadwalRooms();
 
-  const cachedAuthUser = queryClient.getQueryData<AuthUser | null>(
-    AUTH_ME_QUERY_KEY,
-  );
-  const userQuery = useCurrentUser(isBackendMode);
-  const currentUser = userQuery.data ?? cachedAuthUser ?? DEMO_ORGANISASI_USER;
   const identity = useMemo(
     () => resolveOrgProfileIdentity(currentUser),
     [currentUser],
@@ -882,6 +883,10 @@ export function OrganisasiRoomSelectionPage() {
     try {
       const resolveRoomBackendId = (r: BookableRoom): number | null => {
         if (r.backendRoomId) return r.backendRoomId;
+        if (isBackendMode)
+          throw new Error(
+            'ID ruangan tidak tersedia. Muat ulang daftar ruangan.',
+          );
         const idx = fallbackRooms.findIndex((item) => item.id === r.id);
         return idx >= 0 ? idx + 1 : null;
       };

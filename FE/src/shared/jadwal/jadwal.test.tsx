@@ -240,7 +240,7 @@ describe('PRD Mind Mapping Jadwal 2023/2024 (v1.3) shared utilities', () => {
       mulaiPagiJumat: '07:00',
       mulaiSiangJumat: '13:00',
     });
-    expect(html).toContain('Mind Mapping Jadwal Perkuliahan 2023/2024');
+    expect(html).toContain('Mind Mapping Jadwal Perkuliahan');
     expect(html).not.toContain('https://');
     expect(html).not.toContain('http://');
   });
@@ -1031,14 +1031,34 @@ describe('PRD Mind Mapping Jadwal 2023/2024 (v1.3) shared utilities', () => {
     expect(idxRow4).toBeLessThan(idxRow5);
   });
 
-  it('maps all 40 bookable student rooms into DEFAULT_RUANGAN (48 rooms) and keeps 38..48 empty on generateSchedule()', () => {
-    const bookableRooms = buildBookableRooms(DEFAULT_RUANGAN).filter(
-      (r) => !r.learningOnly,
+  it('maps the 40 student rooms in the schedule and identifies facilities outside the timetable', () => {
+    const studentRooms = buildBookableRooms(DEFAULT_RUANGAN).filter(
+      (r) => !r.learningOnly && !r.organizationOnly,
     );
     expect(DEFAULT_RUANGAN).toHaveLength(48);
+    const facilityOnly = [
+      '20.1A.02.JURNAL',
+      '20.1A.02.CAWALOKA',
+      '20.1A.02.007',
+      '20.1A.03.A2',
+      '20.4F.01.002',
+    ];
+    expect(
+      studentRooms
+        .filter((room) => room.jadwalRoomId === undefined)
+        .map((room) => room.code)
+        .sort(),
+    ).toEqual(facilityOnly.sort());
+    const bookableRooms = studentRooms.filter(
+      (room) => !facilityOnly.includes(room.code),
+    );
     expect(bookableRooms).toHaveLength(40);
     for (const room of bookableRooms) {
-      expect(room.jadwalRoomId).toBeDefined();
+      const scheduled = DEFAULT_RUANGAN.find(
+        (candidate) => candidate.urutan === room.jadwalRoomId,
+      );
+      expect(scheduled).toBeDefined();
+      expect([room.code, room.shortCode]).toContain(scheduled?.kode);
     }
 
     const { result } = renderHook(
@@ -1054,9 +1074,7 @@ describe('PRD Mind Mapping Jadwal 2023/2024 (v1.3) shared utilities', () => {
 
     for (const course of result.current.scheduledCourses) {
       for (const seg of course.segments) {
-        expect(
-          seg.room <= 37 || seg.room === 42 || seg.room === 43,
-        ).toBe(true);
+        expect(seg.room <= 37 || seg.room === 42 || seg.room === 43).toBe(true);
       }
     }
   });

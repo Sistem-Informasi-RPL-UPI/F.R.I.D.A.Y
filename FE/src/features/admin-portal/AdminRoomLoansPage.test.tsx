@@ -1,3 +1,7 @@
+vi.mock(import('./api/adminRoomLoansApi'), async (original) => ({
+  ...(await original()),
+  ...(await import('./api/adminRoomLoansApi.fixtures')),
+}));
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   fireEvent,
@@ -10,9 +14,10 @@ import { MemoryRouter } from 'react-router';
 import { Toaster } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authQueryKey, type AuthUser } from '../auth';
-import { setDemoRoomLoansStore, type RoomLoanItem } from '../organisasi';
+import type { RoomLoanItem } from '../organisasi';
+import { setDemoRoomLoansStore } from '../organisasi/api/organisasiApi.fixtures';
 import * as adminRoomLoansApi from './api/adminRoomLoansApi';
-import { resetAdminDemoLoansFlagForTest } from './api/adminRoomLoansApi';
+import { resetAdminDemoLoansFlagForTest } from './api/adminRoomLoansApi.fixtures';
 import { AdminRoomLoansPage } from './pages/AdminRoomLoansPage';
 import * as jadwalExporters from '@/shared/jadwal';
 

@@ -1,6 +1,6 @@
 # Setup guide
 
-Choose the backend, frontend, or both. Each application installs and runs independently. The [root README](../../README.md) describes the starter scope; the [onboarding checklist](../onboarding.md) provides a handover checklist.
+Choose the backend, frontend, or both. Each application installs and runs independently. The [root README](../../README.md) describes the application and deployment; the [onboarding checklist](../onboarding.md) provides a handover checklist.
 
 ## Prerequisites
 
@@ -11,7 +11,7 @@ Choose the backend, frontend, or both. Each application installs and runs indepe
 
 The [verified baseline](../verification/baseline.md) lists exact verified versions and Windows results. Other operating systems require the corresponding runtime/browser prerequisites and their own verification. Keep both application lockfiles; no root dependency installation is required.
 
-For an existing working checkout, check configuration and run the applicable commands below without reinstalling dependencies, replacing environment files, regenerating keys, or recreating databases. For a fresh checkout, first confirm it contains both manifests/lockfiles and the expected starter source.
+For an existing working checkout, check configuration and run the applicable commands below without reinstalling dependencies, replacing environment files, regenerating keys, or recreating databases. For a fresh checkout, first confirm it contains both manifests/lockfiles and the application source.
 
 ## Backend on a new checkout
 
@@ -37,7 +37,7 @@ For an existing working checkout, check configuration and run the applicable com
 
 7. Run `composer run dev`. Check `http://localhost:8000/up`; an application root 404 is expected. Stop the development server with Ctrl+C when finished.
 
-Tests require prepared tables in `friday_test` and run serially using transactions. Do not run seeders, fresh migrations, wipes, refresh traits, or resets as setup shortcuts. See [backend setup](backend.md) for migration status, cache handling, and PHP-only artifact preparation.
+Tests require prepared tables in `friday_test` and run serially using transactions. For development data, use the reference seeder after confirming the campus data. The root README describes the separate local demo seeder. See [backend setup](backend.md) for migration status, cache handling, and PHP-only artifact preparation.
 
 ## Frontend on a new checkout
 
@@ -45,7 +45,7 @@ Tests require prepared tables in `friday_test` and run serially using transactio
 2. Run `npm ci` to install the existing lockfile. This replaces the target `node_modules/`; use it for initial setup or an intentional clean install.
 3. Run `npm run check` and `npm run build`. No private environment, PHP, MySQL, or live backend is required.
 4. If running browser tests, install the matching browser with `npx playwright install chromium`, ensure port 4173 is free, and run `npm run test:e2e`.
-5. Run `npm run dev` and open `http://localhost:5173`. Stop the development server with Ctrl+C when finished.
+5. Copy `FE/.env.example` to `FE/.env` if absent, then start the Laravel API for live features. Run `npm run dev` and open `http://localhost:5173`. Stop the development server with Ctrl+C when finished.
 
 `npm run preview` serves an existing build on port 4173. Stop it before `test:e2e`, which owns its own preview server. See [frontend setup](frontend.md) for browser OS prerequisites and parser/tooling details.
 
@@ -53,4 +53,4 @@ Tests require prepared tables in `friday_test` and run serially using transactio
 
 From `BE/`, use `composer run dev` and `composer run check`; from `FE/`, use `npm run dev` and `npm run check`. Neither application's commands start the other. Formatting fixes are explicit: `composer run format` or `npm run format` from the owning root.
 
-Use [troubleshooting](troubleshooting.md) for runtime, database, cache, port, and browser failures. Read [contribution instructions](../../CONTRIBUTING.md) before changing dependencies or architecture. Production artifact commands do not authorize deployment or make local HTTP settings production-ready.
+Use [troubleshooting](troubleshooting.md) for runtime, database, cache, port, and browser failures. Read [contribution instructions](../../CONTRIBUTING.md) before changing dependencies or architecture. For HTTPS, cookies, proxy routing, mail, persistent storage, and scheduling, follow the [production deployment guide](../../README.md#panduan-deployment-produksi).

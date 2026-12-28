@@ -1,3 +1,7 @@
+vi.mock(import('./api/pjApi'), async (original) => ({
+  ...(await original()),
+  ...(await import('./api/pjApi.fixtures')),
+}));
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   fireEvent,
@@ -9,6 +13,7 @@ import {
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as pjApi from './api/pjApi';
+import * as fixtures from './api/pjApi.fixtures';
 import { PjHistoryPage } from './pages/PjHistoryPage';
 
 function renderWithQuery(ui: React.ReactElement) {
@@ -39,7 +44,7 @@ describe('PJ History Page', () => {
 
   it('renders schedule changes, filters by status/type, and cancels only pending requests with confirmation', async () => {
     const pendingTempItem: pjApi.ScheduleChangeItem = {
-      ...pjApi.DEMO_MY_SCHEDULE_CHANGES[0],
+      ...fixtures.DEMO_MY_SCHEDULE_CHANGES[0],
       id: 301,
       change_type: 'temporary',
       status: 'pending',
@@ -47,7 +52,7 @@ describe('PJ History Page', () => {
       expires_at: '2099-12-16T14:00:00+07:00',
     };
     const approvedTempItem: pjApi.ScheduleChangeItem = {
-      ...pjApi.DEMO_MY_SCHEDULE_CHANGES[0],
+      ...fixtures.DEMO_MY_SCHEDULE_CHANGES[0],
       id: 305,
       change_type: 'temporary',
       status: 'approved',
@@ -57,14 +62,14 @@ describe('PJ History Page', () => {
     const mockItems: pjApi.ScheduleChangeItem[] = [
       pendingTempItem,
       approvedTempItem,
-      ...pjApi.DEMO_MY_SCHEDULE_CHANGES.slice(1),
+      ...fixtures.DEMO_MY_SCHEDULE_CHANGES.slice(1),
     ];
 
     const fetchSpy = vi
       .spyOn(pjApi, 'fetchMyScheduleChanges')
       .mockResolvedValue(mockItems);
     vi.spyOn(pjApi, 'fetchNotifications').mockResolvedValue(
-      pjApi.DEMO_NOTIFICATIONS,
+      fixtures.DEMO_NOTIFICATIONS,
     );
     const cancelSpy = vi
       .spyOn(pjApi, 'cancelScheduleChange')
@@ -145,7 +150,7 @@ describe('PJ History Page', () => {
 
     // 1. Created > 3 days ago, target > 3 days away -> triggers 3-day offline Akademik warning
     const overdueFromCreation: pjApi.ScheduleChangeItem = {
-      ...pjApi.DEMO_MY_SCHEDULE_CHANGES[0],
+      ...fixtures.DEMO_MY_SCHEDULE_CHANGES[0],
       id: 401,
       status: 'pending',
       notes: 'Mohon segera diproses untuk jadwal kelas.',
@@ -155,7 +160,7 @@ describe('PJ History Page', () => {
 
     // 2. Created today, but target start time (Dec 18 07:00) is within 3 days -> triggers 3-day offline Akademik warning
     const withinThreeDaysOfTarget: pjApi.ScheduleChangeItem = {
-      ...pjApi.DEMO_MY_SCHEDULE_CHANGES[0],
+      ...fixtures.DEMO_MY_SCHEDULE_CHANGES[0],
       id: 402,
       status: 'pending',
       notes: 'Pindah besok pagi.',
@@ -165,7 +170,7 @@ describe('PJ History Page', () => {
 
     // 3. Pending on server payload, but target start time (Dec 17 07:00) already passed at Dec 17 10:00 -> effective status Kedaluwarsa
     const passedTargetPending: pjApi.ScheduleChangeItem = {
-      ...pjApi.DEMO_MY_SCHEDULE_CHANGES[0],
+      ...fixtures.DEMO_MY_SCHEDULE_CHANGES[0],
       id: 403,
       status: 'pending',
       notes: 'Belum di-ACC sampai jam mulai lewat.',
@@ -175,7 +180,7 @@ describe('PJ History Page', () => {
 
     // 4. Created today and target > 3 days away -> normal warning only, no offline Akademik danger alert
     const normalPending: pjApi.ScheduleChangeItem = {
-      ...pjApi.DEMO_MY_SCHEDULE_CHANGES[0],
+      ...fixtures.DEMO_MY_SCHEDULE_CHANGES[0],
       id: 404,
       status: 'pending',
       notes: 'Masih lama.',

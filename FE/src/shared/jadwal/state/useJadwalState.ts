@@ -1,5 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import {
+  DEFAULT_RUANGAN,
+  type Ruangan,
   type AuditReport,
   type PengaturanWaktu,
   type RoomLoanOverlay,
@@ -10,6 +12,7 @@ import { type RawCourseRecord, type RawDosenRecord } from '../courseRecords';
 import { loadInitialState } from '../initialState';
 
 export function useJadwalState() {
+  const [rooms, setRooms] = useState<readonly Ruangan[]>(DEFAULT_RUANGAN);
   const [initialState] = useState(loadInitialState);
   const [rawDosen, setRawDosen] = useState<RawDosenRecord[]>(
     initialState.dosen,
@@ -77,6 +80,8 @@ export function useJadwalState() {
   const [dedicatedLabRouting, setDedicatedLabRouting] = useState<boolean>(true);
 
   return {
+    rooms,
+    setRooms,
     rawDosen,
     rawCourses,
     pengaturanWaktu,

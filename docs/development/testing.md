@@ -32,4 +32,4 @@ From `BE/`, run a focused file with `composer test -- tests/Feature/FoundationHe
 
 After formatter or lint configuration changes, check the whole affected application. After a test change, rerun the changed test. An unavailable database/browser is a reported blocker, not permission to alter private environments, reset data, download tools, or claim the check passed. Do not broaden a focused change into a full clean-installation verification.
 
-No arbitrary coverage percentage is required. Review whether tests would detect a meaningful regression. Starter smoke tests do not prove authentication, authorization, cookies, CORS, CSRF, session lifecycle, or production readiness; those require future implementation and appropriate real-server browser checks.
+Review whether tests would detect a meaningful regression. The frontend suite uses mocked HTTP responses. Use the [staging checks](../onboarding.md#pemeriksaan-staging) to verify browser sessions and infrastructure against a live backend.

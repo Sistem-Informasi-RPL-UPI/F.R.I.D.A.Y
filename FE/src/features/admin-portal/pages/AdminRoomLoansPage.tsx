@@ -1,3 +1,4 @@
+import { useSearchParams } from 'react-router';
 import { EmptyState, ErrorState } from '@/shared/components';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -65,7 +66,7 @@ import {
   fetchAdminRoomLoans,
   verifyArchiveRoomLoan,
 } from '../api/adminRoomLoansApi';
-import { notifyItemStockChanged } from '@/shared/item-loans/demoData';
+import { notifyItemStockChanged } from '@/shared/item-loans/items';
 import { AdminReportExportMenu } from '../components/AdminReportExportMenu';
 import { exportRoomLoansReportCsv } from '../utils/adminReportExport';
 import '../styles/adminRoomLoans.css';
@@ -624,8 +625,17 @@ function AdminLoanCard({
 
 export function AdminRoomLoansPage() {
   const auth = useAuth();
-  const [expandedIds, setExpandedIds] = useState<Set<number>>(() => new Set());
-  const [activeTab, setActiveTab] = useState<AdminLoanTab>('pending_archive');
+  const [params] = useSearchParams();
+  const linkedId = Number(params.get('loan'));
+  const [expandedIds, setExpandedIds] = useState<Set<number>>(
+    () => new Set(linkedId > 0 ? [linkedId] : []),
+  );
+  const [activeTab, setActiveTab] = useState<AdminLoanTab>(
+    () =>
+      TAB_CONFIG.find((tab) =>
+        tab.statuses?.some((status) => status === params.get('status')),
+      )?.key ?? 'pending_archive',
+  );
   const [searchInput, setSearchInput] = useState('');
   const [sortOrder, setSortOrder] = useState<SortOrder>('newest');
 
