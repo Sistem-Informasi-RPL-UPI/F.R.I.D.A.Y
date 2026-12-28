@@ -22,6 +22,7 @@ interface BuildingGeometry {
 
 const BUILDING_GEOMETRY: Record<BookableBuildingId, BuildingGeometry> = {
   E: { cx: 458, cy: 130, width: 156, height: 84, angle: -10 },
+  F: { cx: 534, cy: 224, width: 150, height: 70, angle: -10 },
   B: { cx: 396, cy: 396, width: 148, height: 194, angle: -3 },
   A: { cx: 614, cy: 396, width: 108, height: 192, angle: -3 },
 };
@@ -55,7 +56,7 @@ export function CampusMapSelector({
           </h3>
         </div>
         <span className="rmb-map-card__hint">
-          Klik gedung aktif (A, B, atau E) untuk memilih
+          Klik gedung aktif (A, B, E, atau F) untuk memilih
         </span>
       </div>
 
@@ -64,7 +65,7 @@ export function CampusMapSelector({
           viewBox="0 0 960 600"
           className="rmb-map-svg"
           role="group"
-          aria-label="Denah interaktif UPI Kampus Cibiru. Gedung yang dapat dipinjam adalah Gedung A, Gedung B, dan Gedung E."
+          aria-label="Denah interaktif UPI Kampus Cibiru. Gedung yang dapat dipinjam adalah Gedung A, Gedung B, Gedung E, dan Gedung F."
         >
           <defs>
             <pattern
@@ -511,34 +512,9 @@ export function CampusMapSelector({
                 </text>
               </g>
             </g>
-
-            {/* Gedung F */}
-            <g transform="translate(534, 224)">
-              <g transform="rotate(-10)">
-                <rect
-                  x="-72"
-                  y="-22"
-                  width="144"
-                  height="44"
-                  rx="8"
-                  fill="var(--map-inactive-fill)"
-                  stroke="var(--map-inactive-stroke)"
-                  strokeWidth="1.75"
-                  strokeDasharray="5 3"
-                />
-                <text
-                  x="0"
-                  y="4"
-                  textAnchor="middle"
-                  className="rmb-map-inactive-title"
-                >
-                  Gedung F
-                </text>
-              </g>
-            </g>
           </g>
 
-          {/* 3 Gedung Aktif yang Dapat Dipinjam: A, B, dan E */}
+          {/* 4 Gedung Aktif yang Dapat Dipinjam: A, B, E, dan F */}
           {buildings.map((building) => {
             const geom = BUILDING_GEOMETRY[building.id];
             const isSelected = selectedBuildingId === building.id;
@@ -652,7 +628,7 @@ export function CampusMapSelector({
             className="rmb-map-legend__swatch rmb-map-legend__swatch--active"
             aria-hidden="true"
           />
-          <span>Gedung Aktif (A, B, E)</span>
+          <span>Gedung Aktif (A, B, E, F)</span>
         </div>
         <div className="rmb-map-legend__item">
           <span

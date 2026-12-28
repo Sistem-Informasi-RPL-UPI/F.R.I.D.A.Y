@@ -68,7 +68,7 @@ const DAY_NAMES: Record<number, string> = {
 
 export function RoomMappingBoard({
   title = 'Pemetaan Visual & Okupansi Ruangan Kampus',
-  description = 'Pantau denah interaktif Gedung A, B, dan E beserta ruangan yang sedang dipakai jadwal perkuliahan maupun masih tersedia.',
+  description = 'Pantau denah interaktif Gedung A, B, E, dan F beserta ruangan yang sedang dipakai jadwal perkuliahan maupun masih tersedia.',
 }: RoomMappingBoardProps) {
   const { scheduledCourses } = useJadwalCourses();
   const { rooms: jadwalRooms } = useJadwalRooms();
@@ -368,6 +368,7 @@ export function RoomMappingBoard({
           hoveredRoomId={hoveredRoomId}
           onHoverRoom={setHoveredRoomId}
           onSelectRoom={(room) => setSelectedRoomId(room.id)}
+          onDeselectRoom={() => setSelectedRoomId(null)}
           onOpenBooking={(room) => setSelectedRoomId(room.id)}
           hideSelectedBar={true}
           highlightedRoomIds={highlightedRoomIds}
@@ -515,6 +516,9 @@ export function RoomMappingBoard({
                       Lantai {selectedRoom.floor} •{' '}
                       {DAY_NAMES[dayOfWeek] ?? 'Senin'}, {selectedDate}
                     </Badge>
+                    {selectedRoom.bookingNote && (
+                      <Badge tone="warning">{selectedRoom.bookingNote}</Badge>
+                    )}
                   </div>
                   <h4 style={{ margin: 0 }}>{selectedRoom.name}</h4>
                 </div>

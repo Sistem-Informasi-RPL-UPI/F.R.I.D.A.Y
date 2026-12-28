@@ -9,6 +9,8 @@ import {
   CalendarClock,
   CheckCircle2,
   Clock,
+  Eye,
+  FileCheck2,
   GraduationCap,
   Loader2,
   MapPin,
@@ -22,7 +24,11 @@ import {
 import { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
-import { ApiError, shouldUseBackendApi } from '../../../shared/api/client';
+import {
+  ApiError,
+  apiDownloadBlob,
+  shouldUseBackendApi,
+} from '../../../shared/api/client';
 import { RoomMappingBoard } from '../../../shared/campus-map';
 import { useOptionalJadwalRefresh } from '../../../shared/jadwal';
 import {
@@ -201,11 +207,13 @@ function AdminScheduleChangeCard({
   isReviewPending,
   onApprove,
   onOpenReject,
+  onPreviewProof,
 }: {
   item: ScheduleChangeItem;
   isReviewPending: boolean;
   onApprove: (item: ScheduleChangeItem) => void;
   onOpenReject: (item: ScheduleChangeItem) => void;
+  onPreviewProof: (item: ScheduleChangeItem) => void;
 }) {
   const statusMeta = getScheduleChangeStatusMeta(item.status);
   const canAdminReview = item.status === 'pending';
@@ -344,11 +352,13 @@ function AdminScheduleChangeCard({
 
       {(item.reason ||
         item.notes ||
+        item.confirmation_proof ||
         (item.change_type === 'permanent' && item.effective_from) ||
         canAdminReview) && (
         <div className="admin-sc-card__footer">
           {(item.reason ||
             item.notes ||
+            item.confirmation_proof ||
             (item.change_type === 'permanent' && item.effective_from)) && (
             <div className="admin-sc-card__notes">
               {item.reason && (
@@ -365,6 +375,40 @@ function AdminScheduleChangeCard({
                   <span>
                     <strong>Catatan:</strong> {item.notes}
                   </span>
+                </div>
+              )}
+              {item.confirmation_proof && (
+                <div className="admin-sc-card__note-item">
+                  <FileCheck2
+                    size={14}
+                    aria-hidden="true"
+                    style={{ color: 'var(--color-success, #15803d)' }}
+                  />
+                  <span>
+                    <strong>Bukti Konfirmasi PJ Ruangan:</strong>{' '}
+                    {item.confirmation_proof.original_filename}
+                    {item.confirmation_proof.note
+                      ? ` — "${item.confirmation_proof.note}"`
+                      : ''}
+                  </span>
+                  {item.confirmation_proof.download_url &&
+                    item.confirmation_proof.download_url !== '#' && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        style={{
+                          marginLeft: '8px',
+                          minHeight: '26px',
+                          padding: '2px 10px',
+                          fontSize: '12px',
+                        }}
+                        onClick={() => onPreviewProof(item)}
+                      >
+                        <Eye size={12} aria-hidden="true" />
+                        <span>Lihat Bukti</span>
+                      </Button>
+                    )}
                 </div>
               )}
               {item.change_type === 'permanent' && item.effective_from && (
@@ -545,7 +589,61 @@ export function AdminScheduleApprovalsPage() {
   const [rejectTarget, setRejectTarget] = useState<ScheduleChangeItem | null>(
     null,
   );
+  const [proofPreview, setProofPreview] = useState<{
+    filename: string;
+    note: string | null;
+    objectUrl: string | null;
+    mimeType: string;
+    loading: boolean;
+    error: string | null;
+  } | null>(null);
   const [ormawaFilter, setOrmawaFilter] = useState<string>(ALL_VALUE);
+
+  function closeProofPreview() {
+    setProofPreview((prev) => {
+      if (prev?.objectUrl) {
+        URL.revokeObjectURL(prev.objectUrl);
+      }
+      return null;
+    });
+  }
+
+  async function handleOpenProofPreview(entry: ScheduleChangeItem) {
+    const proof = entry.confirmation_proof;
+    if (!proof || !proof.download_url || proof.download_url === '#') return;
+    setProofPreview({
+      filename: proof.original_filename,
+      note: proof.note,
+      objectUrl: null,
+      mimeType: '',
+      loading: true,
+      error: null,
+    });
+    try {
+      const { blob } = await apiDownloadBlob(proof.download_url);
+      const objectUrl = URL.createObjectURL(blob);
+      setProofPreview((prev) =>
+        prev
+          ? {
+              ...prev,
+              objectUrl,
+              mimeType: blob.type || '',
+              loading: false,
+            }
+          : null,
+      );
+    } catch {
+      setProofPreview((prev) =>
+        prev
+          ? {
+              ...prev,
+              loading: false,
+              error: 'Gagal memuat pratinjau bukti konfirmasi.',
+            }
+          : null,
+      );
+    }
+  }
 
   const changesQuery = useQuery({
     queryKey: ADMIN_SCHEDULE_QUERY_KEYS.scheduleChanges(
@@ -1019,6 +1117,7 @@ export function AdminScheduleApprovalsPage() {
                     })
                   }
                   onOpenReject={(entry) => setRejectTarget(entry)}
+                  onPreviewProof={(entry) => void handleOpenProofPreview(entry)}
                 />
               ))}
             </div>
@@ -1030,6 +1129,82 @@ export function AdminScheduleApprovalsPage() {
           <RoomMappingBoard />
         </TabsContent>
       </Tabs>
+
+      {/* Dialog Pratinjau Bukti Konfirmasi PJ Ruangan */}
+      <Dialog
+        open={proofPreview !== null}
+        onOpenChange={(isOpen) => {
+          if (!isOpen) closeProofPreview();
+        }}
+      >
+        <DialogContent className="max-w-3xl" showCloseButton={true}>
+          <DialogHeader>
+            <DialogTitle>Bukti Konfirmasi Penanggung Jawab Ruangan</DialogTitle>
+            <DialogDescription>
+              {proofPreview?.filename}
+              {proofPreview?.note ? ` — "${proofPreview.note}"` : ''}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              minHeight: '260px',
+              padding: 'var(--space-2) 0',
+            }}
+          >
+            {proofPreview?.loading ? (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  color: 'var(--color-text-muted)',
+                }}
+              >
+                <Loader2
+                  size={18}
+                  className="admin-sc-spin"
+                  aria-hidden="true"
+                />
+                <span>Memuat pratinjau bukti...</span>
+              </div>
+            ) : proofPreview?.error ? (
+              <Alert tone="danger" title="Gagal Memuat Pratinjau">
+                {proofPreview.error}
+              </Alert>
+            ) : proofPreview?.objectUrl ? (
+              proofPreview.mimeType === 'application/pdf' ||
+              proofPreview.filename.toLowerCase().endsWith('.pdf') ? (
+                <iframe
+                  src={proofPreview.objectUrl}
+                  title={proofPreview.filename}
+                  style={{
+                    width: '100%',
+                    height: '70vh',
+                    border: '1px solid var(--color-border)',
+                    borderRadius: '10px',
+                  }}
+                />
+              ) : (
+                <img
+                  src={proofPreview.objectUrl}
+                  alt={proofPreview.filename}
+                  style={{
+                    maxWidth: '100%',
+                    maxHeight: '70vh',
+                    objectFit: 'contain',
+                    borderRadius: '10px',
+                    border: '1px solid var(--color-border)',
+                  }}
+                />
+              )
+            ) : null}
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Dialog Penolakan Terpadu Admin */}
       <Dialog

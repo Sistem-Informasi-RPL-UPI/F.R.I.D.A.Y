@@ -195,6 +195,20 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
       expect(screen.getByLabelText(/Cari ruangan organisasi/i)).toBeTruthy();
       const roomBtn = await screen.findByTestId('floorplan-room-20.4E.01.000');
       fireEvent.click(roomBtn);
+      // Aula Pertemuan requires upfront contact confirmation proof
+      fireEvent.change(
+        await screen.findByTestId('room-contact-proof-input'),
+        {
+          target: {
+            files: [
+              new File(['bukti-aula'], 'bukti-aula.png', { type: 'image/png' }),
+            ],
+          },
+        },
+      );
+      fireEvent.click(
+        screen.getByRole('button', { name: /Kirim bukti & lanjutkan/i }),
+      );
       expect(
         progress.getByRole('button', { current: 'step' }).textContent,
       ).toContain(
@@ -928,7 +942,7 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
     expect(scheduleStepBtn.disabled).toBe(true);
 
     // Select room to unlock and enter schedule sub-step
-    fireEvent.click(await screen.findByTestId('floorplan-room-20.4E.01.000'));
+    fireEvent.click(await screen.findByTestId('floorplan-room-CBR 1.420.10.01.079'));
     expect(await screen.findByText('Timeline Jam Nyata')).toBeTruthy();
     expect(scheduleStepBtn.disabled).toBe(false);
     expect(scheduleStepBtn.getAttribute('aria-current')).toBe('step');
@@ -993,7 +1007,7 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
     expect(scheduleStepBtn.disabled).toBe(true);
 
     // Select room to unlock and enter schedule sub-step
-    fireEvent.click(await screen.findByTestId('floorplan-room-20.4E.01.000'));
+    fireEvent.click(await screen.findByTestId('floorplan-room-CBR 1.420.10.01.079'));
     expect(await screen.findByText('Timeline Jam Nyata')).toBeTruthy();
     expect(scheduleStepBtn.disabled).toBe(false);
     expect(scheduleStepBtn.getAttribute('aria-current')).toBe('step');
@@ -1270,7 +1284,7 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
         name: /Lanjut Pilih Lantai & Denah/i,
       }),
     );
-    fireEvent.click(await screen.findByTestId('floorplan-room-20.4E.01.000'));
+    fireEvent.click(await screen.findByTestId('floorplan-room-CBR 1.420.10.01.079'));
     expect(await screen.findByText('Timeline Jam Nyata')).toBeTruthy();
 
     const startTimeBtn = screen.getByRole('button', {
@@ -1330,8 +1344,8 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
       }),
     );
 
-    // Single-click first room jumps to schedule
-    fireEvent.click(await screen.findByTestId('floorplan-room-20.4E.01.000'));
+    // Single-click first room (regular classroom) jumps to schedule
+    fireEvent.click(await screen.findByTestId('floorplan-room-CBR 1.420.10.01.079'));
     expect(await screen.findByText('Timeline Jam Nyata')).toBeTruthy();
 
     // Clicking "Tambah / Ganti Ruangan" returns to floor plan with multi-room mode enabled
@@ -1343,9 +1357,21 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
     });
     expect(multiToggle.getAttribute('aria-pressed')).toBe('true');
 
-    // Toggle two additional rooms without leaving floor plan
-    fireEvent.click(screen.getByTestId('floorplan-room-20.4E.01.003'));
-    fireEvent.click(screen.getByTestId('floorplan-room-20.4E.01.004'));
+    // Toggle two additional rooms (each opens contact proof modal first)
+    for (const roomTestId of [
+      'floorplan-room-20.4E.01.003',
+      'floorplan-room-20.4E.01.004',
+    ]) {
+      fireEvent.click(screen.getByTestId(roomTestId));
+      fireEvent.change(await screen.findByTestId('room-contact-proof-input'), {
+        target: {
+          files: [new File(['bukti'], 'bukti-lab.png', { type: 'image/png' })],
+        },
+      });
+      fireEvent.click(
+        screen.getByRole('button', { name: /Kirim bukti & lanjutkan/i }),
+      );
+    }
 
     const tray = screen.getByRole('region', { name: 'Ruangan terpilih' });
     expect(within(tray).getByText('3 Ruangan Terpilih')).toBeTruthy();
@@ -1484,16 +1510,16 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
     const tray = await screen.findByRole('region', {
       name: 'Ruangan terpilih',
     });
-    expect(within(tray).getByText('4 Ruangan Terpilih')).toBeTruthy();
+    expect(within(tray).getByText('3 Ruangan Terpilih')).toBeTruthy();
     expect(within(tray).queryByText(/B\.02\.009/i)).toBeNull();
+    expect(within(tray).queryByText(/B\.02\.005/i)).toBeNull();
     expect(within(tray).getByText(/B2\.006/i)).toBeTruthy();
-    expect(within(tray).getByText(/B\.02\.005/i)).toBeTruthy();
     expect(within(tray).getByText(/B2\.002/i)).toBeTruthy();
     expect(within(tray).getByText(/B2\.007/i)).toBeTruthy();
 
     fireEvent.click(
       within(tray).getByRole('button', {
-        name: /Lanjut Atur Jam \(4 Ruangan\)/i,
+        name: /Lanjut Atur Jam \(3 Ruangan\)/i,
       }),
     );
 
@@ -1506,8 +1532,8 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
     const attendeeInput = screen.getByLabelText(
       /Jumlah Peserta/i,
     ) as HTMLInputElement;
-    expect(Number(attendeeInput.max)).toBeGreaterThanOrEqual(120);
-    fireEvent.change(attendeeInput, { target: { value: '120' } });
+    expect(Number(attendeeInput.max)).toBeGreaterThanOrEqual(110);
+    fireEvent.change(attendeeInput, { target: { value: '110' } });
     fireEvent.change(screen.getByLabelText(/Nama Kegiatan/i), {
       target: { value: 'Festival Ormawa Multi Ruang' },
     });
@@ -1519,11 +1545,11 @@ describe('Portal Organisasi (Kalender, Peminjaman Ruangan & Barang, Dokumen Fina
 
     await waitFor(() => {
       const store = getDemoRoomLoansStore();
-      expect(store).toHaveLength(4);
+      expect(store).toHaveLength(3);
       expect(
         store.every((l) => l.event_name === 'Festival Ormawa Multi Ruang'),
       ).toBe(true);
-      expect(store[0].attendee_count).toBe(120);
+      expect(store[0].attendee_count).toBe(110);
     });
   });
 });

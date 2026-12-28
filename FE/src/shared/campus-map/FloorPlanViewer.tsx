@@ -36,6 +36,7 @@ export interface FloorPlanViewerProps {
   hoveredRoomId: string | null;
   onHoverRoom: (roomId: string | null) => void;
   onSelectRoom: (room: BookableRoom) => void;
+  onDeselectRoom?: (room: BookableRoom) => void;
   onOpenBooking: (room: BookableRoom) => void;
   headerControls?: ReactNode;
   headerSubtitle?: string;
@@ -81,6 +82,25 @@ function computeFloorRoomRects(
   const rects: FloorRoomRect[] = [];
   const isAllowed = (room: BookableRoom | undefined): room is BookableRoom =>
     Boolean(room && !room.learningOnly && !restrictedRoomIds?.has(room.id));
+
+  if (layout.kind === 'gedung-a') {
+    for (const slot of layout.slots) {
+      if (slot.kind !== 'room') continue;
+      const room =
+        roomByCode.get(slot.roomCode) ??
+        (slot.fallbackCode ? roomByCode.get(slot.fallbackCode) : undefined);
+      if (isAllowed(room)) {
+        rects.push({
+          room,
+          x: slot.x,
+          y: slot.y,
+          width: slot.width,
+          height: slot.height,
+        });
+      }
+    }
+    return rects;
+  }
 
   if (layout.kind === 'single-wing') {
     const leftPositions = [32, 224];
@@ -203,6 +223,7 @@ export function FloorPlanViewer({
   hoveredRoomId,
   onHoverRoom,
   onSelectRoom,
+  onDeselectRoom,
   onOpenBooking,
   headerControls,
   headerSubtitle,
@@ -212,10 +233,16 @@ export function FloorPlanViewer({
   onMarqueeSelectRooms,
   multiSelectMode = false,
 }: FloorPlanViewerProps) {
-  const roomByCode = useMemo(
-    () => new Map(rooms.map((r) => [r.code, r])),
-    [rooms],
-  );
+  const roomByCode = useMemo(() => {
+    const map = new Map<string, BookableRoom>();
+    for (const r of rooms) {
+      map.set(r.code, r);
+      if (r.shortCode && !map.has(r.shortCode)) {
+        map.set(r.shortCode, r);
+      }
+    }
+    return map;
+  }, [rooms]);
   const selectedRoom = rooms.find((r) => r.id === selectedRoomId) ?? null;
   const isRoomSelected = (roomId: string) =>
     Boolean(selectedRoomIds?.has(roomId) || selectedRoomId === roomId);
@@ -224,13 +251,22 @@ export function FloorPlanViewer({
   const hasUtilityOrNonBookable =
     layout.kind === 'single-wing'
       ? Boolean(layout.utilityRoom)
-      : [
-          ...layout.topLeftSlots,
-          layout.topRightSlot,
-          ...layout.bottomSlots,
-        ].some((slot) => slot.kind === 'non-bookable');
+      : layout.kind === 'gedung-a'
+        ? layout.slots.some((slot) => slot.kind === 'non-bookable')
+        : [
+            ...layout.topLeftSlots,
+            layout.topRightSlot,
+            ...layout.bottomSlots,
+          ].some((slot) => slot.kind === 'non-bookable');
 
-  const svgHeight = isCourtyard ? 546 : layout.utilityRoom ? 406 : 244;
+  const svgHeight =
+    layout.kind === 'gedung-a'
+      ? layout.svgHeight
+      : isCourtyard
+        ? 546
+        : layout.utilityRoom
+          ? 406
+          : 244;
 
   const svgRef = useRef<SVGSVGElement | null>(null);
   const suppressNextClickRef = useRef(false);
@@ -418,6 +454,7 @@ export function FloorPlanViewer({
           )}
           onHoverRoom={onHoverRoom}
           onSelectRoom={handleRoomClick}
+          onDeselectRoom={onDeselectRoom}
           onOpenBooking={onOpenBooking}
         />
       );
@@ -597,6 +634,275 @@ export function FloorPlanViewer({
             strokeWidth="1.5"
           />
 
+          {layout.kind === 'gedung-a' && (
+            <>
+              {layout.slots.map((slot) => {
+                // Jika seluruh lantai berstatus Not Available (Gedung A Lt. 1),
+                // tampilkan seluruh blok abu-abu polos seragam tanpa tulisan di tiap kotak
+                if (layout.isFloorUnavailable) {
+                  if (slot.kind === 'stairs') {
+                    const steps = 6;
+                    const stepGap = Math.max(10, (slot.height - 24) / steps);
+                    return (
+                      <g key={slot.id} aria-hidden="true">
+                        <rect
+                          x={slot.x}
+                          y={slot.y}
+                          width={slot.width}
+                          height={slot.height}
+                          rx="4"
+                          className="rmb-floorplan-unavailable-block"
+                        />
+                        {Array.from({ length: steps }).map((_, stepIdx) => (
+                          <line
+                            key={`${slot.id}-step-${stepIdx}`}
+                            x1={slot.x + 6}
+                            y1={slot.y + 12 + stepIdx * stepGap}
+                            x2={slot.x + slot.width - 6}
+                            y2={slot.y + 12 + stepIdx * stepGap}
+                            className="rmb-floorplan-unavailable-stair"
+                          />
+                        ))}
+                      </g>
+                    );
+                  }
+
+                  return (
+                    <rect
+                      key={
+                        slot.kind === 'room' ? `u-${slot.roomCode}` : slot.id
+                      }
+                      x={slot.x}
+                      y={slot.y}
+                      width={slot.width}
+                      height={slot.height}
+                      rx="4"
+                      className={
+                        slot.kind === 'corridor'
+                          ? 'rmb-floorplan-unavailable-corridor'
+                          : 'rmb-floorplan-unavailable-block'
+                      }
+                      aria-hidden="true"
+                    />
+                  );
+                }
+
+                if (slot.kind === 'corridor') {
+                  return (
+                    <g key={slot.id} aria-hidden="true">
+                      <rect
+                        x={slot.x}
+                        y={slot.y}
+                        width={slot.width}
+                        height={slot.height}
+                        rx="8"
+                        className="rmb-floorplan-corridor__box"
+                      />
+                      {slot.label && (
+                        <text
+                          x={slot.x + slot.width / 2}
+                          y={slot.y + slot.height / 2 + 4}
+                          textAnchor="middle"
+                          className="rmb-floorplan-corridor__label"
+                        >
+                          {slot.label}
+                        </text>
+                      )}
+                    </g>
+                  );
+                }
+
+                if (slot.kind === 'stairs') {
+                  const steps = 6;
+                  const stepGap = Math.max(10, (slot.height - 46) / steps);
+                  return (
+                    <g key={slot.id} aria-hidden="true">
+                      <rect
+                        x={slot.x}
+                        y={slot.y}
+                        width={slot.width}
+                        height={slot.height}
+                        rx="6"
+                        className="rmb-floorplan-core__box"
+                      />
+                      {Array.from({ length: steps }).map((_, stepIdx) => (
+                        <line
+                          key={`${slot.id}-step-${stepIdx}`}
+                          x1={slot.x + 6}
+                          y1={slot.y + 12 + stepIdx * stepGap}
+                          x2={slot.x + slot.width - 6}
+                          y2={slot.y + 12 + stepIdx * stepGap}
+                          className="rmb-floorplan-core__stair"
+                        />
+                      ))}
+                      <text
+                        x={slot.x + slot.width / 2}
+                        y={slot.y + slot.height - 12}
+                        textAnchor="middle"
+                        style={{
+                          fontSize: slot.width < 56 ? '7.5px' : '9px',
+                        }}
+                        className="rmb-floorplan-core__label"
+                      >
+                        TANGGA
+                      </text>
+                    </g>
+                  );
+                }
+
+                if (slot.kind === 'toilet') {
+                  return (
+                    <g key={slot.id} aria-hidden="true">
+                      <rect
+                        x={slot.x}
+                        y={slot.y}
+                        width={slot.width}
+                        height={slot.height}
+                        rx="8"
+                        className="rmb-floorplan-core__box"
+                      />
+                      <rect
+                        x={slot.x + 12}
+                        y={slot.y + 12}
+                        width={slot.width - 24}
+                        height="22"
+                        rx="5"
+                        className="rmb-floorplan-core__badge"
+                      />
+                      <text
+                        x={slot.x + slot.width / 2}
+                        y={slot.y + 27}
+                        textAnchor="middle"
+                        className="rmb-floorplan-core__label"
+                      >
+                        {slot.label ?? 'TOILET'}
+                      </text>
+                      {[0, 1].map((stallIdx) => (
+                        <rect
+                          key={`${slot.id}-stall-${stallIdx}`}
+                          x={slot.x + 12 + stallIdx * ((slot.width - 28) / 2 + 4)}
+                          y={slot.y + 44}
+                          width={(slot.width - 28) / 2}
+                          height={slot.height - 58}
+                          rx="4"
+                          className="rmb-floorplan-core__stall"
+                        />
+                      ))}
+                    </g>
+                  );
+                }
+
+                if (slot.kind === 'non-bookable') {
+                  return (
+                    <CourtyardNonBookableSlot
+                      key={slot.id}
+                      id={slot.id}
+                      x={slot.x}
+                      y={slot.y}
+                      width={slot.width}
+                      height={slot.height}
+                      label={slot.label}
+                      code={slot.code}
+                      note={slot.note}
+                      doorEdge={slot.doorEdge}
+                    />
+                  );
+                }
+
+                const room =
+                  roomByCode.get(slot.roomCode) ??
+                  (slot.fallbackCode
+                    ? roomByCode.get(slot.fallbackCode)
+                    : undefined);
+                if (!room) {
+                  return (
+                    <CourtyardNonBookableSlot
+                      key={`missing-${slot.roomCode}`}
+                      id={`missing-${slot.roomCode}`}
+                      x={slot.x}
+                      y={slot.y}
+                      width={slot.width}
+                      height={slot.height}
+                      label={slot.roomCode}
+                      note="Belum Tersedia"
+                      doorEdge={slot.doorEdge}
+                    />
+                  );
+                }
+
+                return (
+                  <FloorPlanRoomSlot
+                    key={room.id}
+                    room={room}
+                    x={slot.x}
+                    y={slot.y}
+                    width={slot.width}
+                    height={slot.height}
+                    doorEdge={slot.doorEdge}
+                    isSelected={isRoomSelected(room.id)}
+                    isMarqueePreview={marqueePreviewIds.has(room.id)}
+                    isHovered={hoveredRoomId === room.id}
+                    isOccupied={
+                      room.jadwalRoomId !== undefined &&
+                      occupiedRoomIds.has(room.jadwalRoomId)
+                    }
+                    sessionCount={roomSessionCountById?.get(room.id) ?? 0}
+                    isRestricted={Boolean(restrictedRoomIds?.has(room.id))}
+                    restrictionLabel={restrictionLabel}
+                    isDimmed={Boolean(
+                      highlightedRoomIds && !highlightedRoomIds.has(room.id),
+                    )}
+                    isSearchMatch={Boolean(
+                      highlightedRoomIds && highlightedRoomIds.has(room.id),
+                    )}
+                    onHoverRoom={onHoverRoom}
+                    onSelectRoom={handleRoomClick}
+                    onDeselectRoom={onDeselectRoom}
+                    onOpenBooking={onOpenBooking}
+                  />
+                );
+              })}
+
+              {layout.unavailableBanner && (
+                <g
+                  data-testid="floorplan-unavailable-banner"
+                  aria-label={`${layout.unavailableBanner.title} — ${layout.unavailableBanner.subtitle}`}
+                >
+                  <rect
+                    x={layout.unavailableBanner.x}
+                    y={layout.unavailableBanner.y}
+                    width={layout.unavailableBanner.width}
+                    height={layout.unavailableBanner.height}
+                    rx="10"
+                    className="rmb-floorplan-unavailable__box"
+                  />
+                  <text
+                    x={
+                      layout.unavailableBanner.x +
+                      layout.unavailableBanner.width / 2
+                    }
+                    y={layout.unavailableBanner.y + 24}
+                    textAnchor="middle"
+                    className="rmb-floorplan-unavailable__title"
+                  >
+                    {layout.unavailableBanner.title}
+                  </text>
+                  <text
+                    x={
+                      layout.unavailableBanner.x +
+                      layout.unavailableBanner.width / 2
+                    }
+                    y={layout.unavailableBanner.y + 44}
+                    textAnchor="middle"
+                    className="rmb-floorplan-unavailable__sub"
+                  >
+                    {layout.unavailableBanner.subtitle}
+                  </text>
+                </g>
+              )}
+            </>
+          )}
+
           {layout.kind === 'single-wing' && (
             <>
               {/* Sayap Kiri */}
@@ -630,6 +936,7 @@ export function FloorPlanViewer({
                     )}
                     onHoverRoom={onHoverRoom}
                     onSelectRoom={handleRoomClick}
+                    onDeselectRoom={onDeselectRoom}
                     onOpenBooking={onOpenBooking}
                   />
                 );
@@ -733,6 +1040,7 @@ export function FloorPlanViewer({
                     )}
                     onHoverRoom={onHoverRoom}
                     onSelectRoom={handleRoomClick}
+                    onDeselectRoom={onDeselectRoom}
                     onOpenBooking={onOpenBooking}
                   />
                 );
@@ -966,17 +1274,22 @@ export function FloorPlanViewer({
                     );
                   }
 
-                  const isCenterSelected = isRoomSelected(centerRoom.id);
-                  const isCenterMarqueePreview = marqueePreviewIds.has(
-                    centerRoom.id,
+                  const isCenterRestricted = Boolean(
+                    restrictedRoomIds?.has(centerRoom.id),
                   );
-                  const isCenterHovered = hoveredRoomId === centerRoom.id;
+                  const isCenterSelected =
+                    !isCenterRestricted && isRoomSelected(centerRoom.id);
+                  const isCenterMarqueePreview =
+                    !isCenterRestricted && marqueePreviewIds.has(centerRoom.id);
+                  const isCenterHovered =
+                    !isCenterRestricted && hoveredRoomId === centerRoom.id;
                   const centerSessionCount =
                     roomSessionCountById?.get(centerRoom.id) ?? 0;
                   const isCenterOccupied =
-                    (centerRoom.jadwalRoomId !== undefined &&
+                    !isCenterRestricted &&
+                    ((centerRoom.jadwalRoomId !== undefined &&
                       occupiedRoomIds.has(centerRoom.jadwalRoomId)) ||
-                    centerSessionCount > 0;
+                      centerSessionCount > 0);
                   const isCenterDimmed = Boolean(
                     highlightedRoomIds &&
                     !highlightedRoomIds.has(centerRoom.id),
@@ -988,9 +1301,14 @@ export function FloorPlanViewer({
                   return (
                     <g
                       role="button"
-                      tabIndex={0}
+                      tabIndex={isCenterRestricted ? -1 : 0}
                       data-testid={`floorplan-room-${centerRoom.code}`}
-                      aria-label={`Pilih ${centerRoom.name} (${centerRoom.code})`}
+                      aria-label={
+                        isCenterRestricted
+                          ? `${centerRoom.name} (${centerRoom.code}) — ${restrictionLabel}`
+                          : `Pilih ${centerRoom.name} (${centerRoom.code})`
+                      }
+                      aria-disabled={isCenterRestricted || undefined}
                       aria-pressed={isCenterSelected}
                       className={clsx(
                         'rmb-floorplan-room',
@@ -1002,16 +1320,26 @@ export function FloorPlanViewer({
                           !isCenterSelected &&
                           'rmb-floorplan-room--hovered',
                         isCenterOccupied && 'rmb-floorplan-room--occupied',
+                        isCenterRestricted && 'rmb-floorplan-room--restricted',
                         isCenterDimmed && 'rmb-floorplan-room--dimmed',
                         isCenterMatch && 'rmb-floorplan-room--search-match',
                       )}
-                      onClick={() => handleRoomClick(centerRoom)}
-                      onDoubleClick={() => onOpenBooking(centerRoom)}
-                      onMouseEnter={() => onHoverRoom(centerRoom.id)}
+                      onClick={() => {
+                        if (!isCenterRestricted) handleRoomClick(centerRoom);
+                      }}
+                      onDoubleClick={() => {
+                        if (!isCenterRestricted) onOpenBooking(centerRoom);
+                      }}
+                      onMouseEnter={() => {
+                        if (!isCenterRestricted) onHoverRoom(centerRoom.id);
+                      }}
                       onMouseLeave={() => onHoverRoom(null)}
-                      onFocus={() => onHoverRoom(centerRoom.id)}
+                      onFocus={() => {
+                        if (!isCenterRestricted) onHoverRoom(centerRoom.id);
+                      }}
                       onBlur={() => onHoverRoom(null)}
                       onKeyDown={(e) => {
+                        if (isCenterRestricted) return;
                         if (e.key === 'Enter' || e.key === ' ') {
                           e.preventDefault();
                           onSelectRoom(centerRoom);
@@ -1038,19 +1366,80 @@ export function FloorPlanViewer({
                         rx="10"
                         className="rmb-floorplan-room__box"
                       />
-                      <circle
-                        cx="694"
-                        cy="226"
-                        r="5"
-                        className={clsx(
-                          'rmb-floorplan-room__status',
-                          isCenterOccupied &&
-                            'rmb-floorplan-room__status--occupied',
-                        )}
-                      />
+                      {isCenterRestricted && (
+                        <g>
+                          <rect
+                            x="408"
+                            y="214"
+                            width="144"
+                            height="18"
+                            rx="9"
+                            className="rmb-floorplan-room__tag-bg rmb-floorplan-room__tag-bg--restricted"
+                          />
+                          <text
+                            x="480"
+                            y="226"
+                            textAnchor="middle"
+                            className="rmb-floorplan-room__tag-text rmb-floorplan-room__tag-text--restricted"
+                          >
+                            {restrictionLabel}
+                          </text>
+                        </g>
+                      )}
+                      {isCenterSelected && onDeselectRoom ? (
+                        <g
+                          role="button"
+                          tabIndex={0}
+                          data-testid={`floorplan-room-deselect-${centerRoom.code}`}
+                          aria-label={`Batal pilih ${centerRoom.name} (${centerRoom.code})`}
+                          className="rmb-floorplan-room__deselect"
+                          onPointerDown={(e) => {
+                            e.stopPropagation();
+                          }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onDeselectRoom(centerRoom);
+                          }}
+                          onDoubleClick={(e) => {
+                            e.stopPropagation();
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              onDeselectRoom(centerRoom);
+                            }
+                          }}
+                        >
+                          <circle
+                            cx="694"
+                            cy="226"
+                            r="10"
+                            className="rmb-floorplan-room__deselect-bg"
+                          />
+                          <path
+                            d="M 690.5 222.5 L 697.5 229.5 M 697.5 222.5 L 690.5 229.5"
+                            fill="none"
+                            className="rmb-floorplan-room__deselect-icon"
+                          />
+                        </g>
+                      ) : (
+                        <circle
+                          cx="694"
+                          cy="226"
+                          r="5"
+                          className={clsx(
+                            'rmb-floorplan-room__status',
+                            isCenterOccupied &&
+                              'rmb-floorplan-room__status--occupied',
+                            isCenterRestricted &&
+                              'rmb-floorplan-room__status--restricted',
+                          )}
+                        />
+                      )}
                       <text
                         x="480"
-                        y="246"
+                        y={isCenterRestricted ? 252 : 246}
                         textAnchor="middle"
                         className="rmb-floorplan-room__title"
                       >
@@ -1058,12 +1447,14 @@ export function FloorPlanViewer({
                       </text>
                       <text
                         x="480"
-                        y="265"
+                        y={isCenterRestricted ? 269 : 265}
                         textAnchor="middle"
                         className="rmb-floorplan-atrium__sub"
                       >
                         Kapasitas {centerRoom.capacity} orang •{' '}
-                        {layout.centerSublabel ?? 'Dapat Dipinjam'}
+                        {isCenterRestricted
+                          ? restrictionLabel
+                          : (layout.centerSublabel ?? 'Dapat Dipinjam')}
                       </text>
                       <rect
                         x="414"

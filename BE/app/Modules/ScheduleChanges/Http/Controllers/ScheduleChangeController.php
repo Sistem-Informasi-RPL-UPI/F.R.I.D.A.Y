@@ -12,6 +12,8 @@ use App\Modules\ScheduleChanges\Services\ScheduleChangeService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ScheduleChangeController extends Controller
 {
@@ -46,11 +48,39 @@ class ScheduleChangeController extends Controller
 
     public function store(StoreScheduleChangeRequest $request): JsonResponse
     {
-        $change = $this->service->submit($request->user(), $request->validated());
+        $payload = $request->validated();
+        if ($request->hasFile('confirmation_proof')) {
+            $file = $request->file('confirmation_proof');
+            $storedPath = $file->store('schedule-change-proofs', 'local');
+            $payload['confirmation_proof_path'] = $storedPath;
+            $payload['confirmation_proof_name'] = $file->getClientOriginalName();
+        }
+
+        $change = $this->service->submit($request->user(), $payload);
 
         return (new ScheduleChangeResource($change))
             ->response()
             ->setStatusCode(201);
+    }
+
+    public function downloadConfirmationProof(
+        Request $request,
+        ScheduleChange $scheduleChange,
+    ): StreamedResponse {
+        $user = $request->user();
+        $isAdmin = $user && in_array($user->role, ['super_admin', 'sarpras', 'akademik', 'arsip'], true);
+        if (! $isAdmin && (! $user || $scheduleChange->requested_by !== $user->id)) {
+            abort(403, 'Anda tidak memiliki akses untuk melihat bukti konfirmasi ini.');
+        }
+
+        $path = $scheduleChange->confirmation_proof_path;
+        if (! $path || ! Storage::disk('local')->exists($path)) {
+            abort(404, 'File bukti konfirmasi tidak ditemukan.');
+        }
+
+        $filename = $scheduleChange->confirmation_proof_name ?: basename($path);
+
+        return Storage::disk('local')->response($path, $filename);
     }
 
     public function storeMerge(StoreScheduleChangeRequest $request): JsonResponse

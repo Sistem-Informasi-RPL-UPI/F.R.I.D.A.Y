@@ -11,7 +11,7 @@ import type { DayName, Ruangan } from '../jadwal';
  * serta konfigurasi tata letak visual peta kampus & denah SVG per lantai.
  */
 
-export type BookableBuildingId = 'A' | 'B' | 'E';
+export type BookableBuildingId = 'A' | 'B' | 'E' | 'F';
 
 export type RoomCategory =
   'Ruang Kelas' | 'Laboratorium' | 'Studio & Media' | 'Aula & Rapat';
@@ -50,6 +50,12 @@ export interface BookableRoom {
   jadwalRoomId?: number;
   isSchedulable?: boolean;
   learningOnly?: boolean;
+  /** Khusus untuk kegiatan UKM / ORMAWA (tidak dapat dipilih di portal PJ Mata Kuliah) */
+  organizationOnly?: boolean;
+  /** Catatan khusus peminjaman (mis. wajib konfirmasi penjaga / izin penanggung jawab) */
+  bookingNote?: string;
+  /** Jika true, memunculkan pop-up pengingat hubungi penanggung jawab ruangan saat dipilih di denah */
+  requiresContactPopup?: boolean;
 }
 
 export interface FloorPlanUtilitySlot {
@@ -120,8 +126,79 @@ export interface CourtyardFloorPlanLayout {
   bottomSlots: readonly CourtyardSlot[];
 }
 
+export type GedungASlot =
+  | {
+      kind: 'room';
+      roomCode: string;
+      /** Fallback kode pendek bila data API masih menggunakan kode jadwal lama */
+      fallbackCode?: string;
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+      doorEdge?: 'bottom-right' | 'bottom-left' | 'top-right' | 'top-left';
+      isArch?: boolean;
+    }
+  | {
+      kind: 'non-bookable';
+      id: string;
+      label: string;
+      code?: string;
+      note: string;
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+      doorEdge?: 'bottom-right' | 'bottom-left' | 'top-right' | 'top-left';
+      compact?: boolean;
+    }
+  | {
+      kind: 'stairs';
+      id: string;
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+    }
+  | {
+      kind: 'toilet';
+      id: string;
+      label?: string;
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+    }
+  | {
+      kind: 'corridor';
+      id: string;
+      label?: string;
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+    };
+
+export interface GedungAFloorPlanLayout {
+  kind: 'gedung-a';
+  buildingId: BookableBuildingId;
+  floorNumber: number;
+  svgHeight: number;
+  /** True jika seluruh lantai berstatus Not Available / Non-Peminjaman */
+  isFloorUnavailable?: boolean;
+  unavailableBanner?: {
+    title: string;
+    subtitle: string;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  };
+  slots: readonly GedungASlot[];
+}
+
 export type FloorPlanLayout =
-  SingleWingFloorPlanLayout | CourtyardFloorPlanLayout;
+  SingleWingFloorPlanLayout | CourtyardFloorPlanLayout | GedungAFloorPlanLayout;
 
 export const BOOKABLE_BUILDINGS: readonly BuildingConfig[] = [
   {
@@ -132,26 +209,32 @@ export const BOOKABLE_BUILDINGS: readonly BuildingConfig[] = [
     tagline: 'Administrasi, Media & Studio Kreatif',
     zoneLabel: 'Sisi Timur • Dekat Pintu Masuk Kampus',
     description:
-      'Gedung utama di sisi timur dekat gerbang masuk kampus dengan fasilitas laboratorium multimedia, studio foto, studio audio, dan ruang inovasi digital.',
-    highlights: ['Lab Multimedia', 'Studio Foto & Audio', '3 Lantai'],
+      'Gedung utama di sisi timur dekat gerbang masuk kampus dengan Auditorium Bumi Siliwangi, Ruang CawaLoka, Lab PGPAUD, Ruang Center Publikasi Jurnal, laboratorium multimedia, studio foto, dan ruang rekaman.',
+    highlights: [
+      'Auditorium (UKM/ORMAWA)',
+      'CawaLoka & Lab Media',
+      'Lt. 1 Non-Peminjaman',
+    ],
     floors: [
       {
         floorNumber: 1,
         label: 'Lantai 1',
-        subtitle: 'Lobby & Administrasi',
-        areaTag: 'Zona Layanan & Resepsionis',
+        subtitle: 'Tidak Tersedia (Area Non-Peminjaman)',
+        areaTag: 'Non-Peminjaman • 0 Ruang Tersedia',
       },
       {
         floorNumber: 2,
         label: 'Lantai 2',
-        subtitle: 'Ruang Akademik & Pertemuan',
-        areaTag: 'Zona Akademik',
+        subtitle:
+          'Ruang Center Publikasi Jurnal, CawaLoka & Lab PGPAUD (Konfirmasi Penjaga)',
+        areaTag: '3 Ruang Aktif • Wajib Konfirmasi Penjaga',
       },
       {
         floorNumber: 3,
         label: 'Lantai 3',
-        subtitle: 'Laboratorium Multimedia, Audio & Studio Foto',
-        areaTag: 'Zona Lab & Studio Media',
+        subtitle:
+          'Auditorium Bumi Siliwangi (UKM/ORMAWA), Lab Media, Studio Foto & Recording',
+        areaTag: '6 Ruang Aktif • Izin Penanggung Jawab',
       },
     ],
   },
@@ -169,14 +252,14 @@ export const BOOKABLE_BUILDINGS: readonly BuildingConfig[] = [
       {
         floorNumber: 1,
         label: 'Lantai 1',
-        subtitle: 'Lobby Gedung B (Dapat Dipinjam) • Ruang Dosen & Kaprodi',
-        areaTag: '1 Area Aktif (Lobby) • Pintu Masuk',
+        subtitle: 'Lobby Gedung B (Khusus UKM/ORMAWA) • Ruang Dosen & Kaprodi',
+        areaTag: '1 Area UKM/ORMAWA (Lobby) • Pintu Masuk',
       },
       {
         floorNumber: 2,
         label: 'Lantai 2',
-        subtitle: 'Perkuliahan, Labkom Bahasa, Lab RPL & Microteaching',
-        areaTag: '5 Ruang Aktif • 2 Ruang Prodi',
+        subtitle: 'Perkuliahan, Labkom Bahasa & Microteaching (Lab RPL Non-Peminjaman)',
+        areaTag: '4 Ruang Aktif • 3 Area Non-Peminjaman',
       },
       {
         floorNumber: 3,
@@ -235,13 +318,185 @@ export const BOOKABLE_BUILDINGS: readonly BuildingConfig[] = [
       },
     ],
   },
+  {
+    id: 'F',
+    code: 'GD-F',
+    shortLabel: 'F',
+    name: 'Gedung F',
+    tagline: 'Laboratorium IPA, Counseling Room & Labkom SmartClass',
+    zoneLabel: 'Sisi Utara • Dekat Kompleks Gedung E',
+    description:
+      'Gedung 1 lantai yang menaungi Laboratorium IPA, Counseling Room, dan Labkom SmartClass (perlu konfirmasi ke penanggung jawab ruangan), serta area Probumsil, KSR, dan Poliklinik (non-peminjaman).',
+    highlights: [
+      'Lab IPA & SmartClass',
+      'Counseling Room',
+      '1 Lantai',
+    ],
+    floors: [
+      {
+        floorNumber: 1,
+        label: 'Lantai 1',
+        subtitle:
+          'Laboratorium IPA, Counseling Room & Labkom SmartClass (Hubungi Penanggung Jawab)',
+        areaTag: '3 Ruang Aktif • 3 Area Non-Peminjaman',
+      },
+    ],
+  },
 ] as const;
 
 const CUSTOM_BUILDING_ROOMS: Partial<
   Record<BookableBuildingId, readonly BookableRoom[]>
 > = {
+  A: [
+    // Lantai 1: Seluruh area berstatus Not Available / Non-Peminjaman (0 ruangan bookable)
+
+    // Lantai 2: Hanya 3 ruang yang dapat dipinjam, wajib konfirmasi ke penjaga ruangan
+    {
+      id: 'room-a2-jurnal',
+      code: '20.1A.02.JURNAL',
+      shortCode: 'A2.JURNAL',
+      roomNumber: 1,
+      name: 'Ruang Center Publikasi Jurnal',
+      buildingId: 'A',
+      floor: 2,
+      category: 'Aula & Rapat',
+      capacity: 24,
+      facilities: ['Meja Rapat', 'Proyektor', 'AC', 'Wi-Fi Kampus'],
+      bookingNote: 'Wajib konfirmasi ke penjaga ruangan',
+      requiresContactPopup: true,
+    },
+    {
+      id: 'room-a2-cawaloka',
+      code: '20.1A.02.CAWALOKA',
+      shortCode: 'CawaLoka',
+      roomNumber: 2,
+      name: 'Ruang CawaLoka',
+      buildingId: 'A',
+      floor: 2,
+      category: 'Aula & Rapat',
+      capacity: 30,
+      facilities: ['Meja Diskusi', 'Proyektor', 'AC', 'Wi-Fi Kampus'],
+      bookingNote: 'Wajib konfirmasi ke penjaga ruangan',
+      requiresContactPopup: true,
+    },
+    {
+      id: 'room-a2-lab-pgpaud',
+      code: '20.1A.02.007',
+      shortCode: 'A2.007',
+      roomNumber: 3,
+      name: 'Ruang Lab PGPAUD',
+      buildingId: 'A',
+      floor: 2,
+      category: 'Laboratorium',
+      capacity: 32,
+      facilities: ['Media Pembelajaran PAUD', 'Proyektor', 'Whiteboard', 'AC'],
+      bookingNote: 'Wajib konfirmasi ke penjaga ruangan',
+      requiresContactPopup: true,
+    },
+
+    // Lantai 3: Auditorium khusus UKM/ORMAWA; ruang lainnya wajib izin penanggung jawab
+    {
+      id: 'room-a3-auditorium',
+      code: '20.1A.03.AUDIT',
+      shortCode: 'Auditorium A3',
+      roomNumber: 1,
+      name: 'Ruang Auditorium Bumi Siliwangi',
+      buildingId: 'A',
+      floor: 3,
+      category: 'Aula & Rapat',
+      capacity: 250,
+      facilities: ['Panggung Utama', 'Sound System', 'Proyektor Besar', 'AC'],
+      organizationOnly: true,
+      bookingNote: 'Khusus untuk kegiatan UKM / ORMAWA',
+    },
+    {
+      id: 'room-a3-labkom-game',
+      code: '20.1A.03.011',
+      shortCode: 'A3.012',
+      roomNumber: 2,
+      name: 'LabKom Game & Inovasi',
+      buildingId: 'A',
+      floor: 3,
+      category: 'Studio & Media',
+      capacity: 28,
+      facilities: [
+        'PC Pengembangan Game',
+        'Perangkat Media Digital',
+        'AC',
+        'Wi-Fi',
+      ],
+      bookingNote: 'Wajib izin ke penanggung jawab ruangan',
+      requiresContactPopup: true,
+    },
+    {
+      id: 'room-a3-photo-studio',
+      code: '20.1A.03.010',
+      shortCode: 'A3.011',
+      roomNumber: 3,
+      name: 'Photography Studio',
+      buildingId: 'A',
+      floor: 3,
+      category: 'Studio & Media',
+      capacity: 28,
+      facilities: [
+        'Lighting Studio',
+        'Backdrop Foto',
+        'Perangkat Produksi Media',
+        'AC',
+      ],
+      bookingNote: 'Wajib izin ke penanggung jawab ruangan',
+      requiresContactPopup: true,
+    },
+    {
+      id: 'room-a3-recording',
+      code: 'A3.010',
+      shortCode: 'A3.010',
+      roomNumber: 4,
+      name: 'Recording Room',
+      buildingId: 'A',
+      floor: 3,
+      category: 'Studio & Media',
+      capacity: 20,
+      facilities: [
+        'Perangkat Rekaman Audio',
+        'Peredam Akustik',
+        'AC',
+        'Wi-Fi',
+      ],
+      bookingNote: 'Wajib izin ke penanggung jawab ruangan',
+      requiresContactPopup: true,
+    },
+    {
+      id: 'room-a3-a2',
+      code: '20.1A.03.A2',
+      shortCode: 'Ruang A2',
+      roomNumber: 5,
+      name: 'Ruang A2',
+      buildingId: 'A',
+      floor: 3,
+      category: 'Ruang Kelas',
+      capacity: 36,
+      facilities: ['Kursi Kuliah', 'Proyektor', 'Whiteboard', 'AC'],
+      bookingNote: 'Wajib izin ke penanggung jawab ruangan',
+      requiresContactPopup: true,
+    },
+    {
+      id: 'room-a3-labkom-multimedia',
+      code: '20.1A.03.005',
+      shortCode: 'A3.006',
+      roomNumber: 6,
+      name: 'LabKom Multimedia',
+      buildingId: 'A',
+      floor: 3,
+      category: 'Laboratorium',
+      capacity: 36,
+      facilities: ['PC Praktikum', 'Proyektor', 'AC', 'Jaringan LAN & Wi-Fi'],
+      bookingNote: 'Wajib izin ke penanggung jawab ruangan',
+      requiresContactPopup: true,
+    },
+  ],
   B: [
-    // Lantai 1: Lobby Gedung B dapat dipinjam; ruang perkantoran dosen & ketua prodi non-peminjaman
+    // Lantai 1: Lobby Gedung B khusus kegiatan UKM / ORMAWA; ruang dosen & kaprodi non-peminjaman
     {
       id: 'room-b1-lobby',
       code: 'B.01.LOBBY',
@@ -252,9 +507,11 @@ const CUSTOM_BUILDING_ROOMS: Partial<
       category: 'Aula & Rapat',
       capacity: 100,
       facilities: ['Area Terbuka / Lobby', 'Akses Listrik', 'Wi-Fi Kampus'],
+      organizationOnly: true,
+      bookingNote: 'Khusus untuk kegiatan UKM / ORMAWA',
     },
 
-    // Lantai 2 (5 ruang aktif; Ruang Kaprodi & Dosen Magister PGSD berstatus non-peminjaman)
+    // Lantai 2 (4 ruang aktif; B.02.005 Lab RPL & Ruang Kaprodi/Dosen Magister PGSD berstatus non-peminjaman)
     {
       id: 'room-b2-b-02-002',
       code: 'B.02.002',
@@ -267,22 +524,8 @@ const CUSTOM_BUILDING_ROOMS: Partial<
       capacity: 36,
       facilities: ['PC Praktikum Bahasa', 'Headset & Audio', 'Proyektor', 'AC'],
       jadwalRoomId: 1,
-    },
-    {
-      id: 'room-b2-b-02-005',
-      code: 'B.02.005',
-      roomNumber: 4,
-      name: 'Ruang Laboratorium (Lab RPL)',
-      buildingId: 'B',
-      floor: 2,
-      category: 'Laboratorium',
-      capacity: 36,
-      facilities: [
-        'PC Praktikum RPL',
-        'Proyektor',
-        'AC',
-        'Jaringan LAN & Wi-Fi',
-      ],
+      bookingNote: 'Wajib izin ke penanggung jawab ruangan',
+      requiresContactPopup: true,
     },
     {
       id: 'room-b2-b-02-006',
@@ -320,6 +563,8 @@ const CUSTOM_BUILDING_ROOMS: Partial<
       category: 'Studio & Media',
       capacity: 30,
       learningOnly: true,
+      bookingNote: 'Wajib izin ke penanggung jawab ruangan',
+      requiresContactPopup: true,
       facilities: [
         'Perangkat Microteaching',
         'Ruang OP & Observer',
@@ -338,6 +583,8 @@ const CUSTOM_BUILDING_ROOMS: Partial<
       floor: 3,
       category: 'Laboratorium',
       capacity: 32,
+      bookingNote: 'Wajib izin ke penanggung jawab ruangan',
+      requiresContactPopup: true,
       facilities: [
         'Meja Praktikum Hardware',
         'Perangkat Jaringan',
@@ -386,6 +633,8 @@ const CUSTOM_BUILDING_ROOMS: Partial<
       floor: 3,
       category: 'Studio & Media',
       capacity: 30,
+      bookingNote: 'Wajib izin ke penanggung jawab ruangan',
+      requiresContactPopup: true,
       facilities: [
         'Perangkat Audio Visual',
         'Peredam Akustik',
@@ -403,6 +652,8 @@ const CUSTOM_BUILDING_ROOMS: Partial<
       floor: 3,
       category: 'Laboratorium',
       capacity: 36,
+      bookingNote: 'Wajib izin ke penanggung jawab ruangan',
+      requiresContactPopup: true,
       facilities: ['PC Praktikum', 'Proyektor', 'AC', 'Jaringan LAN & Wi-Fi'],
       jadwalRoomId: 6,
     },
@@ -429,6 +680,8 @@ const CUSTOM_BUILDING_ROOMS: Partial<
       category: 'Studio & Media',
       capacity: 30,
       learningOnly: true,
+      bookingNote: 'Wajib izin ke penanggung jawab ruangan',
+      requiresContactPopup: true,
       facilities: [
         'Perangkat Microteaching',
         'Ruang OP & Observer',
@@ -634,6 +887,8 @@ const CUSTOM_BUILDING_ROOMS: Partial<
       floor: 1,
       category: 'Aula & Rapat',
       capacity: 80,
+      bookingNote: 'Wajib izin ke penanggung jawab ruangan',
+      requiresContactPopup: true,
       facilities: [
         'Sound System',
         'Proyektor',
@@ -651,6 +906,8 @@ const CUSTOM_BUILDING_ROOMS: Partial<
       floor: 1,
       category: 'Laboratorium',
       capacity: 32,
+      bookingNote: 'Wajib izin ke penanggung jawab ruangan',
+      requiresContactPopup: true,
       facilities: [
         'Meja Praktikum Hardware',
         'Perangkat Jaringan',
@@ -668,6 +925,8 @@ const CUSTOM_BUILDING_ROOMS: Partial<
       floor: 1,
       category: 'Laboratorium',
       capacity: 32,
+      bookingNote: 'Wajib izin ke penanggung jawab ruangan',
+      requiresContactPopup: true,
       facilities: [
         'Meja Praktikum Robotika',
         'Kit Mikrokontroler',
@@ -688,6 +947,8 @@ const CUSTOM_BUILDING_ROOMS: Partial<
       floor: 2,
       category: 'Laboratorium',
       capacity: 36,
+      bookingNote: 'Wajib izin ke penanggung jawab ruangan',
+      requiresContactPopup: true,
       facilities: ['PC Praktikum', 'Proyektor', 'AC', 'Jaringan LAN & Wi-Fi'],
       jadwalRoomId: 25,
     },
@@ -700,6 +961,8 @@ const CUSTOM_BUILDING_ROOMS: Partial<
       floor: 2,
       category: 'Laboratorium',
       capacity: 36,
+      bookingNote: 'Wajib izin ke penanggung jawab ruangan',
+      requiresContactPopup: true,
       facilities: ['Perangkat TIK', 'Proyektor', 'AC', 'Jaringan LAN & Wi-Fi'],
     },
     {
@@ -712,6 +975,8 @@ const CUSTOM_BUILDING_ROOMS: Partial<
       floor: 2,
       category: 'Laboratorium',
       capacity: 30,
+      bookingNote: 'Wajib izin ke penanggung jawab ruangan',
+      requiresContactPopup: true,
       facilities: ['Unit iMac', 'Proyektor', 'AC', 'Jaringan LAN & Wi-Fi'],
       jadwalRoomId: 24,
     },
@@ -724,6 +989,8 @@ const CUSTOM_BUILDING_ROOMS: Partial<
       floor: 2,
       category: 'Laboratorium',
       capacity: 36,
+      bookingNote: 'Wajib izin ke penanggung jawab ruangan',
+      requiresContactPopup: true,
       facilities: [
         'PC Praktikum RPL',
         'Proyektor',
@@ -786,9 +1053,565 @@ const CUSTOM_BUILDING_ROOMS: Partial<
       jadwalRoomId: 22,
     },
   ],
+  F: [
+    // Lantai 1: 3 ruang aktif (Probumsil, KSR, dan Poliklinik berstatus Not Available)
+    {
+      id: 'room-f1-20-4f-01-003',
+      code: '20.4F.01.003',
+      shortCode: 'F1.003',
+      roomNumber: 1,
+      name: 'Laboratorium IPA',
+      buildingId: 'F',
+      floor: 1,
+      category: 'Laboratorium',
+      capacity: 32,
+      facilities: ['Meja Praktikum IPA', 'Alat Peraga Sains', 'Proyektor', 'AC'],
+      bookingNote: 'Silahkan hubungi penanggung jawab ruangan',
+      requiresContactPopup: true,
+    },
+    {
+      id: 'room-f1-20-4f-01-002',
+      code: '20.4F.01.002',
+      shortCode: 'F1.002',
+      roomNumber: 2,
+      name: 'Counseling Room',
+      buildingId: 'F',
+      floor: 1,
+      category: 'Aula & Rapat',
+      capacity: 12,
+      facilities: ['Sofa Konseling', 'Meja Diskusi', 'AC', 'Privasi Ruang'],
+      bookingNote: 'Silahkan hubungi penanggung jawab ruangan',
+      requiresContactPopup: true,
+    },
+    {
+      id: 'room-f1-20-4f-01-001',
+      code: '20.4F.01.001',
+      shortCode: 'F1.001',
+      roomNumber: 3,
+      name: 'Labkom SmartClass',
+      buildingId: 'F',
+      floor: 1,
+      category: 'Laboratorium',
+      capacity: 36,
+      facilities: [
+        'PC Praktikum',
+        'Smartboard Interaktif',
+        'Proyektor',
+        'AC',
+        'Jaringan LAN & Wi-Fi',
+      ],
+      bookingNote: 'Silahkan hubungi penanggung jawab ruangan',
+      requiresContactPopup: true,
+    },
+  ],
 };
 
 export const FLOOR_PLANS: readonly FloorPlanLayout[] = [
+  // Gedung A — Denah 3 Lantai (Lantai 1 Not Available, Lantai 2 & 3 sesuai blueprint)
+  {
+    kind: 'gedung-a',
+    buildingId: 'A',
+    floorNumber: 1,
+    svgHeight: 430,
+    isFloorUnavailable: true,
+    unavailableBanner: {
+      title: 'NON-PEMINJAMAN',
+      subtitle: 'Lantai 1 Gedung A tidak tersedia untuk peminjaman',
+      x: 280,
+      y: 186,
+      width: 400,
+      height: 58,
+    },
+    slots: [
+      // Baris Atas (semua non-bookable + 2 tangga)
+      {
+        kind: 'non-bookable',
+        id: 'a-l1-top-far-left',
+        label: 'Area Non-Peminjaman',
+        note: 'Non-peminjaman',
+        x: 24,
+        y: 66,
+        width: 68,
+        height: 112,
+        compact: true,
+      },
+      {
+        kind: 'stairs',
+        id: 'a-l1-stairs-left',
+        x: 96,
+        y: 66,
+        width: 54,
+        height: 112,
+      },
+      {
+        kind: 'non-bookable',
+        id: 'a-l1-top-left-1',
+        label: 'Ruang Administrasi',
+        note: 'Non-peminjaman',
+        x: 154,
+        y: 66,
+        width: 120,
+        height: 112,
+      },
+      {
+        kind: 'non-bookable',
+        id: 'a-l1-top-left-2',
+        label: 'Area Layanan',
+        note: 'Non-peminjaman',
+        x: 278,
+        y: 66,
+        width: 120,
+        height: 112,
+      },
+      {
+        kind: 'non-bookable',
+        id: 'a-l1-lobby-entrance',
+        label: 'Pintu Masuk & Lobby Lt. 1',
+        note: 'Non-peminjaman',
+        x: 402,
+        y: 26,
+        width: 156,
+        height: 152,
+      },
+      {
+        kind: 'non-bookable',
+        id: 'a-l1-top-right-1',
+        label: 'Area Layanan',
+        note: 'Non-peminjaman',
+        x: 562,
+        y: 66,
+        width: 120,
+        height: 112,
+      },
+      {
+        kind: 'non-bookable',
+        id: 'a-l1-top-right-2',
+        label: 'Ruang Administrasi',
+        note: 'Non-peminjaman',
+        x: 686,
+        y: 66,
+        width: 120,
+        height: 112,
+      },
+      {
+        kind: 'stairs',
+        id: 'a-l1-stairs-right',
+        x: 810,
+        y: 66,
+        width: 54,
+        height: 112,
+      },
+      {
+        kind: 'non-bookable',
+        id: 'a-l1-top-far-right',
+        label: 'Area Non-Peminjaman',
+        note: 'Non-peminjaman',
+        x: 868,
+        y: 66,
+        width: 68,
+        height: 112,
+        compact: true,
+      },
+      // Koridor Tengah
+      {
+        kind: 'corridor',
+        id: 'a-l1-corridor',
+        x: 24,
+        y: 186,
+        width: 912,
+        height: 58,
+      },
+      // Baris Bawah (semua non-bookable)
+      {
+        kind: 'non-bookable',
+        id: 'a-l1-bot-left-1',
+        label: 'Area Non-Peminjaman',
+        note: 'Non-peminjaman',
+        x: 24,
+        y: 252,
+        width: 112,
+        height: 150,
+        compact: true,
+      },
+      {
+        kind: 'non-bookable',
+        id: 'a-l1-bot-left-2',
+        label: 'Area Non-Peminjaman',
+        note: 'Non-peminjaman',
+        x: 140,
+        y: 252,
+        width: 126,
+        height: 150,
+      },
+      {
+        kind: 'non-bookable',
+        id: 'a-l1-bot-left-3',
+        label: 'Area Non-Peminjaman',
+        note: 'Non-peminjaman',
+        x: 270,
+        y: 252,
+        width: 128,
+        height: 150,
+      },
+      {
+        kind: 'non-bookable',
+        id: 'a-l1-bot-center',
+        label: 'Hall Lantai 1',
+        note: 'Non-peminjaman',
+        x: 402,
+        y: 252,
+        width: 156,
+        height: 150,
+      },
+      {
+        kind: 'non-bookable',
+        id: 'a-l1-bot-right-1',
+        label: 'Area Non-Peminjaman',
+        note: 'Non-peminjaman',
+        x: 562,
+        y: 252,
+        width: 128,
+        height: 150,
+      },
+      {
+        kind: 'non-bookable',
+        id: 'a-l1-bot-right-2',
+        label: 'Area Non-Peminjaman',
+        note: 'Non-peminjaman',
+        x: 694,
+        y: 252,
+        width: 126,
+        height: 150,
+      },
+      {
+        kind: 'non-bookable',
+        id: 'a-l1-bot-right-3',
+        label: 'Area Non-Peminjaman',
+        note: 'Non-peminjaman',
+        x: 824,
+        y: 252,
+        width: 112,
+        height: 150,
+        compact: true,
+      },
+    ],
+  },
+  {
+    kind: 'gedung-a',
+    buildingId: 'A',
+    floorNumber: 2,
+    svgHeight: 492,
+    slots: [
+      // Ruang CawaLoka (Kubah Tengah Atas — Bookable, konfirmasi penjaga)
+      {
+        kind: 'room',
+        roomCode: '20.1A.02.CAWALOKA',
+        fallbackCode: 'CawaLoka',
+        x: 410,
+        y: 24,
+        width: 140,
+        height: 112,
+        doorEdge: 'bottom-right',
+        isArch: true,
+      },
+      // Baris Atas
+      {
+        kind: 'non-bookable',
+        id: 'a-l2-20-1a-01-012',
+        label: 'Ruang 01.012',
+        code: '20.1A.01.012',
+        note: 'Non-peminjaman',
+        x: 24,
+        y: 126,
+        width: 92,
+        height: 138,
+        doorEdge: 'bottom-right',
+      },
+      {
+        kind: 'stairs',
+        id: 'a-l2-stairs-left',
+        x: 120,
+        y: 126,
+        width: 48,
+        height: 138,
+      },
+      {
+        kind: 'room',
+        roomCode: '20.1A.02.JURNAL',
+        fallbackCode: 'A2.JURNAL',
+        x: 172,
+        y: 126,
+        width: 126,
+        height: 138,
+        doorEdge: 'bottom-right',
+      },
+      {
+        kind: 'non-bookable',
+        id: 'a-l2-kaprodi-pgsd',
+        label: 'Ruang Kaprodi PGSD',
+        note: 'Non-peminjaman',
+        x: 302,
+        y: 126,
+        width: 112,
+        height: 138,
+        doorEdge: 'bottom-left',
+      },
+      {
+        kind: 'corridor',
+        id: 'a-l2-selasar-tengah',
+        label: 'SELASAR',
+        x: 418,
+        y: 142,
+        width: 124,
+        height: 122,
+      },
+      {
+        kind: 'non-bookable',
+        id: 'a-l2-kaprodi-pgpaud',
+        label: 'Ruang Kaprodi PGPAUD',
+        note: 'Non-peminjaman',
+        x: 546,
+        y: 126,
+        width: 112,
+        height: 138,
+        doorEdge: 'bottom-left',
+      },
+      {
+        kind: 'room',
+        roomCode: '20.1A.02.007',
+        fallbackCode: 'A2.007',
+        x: 662,
+        y: 126,
+        width: 126,
+        height: 138,
+        doorEdge: 'bottom-left',
+      },
+      {
+        kind: 'stairs',
+        id: 'a-l2-stairs-right',
+        x: 792,
+        y: 126,
+        width: 48,
+        height: 138,
+      },
+      {
+        kind: 'non-bookable',
+        id: 'a-l2-mushola',
+        label: 'Mushola Dosen & Karyawan',
+        note: 'Non-peminjaman',
+        x: 844,
+        y: 126,
+        width: 92,
+        height: 138,
+        doorEdge: 'bottom-left',
+      },
+      // Koridor Horizontal Tengah
+      {
+        kind: 'corridor',
+        id: 'a-l2-corridor',
+        label: 'KORIDOR LANTAI 2',
+        x: 24,
+        y: 270,
+        width: 912,
+        height: 44,
+      },
+      // Baris Bawah
+      {
+        kind: 'toilet',
+        id: 'a-l2-toilet-left',
+        x: 24,
+        y: 320,
+        width: 108,
+        height: 146,
+      },
+      {
+        kind: 'non-bookable',
+        id: 'a-l2-dosen-pgsd',
+        label: 'Ruang Dosen PGSD',
+        note: 'Non-peminjaman',
+        x: 138,
+        y: 320,
+        width: 338,
+        height: 146,
+        doorEdge: 'top-right',
+      },
+      {
+        kind: 'non-bookable',
+        id: 'a-l2-dosen-pgpaud',
+        label: 'Ruang Dosen PGPAUD',
+        note: 'Non-peminjaman',
+        x: 482,
+        y: 320,
+        width: 340,
+        height: 146,
+        doorEdge: 'top-right',
+      },
+      {
+        kind: 'toilet',
+        id: 'a-l2-toilet-right',
+        x: 828,
+        y: 320,
+        width: 108,
+        height: 146,
+      },
+    ],
+  },
+  {
+    kind: 'gedung-a',
+    buildingId: 'A',
+    floorNumber: 3,
+    svgHeight: 460,
+    slots: [
+      // Sayap Kiri (Non-bookable, Tangga, Koridor, Toilet)
+      {
+        kind: 'non-bookable',
+        id: 'a-l3-left-util-top',
+        label: 'Ruang Utilitas',
+        note: 'Non-peminjaman',
+        x: 24,
+        y: 30,
+        width: 72,
+        height: 140,
+        doorEdge: 'bottom-right',
+      },
+      {
+        kind: 'stairs',
+        id: 'a-l3-stairs-left',
+        x: 100,
+        y: 30,
+        width: 44,
+        height: 140,
+      },
+      {
+        kind: 'non-bookable',
+        id: 'a-l3-left-block-top',
+        label: 'Ruang Non-Peminjaman',
+        note: 'Non-peminjaman',
+        x: 148,
+        y: 30,
+        width: 110,
+        height: 140,
+        doorEdge: 'bottom-left',
+      },
+      {
+        kind: 'corridor',
+        id: 'a-l3-corridor-left',
+        label: 'KORIDOR',
+        x: 24,
+        y: 176,
+        width: 234,
+        height: 106,
+      },
+      {
+        kind: 'toilet',
+        id: 'a-l3-toilet-left',
+        x: 24,
+        y: 288,
+        width: 110,
+        height: 144,
+      },
+      {
+        kind: 'non-bookable',
+        id: 'a-l3-left-block-bot',
+        label: 'Ruang Non-Peminjaman',
+        note: 'Non-peminjaman',
+        x: 138,
+        y: 288,
+        width: 120,
+        height: 144,
+        doorEdge: 'top-left',
+      },
+      // Tengah-Kiri: Ruang Auditorium Bumi Siliwangi (Khusus UKM / ORMAWA)
+      {
+        kind: 'room',
+        roomCode: '20.1A.03.AUDIT',
+        fallbackCode: 'Auditorium A3',
+        x: 266,
+        y: 30,
+        width: 294,
+        height: 402,
+        doorEdge: 'bottom-left',
+      },
+      // Sayap Kanan Atas: LabKom Game & Inovasi, Photography Studio, Tangga, Recording Room
+      {
+        kind: 'room',
+        roomCode: '20.1A.03.011',
+        fallbackCode: 'A3.012',
+        x: 568,
+        y: 30,
+        width: 112,
+        height: 164,
+        doorEdge: 'bottom-left',
+      },
+      {
+        kind: 'room',
+        roomCode: '20.1A.03.010',
+        fallbackCode: 'A3.011',
+        x: 684,
+        y: 30,
+        width: 112,
+        height: 164,
+        doorEdge: 'bottom-left',
+      },
+      {
+        kind: 'stairs',
+        id: 'a-l3-stairs-right',
+        x: 800,
+        y: 30,
+        width: 44,
+        height: 164,
+      },
+      {
+        kind: 'room',
+        roomCode: 'A3.010',
+        x: 848,
+        y: 30,
+        width: 88,
+        height: 164,
+        doorEdge: 'bottom-left',
+      },
+      // Koridor Sayap Kanan
+      {
+        kind: 'corridor',
+        id: 'a-l3-corridor-right',
+        label: 'KORIDOR LANTAI 3',
+        x: 568,
+        y: 200,
+        width: 368,
+        height: 48,
+      },
+      // Sayap Kanan Bawah: Ruang A2, LabKom Multimedia, Toilet
+      {
+        kind: 'room',
+        roomCode: '20.1A.03.A2',
+        fallbackCode: 'Ruang A2',
+        x: 568,
+        y: 254,
+        width: 112,
+        height: 178,
+        doorEdge: 'top-right',
+      },
+      {
+        kind: 'room',
+        roomCode: '20.1A.03.005',
+        fallbackCode: 'A3.006',
+        x: 684,
+        y: 254,
+        width: 140,
+        height: 178,
+        doorEdge: 'top-right',
+      },
+      {
+        kind: 'toilet',
+        id: 'a-l3-toilet-right',
+        x: 828,
+        y: 254,
+        width: 108,
+        height: 178,
+      },
+    ],
+  },
+
   // Gedung B — Denah 5 Lantai (Courtyard 2-Row Layout)
   {
     kind: 'courtyard',
@@ -871,7 +1694,15 @@ export const FLOOR_PLANS: readonly FloorPlanLayout[] = [
     centerLabel: 'AREA TENGAH',
     topLeftSlots: [
       { kind: 'room', roomCode: 'B.02.006', flex: 1 },
-      { kind: 'room', roomCode: 'B.02.005', flex: 1 },
+      {
+        kind: 'non-bookable',
+        id: 'b-l2-lab-rpl',
+        roomNumber: 4,
+        label: 'Ruang Laboratorium (Lab RPL)',
+        code: 'B.02.005',
+        note: 'Non-peminjaman',
+        flex: 1,
+      },
     ],
     topRightSlot: { kind: 'room', roomCode: 'B.02.002', flex: 1 },
     bottomSlots: [
@@ -999,7 +1830,113 @@ export const FLOOR_PLANS: readonly FloorPlanLayout[] = [
     leftWingRoomCodes: ['20.4E.03.003', '20.4E.03.002'],
     rightWingRoomCodes: ['20.4E.03.001', '20.4E.03.000'],
   },
+
+  // Gedung F — Denah 1 Lantai (6 ruangan sejajar: Probumsil, KSR, Lab IPA, Counseling Room, Labkom SmartClass, Poliklinik)
+  {
+    kind: 'gedung-a',
+    buildingId: 'F',
+    floorNumber: 1,
+    svgHeight: 248,
+    slots: [
+      {
+        kind: 'non-bookable',
+        id: 'f-l1-probumsil',
+        label: 'Probumsil',
+        code: '20.4F.01.005',
+        note: 'Non-peminjaman',
+        x: 24,
+        y: 34,
+        width: 147,
+        height: 180,
+        doorEdge: 'bottom-right',
+      },
+      {
+        kind: 'non-bookable',
+        id: 'f-l1-ksr',
+        label: 'KSR',
+        code: '20.4F.01.004',
+        note: 'Non-peminjaman',
+        x: 177,
+        y: 34,
+        width: 147,
+        height: 180,
+        doorEdge: 'bottom-right',
+      },
+      {
+        kind: 'room',
+        roomCode: '20.4F.01.003',
+        fallbackCode: 'F1.003',
+        x: 330,
+        y: 34,
+        width: 147,
+        height: 180,
+        doorEdge: 'bottom-right',
+      },
+      {
+        kind: 'room',
+        roomCode: '20.4F.01.002',
+        fallbackCode: 'F1.002',
+        x: 483,
+        y: 34,
+        width: 147,
+        height: 180,
+        doorEdge: 'bottom-right',
+      },
+      {
+        kind: 'room',
+        roomCode: '20.4F.01.001',
+        fallbackCode: 'F1.001',
+        x: 636,
+        y: 34,
+        width: 147,
+        height: 180,
+        doorEdge: 'bottom-right',
+      },
+      {
+        kind: 'non-bookable',
+        id: 'f-l1-poliklinik',
+        label: 'Poliklinik',
+        code: '20.4F.01.000',
+        note: 'Non-peminjaman',
+        x: 789,
+        y: 34,
+        width: 147,
+        height: 180,
+        doorEdge: 'bottom-right',
+      },
+    ],
+  },
 ] as const;
+
+export function getRoomPolicyMeta(
+  code: string,
+  shortCode?: string | null,
+): Pick<
+  BookableRoom,
+  'learningOnly' | 'organizationOnly' | 'bookingNote' | 'requiresContactPopup'
+> {
+  const candidates = [code, shortCode]
+    .filter((v): v is string => Boolean(v && v.trim()))
+    .map((v) => v.trim().toUpperCase());
+
+  for (const list of Object.values(CUSTOM_BUILDING_ROOMS)) {
+    if (!list) continue;
+    for (const room of list) {
+      const roomKeys = [room.code, room.shortCode]
+        .filter((v): v is string => Boolean(v && v.trim()))
+        .map((v) => v.trim().toUpperCase());
+      if (candidates.some((c) => roomKeys.includes(c))) {
+        return {
+          learningOnly: room.learningOnly,
+          organizationOnly: room.organizationOnly,
+          bookingNote: room.bookingNote,
+          requiresContactPopup: room.requiresContactPopup,
+        };
+      }
+    }
+  }
+  return {};
+}
 
 export function getFloorPlan(
   buildingId: BookableBuildingId,
@@ -1103,7 +2040,7 @@ export function buildBookableRooms(
     jadwalByCode.set(r.kode.trim().toUpperCase(), r.urutan);
   }
 
-  for (const buildingId of ['A', 'B', 'E'] as const) {
+  for (const buildingId of ['A', 'B', 'E', 'F'] as const) {
     const customList = CUSTOM_BUILDING_ROOMS[buildingId];
     if (!customList) continue;
 

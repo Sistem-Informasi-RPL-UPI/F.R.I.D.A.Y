@@ -67,6 +67,11 @@ export {
   type StudyProgramSummary,
 } from './roomAvailability';
 export {
+  RoomContactConfirmModal,
+  type RoomContactConfirmModalProps,
+  type RoomContactProof,
+} from './RoomContactConfirmModal';
+export {
   RoomMappingBoard,
   type RoomMappingBoardProps,
 } from './RoomMappingBoard';

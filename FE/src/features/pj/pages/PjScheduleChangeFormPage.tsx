@@ -32,6 +32,7 @@ import {
   timeToMinutes,
   type BookableBuildingId,
   type BookableRoom,
+  type RoomContactProof,
 } from '../../../shared/campus-map';
 import { useJadwalCourses } from '../../../shared/jadwal';
 import {
@@ -98,6 +99,7 @@ export interface PjScheduleChangeFormRouteState {
   room: BookableRoom;
   targetDate: string;
   initialSlotId?: number | null;
+  contactProof?: RoomContactProof | null;
 }
 
 const CHANGE_TYPE_LABELS: Record<string, string> = {
@@ -114,6 +116,9 @@ function isAutoScheduledRoomId(roomId: number): boolean {
 }
 
 function requiresRoomConfirmationBeforeMove(room: BookableRoom): boolean {
+  if (room.requiresContactPopup) {
+    return false;
+  }
   if (room.isSchedulable !== undefined) {
     return !room.isSchedulable;
   }
@@ -846,6 +851,10 @@ function PjScheduleChangeFormInner({
       target_end_time: values.target_end_time,
       reason: values.reason?.trim() ?? '',
       notes: values.notes?.trim() ? values.notes.trim() : null,
+      confirmation_proof: routeState?.contactProof?.file ?? null,
+      confirmation_proof_note: routeState?.contactProof?.note
+        ? routeState.contactProof.note
+        : null,
       skip_break: Boolean(values.skip_break),
       ...(replaceExistingTemporary ? { replace_existing_temporary: true } : {}),
     };

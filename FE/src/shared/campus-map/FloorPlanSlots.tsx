@@ -85,6 +85,7 @@ interface RoomSlotProps {
   isSearchMatch?: boolean;
   onHoverRoom: (roomId: string | null) => void;
   onSelectRoom: (room: BookableRoom) => void;
+  onDeselectRoom?: (room: BookableRoom) => void;
   onOpenBooking: (room: BookableRoom) => void;
 }
 
@@ -109,22 +110,32 @@ export function FloorPlanRoomSlot({
   isSearchMatch = false,
   onHoverRoom,
   onSelectRoom,
+  onDeselectRoom,
   onOpenBooking,
 }: RoomSlotProps) {
-  const maxChars = Math.max(12, Math.floor((width - 24) / 8.2));
+  const maxChars = Math.max(9, Math.floor((width - 20) / 7.4));
   const lines = wrapRoomLabel(room.name, maxChars);
   const centerX = x + width / 2;
+  const veryCompact = height <= 125;
   const compact = height <= 165;
-  const lineStep = lines.length === 3 ? 15 : 17;
-  const baseTitleY = compact ? y + 66 : y + 74;
+  const lineStep = lines.length === 3 ? 13.5 : veryCompact ? 14 : 16.5;
+  const baseTitleY = veryCompact ? y + 48 : compact ? y + 66 : y + 74;
   const startY =
     lines.length === 1
-      ? baseTitleY + 10
+      ? baseTitleY + 8
       : lines.length === 2
         ? baseTitleY
         : baseTitleY - 8;
   const hasOccupied = isOccupied || sessionCount > 0;
-  const showLearningTag = isRestricted || Boolean(room.learningOnly);
+  const showRestrictionTag = isRestricted;
+  const tagText = isRestricted
+    ? restrictionLabel
+    : room.organizationOnly
+      ? 'Khusus UKM / ORMAWA'
+      : null;
+  const showInfoTag = !showRestrictionTag && Boolean(tagText) && width >= 145;
+  const showDeselectBtn = isSelected && !isRestricted && Boolean(onDeselectRoom);
+  const codePad = width < 120 ? 6 : 14;
 
   function handleKeyDown(event: KeyboardEvent<SVGGElement>) {
     if (isRestricted) return;
@@ -247,7 +258,7 @@ export function FloorPlanRoomSlot({
       {sessionCount > 0 && !isRestricted ? (
         <g>
           <rect
-            x={x + width - 64}
+            x={x + width - (showDeselectBtn ? 82 : 64)}
             y={y + 11}
             width="52"
             height="19"
@@ -255,7 +266,7 @@ export function FloorPlanRoomSlot({
             className="rmb-floorplan-room__session-bg"
           />
           <text
-            x={x + width - 38}
+            x={x + width - (showDeselectBtn ? 56 : 38)}
             y={y + 24}
             textAnchor="middle"
             className="rmb-floorplan-room__session-text"
@@ -264,25 +275,67 @@ export function FloorPlanRoomSlot({
           </text>
         </g>
       ) : (
-        <circle
-          cx={x + width - 17}
-          cy={y + 19}
-          r="5"
-          className={clsx(
-            'rmb-floorplan-room__status',
-            hasOccupied && 'rmb-floorplan-room__status--occupied',
-            isRestricted && 'rmb-floorplan-room__status--restricted',
-          )}
-        />
+        !showDeselectBtn && (
+          <circle
+            cx={x + width - 17}
+            cy={y + 19}
+            r="5"
+            className={clsx(
+              'rmb-floorplan-room__status',
+              hasOccupied && 'rmb-floorplan-room__status--occupied',
+              isRestricted && 'rmb-floorplan-room__status--restricted',
+            )}
+          />
+        )
       )}
 
-      {/* Tag khusus pembelajaran untuk Microteaching */}
-      {showLearningTag && (
+      {/* Tombol X untuk batal pilih ruangan yang sedang terpilih */}
+      {showDeselectBtn && onDeselectRoom && (
+        <g
+          role="button"
+          tabIndex={0}
+          data-testid={`floorplan-room-deselect-${room.code}`}
+          aria-label={`Batal pilih ${room.name} (${room.code})`}
+          className="rmb-floorplan-room__deselect"
+          onPointerDown={(e) => {
+            e.stopPropagation();
+          }}
+          onClick={(e) => {
+            e.stopPropagation();
+            onDeselectRoom(room);
+          }}
+          onDoubleClick={(e) => {
+            e.stopPropagation();
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              e.stopPropagation();
+              onDeselectRoom(room);
+            }
+          }}
+        >
+          <circle
+            cx={x + width - 16}
+            cy={y + 20}
+            r="10"
+            className="rmb-floorplan-room__deselect-bg"
+          />
+          <path
+            d={`M ${x + width - 19.5} ${y + 16.5} L ${x + width - 12.5} ${y + 23.5} M ${x + width - 12.5} ${y + 16.5} L ${x + width - 19.5} ${y + 23.5}`}
+            fill="none"
+            className="rmb-floorplan-room__deselect-icon"
+          />
+        </g>
+      )}
+
+      {/* Tag pembatasan / kategori khusus ruangan */}
+      {(showRestrictionTag || showInfoTag) && tagText && (
         <g>
           <rect
-            x={centerX - 62}
+            x={centerX - Math.min(72, (width - 16) / 2)}
             y={y + 10}
-            width="124"
+            width={Math.min(144, width - 16)}
             height="18"
             rx="9"
             className={clsx(
@@ -299,7 +352,7 @@ export function FloorPlanRoomSlot({
               isRestricted && 'rmb-floorplan-room__tag-text--restricted',
             )}
           >
-            {restrictionLabel}
+            {tagText}
           </text>
         </g>
       )}
@@ -367,7 +420,13 @@ export function FloorPlanRoomSlot({
           x={centerX}
           y={startY}
           textAnchor="middle"
-          fontSize={width < 180 ? 11.5 : undefined}
+          style={
+            width < 110
+              ? { fontSize: '10px' }
+              : width < 180
+                ? { fontSize: '11px' }
+                : undefined
+          }
           className="rmb-floorplan-room__title"
         >
           {lines.map((line, index) => (
@@ -384,20 +443,27 @@ export function FloorPlanRoomSlot({
 
       {/* Kode Resmi Ruangan */}
       <rect
-        x={x + 14}
-        y={y + height - 42}
-        width={width - 28}
-        height="24"
+        x={x + codePad}
+        y={y + height - 38}
+        width={Math.max(40, width - codePad * 2)}
+        height="22"
         rx="6"
         className="rmb-floorplan-room__code-bg"
       />
       <text
         x={centerX}
-        y={y + height - 26}
+        y={y + height - 23}
         textAnchor="middle"
+        style={
+          width < 110
+            ? { fontSize: '8.5px' }
+            : width < 130
+              ? { fontSize: '9.5px' }
+              : undefined
+        }
         className="rmb-floorplan-room__code-text"
       >
-        {room.code}
+        {width < 110 && room.shortCode ? room.shortCode : room.code}
       </text>
     </g>
   );
@@ -428,18 +494,19 @@ export function CourtyardNonBookableSlot({
   note,
   doorEdge = 'bottom-right',
 }: NonBookableSlotProps) {
-  const maxChars = Math.max(12, Math.floor((width - 26) / 7.8));
+  const maxChars = Math.max(8, Math.floor((width - 14) / 7));
   const lines = wrapRoomLabel(label, maxChars);
   const centerX = x + width / 2;
-  const lineStep = 15;
-  const baseTitleY = code ? y + 58 : y + 66;
+  const narrow = width < 96;
+  const lineStep = narrow ? 12 : 15;
+  const baseTitleY = code ? y + 48 : height < 125 ? y + 46 : y + 60;
   const startY =
     lines.length === 1
       ? baseTitleY + 8
       : lines.length === 2
         ? baseTitleY
         : baseTitleY - 6;
-  const badgeWidth = Math.min(122, width - 24);
+  const badgeWidth = Math.max(58, Math.min(122, width - 10));
 
   return (
     <g aria-hidden="true">
@@ -478,7 +545,13 @@ export function CourtyardNonBookableSlot({
         x={centerX}
         y={startY}
         textAnchor="middle"
-        fontSize={width < 185 ? 11.5 : undefined}
+        style={
+          narrow
+            ? { fontSize: '9.5px' }
+            : width < 185
+              ? { fontSize: '11px' }
+              : undefined
+        }
         className="rmb-floorplan-utility__title"
       >
         {lines.map((line, index) => (
@@ -494,8 +567,9 @@ export function CourtyardNonBookableSlot({
       {code && (
         <text
           x={centerX}
-          y={y + height - 48}
+          y={y + height - 42}
           textAnchor="middle"
+          style={narrow ? { fontSize: '8px' } : undefined}
           className="rmb-floorplan-utility__code"
         >
           {code}
@@ -503,16 +577,23 @@ export function CourtyardNonBookableSlot({
       )}
       <rect
         x={centerX - badgeWidth / 2}
-        y={y + height - 34}
+        y={y + height - 32}
         width={badgeWidth}
-        height="20"
-        rx="10"
+        height={narrow ? 18 : 20}
+        rx="9"
         className="rmb-floorplan-utility__tag-bg"
       />
       <text
         x={centerX}
-        y={y + height - 20}
+        y={y + height - (narrow ? 20 : 18)}
         textAnchor="middle"
+        style={
+          narrow
+            ? { fontSize: '7.5px' }
+            : width < 120
+              ? { fontSize: '8.5px' }
+              : undefined
+        }
         className="rmb-floorplan-utility__tag-text"
       >
         {note}

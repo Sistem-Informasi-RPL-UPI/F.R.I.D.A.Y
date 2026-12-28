@@ -1,9 +1,10 @@
 import { apiRequest } from '../api/client';
 import type { Ruangan } from '../jadwal';
-import type {
-  BookableBuildingId,
-  BookableRoom,
-  RoomCategory,
+import {
+  getRoomPolicyMeta,
+  type BookableBuildingId,
+  type BookableRoom,
+  type RoomCategory,
 } from './campusBuildings';
 
 export interface ApiBuilding {
@@ -40,10 +41,12 @@ export function mapBuildingCodeToId(
   if (normalized === 'GD-A' || normalized === 'A') return 'A';
   if (normalized === 'GD-B' || normalized === 'B') return 'B';
   if (normalized === 'GD-E' || normalized === 'E') return 'E';
+  if (normalized === 'GD-F' || normalized === 'F') return 'F';
 
   const upperRoom = roomCode.trim().toUpperCase();
   if (upperRoom.startsWith('A')) return 'A';
   if (upperRoom.startsWith('B')) return 'B';
+  if (upperRoom.includes('F.') || upperRoom.startsWith('F')) return 'F';
   if (upperRoom.includes('E.') || upperRoom.startsWith('CBR')) return 'E';
 
   return null;
@@ -81,8 +84,11 @@ export async function fetchBookableRoomsFromApi(
     const buildingId = mapBuildingCodeToId(item.building?.code, item.code);
     if (!buildingId) continue;
 
-    const lookupCode = (item.short_code ?? item.code).trim().toUpperCase();
-    const jadwalRoomId = jadwalByCode.get(lookupCode);
+    const jadwalRoomId =
+      (item.short_code
+        ? jadwalByCode.get(item.short_code.trim().toUpperCase())
+        : undefined) ?? jadwalByCode.get(item.code.trim().toUpperCase());
+    const policy = getRoomPolicyMeta(item.code, item.short_code);
 
     mapped.push({
       id: `api-room-${item.id}`,
@@ -98,6 +104,10 @@ export async function fetchBookableRoomsFromApi(
       facilities: item.facilities ?? [],
       jadwalRoomId,
       isSchedulable: item.is_schedulable,
+      learningOnly: policy.learningOnly,
+      organizationOnly: policy.organizationOnly,
+      bookingNote: policy.bookingNote,
+      requiresContactPopup: policy.requiresContactPopup,
     });
   }
 

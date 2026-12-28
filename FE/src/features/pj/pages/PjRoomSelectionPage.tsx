@@ -32,11 +32,14 @@ import {
   formatIsoDateToDayOfWeek,
   getDefaultFloorForBuilding,
   getFloorPlan,
+  RoomContactConfirmModal,
   type BookableBuildingId,
   type BookableRoom,
+  type RoomContactProof,
 } from '../../../shared/campus-map';
 import { useJadwalCourses, useJadwalRooms } from '../../../shared/jadwal';
 import {
+  Alert,
   Badge,
   Button,
   Card,
@@ -128,6 +131,11 @@ export function PjRoomSelectionPage() {
     routeState?.roomId ?? null,
   );
   const [hoveredRoomId, setHoveredRoomId] = useState<string | null>(null);
+  const [pendingContactRoom, setPendingContactRoom] =
+    useState<BookableRoom | null>(null);
+  const [contactProofsByRoomId, setContactProofsByRoomId] = useState<
+    Record<string, RoomContactProof>
+  >({});
   const [searchQuery, setSearchQuery] = useState('');
   const [showOccupiedList, setShowOccupiedList] = useState(false);
   const [apiRooms, setApiRooms] = useState<BookableRoom[] | null>(null);
@@ -161,6 +169,7 @@ export function PjRoomSelectionPage() {
       A: allRooms.filter((r) => r.buildingId === 'A').length,
       B: allRooms.filter((r) => r.buildingId === 'B').length,
       E: allRooms.filter((r) => r.buildingId === 'E').length,
+      F: allRooms.filter((r) => r.buildingId === 'F').length,
     }),
     [allRooms],
   );
@@ -309,11 +318,25 @@ export function PjRoomSelectionPage() {
     setStep(2);
   }
 
-  function handleOpenRoomSchedule(room: BookableRoom) {
+  const restrictedRoomIds = useMemo(
+    () => new Set(allRooms.filter((r) => r.organizationOnly).map((r) => r.id)),
+    [allRooms],
+  );
+
+  function commitOpenRoomSchedule(room: BookableRoom) {
     setSelectedFloor(room.floor);
     setSelectedRoomId(room.id);
     setSearchQuery('');
     setStep(3);
+  }
+
+  function handleOpenRoomSchedule(room: BookableRoom) {
+    if (room.organizationOnly) return;
+    if (room.requiresContactPopup && !contactProofsByRoomId[room.id]) {
+      setPendingContactRoom(room);
+      return;
+    }
+    commitOpenRoomSchedule(room);
   }
 
   function navigateToFormPage(initialSlotId: number | null) {
@@ -326,6 +349,7 @@ export function PjRoomSelectionPage() {
         room: selectedRoom,
         targetDate,
         initialSlotId,
+        contactProof: contactProofsByRoomId[selectedRoom.id] ?? null,
       },
     });
   }
@@ -748,6 +772,8 @@ export function PjRoomSelectionPage() {
                   rooms={floorRooms}
                   occupiedRoomIds={occupiedRoomIds}
                   roomSessionCountById={roomSessionCountById}
+                  restrictedRoomIds={restrictedRoomIds}
+                  restrictionLabel="Khusus UKM / ORMAWA"
                   selectedRoomId={selectedRoomId}
                   hoveredRoomId={hoveredRoomId}
                   onHoverRoom={setHoveredRoomId}
@@ -798,6 +824,7 @@ export function PjRoomSelectionPage() {
                                 <button
                                   key={room.id}
                                   type="button"
+                                  disabled={Boolean(room.organizationOnly)}
                                   className="rmb-floorplan-search-result-btn"
                                   onClick={() => handleOpenRoomSchedule(room)}
                                 >
@@ -808,7 +835,9 @@ export function PjRoomSelectionPage() {
                                     — {room.name}
                                   </span>
                                   <span className="rmb-floorplan-search-result-meta">
-                                    Lt. {room.floor}
+                                    {room.organizationOnly
+                                      ? 'Khusus UKM / ORMAWA'
+                                      : `Lt. ${room.floor}`}
                                   </span>
                                 </button>
                               ))
@@ -930,6 +959,24 @@ export function PjRoomSelectionPage() {
                     )}
                   </div>
                 </div>
+
+                {selectedRoom.bookingNote && (
+                  <div style={{ marginTop: 'var(--space-3)' }}>
+                    <Alert tone="warning" title="Catatan Peminjaman Ruangan">
+                      {selectedRoom.bookingNote} sebelum menggunakan ruangan ini.
+                      {contactProofsByRoomId[selectedRoom.id] && (
+                        <>
+                          {' '}
+                          (Bukti konfirmasi terlampir:{' '}
+                          <strong>
+                            {contactProofsByRoomId[selectedRoom.id]?.file.name}
+                          </strong>
+                          )
+                        </>
+                      )}
+                    </Alert>
+                  </div>
+                )}
               </Card>
 
               {availabilityQuery.isLoading ? (
@@ -955,6 +1002,16 @@ export function PjRoomSelectionPage() {
           )}
         </motion.div>
       </AnimatePresence>
+
+      <RoomContactConfirmModal
+        room={pendingContactRoom}
+        onCancel={() => setPendingContactRoom(null)}
+        onConfirm={(room, proof) => {
+          setContactProofsByRoomId((prev) => ({ ...prev, [room.id]: proof }));
+          setPendingContactRoom(null);
+          commitOpenRoomSchedule(room);
+        }}
+      />
     </div>
   );
 }

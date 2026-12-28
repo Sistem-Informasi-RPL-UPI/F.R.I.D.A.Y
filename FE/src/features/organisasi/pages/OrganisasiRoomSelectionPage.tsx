@@ -33,6 +33,7 @@ import {
   BOOKABLE_BUILDINGS,
   CampusMapSelector,
   FloorPlanViewer,
+  RoomContactConfirmModal,
   SharedRoomScheduleTimeline,
   buildBookableRooms,
   computeOccupiedRoomIdsForDate,
@@ -48,6 +49,7 @@ import {
   type AvailabilityTimeSlot,
   type BookableBuildingId,
   type BookableRoom,
+  type RoomContactProof,
 } from '../../../shared/campus-map';
 import { useJadwalCourses, useJadwalRooms } from '../../../shared/jadwal';
 import {
@@ -172,6 +174,11 @@ export function OrganisasiRoomSelectionPage() {
     useState<BookableBuildingId | null>(null);
   const [selectedFloor, setSelectedFloor] = useState<number>(1);
   const [selectedRooms, setSelectedRooms] = useState<BookableRoom[]>([]);
+  const [pendingContactRoom, setPendingContactRoom] =
+    useState<BookableRoom | null>(null);
+  const [contactProofsByRoomId, setContactProofsByRoomId] = useState<
+    Record<string, RoomContactProof>
+  >({});
   const [isMultiRoomMode, setIsMultiRoomMode] = useState(false);
   const selectedRoom = selectedRooms[0] ?? null;
   const totalSelectedCapacity = useMemo(
@@ -225,7 +232,7 @@ export function OrganisasiRoomSelectionPage() {
   );
 
   const roomCatalogQuery = useQuery({
-    queryKey: ['organisasi', 'bookable-rooms', jadwalRooms],
+    queryKey: ['organisasi', 'bookable-rooms', 'v3', jadwalRooms],
     queryFn: () => fetchBookableRoomsFromApi(jadwalRooms),
     enabled: isBackendMode && needsRoom,
   });
@@ -238,6 +245,7 @@ export function OrganisasiRoomSelectionPage() {
       A: allRooms.filter((r) => r.buildingId === 'A').length,
       B: allRooms.filter((r) => r.buildingId === 'B').length,
       E: allRooms.filter((r) => r.buildingId === 'E').length,
+      F: allRooms.filter((r) => r.buildingId === 'F').length,
     }),
     [allRooms],
   );
@@ -636,8 +644,7 @@ export function OrganisasiRoomSelectionPage() {
     setRoomSubStep('room');
   }
 
-  function handleSelectRoom(room: BookableRoom) {
-    if (room.learningOnly) return;
+  function commitSelectRoom(room: BookableRoom) {
     setSelectionError(null);
 
     if (isMultiRoomMode) {
@@ -653,6 +660,19 @@ export function OrganisasiRoomSelectionPage() {
       prev.some((r) => r.id === room.id) ? prev : [...prev, room],
     );
     setRoomSubStep('schedule');
+  }
+
+  function handleSelectRoom(room: BookableRoom) {
+    if (room.learningOnly) return;
+    if (
+      room.requiresContactPopup &&
+      !selectedRoomIdSet.has(room.id) &&
+      !contactProofsByRoomId[room.id]
+    ) {
+      setPendingContactRoom(room);
+      return;
+    }
+    commitSelectRoom(room);
   }
 
   function handleMarqueeSelectRooms(rooms: BookableRoom[]) {
@@ -1478,6 +1498,9 @@ export function OrganisasiRoomSelectionPage() {
                   hoveredRoomId={hoveredRoomId}
                   onHoverRoom={setHoveredRoomId}
                   onSelectRoom={handleSelectRoom}
+                  onDeselectRoom={(room) =>
+                    handleRemoveRoomOnFloorPlan(room.id)
+                  }
                   onOpenBooking={handleSelectRoom}
                   enableMarqueeSelect={true}
                   onMarqueeSelectRooms={handleMarqueeSelectRooms}
@@ -1767,6 +1790,22 @@ export function OrganisasiRoomSelectionPage() {
                           )}
                         </span>
                       ))}
+                    </div>
+                  )}
+
+                  {selectedRooms.some((r) => Boolean(r.bookingNote)) && (
+                    <div style={{ marginTop: 'var(--space-3)' }}>
+                      <Alert tone="warning" title="Catatan Peminjaman Ruangan">
+                        {selectedRooms
+                          .filter((r) => Boolean(r.bookingNote))
+                          .map((r) => {
+                            const proof = contactProofsByRoomId[r.id];
+                            return proof
+                              ? `${r.name}: ${r.bookingNote} (Bukti terlampir: ${proof.file.name})`
+                              : `${r.name}: ${r.bookingNote}`;
+                          })
+                          .join(' • ')}
+                      </Alert>
                     </div>
                   )}
                 </div>
@@ -2457,6 +2496,16 @@ export function OrganisasiRoomSelectionPage() {
           </Card>
         )}
       </motion.div>
+
+      <RoomContactConfirmModal
+        room={pendingContactRoom}
+        onCancel={() => setPendingContactRoom(null)}
+        onConfirm={(room, proof) => {
+          setContactProofsByRoomId((prev) => ({ ...prev, [room.id]: proof }));
+          setPendingContactRoom(null);
+          commitSelectRoom(room);
+        }}
+      />
     </div>
   );
 }

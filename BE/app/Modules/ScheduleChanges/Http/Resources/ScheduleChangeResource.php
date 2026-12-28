@@ -52,6 +52,11 @@ class ScheduleChangeResource extends JsonResource
             'time_input_mode' => $this->time_input_mode,
             'reason' => $this->reason,
             'notes' => $this->notes,
+            'confirmation_proof' => $this->confirmation_proof_path ? [
+                'original_filename' => $this->confirmation_proof_name ?? basename($this->confirmation_proof_path),
+                'note' => $this->confirmation_proof_note,
+                'download_url' => '/api/v1/schedule-changes/'.$this->id.'/confirmation-proof',
+            ] : null,
             'is_merge_request' => $this->is_merge_request,
             'merge_target_entry_id' => $this->merge_target_entry_id,
             'merge_target_change_id' => $this->merge_target_change_id,

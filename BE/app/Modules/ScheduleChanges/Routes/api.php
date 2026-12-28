@@ -35,6 +35,10 @@ Route::middleware('auth')
     ->get('/rooms/{room}/availability', [RoomAvailabilityController::class, 'show'])
     ->name('rooms.availability');
 
+Route::middleware('auth')
+    ->get('/schedule-changes/{scheduleChange}/confirmation-proof', [ScheduleChangeController::class, 'downloadConfirmationProof'])
+    ->name('schedule-changes.confirmation-proof');
+
 Route::middleware(['auth', EnsureAdminRole::class])
     ->prefix('admin')
     ->name('admin.')

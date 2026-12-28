@@ -127,6 +127,12 @@ export interface MergeCandidate {
   host_pj_name: string | null;
 }
 
+export interface ScheduleChangeConfirmationProof {
+  original_filename: string;
+  note: string | null;
+  download_url: string;
+}
+
 export interface ScheduleChangeItem {
   id: number;
   schedule_entry_id: number;
@@ -141,6 +147,7 @@ export interface ScheduleChangeItem {
   time_input_mode: 'slot' | 'manual';
   reason?: string | null;
   notes: string | null;
+  confirmation_proof?: ScheduleChangeConfirmationProof | null;
   is_merge_request: boolean;
   merge_target_entry_id: number | null;
   merge_target_change_id: number | null;
@@ -192,6 +199,8 @@ export interface SubmitScheduleChangePayload {
   target_end_time?: string;
   reason?: string | null;
   notes?: string | null;
+  confirmation_proof?: File | null;
+  confirmation_proof_note?: string | null;
   skip_break?: boolean;
   replace_existing_temporary?: boolean;
 }
@@ -675,6 +684,13 @@ export async function submitScheduleChange(
       time_input_mode: payload.time_input_mode,
       reason: payload.reason ?? '',
       notes: payload.notes ?? null,
+      confirmation_proof: payload.confirmation_proof
+        ? {
+            original_filename: payload.confirmation_proof.name,
+            note: payload.confirmation_proof_note ?? null,
+            download_url: '#',
+          }
+        : null,
       is_merge_request: false,
       merge_target_entry_id: null,
       merge_target_change_id: null,
@@ -753,6 +769,59 @@ export async function submitScheduleChange(
   }
 
   await ensureCsrfCookie();
+  if (payload.confirmation_proof) {
+    const formData = new FormData();
+    formData.append('schedule_entry_id', String(payload.schedule_entry_id));
+    formData.append('change_type', payload.change_type);
+    formData.append('target_room_id', String(payload.target_room_id));
+    if (payload.target_date) {
+      formData.append('target_date', payload.target_date);
+    }
+    if (
+      payload.target_day_of_week !== undefined &&
+      payload.target_day_of_week !== null
+    ) {
+      formData.append('target_day_of_week', String(payload.target_day_of_week));
+    }
+    formData.append('time_input_mode', payload.time_input_mode);
+    if (payload.time_slot_ids) {
+      for (const slotId of payload.time_slot_ids) {
+        formData.append('time_slot_ids[]', String(slotId));
+      }
+    }
+    if (payload.target_start_time) {
+      formData.append('target_start_time', payload.target_start_time);
+    }
+    if (payload.target_end_time) {
+      formData.append('target_end_time', payload.target_end_time);
+    }
+    formData.append('reason', payload.reason ?? '');
+    if (payload.notes) {
+      formData.append('notes', payload.notes);
+    }
+    formData.append('confirmation_proof', payload.confirmation_proof);
+    if (payload.confirmation_proof_note) {
+      formData.append(
+        'confirmation_proof_note',
+        payload.confirmation_proof_note,
+      );
+    }
+    if (payload.skip_break !== undefined) {
+      formData.append('skip_break', payload.skip_break ? '1' : '0');
+    }
+    if (payload.replace_existing_temporary) {
+      formData.append('replace_existing_temporary', '1');
+    }
+    const res = await apiRequest<{ data: ScheduleChangeItem }>(
+      '/api/v1/pj/schedule-changes',
+      {
+        method: 'POST',
+        body: formData,
+      },
+    );
+    return res.data;
+  }
+
   const res = await apiRequest<{ data: ScheduleChangeItem }>(
     '/api/v1/pj/schedule-changes',
     {

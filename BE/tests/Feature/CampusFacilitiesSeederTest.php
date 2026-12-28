@@ -13,16 +13,21 @@ it('seeds 3 active buildings and 41 bookable rooms idempotently', function () {
     $this->seed(CampusFacilitiesSeeder::class);
     $this->seed(CampusFacilitiesSeeder::class);
 
-    expect(Building::query()->whereIn('code', ['GD-A', 'GD-B', 'GD-E'])->count())->toBe(3);
+    expect(Building::query()->whereIn('code', ['GD-A', 'GD-B', 'GD-E', 'GD-F'])->count())->toBe(4);
 
     $buildingA = Building::query()->where('code', 'GD-A')->firstOrFail();
     $buildingB = Building::query()->where('code', 'GD-B')->firstOrFail();
     $buildingE = Building::query()->where('code', 'GD-E')->firstOrFail();
+    $buildingF = Building::query()->where('code', 'GD-F')->firstOrFail();
 
-    expect($buildingA->rooms()->count())->toBe(4);
+    expect($buildingA->rooms()->count())->toBe(9);
+    expect($buildingA->rooms()->where('floor', 1)->count())->toBe(0);
+    expect($buildingA->rooms()->where('floor', 2)->count())->toBe(3);
+    expect($buildingA->rooms()->where('floor', 3)->count())->toBe(6);
     expect($buildingB->rooms()->count())->toBe(26);
     expect($buildingE->rooms()->count())->toBe(12);
-    expect(Room::query()->whereIn('building_id', [$buildingA->id, $buildingB->id, $buildingE->id])->count())->toBe(42);
+    expect($buildingF->rooms()->count())->toBe(3);
+    expect(Room::query()->whereIn('building_id', [$buildingA->id, $buildingB->id, $buildingE->id, $buildingF->id])->count())->toBe(50);
 });
 
 it('returns seeded rooms with floorplan metadata and rejects bookings exceeding capacity', function () {

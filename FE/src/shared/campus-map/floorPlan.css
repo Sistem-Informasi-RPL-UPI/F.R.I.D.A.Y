@@ -589,6 +589,331 @@
   fill: var(--map-inactive-ink);
 }
 
+/* Floor Unavailable Banner & Uniform Gray Silhouette (Gedung A Lantai 1) */
+.rmb-floorplan-unavailable-block {
+  fill: var(--map-inactive-fill);
+  stroke: var(--map-inactive-stroke);
+  stroke-width: 1.25;
+}
+
+.rmb-floorplan-unavailable-corridor {
+  fill: var(--map-inactive-fill);
+  stroke: var(--map-inactive-stroke);
+  stroke-width: 1;
+  opacity: 0.78;
+}
+
+.rmb-floorplan-unavailable-stair {
+  stroke: var(--map-inactive-stroke);
+  stroke-width: 1.25;
+  opacity: 0.7;
+}
+
+.rmb-floorplan-unavailable__box {
+  fill: var(--color-surface);
+  stroke: var(--map-inactive-stroke);
+  stroke-width: 1.75;
+  filter: drop-shadow(0 2px 8px rgba(15, 23, 42, 0.1));
+}
+
+.rmb-floorplan-unavailable__title {
+  font-family: var(--font-heading);
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  fill: var(--color-text-secondary);
+}
+
+.rmb-floorplan-unavailable__sub {
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-weight: 500;
+  fill: var(--color-text-muted);
+}
+
+.rmb-floorplan-room__deselect {
+  cursor: pointer;
+}
+
+.rmb-floorplan-room__deselect-bg {
+  fill: var(--color-danger, #dc2626);
+  stroke: #ffffff;
+  stroke-width: 1.75;
+  transition: transform 0.12s ease, fill 0.12s ease;
+}
+
+.rmb-floorplan-room__deselect:hover .rmb-floorplan-room__deselect-bg {
+  fill: #b91c1c;
+}
+
+.rmb-floorplan-room__deselect-icon {
+  stroke: #ffffff;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+/* Room Contact Confirmation & Proof Upload Modal */
+.rmb-contact-dialog {
+  max-width: 480px;
+  padding: 24px;
+  border-radius: 18px;
+}
+
+.rmb-contact-dialog__top-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.rmb-contact-dialog__close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.rmb-contact-dialog__close-btn:hover {
+  background: var(--color-surface-muted);
+  color: var(--color-text-primary);
+}
+
+.rmb-contact-dialog__header {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+  margin-bottom: 0;
+}
+
+.rmb-contact-dialog__title {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--color-text-primary);
+}
+
+.rmb-contact-dialog__desc {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+.rmb-contact-dialog__room-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-muted, #f8fafc);
+  margin-bottom: 14px;
+}
+
+.rmb-contact-dialog__room-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface, #ffffff);
+  color: var(--color-primary);
+  flex-shrink: 0;
+}
+
+.rmb-contact-dialog__room-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.rmb-contact-dialog__room-eyebrow {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--color-text-muted);
+}
+
+.rmb-contact-dialog__room-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+
+.rmb-contact-dialog__room-code {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--color-text-muted);
+}
+
+.rmb-contact-dialog__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: 0 0 var(--space-4);
+}
+
+.rmb-contact-dialog__footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--color-border);
+}
+
+.rmb-contact-dialog__btn-cancel {
+  border-radius: 10px !important;
+  border-color: var(--color-border-strong) !important;
+  color: var(--color-text-primary) !important;
+  padding-inline: 16px !important;
+}
+
+.rmb-contact-dialog__btn-submit {
+  border-radius: 10px !important;
+  padding-inline: 18px !important;
+  gap: 8px;
+}
+
+.rmb-contact-dialog__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rmb-contact-dialog__label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.rmb-contact-dialog__req {
+  color: var(--color-danger, #dc2626);
+}
+
+.rmb-contact-dialog__file-input {
+  display: none;
+}
+
+.rmb-contact-dialog__dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 16px 14px;
+  border-radius: 12px;
+  border: 1.5px dashed var(--color-border-strong);
+  background: var(--color-surface-muted);
+  color: var(--color-primary);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+  text-align: center;
+}
+
+.rmb-contact-dialog__dropzone:hover {
+  border-color: var(--color-primary);
+  background: var(--color-primary-soft, #eef2ff);
+}
+
+.rmb-contact-dialog__dropzone-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.rmb-contact-dialog__dropzone-hint {
+  font-size: 11.5px;
+  color: var(--color-text-muted);
+}
+
+.rmb-contact-dialog__file-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--color-border-strong);
+  background: var(--color-surface);
+}
+
+.rmb-contact-dialog__file-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--color-primary-soft, #eef2ff);
+  color: var(--color-primary);
+  flex-shrink: 0;
+}
+
+.rmb-contact-dialog__file-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.rmb-contact-dialog__file-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rmb-contact-dialog__file-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--color-success, #15803d);
+}
+
+.rmb-contact-dialog__file-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-muted);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.rmb-contact-dialog__file-remove:hover {
+  background: #fee2e2;
+  border-color: #fca5a5;
+  color: #dc2626;
+}
+
+.rmb-contact-dialog__error {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-danger, #dc2626);
+}
+
 /* Floor Plan Footer & Legend */
 .rmb-floorplan-footer {
   display: flex;
